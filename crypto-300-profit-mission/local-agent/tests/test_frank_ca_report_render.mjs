@@ -2322,3 +2322,29 @@ test('a pending first-use translation cannot update a different CA or write stal
   assert.equal(status.textContent,'新报告');
   assert.equal(h.element('cluster-story-translation').hidden,true);
 });
+
+test('PumpSwap LP supply observation does not imply burn or lock and follows the selected pool',()=>{
+  const h=harness(),r=reserveReportForUi(), pool=r.pool_vaults;
+  pool.protocol='PUMPSWAP';
+  pool.pool_program='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA';
+  pool.response_sha256='e'.repeat(64);
+  const evidence={version:1,status:'SUPPLY_OBSERVED',pool_address:pool.pool_address,snapshot_slot:pool.snapshot_slot,
+    response_sha256:pool.response_sha256, scope:'SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK',
+    layout_reference_blob:'d907b16a91f035aeb3c3182bfa0972a91bf23a86',burn_attribution:'UNVERIFIED',lock_status:'UNVERIFIED',
+    lp_mint:'99999999999999999999999999999999',token_program:'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+    pool_counter_raw:'901',mint_supply_raw:'300',counter_minus_mint_supply_raw:'601'};
+  pool.lp_supply_evidence=evidence;
+  let html=h.context.renderPoolVaults(r);
+  assert.match(html,/池内计数：901；Mint 供应量：300；计数减供应量：601/);
+  assert.match(html,/锁仓与销毁归因未核实/);
+  assert.doesNotMatch(html,/601%/);
+  for (const bad of [{pool_address:'WRONG'},{snapshot_slot:102},{response_sha256:'d'.repeat(64)},
+    {lp_mint:r.mint},{counter_minus_mint_supply_raw:'602'},
+    {lock_status:'LOCKED'},{mint_supply_raw:'<unsafe>'},{token_program:'WRONG'}]) {
+    pool.lp_supply_evidence={...evidence,...bad};
+    html=h.context.renderPoolVaults(r);
+    assert.match(html,/缺少可绑定到本池、同一槽位的 LP Mint 供应量凭证/);
+    assert.match(html,/池子原始金库余额/);
+    assert.doesNotMatch(html,/池内计数：901|<unsafe>/);
+  }
+});

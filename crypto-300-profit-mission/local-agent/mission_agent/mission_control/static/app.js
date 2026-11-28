@@ -2362,6 +2362,29 @@ function renderPoolQuoteComparison(r,market) {
     '<p>读取结果可能来自缓存；区块时间、provider as-of 与价格计算口径未核实。相同数值也不能证明同一行情快照，差异不能直接判定来源错误。美元估值和可执行报价未核实。</p></div>';
 }
 
+function renderPumpLpSupply(r) {
+  const lp=r.lp_supply_evidence;
+  if (!lp || r.protocol!=='PUMPSWAP' || r.pool_program!=='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA') return '';
+  const u64=value=>typeof value==='string' && /^(0|[1-9][0-9]{0,19})$/.test(value) &&
+    BigInt(value)<=18446744073709551615n;
+  const valid=lp.version===1 && lp.status==='SUPPLY_OBSERVED' &&
+    lp.scope==='SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK' &&
+    lp.pool_address===r.pool_address && lp.snapshot_slot===r.snapshot_slot &&
+    clusterNarrativeDigest(lp.response_sha256) && lp.response_sha256===r.response_sha256 &&
+    lp.layout_reference_blob==='d907b16a91f035aeb3c3182bfa0972a91bf23a86' &&
+    lp.burn_attribution==='UNVERIFIED' && lp.lock_status==='UNVERIFIED' &&
+    seriesAddress(lp.lp_mint) && ![r.pool_address,r.target.mint,r.quote.mint,r.target.vault,r.quote.vault].includes(lp.lp_mint) &&
+    lp.token_program==='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' &&
+    u64(lp.pool_counter_raw) && u64(lp.mint_supply_raw) &&
+    (BigInt(lp.pool_counter_raw)-BigInt(lp.mint_supply_raw)).toString()===lp.counter_minus_mint_supply_raw;
+  const details=valid ? '<p>LP Mint '+esc(lp.lp_mint)+'；同批 finalized slot '+esc(lp.snapshot_slot)+
+    '。池内计数：'+esc(lp.pool_counter_raw)+'；Mint 供应量：'+esc(lp.mint_supply_raw)+
+    '；计数减供应量：'+esc(lp.counter_minus_mint_supply_raw)+'。以上均为原始整数。</p>'
+    : '<p>缺少可绑定到本池、同一槽位的 LP Mint 供应量凭证。</p>';
+  return '<div class="cluster-pool-lp"><strong>PumpSwap LP 供应观测</strong>'+details+
+    '<p>锁仓与销毁归因未核实。供应量差不能证明具体销毁、锁仓比例或 LP 持有人。</p></div>';
+}
+
 function renderPoolVaults(report) {
   const r=report.pool_vaults;
   if (!r || r.status==='NOT_REQUESTED') return '';
@@ -2373,7 +2396,7 @@ function renderPoolVaults(report) {
   const reasons={UNSUPPORTED_POOL_PROGRAM:'所选池程序尚未支持，未读取其他池子',RPC_UNAVAILABLE:'链上账户读取失败',RESPONSE_LIMIT:'响应超过本轮上限'};
   const rows=valid ? [t,q].map((v,i)=>'<tr><td>'+(i?'计价币':'目标币')+'</td><td>'+esc(v.mint)+'</td><td>'+esc(v.vault)+'</td><td>'+esc(v.raw)+'</td><td>'+esc(v.decimals)+'</td><td>'+esc(v.quantity)+'</td></tr>').join('') : '';
   return '<div class="trust-box cluster-pool-vaults"><strong>池子原始金库余额</strong><p>仅覆盖所选池。原始余额比值未扣累计费用、未纳入虚拟储备或 Token-2022 调整；美元价格、美元流动性、可执行报价与索引同快照对齐均未核实。</p>'+
-    (valid ? '<p>finalized slot '+esc(r.snapshot_slot)+'；发现池 slot '+esc(r.discovery_slot)+'。minContextSlot 只设下界，批次实际 slot 另行记录。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>方向</th><th>Mint</th><th>金库</th><th>原始整数余额</th><th>精度</th><th>数量</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>计价币 / 目标币原始余额比值：'+esc(r.raw_vault_quote_per_target)+'；这项比值不作为市场价格。</p><p>状态限制：'+esc((r.flags || []).join(' / ') || '无附加状态标记；仍需独立来源核对')+'</p>' + renderPoolReserveModel(r) + renderPoolQuoteComparison(r,market) : '<p>'+esc(reasons[r.reason] || '池子或金库证据不完整，未输出余额比值')+'</p>')+'</div>';
+    (valid ? '<p>finalized slot '+esc(r.snapshot_slot)+'；发现池 slot '+esc(r.discovery_slot)+'。minContextSlot 只设下界，批次实际 slot 另行记录。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>方向</th><th>Mint</th><th>金库</th><th>原始整数余额</th><th>精度</th><th>数量</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>计价币 / 目标币原始余额比值：'+esc(r.raw_vault_quote_per_target)+'；这项比值不作为市场价格。</p><p>状态限制：'+esc((r.flags || []).join(' / ') || '无附加状态标记；仍需独立来源核对')+'</p>' + renderPoolReserveModel(r) + renderPoolQuoteComparison(r,market) + renderPumpLpSupply(r) : '<p>'+esc(reasons[r.reason] || '池子或金库证据不完整，未输出余额比值')+'</p>')+'</div>';
 }
 
 function renderMarketComparison(market,mint) {

@@ -10,7 +10,7 @@ import hashlib
 import json
 import time
 from decimal import Decimal, localcontext, ROUND_HALF_EVEN
-from .holder_ranks import ALPHABET, PROGRAMS, TOKEN_2022_PROGRAM, valid_pubkey
+from .holder_ranks import ALPHABET, PROGRAMS, TOKEN_2022_PROGRAM, b58decode32, find_program_address, valid_pubkey
 
 PROGRAM='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA'
 POOL_DISCRIMINATOR=bytes([241,154,109,4,17,177,109,188])
@@ -45,6 +45,9 @@ def _pool(account):
     if any(b[o] not in (0,1) for o in (243,244,269,270) if len(b)>o):raise PoolSourceError('POOL_BOOLEAN_INVALID')
     ids={name:_key(b[o:o+32]) for name,o in [('base_mint',43),('quote_mint',75),('base_vault',139),('quote_vault',171)]}
     if len(set(ids.values()))!=4:raise PoolSourceError('POOL_ADDRESSES_INVALID')
+    # LP identity is optional and does not participate in the trading vault binding.
+    ids['lp_mint']=_key(b[107:139])
+    ids['lp_counter_raw']=str(int.from_bytes(b[203:211],'little'))
     params={}
     for name,o,size,signed in [('virtual_quote_reserves',245,16,True),('creator_fee_bps',261,8,False),('protocol_fees',271,8,False),('creator_fees',279,8,False)]:
         params[name]=str(int.from_bytes(b[o:o+size],'little',signed=signed)) if len(b)>=o+size else None
@@ -204,6 +207,33 @@ def read_pool_holder_batch(rpc, pool, addresses, min_slot):
     return slot, pool_bytes, observed, wire_hash
 
 
+def _pump_lp_address(pool, discovery, trading_addresses):
+    """Query only the exact LP PDA declared by a verified PumpSwap pool."""
+    expected, _ = find_program_address([b'pool_lp_mint', b58decode32(pool)], PROGRAM)
+    return expected if discovery['lp_mint'] == expected and expected not in trading_addresses else None
+
+
+def _pump_lp_supply(decoded, lp_address, account, pool, slot, wire_hash):
+    out = {'version': 1, 'status': 'UNVERIFIED', 'pool_address': pool,
+           'scope': 'SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK',
+           'burn_attribution': 'UNVERIFIED', 'lock_status': 'UNVERIFIED'}
+    if lp_address is None or decoded['lp_mint'] != lp_address:
+        return {**out, 'reason': 'LP_MINT_PDA_MISMATCH'}
+    if account is None:
+        return {**out, 'reason': 'LP_MINT_ACCOUNT_UNAVAILABLE'}
+    flags = set()
+    try:
+        mint = _mint(account, TOKEN_2022_PROGRAM, flags)
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return {**out, 'reason': 'LP_MINT_ACCOUNT_INVALID'}
+    counter, supply = int(decoded['lp_counter_raw']), int(mint['raw'])
+    return {**out, 'status': 'SUPPLY_OBSERVED', 'snapshot_slot': slot,
+            'response_sha256': wire_hash, 'lp_mint': lp_address, 'token_program': TOKEN_2022_PROGRAM,
+            'pool_counter_raw': str(counter), 'mint_supply_raw': str(supply),
+            'counter_minus_mint_supply_raw': str(counter - supply), 'decimals': mint['decimals'],
+            'layout_reference_blob': decoded['reference_blob']}
+
+
 def collect_pool_vault_snapshot(mint,market,rpc):
     out={'version':1,'status':'NOT_REQUESTED','source':'SOLANA_FINALIZED_RAW_ACCOUNTS','price_usd':'UNVERIFIED','liquidity_usd':'UNVERIFIED','executable_quote':'NOT_COMPUTED','indexer_snapshot_parity':'UNVERIFIED','flags':[]}
     pair=market.get('main_pair') if isinstance(market,dict) else None
@@ -219,17 +249,20 @@ def collect_pool_vault_snapshot(mint,market,rpc):
         if {ids['base_mint'],ids['quote_mint']}!={mint,pair['quote_address']}:raise PoolSourceError('POOL_PAIR_MISMATCH')
         addresses=[pool_address,ids['base_vault'],ids['quote_vault'],ids['base_mint'],ids['quote_mint']]
         if len(set(addresses))!=5:raise PoolSourceError('POOL_ADDRESSES_INVALID')
-        response=rpc.call('getMultipleAccounts',[addresses,{'encoding':'base64','commitment':'finalized','minContextSlot':discovery_slot}],ttl=30)
+        lp_address=_pump_lp_address(pool_address,discovery,addresses) if discovery['program']==PROGRAM else None
+        request_addresses=addresses+[lp_address] if lp_address else addresses
+        response=rpc.call('getMultipleAccounts',[request_addresses,{'encoding':'base64','commitment':'finalized','minContextSlot':discovery_slot}],ttl=30)
         received_at=time.time()
         slot=_slot(response)
         if slot<discovery_slot:raise PoolSourceError('SNAPSHOT_BEFORE_DISCOVERY')
         values=response.get('value')
-        if not isinstance(values,list) or len(values)!=5:raise PoolSourceError('BATCH_INCOMPLETE')
+        if not isinstance(values,list) or len(values) not in ({5,6} if lp_address else {5}):
+            raise PoolSourceError('BATCH_INCOMPLETE')
         decoded=decode_pool(values[0],pool_address)
         batch_ids={k:decoded[k] for k in ids};params=decoded['parameters']
         if batch_ids!=ids or any(decoded[k]!=discovery[k] for k in ('authority','program','protocol')):raise PoolSourceError('POOL_CHANGED_SINCE_DISCOVERY')
         flags=set()
-        base,quote=_read_vault_pair(decoded,dict(zip(addresses,values,strict=True)),flags)
+        base,quote=_read_vault_pair(decoded,dict(zip(addresses,values[:5],strict=True)),flags)
         target,other=(base,quote) if base['mint']==mint else (quote,base)
         if any(v is None for v in params.values()):flags.add('POOL_OPTIONAL_FIELDS_UNAVAILABLE')
         if params.get('virtual_quote_reserves') not in (None,'0'):flags.add('VIRTUAL_QUOTE_RESERVES_PRESENT')
@@ -237,10 +270,14 @@ def collect_pool_vault_snapshot(mint,market,rpc):
         with localcontext() as ctx:
             ctx.prec=80
             ratio=str(Decimal(other['quantity'])/Decimal(target['quantity'])) if int(target['raw']) else 'UNRESOLVED'
+        wire_hash=hashlib.sha256(json.dumps(response,sort_keys=True,separators=(',',':')).encode()).hexdigest()
         out.update(status='VAULT_BALANCE_SNAPSHOT',observed_at=received_at,snapshot_slot=slot,commitment='finalized',pool_program=decoded['program'],protocol=decoded['protocol'],vault_authority=decoded['authority'],layout_reference_blob=decoded['reference_blob'],target=target,quote=other,pool_parameters=params,flags=sorted(flags),raw_vault_quote_per_target=ratio,
                    effective_reserves=_derive_reserves(base,quote,params,mint,flags) if decoded['program']==PROGRAM else {'version':1,'status':'NOT_COMPUTED','reason':'PROTOCOL_RESERVE_MODEL_NOT_IMPLEMENTED','effective_quote_per_target':'UNRESOLVED'},
-                   response_sha256=hashlib.sha256(json.dumps(response,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
+                   response_sha256=wire_hash,
                    scope='RAW_VAULT_BALANCES_AND_DOCUMENTED_RESERVE_MODEL_NOT_MARKET_PRICE')
+        if decoded['program']==PROGRAM:
+            out['lp_supply_evidence']=_pump_lp_supply(decoded,lp_address,values[5] if len(values)==6 else None,
+                                                      pool_address,slot,wire_hash)
     except (ValueError,TypeError,KeyError,OverflowError) as exc:
         out['reason']=str(exc) if isinstance(exc,PoolSourceError) else 'ACCOUNT_RESPONSE_INVALID'
         if out['reason']=='UNSUPPORTED_POOL_PROGRAM':out['status']='UNSUPPORTED'

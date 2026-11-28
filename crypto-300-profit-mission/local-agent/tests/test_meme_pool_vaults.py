@@ -413,3 +413,85 @@ def test_full_analyzer_attaches_joint_sample_without_reopening_secondary():
     assert proof["pool_holder_same_slot"]["holder_account_count"] == 1
     assert initialized == [True]
     assert [len(params[0]) for _, params in secondary.requests] == [2, 6]
+
+
+def _exact_lp_fixture():
+    from mission_agent.meme.holder_ranks import b58decode32, find_program_address
+    lp, _ = find_program_address([b'pool_lp_mint', k(3000)], PROGRAM)
+    rpc = RPC()
+    for row in (rpc.discovery, rpc.values[0]):
+        change_data(row, lambda b: b.__setitem__(slice(107,139),b58decode32(lp)))
+    lp_mint = mint(9, P22)
+    lp_mint[36:44] = (687).to_bytes(8,'little')
+    rpc.values.append(account(P22, lp_mint))
+    return rpc, lp
+
+
+def test_pumpswap_lp_mint_and_counter_use_the_same_finalized_batch():
+    rpc, lp = _exact_lp_fixture()
+    # Discovery and finalized batch may see different counters. Use the latter.
+    change_data(rpc.discovery, lambda b: b.__setitem__(slice(203,211),(777).to_bytes(8,'little')))
+    out = collect(rpc)
+    assert out['status'] == 'VAULT_BALANCE_SNAPSHOT'
+    assert rpc.requests[1][1][0] == [POOL, BASE_VAULT, QUOTE_VAULT, MINT, QUOTE, lp]
+    assert len(rpc.requests) == 2
+    assert out['lp_supply_evidence'] == {
+        'version':1, 'status':'SUPPLY_OBSERVED', 'pool_address':POOL, 'snapshot_slot':101,
+        'scope':'SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK',
+        'burn_attribution':'UNVERIFIED', 'lock_status':'UNVERIFIED',
+        'response_sha256':out['response_sha256'], 'lp_mint':lp, 'token_program':P22,
+        'pool_counter_raw':'1000', 'mint_supply_raw':'687', 'counter_minus_mint_supply_raw':'313',
+        'decimals':9, 'layout_reference_blob':'d907b16a91f035aeb3c3182bfa0972a91bf23a86',
+    }
+    assert out['target']['raw'] == '100' and out['quote']['raw'] == '200'
+    assert out['flags'] == []  # The optional LP leg does not change trading-vault flags.
+
+
+@pytest.mark.parametrize('problem,reason',[
+    ('declared_not_pda','LP_MINT_PDA_MISMATCH'), ('rebound','LP_MINT_PDA_MISMATCH'),
+    ('null','LP_MINT_ACCOUNT_UNAVAILABLE'), ('omitted','LP_MINT_ACCOUNT_UNAVAILABLE'),
+    ('legacy_token','LP_MINT_ACCOUNT_INVALID'), ('wrong_type','LP_MINT_ACCOUNT_INVALID'),
+    ('uninitialized','LP_MINT_ACCOUNT_INVALID'),
+])
+def test_missing_or_unrelated_lp_leg_keeps_other_vault_facts(problem, reason):
+    rpc, lp = _exact_lp_fixture()
+    if problem in ('declared_not_pda','rebound'):
+        change_data(rpc.discovery if problem == 'declared_not_pda' else rpc.values[0],
+                    lambda b: b.__setitem__(slice(107,139), k(4000)))
+    if problem == 'null':
+        rpc.values[-1] = None
+    if problem in ('omitted','declared_not_pda'):
+        rpc.values.pop()
+    if problem == 'legacy_token':
+        rpc.values[-1] = account(P,mint())
+    if problem in ('wrong_type','uninitialized'):
+        offset, value = (165,2) if problem == 'wrong_type' else (45,0)
+        change_data(rpc.values[-1], lambda b: b.__setitem__(offset,value))
+    out = collect(rpc)
+    assert out['status'] == 'VAULT_BALANCE_SNAPSHOT'
+    assert out['raw_vault_quote_per_target'] == '2'
+    assert out['lp_supply_evidence']['reason'] == reason
+    assert out['lp_supply_evidence']['status'] == 'UNVERIFIED'
+    assert 'lp_mint' not in out['lp_supply_evidence']
+    if problem == 'declared_not_pda':
+        assert rpc.requests[1][1][0] == [POOL, BASE_VAULT, QUOTE_VAULT, MINT, QUOTE]
+    else:
+        assert rpc.requests[1][1][0][-1] == lp
+
+
+def test_supply_difference_stays_signed_and_is_never_a_burn_percentage():
+    rpc, _ = _exact_lp_fixture()
+    change_data(rpc.values[-1], lambda b: b.__setitem__(slice(36,44),(1300).to_bytes(8,'little')))
+    out = collect(rpc)['lp_supply_evidence']
+    assert out['counter_minus_mint_supply_raw'] == '-300'
+    assert out['burn_attribution'] == out['lock_status'] == 'UNVERIFIED'
+    assert not any('percent' in k for k in out)
+
+
+def test_pumpswap_lp_pda_matches_upstream_documented_pool():
+    from mission_agent.meme.pool_vaults import _pump_lp_address
+    # Pump's PUMP_SWAP_README.md public Pool example; not a live RPC snapshot.
+    public_pool = 'GseMAnNDvntR5uFePZ51yZBXzNSn7GdFPkfHwfr6d77J'
+    public_lp = '6dpnPD6UWDw5hbJEuPQwnCCMba1JYwHANKuL6GQ6otAH'
+    assert _pump_lp_address(public_pool, {'lp_mint':public_lp}, {public_pool}) == public_lp
+    assert _pump_lp_address(public_pool, {'lp_mint':public_lp}, {public_pool,public_lp}) is None
