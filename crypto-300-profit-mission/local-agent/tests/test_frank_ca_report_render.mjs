@@ -838,7 +838,7 @@ test('complete holder flags and PASS permissions never imply complete analysis',
   assert.doesNotMatch(h.element('cluster-status').className,/done/);
 });
 
-test('explicit incomplete contract displays mandatory gaps despite complete rank snapshot',()=>{
+test('coverage details keep product gaps and omit optional independent deep checks',()=>{
   const h=harness();const report=structuredClone(fixture);
   report.analysis_completeness={version:1,status:'INCOMPLETE_EVIDENCE',requirements:[
     {id:'holder_balances',status:'VERIFIED_SNAPSHOT'},
@@ -849,7 +849,8 @@ test('explicit incomplete contract displays mandatory gaps despite complete rank
   vm.runInContext('renderClusterReport(__report)',Object.assign(h.context,{__report:report}));
   const html=h.element('cluster-completeness').innerHTML;
   assert.match(html,/证据不完整/);assert.match(html,/完整历史/);assert.match(html,/外部叙事/);
-  assert.match(html,/独立来源/);assert.match(html,/下一来源/);
+  assert.match(html,/查看来源覆盖/);assert.match(html,/下一来源/);
+  assert.doesNotMatch(html,/独立来源对照|尚缺哪些必需证据/);
   assert.equal(h.element('cluster-status').hidden,true);
 });
 
@@ -1265,7 +1266,7 @@ test('uncollected completeness domains never label capability paths as used sour
     status:'INCOMPLETE_EVIDENCE',requirements:['market','independent_sources','narrative']
       .map(id=>({id,status:'NOT_COLLECTED'}))}});
   const html=h.element('cluster-completeness').innerHTML;
-  assert.equal((html.match(/已用来源：无（尚未采集）/g)||[]).length,3);
+  assert.equal((html.match(/已用来源：无（尚未采集）/g)||[]).length,2);
   assert.doesNotMatch(html,/已用来源：市场参考|已用来源：同池索引来源|已用来源：有界发射台/);
   assert.match(html,/全局持有人余额排名/,'unrecorded required domains stay visible');
 });

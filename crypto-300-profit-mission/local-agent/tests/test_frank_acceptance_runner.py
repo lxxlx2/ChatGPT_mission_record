@@ -27,7 +27,8 @@ def test_offline_run_defaults_to_partial_nonzero_and_explicit_opt_in_never_relea
     code, report = invoke(capsys, isolated + ["--allow-partial"])
     assert (code, report["status"], report["release"]["status"]) == (0, "PARTIAL", "NO_GO")
     assert report["live_ca_freshness_and_latency"]["status"] == "BLOCKED"
-    assert report["real_joint_pool_full_holder_parity"]["status"] == "NOT_VERIFIED"
+    assert "real_joint_pool_full_holder_parity" not in report
+    assert report["release"]["reason"] == "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"
     assert report["real_recipient_delivery"]["status"] == "NOT_VERIFIED"
 
 

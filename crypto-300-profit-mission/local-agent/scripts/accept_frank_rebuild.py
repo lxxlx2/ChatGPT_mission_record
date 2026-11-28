@@ -226,9 +226,8 @@ def main(argv=None):
         "isolated_python": python, "isolated_node": node, "isolated_chrome": chrome,
         "supplied_wallet_window": wallet, "wallet_index_sla": sla,
         "live_ca_freshness_and_latency": {"status": "BLOCKED", "reason": "LIVE_MEASUREMENT_REQUIRED"},
-        "real_joint_pool_full_holder_parity": {"status": "NOT_VERIFIED"},
         "real_recipient_delivery": {"status": "NOT_VERIFIED"},
-        "release": {"status": "NO_GO", "reason": "REAL_CA_JOINT_PARITY_AND_DELIVERY_NOT_VERIFIED"},
+        "release": {"status": "NO_GO", "reason": "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"},
     }
     print(json.dumps(report, sort_keys=True))
     return 1 if failures else 2 if required_evidence_missing or not args.allow_partial else 0

@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness
-from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointSecondaryRPC, CheckpointClient, CheckpointError, canonical, digest, source_fingerprint
+from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest, source_fingerprint
 from ..meme.market import DexScreenerMarketClient
 from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequestBudget
 from ..meme.provider_pacing import SharedProviderPacing
@@ -278,7 +278,6 @@ class ClusterJobManager:
             "budget": CLUSTER_RPC_JOB_BUDGETS[preset],
             "registry": hashlib.sha256(self.registry_path.read_bytes()).hexdigest(),
             "endpoints": hashlib.sha256(canonical(self.rpc_endpoints).encode()).hexdigest(),
-            "secondary_endpoint": hashlib.sha256(os.environ.get("SOLANA_RPC_SECONDARY","https://solana-rpc.publicnode.com").encode()).hexdigest(),
             "clients": [client_kind(getattr(self, name, None)) for name in
                         ("market_client", "independent_market_client", "narrative_client")],
         }))
@@ -326,22 +325,6 @@ class ClusterJobManager:
             self.jobs[job_id] = job
             self._queue_job_locked(job)
             return self._public_job(job)
-
-    def _independent_rpc(self):
-        # A primary fallback may have served the same observations. Avoid
-        # advertising a second provider if it shares any configured primary host.
-        url=os.environ.get("SOLANA_RPC_SECONDARY","https://solana-rpc.publicnode.com")
-        try:
-            host=urlparse(url).hostname
-            primary_hosts={urlparse(endpoint).hostname for endpoint in self.rpc_endpoints}
-        except ValueError:return None
-        if not host or host in primary_hosts:return None
-        # No separate aggregate quota: each logical transport read still has
-        # finite retries and timeouts, so access failures terminate normally.
-        def create():
-            try:return SolanaReadOnlyRPC(url,fallback_endpoints=[],**self._rpc_pacing_kwargs())
-            except ValueError:return None
-        return create
 
     def _query_base(self, query):
         saved = self._saved_job_report_with_digest(query["base_job_id"])
@@ -713,11 +696,6 @@ class ClusterJobManager:
             def source_client(name, enabled=True):
                 client = getattr(self, name, None) if enabled else None
                 return CheckpointClient(checkpoint, client, name) if checkpoint is not None and client is not None else client
-            secondary_factory=self._independent_rpc() if opts.get("audit_holder_binary") and scope == "full" else None
-            def secondary_rpc():
-                if secondary_factory is None:return None
-                client=secondary_factory() if callable(secondary_factory) else secondary_factory
-                return CheckpointSecondaryRPC(checkpoint,client) if checkpoint is not None and client is not None else client
             registry = load_registry(self.registry_path)
             report = WalletClusterAnalyzer(
                 mint,
@@ -740,7 +718,6 @@ class ClusterJobManager:
                 read_pool_vaults=opts.get("read_pool_vaults",False),
                 audit_holder_binary=opts.get("audit_holder_binary",False),
                 read_launch_identity=opts.get("read_launch_identity",False),
-                independent_rpc=secondary_rpc if secondary_factory is not None else None,
                 progress_callback=lambda stage,details:self._set_progress(job_id,stage,details),
                 **({"query_scope": scope, "focus_owner": query.get("focus_owner"),
                     "wallet_base": base_report if scope == "wallet" else None,

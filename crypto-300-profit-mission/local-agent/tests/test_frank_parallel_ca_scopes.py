@@ -60,6 +60,10 @@ class IndependentScopesTests(unittest.TestCase):
 
             def analyze(self):
                 scope = self.kwargs.get("query_scope", "full")
+                if scope == "full":
+                    assert self.kwargs.get("enumerate_holder_ranks") is True
+                    assert self.kwargs.get("read_pool_vaults") is True
+                    assert self.kwargs.get("independent_rpc") is None
                 self.kwargs["rpc"].call("getTokenSupply", [self.mint])
                 if scope == "full" and self.mint == MINT_A:
                     full_entered.set()

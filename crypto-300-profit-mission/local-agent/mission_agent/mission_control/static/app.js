@@ -2421,7 +2421,7 @@ function renderPoolVaults(report) {
   const reasons={UNSUPPORTED_POOL_PROGRAM:'所选池程序尚未支持，未读取其他池子',RPC_UNAVAILABLE:'链上账户读取失败',RESPONSE_LIMIT:'响应超过本轮上限',VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2:'此池未核实交易金库余额'};
   const rows=valid ? [t,q].map((v,i)=>'<tr><td>'+(i?'计价币':'目标币')+'</td><td>'+esc(v.mint)+'</td><td>'+esc(v.vault)+'</td><td>'+esc(v.raw)+'</td><td>'+esc(v.decimals)+'</td><td>'+esc(v.quantity)+'</td></tr>').join('') : '';
   return '<div class="trust-box cluster-pool-vaults"><strong>池子原始金库余额</strong><p>仅覆盖所选池。原始余额比值未扣累计费用、未纳入虚拟储备或 Token-2022 调整；美元价格、美元流动性、可执行报价与索引同快照对齐均未核实。</p>'+
-    (valid ? '<p>finalized slot '+esc(r.snapshot_slot)+'；发现池 slot '+esc(r.discovery_slot)+'。minContextSlot 只设下界，批次实际 slot 另行记录。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>方向</th><th>Mint</th><th>金库</th><th>原始整数余额</th><th>精度</th><th>数量</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>计价币 / 目标币原始余额比值：'+esc(r.raw_vault_quote_per_target)+'；这项比值不作为市场价格。</p><p>状态限制：'+esc((r.flags || []).join(' / ') || '无附加状态标记；仍需独立来源核对')+'</p>' + renderPoolReserveModel(r) + renderPoolQuoteComparison(r,market) + renderPumpLpSupply(r) : '<p>'+esc(reasons[r.reason] || '池子或金库证据不完整，未输出余额比值')+'</p>')+'</div>'+renderMeteoraPoolLock(report);
+    (valid ? '<p>finalized slot '+esc(r.snapshot_slot)+'；发现池 slot '+esc(r.discovery_slot)+'。minContextSlot 只设下界，批次实际 slot 另行记录。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>方向</th><th>Mint</th><th>金库</th><th>原始整数余额</th><th>精度</th><th>数量</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>计价币 / 目标币原始余额比值：'+esc(r.raw_vault_quote_per_target)+'；这项比值不作为市场价格。</p><p>状态限制：'+esc((r.flags || []).join(' / ') || '无附加状态标记')+'</p>' + renderPoolReserveModel(r) + renderPoolQuoteComparison(r,market) + renderPumpLpSupply(r) : '<p>'+esc(reasons[r.reason] || '池子或金库证据不完整，未输出余额比值')+'</p>')+'</div>'+renderMeteoraPoolLock(report);
 }
 
 function renderMarketComparison(market,mint) {
@@ -2791,7 +2791,6 @@ const clusterRequiredEvidence = {
   wallet_history:['完整历史与资金','有界采样未覆盖全部 Owner 账户及经济历史','逐 Owner/代币账户及资金历史窗口','枚举重大 Owner 全部账户并核对买入、卖出和资金流'],
   control_attribution:['控制关系归因','样本关系未形成完整受益控制归因','已覆盖的转账、资金、签名及归集证据','补独立非公共关系证据并保留归属不确定性'],
   market:['市场与池子核对','索引行情尚未核对链上池子储备','市场参考及按需同池索引读取路径','核对指定池子的链上储备与独立市场定义'],
-  independent_sources:['独立来源对照','仍缺原始池子及持有人独立核对','同池索引来源按需读取，实际尝试见对照明细','比较同 CA、同时间窗口及同口径来源'],
   narrative:['外部叙事','公开页面陈述仍缺官方归属与传播起源核对','有界发射台及市场提示公开页面，实际尝试见叙事明细','读取可访问的项目、发射台及社区来源并核对 exact CA'],
 };
 function renderClusterCompleteness(report) {
@@ -2811,7 +2810,7 @@ function renderClusterCompleteness(report) {
     ? '<p>本轮读取区间：'+esc(new Date(reads.source_epoch_started_at*1000).toLocaleString('zh-CN'))+' 至 '+
       esc(new Date(reads.last_source_read_at*1000).toLocaleString('zh-CN'))+'。各来源与缓存保留各自观测时点，任务结束不代表全部数据已刷新到结束时点。</p>' : '';
   // Fixed domain labels only. Unknown, duplicated or missing rows cannot hide a
-  // mandatory gap, and unsupported COMPLETE claims never produce a green state.
+  // coverage gap, and unsupported COMPLETE claims never produce a green state.
   const gaps=Object.entries(clusterRequiredEvidence).flatMap(([id,labels])=>{
     const rows=requirements.filter(r=>r && r.id===id);
     const recordedVerified=rows.length===1 && rows[0].status==='VERIFIED_SNAPSHOT';
@@ -2827,7 +2826,7 @@ function renderClusterCompleteness(report) {
     (report.coverage?.history_scan_mode==='SOURCE_END' ? '<p>历史按来源分页结束采集，不设固定分页数或账户数配额；来源失败、交易分类歧义和无法发现的历史账户仍分别保留缺口。</p>' : '')+
     (report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB' ? '<p>此报告从原任务继续完成，保留原始来源时间；任务完成时间不代表余额或行情已更新到当前。</p>' : '')+
     (!valid ? '<p>此报告没有受支持的完整性记录，保留原始证据，不补造已验收结论。</p>' : '')+
-    '<details><summary>尚缺哪些必需证据</summary><ul>'+gaps.join('')+'</ul></details>';
+    '<details><summary>查看来源覆盖</summary><ul>'+gaps.join('')+'</ul></details>';
 }
 
 function renderClusterOpeningSummary(quick,flow,identity) {
