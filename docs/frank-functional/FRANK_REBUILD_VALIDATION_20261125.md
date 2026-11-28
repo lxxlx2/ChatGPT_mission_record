@@ -389,3 +389,45 @@ PYTEST
 另在候选上执行已有的 `solscan-check.py`，禁外连回放同一冻结的独立两日来源和 437 份原件。11 笔已核买入仍均能在实际买入页读取入口找回，摘要 SHA-256 与既有证据相同，为 `9346841fd8d7817ea7ffb3c097eea60ef90f188bbfca59d223dab741ed6df5e2`。这两个旧窗口没有扩大本轮真实漏报分母。冻结旧 SQLite 恢复副本的汇总 SHA-256 为 `8a4ca5b7399facdb3deae177f6854a9fe2e45d60b08b935dc7c02f998116c578`。
 
 只读请求现有 8766 的 `/static/app.js` 并与 Git 对照，SHA-256 `89eecdfc40e78741d106f319fdc6bc647798be4d002c3d7277f6482e5810bf94` 匹配旧源码 `fd06df4fbbc25721e0a87a3721571f0dc34cca75`。本轮没有切换 8766，没有启动运行服务或发送通知。
+
+## 2026-11-28 新 CA 实源、钱包窗口和 Gmail 送达
+
+本轮 Mac 实测入口固定在 `6ca06eddfe0a6ed2cf712ab0fb11ef3420dbb1ed`，产品源码与 `b2e602ef201b21d7b1b77486df17fe5454d1f57f` 一致。通过 Chrome 读取现有 Alchemy 控制台，显示 Free、月限额 3,000 万 CU，已用 18,432,644 CU。主请求只用现有 Alchemy；独立对照使用仓库已有的 PublicNode。抓取和通知均写入隔离目录。CA 浏览器桥使用 Unix socket，没有新增 TCP 监听。
+
+### 本轮钱包和 Gmail
+
+- 11 月 21 日和 22 日 UTC 整日由 Mac Chrome 在 Solscan 分别读取 4 页和 3 页，验证终页，独立签名集合分别为 123 和 98。与冻结 Scanner 逐笔匹配，221 份原件的身份、槽位、时间和摘要全部匹配。11 月 21 日独立活动有 1 笔合格 Meme 买入、1 笔卖出，候选买入记录为 1/1、额外 0，精确 Mint 及收到的数量一致。该笔历史检测耗时 28.906 秒，入库 29.245 秒。11 月 22 日候选回放为 52 笔建账户、46 笔被动转入，未出现买入。两日联合脱敏证据 SHA-256 为 `82f67eadcd5a28980a41a33c5d09fb5b1fc056e7fff78ccdccbd818e28688091`。
+- 11 月 27 日 UTC 整日，PublicNode 返回一页 167 条 finalized 记录，覆盖 11 月 26 日 21:45:08 到 11 月 28 日 13:36:48。从完整日期范围取出 120 笔，Scanner 冻结副本也有 120 笔，缺漏、多记和槽／时间差均为 0。42 笔链上失败均匹配，签名集 SHA-256 为 `a59114fac812e188d23f334051a68ce7ada783906ef7e0b84f02bd2304b9386e`，原始页 SHA-256 为 `1e82c49ffdea872f5de95c338b7265b0f46e280dcbafcb196942aeb42dd4a86d`。该来源向前分页为空，不能独立覆盖 11 月 22 日。
+- 11 月 27 日回放使用候选 `reconcile_snapshot` 与只读 SQLite Backup，检测、入库、模型消费各 120 笔匹配；42 笔失败分类匹配，其他成功记录的经济分类在该参考文件中未设期望。观察中的检测、入库 P95 都是 30.225 秒，样本来自当前运行 Scanner 的冻结账本。原账本未写入。唯一一笔本地分类待核交易另从独立 RPC 读取同一槽位原件，目标钱包未签名、仅有一项代币增加，不能作为 Frank 主动买入。该原件 SHA-256 为 `e0e80a3858cc662ddb2d4303c79dab07d7cc2d35cf22f282179fc7da20341af5`。
+- 候选 `GmailOutbox` 通过既有 OAuth，用临时账本唯一 TEST 身份向当前账号自身发送一封明确标注的测试邮件。Gmail API 发出请求 1 次，发件箱和收件箱各匹配 1 封。核实 MIME、标识和内容摘要。只改隔离账本模拟恢复，回读同一封邮件，发送 0 次。脱敏结果 SHA-256 `5cdc624ad36b32c8c233b82f22d3b786d844daa67a14a6eeb259ab4488ca2e81`，回执 SHA-256 `10cd3239e392aeac1f20acaf17a013c63c3c5211b778b362dc6c98d0af53d93d`。这是候选 Gmail 通道的实收验收，链上自然发生合格买入直到收件的生产时延仍待核。
+
+
+### 2026-11-29 最新候选的两枚新 CA
+
+在干净 Git 检出 `93142f511ae8cdd4613720b4d395ca14bd057ac1` 上，以 Mac Google Chrome `158.0.8127.38` 打开候选 Dashboard。选择两个此前未在可查完成报告中出现的新地址，各提交一次概览和一次 `standard` 完整尽调。浏览器走真实 Handler、来源和报告持久化。按精确 CA、任务 ID、范围读回两份完成报告，页面脚本异常 0。试验没有增设时间或总请求上限，报告分别有 7 和 4 个历史窗口翻到来源空页。窗口结束仅覆盖已查询地址。
+
+| 新 CA | Chrome 读回概览 | Chrome 完整报告 | 已知账户二源读数 | 全量持有人 |
+| --- | ---: | ---: | --- | --- |
+| `RpE4SdtT9SZVAjg5Q9PP5irXDim2GHg4keeGCWfpump` | 4.918 秒 | 287.117 秒，302 次主任务 wire 尝试 | 7/7，同槽 475060047。两个现有行情来源绑定同一池。 | 主来源 `getProgramAccounts` 返回 HTTP 429。 |
+| `DgeJKpHrV9SbQCRqSu9EsJeH5BijbgPxtvYhnCCepump` | 4.870 秒 | 90.567 秒，31 次主任务 wire 尝试 | 5/5，相差 2 槽。两个现有行情来源绑定同一池。 | 主来源 `getProgramAccounts` 返回 HTTP 429。 |
+
+两份完整报告是 `DONE`，覆盖评估均为 `INCOMPLETE_EVIDENCE`。报告原件 SHA-256 分别为 `70af725df208d75c3d98cd20359c982709e6b064a19bea20550b0409350a669b` 和 `59f1e08d11e7379045bc7f1c110d9b31e57bed3a973bb4e23ec0ca1ab5552e93`。浏览器、报告及检查点的脱敏汇总 SHA-256 为 `f204e4d4e0cbefa04e437525be71ec9d8b0d13830e1c2ba2cf88f87fe57854d9`。还在 11 月 28 日旧候选上以三个不同样本完成实源概览。其中一个旧版深查曾中断，按原 SHA 和同一 ID 续跑并保留检查点。最新候选的两份完整工作流结束后关闭了那套旧版隔离试验。实际首屏时间属于当前隔离 Chrome 和来源观察，不作为长期 SLA。
+
+在另外一个新 Mint 上用同一已配置免费接入核查枚举替代。Alchemy 分页 `getProgramAccountsV2` 实际返回 HTTP 400／RPC `-32600`，响应明确表示免费档不可用。现有 PublicNode 的带 Mint 索引过滤 `getProgramAccounts` 实际返回 HTTP 403／RPC `-32602`，要求个人令牌。两份返回原件摘要为 `82504cf970a020046315150bfaecf3cfb326051a3de2f8e4557f451292cd32c9` 和 `5f1f1e692c3fcd7be98c2224b83eef807cf976516255d1e500882a20176c4345`。当前配置未发现该个人令牌。保持原有免费方案，不增加提供商或改计费。 [Alchemy 分页方法说明](https://www.alchemy.com/docs/chains/solana/solana-api-endpoints/get-program-accounts-v-2)
+
+### 固定 SHA 复验和本机发布结论
+
+在干净检出的 `crypto-300-profit-mission/local-agent` 中运行，Playwright 使用本机既有安装，`SNAP` 和 `REF` 分别指向上述 11 月 27 日的冻结 SQLite 与独立输入：
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with playwright --with numpy \
+  python -B -m scripts.accept_frank_rebuild \
+  --source-sha 93142f511ae8cdd4613720b4d395ca14bd057ac1 --chrome \
+  --snapshot "$SNAP" --snapshot-sha256 b0dc3b1931d649afd3996da13cc3a16318bfe35d9e2267db3cdf5546e7485399 \
+  --reference "$REF" --reference-sha256 c4d2d41d7502d4dddd1459581bc80d6e533d257c9afb321cbc39e6f4a557d1f6 \
+  --scanner-source-id alchemy_scanner --require-wallet-window
+```
+
+Python **633 通过**，Node **230 通过**，3 段 Mac Chrome **通过**。常规 Python 排除 1 项 Chrome 专用测试，在相应阶段单独通过。JSON 摘要 SHA-256 为 `75ea37790c0a87a29fba7d8df78353dca2315eeae0cd68c41d7185e6e9b0640f`，退出码 2。11 月 27 日的 120 条输入独立提供签名和槽，42 项失败分类有期望；整窗口没有独立成功经济分类和通知期望。11 月 21 日的独立正例另用 Solscan 原件及候选买入读入口核对，不能补到没有独立槽位的 Solscan 其余行。Gmail 层从 11 月 28 日受验 commit 至最新 commit 没有源码差异。唯一真实 Gmail 自测回执继续适用于未变化的 Gmail 代码路径。
+
+**结论 PARTIAL，8766 NO_GO。** 钱包签名独立核对 341/341，已观察的合格买入 1/1。候选 Gmail 自发自收通过。两枚新 CA 完整工作流完成，免费双源仍缺全量持有人与原始池同槽。另有选定钱包的历史 ATA 补查上限和自然触发到收件 SLA 尚无完整验收证据。只读核对 8766 实际静态资源，继续匹配 `fd06df4fbbc25721e0a87a3721571f0dc34cca75`。没有切换现有端口或服务。
