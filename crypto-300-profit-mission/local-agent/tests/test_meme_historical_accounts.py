@@ -167,24 +167,31 @@ def test_closed_ata_address_can_reopen_without_implying_current_closure():
     assert not bind_ata(reopened,address,sig='reopen',slot=101)['positive_owner_delta']
 
 
-def test_focused_ata_window_stays_at_two_pages_even_when_other_history_exhausts(monkeypatch):
+def test_focused_standard_ata_pages_through_source_end(monkeypatch):
     from mission_agent.meme.cluster import WalletClusterAnalyzer
-    close_sig='8'*64;buy_sig='9'*64;other_sig='7'*64
-    address,closed=ata_fixture(slot=102,sig=close_sig,close=True)
+    close_sig='8'*64;buy_sig='9'*64;other_sig='7'*64;older_sig='6'*64
+    address,closed=ata_fixture(slot=103,sig=close_sig,close=True)
     _,bought=ata_fixture(slot=100,sig=buy_sig)
-    _,passive=ata_fixture(slot=101,sig=other_sig)
-    passive['transaction']['message']['accountKeys'][0]['signer']=False
+    _,passive=ata_fixture(slot=102,sig=other_sig)
+    _,older=ata_fixture(slot=101,sig=older_sig)
+    for value in (passive,older): value['transaction']['message']['accountKeys'][0]['signer']=False
     class RPC:
         def __init__(self):self.pages=0
         def call(self,method,params,ttl=0):
             if method=='getSignaturesForAddress':
                 self.pages+=1
                 assert params[0]==address and params[1]['limit']==25
-                assert self.pages<=2
-                if self.pages==1:return [{'signature':close_sig,'slot':102},{'signature':other_sig,'slot':101}]
-                assert params[1]['before']==other_sig
-                return [{'signature':buy_sig,'slot':100}]
-            return {buy_sig:bought,close_sig:closed,other_sig:passive}[params[0]]
+                assert self.pages<=4
+                if self.pages==1:return [{'signature':close_sig,'slot':103},{'signature':other_sig,'slot':102}]
+                if self.pages==2:
+                    assert params[1]['before']==other_sig
+                    return [{'signature':older_sig,'slot':101}]
+                if self.pages==3:
+                    assert params[1]['before']==older_sig
+                    return [{'signature':buy_sig,'slot':100}]
+                assert params[1]['before']==buy_sig
+                return []
+            return {buy_sig:bought,close_sig:closed,other_sig:passive,older_sig:older}[params[0]]
     def classify(sig,transaction,owner):
         assert sig==buy_sig and owner==OWNER
         return {'classification':'ACTIVE_TRADE','trade':{'mint':MINT,'direction':'BUY'}}
@@ -193,8 +200,9 @@ def test_focused_ata_window_stays_at_two_pages_even_when_other_history_exhausts(
     rpc=RPC()
     a=WalletClusterAnalyzer(MINT,rpc=rpc,exhaust_history=True)
     out=a._scan_canonical_ata_window(OWNER,P)
-    assert out['pages']==2 and out['stop_reason']=='PAGE_LIMIT'
-    assert out['history_complete'] is False and out['bound_transactions']==3
+    assert out['pages']==4 and out['stop_reason']=='PROVIDER_EMPTY_PAGE'
+    assert out['scope']=='ONE_DERIVED_ATA_SOURCE_WINDOW_NOT_LIFETIME'
+    assert out['history_complete'] is False and out['bound_transactions']==4
     assert out['earliest_observed_buy']['signature']==buy_sig and out['observed_close']['signature']==close_sig
     assert not a.trades and not a.edges
 

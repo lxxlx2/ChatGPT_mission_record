@@ -197,9 +197,8 @@ class ClusterJobManager:
         self.rpc_endpoints=list(dict.fromkeys(self.rpc_endpoints))
         self.rpc_endpoint=self.rpc_endpoints[0]
         self.market_client=DexScreenerMarketClient()
-        # Constructor-only staging opt-in. The production Dashboard still uses
-        # the existing serial scheduler until measured acceptance.
-        # Browser series GETs overlap the report worker even in serial mode.
+        # Series and overview share the same provider allowance even while a
+        # full report or a wallet detail is running.
         gecko_budget = GeckoTerminalRequestBudget()
         self.ca_market_series=CAMarketSeries(request_budget=gecko_budget)
         self.independent_market_client=GeckoTerminalMarketClient(request_budget=gecko_budget)
@@ -992,7 +991,7 @@ class DashboardState:
         self.control_db = self.control_root / "mission-control.sqlite"
         self.notification_audit = FrankNotificationAudit(self.frank.database, self.control_db, self.control_root)
         self.control_health = self.control_root / "mission-control-health.json"
-        self.cluster_jobs = ClusterJobManager(self.control_root, production_root)
+        self.cluster_jobs = ClusterJobManager(self.control_root, production_root, parallel_ca_scopes=True)
         code_sha = os.environ.get("FRANK_DASHBOARD_SOURCE_SHA", "UNPINNED")
         if not re.fullmatch(r"[a-f0-9]{40}", code_sha):
             code_sha = "UNPINNED"

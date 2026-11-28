@@ -497,10 +497,34 @@ test('editing CA while POST awaits receipt cannot mislabel its acknowledged job'
   h.element('cluster-mint').value=mint;h.element('cluster-preset').value='quick';
   const submitting=h.element('cluster-form').listeners.get('submit')({preventDefault(){}});
   h.element('cluster-mint').value=pendingMint;
+  h.element('cluster-mint').listeners.get('input')();
   ack.resolve({ok:true,status:202,json:async()=>({job_id:jobId,mint,query_scope:'overview'})});
   await submitting;await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(h.element('cluster-mint').value,mint);
+  assert.equal(h.element('cluster-mint').value,pendingMint);
+  assert.equal(h.element('cluster-recovery').hidden,false);
+  assert.equal(h.element('cluster-submit').disabled,false);
+  assert.equal(h.requests.filter(x=>x.url.startsWith('/api/cluster-analysis?')).length,0);
   assert.equal(JSON.parse(h.store.get(pendingKey)).mint,mint);
+});
+
+test('editing the CA hides its old cards, preserves the job, and discards a late result',async()=>{
+  const h=harness(), report=deferred();
+  await finish(h,jobId,'FIRST_CA');
+  h.context.clusterSetJob(jobId,mint);
+  h.setResponse(async url=>url.startsWith('/api/cluster-latest?')?report.promise:
+    {ok:true,status:200,json:async()=>({job_id:jobId,mint,status:'DONE'})});
+  const polling=h.context.pollClusterJob(jobId);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(h.requests.at(-1).url.startsWith('/api/cluster-latest?'));
+  h.element('cluster-mint').value=pendingMint;
+  h.element('cluster-mint').listeners.get('input')();
+  report.resolve({ok:true,status:200,json:async()=>({...fixture,ca_job_id:jobId})});
+  await polling;
+  assert.equal(h.element('cluster-result').hidden,true);
+  assert.equal(h.element('cluster-preview').hidden,true);
+  assert.equal(h.element('cluster-recovery').hidden,false);
+  assert.equal(JSON.parse(h.store.get(pendingKey)).id,jobId);
+  assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
 });
 
 test('editing CA during historical GET still exposes the paused pending task',async()=>{
@@ -2394,6 +2418,9 @@ test('focused wallet ATA evidence shows bounded history with closure and never l
   assert.match(html,/最早核实的买入所在 slot：101/);
   assert.match(html,/slot 104 的交易结束时已关闭，不能判断现在是否关闭/);
   assert.match(html,/不能确定终身首买/);
+  out.wallet_detail.canonical_ata_history={...evidence,scope:'ONE_DERIVED_ATA_SOURCE_WINDOW_NOT_LIFETIME',
+    pages:4,bound_transactions:52,stop_reason:'PROVIDER_EMPTY_PAGE'};
+  assert.match(h.context.renderCanonicalAtaHistory(out),/核对 4 页；可绑定交易 52/);
   for (const bad of [{owner:'7'.repeat(32)},{mint:owner},{token_program:'other'},{pages:3},{history_complete:true}]) {
     out.wallet_detail.canonical_ata_history={...evidence,...bad};
     assert.equal(h.context.renderCanonicalAtaHistory(out),'');

@@ -1434,7 +1434,7 @@ class WalletClusterAnalyzer:
         if type(page_size) is not int or not 1<=page_size<=1000:raise ValueError("HISTORY_PAGE_SIZE_INVALID")
         if self.exhaust_history and phase=='funding' and getattr(self.rpc,'supports_transaction_batches',False):page_size=1000
         if type(max_pages) is not int or not 1<=max_pages<=8:raise ValueError("HISTORY_PAGE_BOUND_INVALID")
-        exhaust=self.exhaust_history and phase!='ata_history'
+        exhaust=self.exhaust_history
         key=self._history_window_key(holder,address,before,phase)
         previous=self._history_streams.get(key) if exhaust else None
         if previous is not None:
@@ -1501,10 +1501,10 @@ class WalletClusterAnalyzer:
                     known_slots and state["oldest_slot"] is not None and known_slots[0]>state["oldest_slot"]
                 ):
                     fail("SOURCE_PAGE_CONFLICT");return
-                if exhaust and phase in {'holder','funding'} and getattr(self.rpc,'supports_transaction_batches',False):
+                if exhaust and phase in {'holder','funding','ata_history'} and getattr(self.rpc,'supports_transaction_batches',False):
                     # Batch only the ordinary transaction reads the consumer will
                     # actually issue. Preserve its order and existing page cursor.
-                    signatures=[row['signature'] for row in fresh if phase=='funding'
+                    signatures=[row['signature'] for row in fresh if phase!='holder'
                                 or (holder.owner,row['signature']) not in self._classified_holder_transactions]
                     if signatures:self.rpc.prefetch_transactions(signatures,ttl=3650*86400)
                 yield from fresh
@@ -1531,7 +1531,9 @@ class WalletClusterAnalyzer:
         if not address:return None
         if address in self._owner_history_candidates.get(owner,{}):return None
         candidate=Holder(address,owner,0,self._history_decimals,'UNRESOLVED','CANONICAL_ATA_CANDIDATE')
-        evidence={'version':1,'scope':'ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME',
+        scope=('ONE_DERIVED_ATA_SOURCE_WINDOW_NOT_LIFETIME' if self.exhaust_history else
+               'ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME')
+        evidence={'version':1,'scope':scope,
                   'owner':owner,'mint':self.mint,'address':address,'token_program':program,
                   'bound_transactions':0,'unverified_transactions':0,'unrelated_metadata_gaps':0,'classification_gaps':0,
                   'history_complete':False}

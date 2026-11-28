@@ -244,6 +244,7 @@ document.addEventListener('click', (event) => {
   if (clusterButton) {
     const mint=clusterButton.dataset.clusterCa;
     $('cluster-mint').value=mint;
+    clusterHandleMintChange();
     setView('cluster');
     $('cluster-mint').focus();
     showToast('已带入 CA，可直接开始查询');
@@ -2888,13 +2889,16 @@ function clusterWalletButton(report,owner) {
 function renderCanonicalAtaHistory(report) {
   const detail=report.wallet_detail, e=detail?.canonical_ata_history;
   const programs=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
-  if (!e || e.version!==1 || e.scope!=='ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME' || e.history_complete!==false ||
+  const bounded=e?.scope==='ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME';
+  const sourceWindow=e?.scope==='ONE_DERIVED_ATA_SOURCE_WINDOW_NOT_LIFETIME';
+  if (!e || e.version!==1 || (!bounded && !sourceWindow) || e.history_complete!==false ||
       e.owner!==report.focus_owner || e.owner!==detail.owner || e.mint!==report.mint ||
       ![e.owner,e.mint,e.address].every(seriesAddress) || new Set([e.owner,e.mint,e.address]).size!==3 ||
       !programs.includes(e.token_program) || e.token_program!==report.token_profile?.program_id ||
-      !Number.isInteger(e.pages) || e.pages<1 || e.pages>2 ||
+      !Number.isSafeInteger(e.pages) || e.pages<1 ||
       !['bound_transactions','unverified_transactions','classification_gaps','unrelated_metadata_gaps'].every(k=>Number.isSafeInteger(e[k]) && e[k]>=0) ||
-      e.bound_transactions+e.unverified_transactions>50 || e.classification_gaps>e.bound_transactions) return '';
+      (bounded && (e.pages>2 || e.bound_transactions+e.unverified_transactions>50)) ||
+      e.classification_gaps>e.bound_transactions) return '';
   const reasons={PAGE_LIMIT:'到达本轮页数上限',PROVIDER_EMPTY_PAGE:'来源返回空页，不代表完整历史',SOURCE_UNAVAILABLE:'来源不可用',
     CURSOR_STALLED:'分页未能继续',SOURCE_PAGE_CONFLICT:'来源分页结果不一致',MALFORMED_SIGNATURE_PAGE:'来源签名页无法核实'};
   const txBound=x=>e.bound_transactions>0 && x && Number.isSafeInteger(x.slot) && x.slot>0 &&
@@ -2904,7 +2908,7 @@ function renderCanonicalAtaHistory(report) {
   const line=hasBuy ? '<p>本次补查中最早核实的买入所在 slot：'+esc(buy.slot)+
     (Array.isArray(buy.same_slot_buy_signatures) ? '；同槽交易顺序未核实。' :
     '。 <a href="https://solscan.io/tx/'+encodeURIComponent(buy.signature)+'" target="_blank" rel="noreferrer">查看交易</a>')+'</p>'
-    : '<p>本次有限窗口未取得可展示的买入证据。</p>';
+    : '<p>本次补查未找到可核实的买入。</p>';
   const closure=e.observed_close;
   const closed=txBound(closure) ? '<p>slot '+esc(closure.slot)+' 的交易结束时已关闭，不能判断现在是否关闭。 '+
     '<a href="https://solscan.io/tx/'+encodeURIComponent(closure.signature)+'" target="_blank" rel="noreferrer">查看关户交易</a></p>' : '';
@@ -3793,6 +3797,7 @@ $('cluster-resume-get').addEventListener('click',()=>{
   clusterPollVersion += 1;
   clearTimeout(clusterPollTimer);
   const version=clusterPollVersion, id=clusterActiveJob.id, mint=clusterActiveJob.mint;
+  if (clusterVisibleReport && clusterVisibleReport.mint!==mint) clusterHideReport();
   $('cluster-mint').value=mint;
   clusterShowRecovery(false);
   $('cluster-submit').disabled=true;
@@ -3818,7 +3823,27 @@ $('cluster-resume-get').addEventListener('click',()=>{
   clusterStatus('running','读取原查询');
   pollClusterJob(id,0);
 });
-$('cluster-mint').addEventListener('input',()=>clusterClearNarrativeSupplement());
+function clusterHandleMintChange() {
+  const mint=$('cluster-mint').value.trim();
+  if (clusterVisibleReport && clusterVisibleReport.mint!==mint) {
+    clusterHideReport();
+    clusterStatus('ready','');
+  } else {
+    clusterClearNarrativeSupplement();
+  }
+  if (!clusterActiveJob || clusterActiveJob.mint===mint) return;
+  // The worker keeps its job. Stop only this view's polling while another CA is entered.
+  clearTimeout(clusterPollTimer);
+  clusterPollVersion++;
+  $('cluster-preview').hidden=true;
+  $('cluster-continuation').hidden=true;
+  $('cluster-submit').disabled=false;
+  $('cluster-submit').textContent='开始查询';
+  $('cluster-resume-get').textContent='继续读取原任务';
+  clusterShowRecovery(true);
+  clusterStatus('ready','');
+}
+$('cluster-mint').addEventListener('input',clusterHandleMintChange);
 $('cluster-read-cached').addEventListener('click',clusterLoadHistoricalCache);
 
 function clusterRestorePending() {
@@ -3873,10 +3898,10 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     if (!r.ok) throw new Error(payload.error || ('HTTP '+r.status));
     if (!/^[0-9a-f]{32}$/.test(payload.job_id || '') || payload.mint!==mint ||
         !clusterQueryMatches(payload,{scope,owner,baseJobId})) throw new Error('无有效任务编号或查询归属不符');
-    $('cluster-mint').value=mint;
     clusterRememberMint(mint);
     clusterSetJob(payload.job_id,mint,{scope,owner,baseJobId});
-    void pollClusterJob(payload.job_id,0);
+    if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0);
+    else clusterHandleMintChange();
   } catch (_) {
     if (clusterPollVersion!==submitVersion) return;
     $('cluster-submit').disabled=false;

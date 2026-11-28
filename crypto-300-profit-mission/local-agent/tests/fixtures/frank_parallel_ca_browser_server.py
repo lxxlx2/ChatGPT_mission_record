@@ -8,7 +8,6 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 import time
-from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
@@ -90,12 +89,13 @@ def main():
         return io.BytesIO(json.dumps(result).encode())
 
     with TemporaryDirectory(prefix="frank-parallel-ca-browser-") as tmp:
-        manager = server.ClusterJobManager(Path(tmp), parallel_ca_scopes=True)
+        dashboard = server.DashboardState(Path(tmp) / "scanner", Path(tmp) / "dashboard")
+        manager = dashboard.cluster_jobs
         manager.ca_market_series.open_url = gecko_fixture
         manager.independent_market_client.open_url = no_network
 
         class Handler(server.Handler):
-            state = SimpleNamespace(cluster_jobs=manager)
+            state = dashboard
             reads = {"/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series"}
 
             def do_GET(self):
