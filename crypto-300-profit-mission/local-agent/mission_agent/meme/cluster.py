@@ -1501,8 +1501,12 @@ class WalletClusterAnalyzer:
                     known_slots and state["oldest_slot"] is not None and known_slots[0]>state["oldest_slot"]
                 ):
                     fail("SOURCE_PAGE_CONFLICT");return
-                if self.exhaust_history and phase=='funding' and getattr(self.rpc,'supports_transaction_batches',False):
-                    self.rpc.prefetch_transactions([row['signature'] for row in fresh],ttl=3650*86400)
+                if exhaust and phase in {'holder','funding'} and getattr(self.rpc,'supports_transaction_batches',False):
+                    # Batch only the ordinary transaction reads the consumer will
+                    # actually issue. Preserve its order and existing page cursor.
+                    signatures=[row['signature'] for row in fresh if phase=='funding'
+                                or (holder.owner,row['signature']) not in self._classified_holder_transactions]
+                    if signatures:self.rpc.prefetch_transactions(signatures,ttl=3650*86400)
                 yield from fresh
                 # Seen identities and the continuation are a single page commit.
                 # An interrupted page is replayed, while transaction evidence is

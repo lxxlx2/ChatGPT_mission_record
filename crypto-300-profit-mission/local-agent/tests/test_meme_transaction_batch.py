@@ -116,3 +116,78 @@ def test_source_end_large_pages_preserve_all_signatures_and_empty_end():
     assert [x['limit'] for x in rpc.requests]==[1000,1000,1000]
     assert [len(x) for x in rpc.plans]==[1000,500]
     assert a.history_attempts[0]['stop_reason']=='PROVIDER_EMPTY_PAGE'
+
+
+def test_holder_prefetch_plans_only_next_consumer_reads_in_same_order_and_keeps_cursor():
+    class RPC:
+        supports_transaction_batches=True
+        def __init__(self):
+            self.requests=[];self.plans=[]
+        def call(self,method,params,**kwargs):
+            assert method=='getSignaturesForAddress'
+            self.requests.append(params[1])
+            if 'before' in params[1]:return []
+            return [{'signature':f's{i}','slot':20-i} for i in range(4)]
+        def prefetch_transactions(self,signatures,*,ttl):
+            self.plans.append((signatures,ttl))
+
+    rpc=RPC();a=WalletClusterAnalyzer('Mint',rpc=rpc,exhaust_history=True)
+    a._classified_holder_transactions[('owner','s1')]=None
+    a._classified_holder_transactions[('different-owner','s2')]=None
+    holder=Holder('ta','owner',1,0,'ORDINARY','fixture')
+    rows=list(a._signature_pages(holder,'ta',4,1,'holder'))
+    assert [r['signature'] for r in rows]==['s0','s1','s2','s3']
+    assert rpc.plans==[(['s0','s2','s3'],TTL)]
+    assert [r['limit'] for r in rpc.requests]==[4,4] and rpc.requests[1]['before']=='s3'
+    assert a.history_attempts[0]['stop_reason']=='PROVIDER_EMPTY_PAGE'
+
+
+def test_holder_reads_remain_ordered_and_checkpoint_replay_skips_every_wire(tmp_path):
+    wires=[];cp,_,_,job=checkpoint(tmp_path)
+    rows=[{'signature':f's{i}','slot':20-i} for i in range(7)]
+    def transport(req,timeout):
+        q=json.loads(req.data);wires.append(q)
+        if isinstance(q,list):
+            return Response([{'jsonrpc':'2.0','id':r['id'],'result':{'signature':r['params'][0]}} for r in q][::-1])
+        assert q['method']=='getSignaturesForAddress'  # No individual transaction wires.
+        return Response({'jsonrpc':'2.0','id':1,'result':[] if 'before' in q['params'][1] else rows})
+    raw=SolanaReadOnlyRPC('https://primary.invalid',fallback_endpoints=[],open_url=transport,min_interval=0,sleep=lambda _:None)
+    rpc=CheckpointRPC(cp,raw)
+    def read(rpc):
+        analyzer=WalletClusterAnalyzer('Mint',rpc=rpc,exhaust_history=True)
+        analyzer._classified_holder_transactions[('owner','s1')]=None
+        holder=Holder('ta','owner',1,0,'ORDINARY','fixture')
+        return [rpc.call('getTransaction',[row['signature'],OPTIONS],ttl=TTL)['signature']
+                for row in analyzer._signature_pages(holder,'ta',7,1,'holder')
+                if ('owner',row['signature']) not in analyzer._classified_holder_transactions]
+    expected=['s0','s2','s3','s4','s5','s6']
+    assert read(rpc)==expected
+    assert [len(w) for w in wires if isinstance(w,list)]==[4,2]
+    assert cp.meta['wire_used']==4 and len(cp.entries)==8
+    cp.assert_can_publish();cp.finish('DONE');cp.close()
+    cp=JobCheckpoint(tmp_path,job,readonly=True,clock=lambda:1000)
+    before=len(wires);replay=CheckpointRPC(cp,raw)
+    assert read(replay)==expected
+    replay.assert_can_publish();assert cp.replayed==8 and len(wires)==before;cp.close()
+
+
+@pytest.mark.parametrize('exhaust,budget',[(False,{}),(True,{'max_wire_attempts':20}),(True,{'max_elapsed_seconds':60})])
+def test_holder_with_bounded_mode_or_job_budget_keeps_individual_transport(exhaust,budget):
+    wires=[]
+    def transport(req,timeout):
+        q=json.loads(req.data);wires.append(q)
+        assert isinstance(q,dict)
+        if q['method']=='getSignaturesForAddress':
+            result=[] if 'before' in q['params'][1] else [{'signature':str(i),'slot':15-i} for i in range(4)]
+        else:
+            result={'signature':q['params'][0]}
+        return Response({'jsonrpc':'2.0','id':1,'result':result})
+    rpc=SolanaReadOnlyRPC('https://primary.invalid',fallback_endpoints=[],open_url=transport,
+                          min_interval=0,sleep=lambda _:None,**budget)
+    a=WalletClusterAnalyzer('Mint',rpc=rpc,exhaust_history=exhaust)
+    holder=Holder('ta','owner',1,0,'ORDINARY','fixture')
+    rows=[rpc.call('getTransaction',[r['signature'],OPTIONS],ttl=TTL)['signature']
+          for r in a._signature_pages(holder,'ta',4,1,'holder')]
+    assert rows==['0','1','2','3']
+    assert len(wires)==(6 if exhaust else 5)
+    assert rpc.transaction_batch_stats['http_batch_attempts']==0

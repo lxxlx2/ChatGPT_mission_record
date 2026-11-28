@@ -32,7 +32,7 @@ PYTHON_TESTS = (
     "tests/test_frank_independent_sample_identity.py", "tests/test_meme_pool_vaults.py",
     "tests/test_frank_ca_market_series.py", "tests/test_frank_ca_scoped_analyzer.py",
     "tests/test_frank_ca_launch_flow.py", "tests/test_meme_market_parity.py",
-    "tests/test_meme_historical_accounts.py",
+    "tests/test_meme_historical_accounts.py", "tests/test_meme_transaction_batch.py",
     "tests/test_mission_control_dashboard.py", "tests/test_meme_ca_trader_ui.py",
     "tests/research/test_frank_dashboard_priority_layout.py",
 )
