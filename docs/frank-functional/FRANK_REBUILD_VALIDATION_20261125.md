@@ -437,3 +437,5 @@ Python **633 通过**，Node **230 通过**，3 段 Mac Chrome **通过**。常�
 早期记录把双来源全量持有人和池的同槽核对列入本机切换结论。当前按用户已确认的功能验收常规 CA 查询和 8766 切换，包括关键字段、来源、覆盖、时效和 Chrome 交互。双来源全量同槽归入可选深度对账，已有实测结果和缺证范围仍按上文存档。常规 CA 查询使用既有主 RPC 和行情源，原自动第二链上 RPC 的持有人复核和池联合读取从交互查询路径移除。离线验收器以 `OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE` 表明本机切换须按实际产品验收单独判断。
 
 既有免费来源优先。按既定功能范围读取来源提供的全部分页，限流、来源拒绝和来源上限如实记入相应字段。每个确需实源验收的新场景使用此前未测的 CA，旧样本用冻结原件回归。需要增加功能、来源、取证或部署条件时，先向用户说明用途、时间与免费额度影响，由用户明确决定。先前报告的通过结果仍限定在原测试环境和固定源码。本节只修正验收范围，当前版本的 Chrome 实测与本机切换状态以当次实际记录为准。
+
+从干净候选 `df707e44e61026af4f5bd6f6be39af058c3ce51e` 的 `local-agent` 目录运行 `uv run --isolated --offline --no-project --with pytest==8.3.5 --with playwright --with numpy python -B -m scripts.accept_frank_rebuild --source-sha df707e44e61026af4f5bd6f6be39af058c3ce51e --chrome --allow-partial`，Playwright 指向本机已有副本。649 项 Python、230 项 Node、3 段隔离 Mac Chrome 均通过。常规 Python 阶段排除的 1 项 Chrome 专用测试在独立阶段通过。本轮运行沿用已有离线数据，真实 RPC 调用为零。输出 `PARTIAL`，发布原因 `OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE`。
