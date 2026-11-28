@@ -495,3 +495,53 @@ def test_pumpswap_lp_pda_matches_upstream_documented_pool():
     public_lp = '6dpnPD6UWDw5hbJEuPQwnCCMba1JYwHANKuL6GQ6otAH'
     assert _pump_lp_address(public_pool, {'lp_mint':public_lp}, {public_pool}) == public_lp
     assert _pump_lp_address(public_pool, {'lp_mint':public_lp}, {public_pool,public_lp}) is None
+
+
+def _damm_v2_raw(total=143634367777540396383832646846, locked=0, version=1, flip=False):
+    b=bytearray(1112)
+    b[:8]=POOL_DISCRIMINATOR  # shared discriminator, not shared program
+    a,z=(2000,1000) if flip else (1000,2000)
+    b[168:200]=k(a)
+    b[200:232]=k(z)
+    b[232:264]=k(4000)
+    b[264:296]=k(5000)
+    b[360:376]=total.to_bytes(16,'little')
+    b[552:568]=locked.to_bytes(16,'little')
+    b[696]=version
+    return b
+
+
+@pytest.mark.parametrize('layout,locked,flip',[(0,0,False),(1,(1<<86)+501,True)])
+def test_meteora_uses_native_permanent_lock_pool_state_without_vault_claim(layout,locked,flip):
+    from mission_agent.meme.pool_vaults import METEORA_DAMM_V2
+    rpc=RPC()
+    rpc.discovery=account(METEORA_DAMM_V2,_damm_v2_raw(locked=locked,version=layout,flip=flip))
+    out=collect(rpc)
+    assert [name for name,_ in rpc.requests]==['getAccountInfo']
+    assert rpc.requests[0][1][1]['commitment']=='finalized'
+    assert out['status']=='INCOMPLETE_EVIDENCE'
+    assert out['reason']=='VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2'
+    assert not {'target','quote','raw_vault_quote_per_target'} & out.keys()
+    lock=out['pool_lock_evidence']
+    assert lock['snapshot_slot']==100 and lock['status']=='PERMANENT_LOCK_AGGREGATE_OBSERVED'
+    assert lock['pool_address']==POOL and lock['target_mint']==MINT and lock['quote_mint']==QUOTE
+    assert lock['liquidity_raw']=='143634367777540396383832646846'
+    assert lock['permanent_lock_liquidity_raw']==str(locked) and lock['layout_version']==layout
+    assert len(lock['response_sha256'])==64
+    assert lock['scope']=='NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS'
+
+
+@pytest.mark.parametrize('case', ['wrong_owner','executable','layout','length','discriminator','pair','over_total'])
+def test_meteora_lock_fails_closed_on_invalid_scope_layout_or_identity(case):
+    from mission_agent.meme.pool_vaults import METEORA_DAMM_V2
+    rpc=RPC()
+    raw=_damm_v2_raw(total=100,locked=200 if case=='over_total' else 15)
+    if case=='layout':raw[696]=2
+    if case=='length':raw.append(0)
+    if case=='discriminator':raw[0]^=1
+    if case=='pair':raw[200:232]=k(6000)
+    rpc.discovery=account(PROGRAM if case=='wrong_owner' else METEORA_DAMM_V2,raw)
+    if case=='executable':rpc.discovery['executable']=True
+    out=collect(rpc)
+    assert len(rpc.requests)==1
+    assert 'pool_lock_evidence' not in out and out['status']=='INCOMPLETE_EVIDENCE'

@@ -13,6 +13,8 @@ from decimal import Decimal, localcontext, ROUND_HALF_EVEN
 from .holder_ranks import ALPHABET, PROGRAMS, TOKEN_2022_PROGRAM, b58decode32, find_program_address, valid_pubkey
 
 PROGRAM='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA'
+METEORA_DAMM_V2='cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG'
+METEORA_DAMM_V2_IDL='2a9ab1d5f48a485c946d786a5ea9d324d94752eb'
 POOL_DISCRIMINATOR=bytes([241,154,109,4,17,177,109,188])
 MAX_RPC_BYTES=256*1024
 MAX_ACCOUNT_BYTES=16*1024
@@ -234,6 +236,31 @@ def _pump_lp_supply(decoded, lp_address, account, pool, slot, wire_hash):
             'layout_reference_blob': decoded['reference_blob']}
 
 
+def _meteora_permanent_lock(response, mint, quote, pool, slot):
+    """Read only the pool's aggregate lock, not position rights or vault balances.
+
+    Meteora cp_amm v0.2.5 generated IDL uses a repr(C) account body of
+    1104 bytes. Offsets below include the eight-byte Anchor discriminator.
+    """
+    raw = _data(response.get('value'), METEORA_DAMM_V2)
+    if len(raw) != 1112 or raw[:8] != POOL_DISCRIMINATOR or raw[696] not in (0, 1):
+        raise PoolSourceError('METEORA_POOL_LAYOUT_UNVERIFIED')
+    a, b = _key(raw[168:200]), _key(raw[200:232])
+    if a == b or {a, b} != {mint, quote} or pool in {a, b} or '1'*32 in {a, b, pool}:
+        raise PoolSourceError('POOL_PAIR_MISMATCH')
+    liquidity = int.from_bytes(raw[360:376], 'little')
+    permanent = int.from_bytes(raw[552:568], 'little')
+    if permanent > liquidity:
+        raise PoolSourceError('METEORA_POOL_LOCK_OUTSIDE_LIQUIDITY')
+    return {'version': 1, 'status': 'PERMANENT_LOCK_AGGREGATE_OBSERVED',
+            'scope': 'NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS',
+            'commitment': 'finalized', 'pool_address': pool, 'pool_program': METEORA_DAMM_V2,
+            'target_mint': mint, 'quote_mint': quote, 'snapshot_slot': slot,
+            'response_sha256': hashlib.sha256(json.dumps(response,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
+            'layout_reference_blob': METEORA_DAMM_V2_IDL, 'layout_version': raw[696],
+            'liquidity_raw': str(liquidity), 'permanent_lock_liquidity_raw': str(permanent)}
+
+
 def collect_pool_vault_snapshot(mint,market,rpc):
     out={'version':1,'status':'NOT_REQUESTED','source':'SOLANA_FINALIZED_RAW_ACCOUNTS','price_usd':'UNVERIFIED','liquidity_usd':'UNVERIFIED','executable_quote':'NOT_COMPUTED','indexer_snapshot_parity':'UNVERIFIED','flags':[]}
     pair=market.get('main_pair') if isinstance(market,dict) else None
@@ -243,8 +270,13 @@ def collect_pool_vault_snapshot(mint,market,rpc):
     try:
         first=rpc.call('getAccountInfo',[pool_address,{'encoding':'base64','commitment':'finalized'}],ttl=30)
         discovery_slot=_slot(first);out['discovery_slot']=discovery_slot
+        value=first.get('value')
+        if isinstance(value,dict) and value.get('owner')==METEORA_DAMM_V2:
+            lock=_meteora_permanent_lock(first,mint,pair['quote_address'],pool_address,discovery_slot)
+            return {**out,'reason':'VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2','pool_program':METEORA_DAMM_V2,
+                    'protocol':'METEORA_DAMM_V2','pool_lock_evidence':lock}
         from .pool_programs import decode_pool
-        discovery=decode_pool(first.get('value'),pool_address)
+        discovery=decode_pool(value,pool_address)
         ids={k:discovery[k] for k in ('base_mint','quote_mint','base_vault','quote_vault')}
         if {ids['base_mint'],ids['quote_mint']}!={mint,pair['quote_address']}:raise PoolSourceError('POOL_PAIR_MISMATCH')
         addresses=[pool_address,ids['base_vault'],ids['quote_vault'],ids['base_mint'],ids['quote_mint']]

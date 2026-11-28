@@ -2348,3 +2348,31 @@ test('PumpSwap LP supply observation does not imply burn or lock and follows the
     assert.doesNotMatch(html,/池内计数：901|<unsafe>/);
   }
 });
+
+test('Meteora permanent locks use native pool units without implying vault, fees, or burn',()=>{
+  const h=harness(),r=reserveReportForUi();
+  const pool='4'.repeat(32), quote='3'.repeat(32);
+  r.market.main_pair={pair_address:pool,base_address:r.mint,quote_address:quote};
+  const program='cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG';
+  const lock={version:1,status:'PERMANENT_LOCK_AGGREGATE_OBSERVED',
+    scope:'NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS',commitment:'finalized',
+    pool_address:pool,pool_program:program,target_mint:r.mint,quote_mint:quote,
+    snapshot_slot:101,response_sha256:'a'.repeat(64),layout_reference_blob:'2a9ab1d5f48a485c946d786a5ea9d324d94752eb',
+    layout_version:1,liquidity_raw:'143634367777540396383832646846',permanent_lock_liquidity_raw:'8589934592000000001'};
+  r.pool_vaults={status:'INCOMPLETE_EVIDENCE',reason:'VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2',mint:r.mint,pool_address:pool,
+    discovery_slot:101,protocol:'METEORA_DAMM_V2',pool_program:program,pool_lock_evidence:lock};
+  let html=h.context.renderPoolVaults(r);
+  assert.match(html,/永久锁定流动性：8589934592000000001；池流动性字段：143634367777540396383832646846/);
+  assert.match(html,/协议原生整数单位/);
+  assert.match(html,/未核实各仓位、费用权利、代币销毁或金库余额/);
+  assert.doesNotMatch(html,/class="holder-table"/);
+  lock.permanent_lock_liquidity_raw='0';
+  assert.match(h.context.renderPoolVaults(r),/永久锁定流动性：0；/);
+  for (const bad of [{pool_address:'WRONG'},{snapshot_slot:102},{pool_program:'WRONG'},{quote_mint:r.mint},
+    {commitment:'confirmed'},{layout_version:2},{permanent_lock_liquidity_raw:'-1'},
+    {permanent_lock_liquidity_raw:'143634367777540396383832646847'},{liquidity_raw:'340282366920938463463374607431768211456'}]) {
+    r.pool_vaults.pool_lock_evidence={...lock,...bad};
+    html=h.context.renderPoolVaults(r);
+    assert.doesNotMatch(html,/永久锁定流动性|Meteora DAMM v2 永久锁仓/);
+  }
+});
