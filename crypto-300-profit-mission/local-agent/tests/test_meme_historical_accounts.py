@@ -101,3 +101,124 @@ def test_inner_close_instruction_is_bound_to_same_successful_transaction():
 def test_signature_window_slot_conflict_is_not_silently_reconciled():
     with pytest.raises(HistoricalAccountEvidenceError,match='TRANSACTION_SLOT_CONFLICT'):
         observe_token_accounts(tx(),SIG,MINT,OWNER,0,expected_slot=99)
+
+
+def ata_fixture(slot=100, sig=SIG, *, close=False, recreate=False):
+    from mission_agent.meme.historical_accounts import canonical_token_account
+    address=canonical_token_account(OWNER,MINT,P)
+    value=tx(post=not close,close=close)
+    value['slot']=slot
+    value['transaction']['signatures']=[sig]
+    message=value['transaction']['message']
+    message['addressTableLookups']=[{'accountKey':OTHER}]
+    message['accountKeys'][1]['pubkey']=address
+    message['accountKeys'][0]['signer']=True
+    if close:
+        message['instructions'][0]['parsed']['info']['account']=address
+    else:
+        value['meta']['postTokenBalances'][0]['uiTokenAmount']['amount']='20'
+    if recreate:
+        value['meta']['preTokenBalances']=[]
+        value['meta']['preBalances'][1]=0
+    return address,value
+
+
+def bind_ata(value,address,*,sig=SIG,slot=100):
+    from mission_agent.meme.historical_accounts import bind_seeded_ata_transaction
+    return bind_seeded_ata_transaction(value,sig,slot,OWNER,MINT,P,address,0)
+
+
+def test_seeded_ata_matches_program_context_and_keeps_unrelated_optional_metadata_gaps():
+    from mission_agent.meme.historical_accounts import canonical_token_account
+    from test_meme_holder_ranks import P22
+    address,value=ata_fixture()
+    assert address!=canonical_token_account(OWNER,MINT,P22)
+    assert canonical_token_account(OWNER,MINT,OTHER) is None
+    value['meta']['preTokenBalances'].append({'accountIndex':2,'mint':OTHER})
+    got=bind_ata(value,address)
+    assert got['positive_owner_delta'] and not got['closed_at_transaction_end']
+    assert got['unrelated_rows_with_optional_metadata_gaps']==1
+    assert len(got['response_sha256'])==64
+
+
+@pytest.mark.parametrize('mutation',['program_absent','owner_absent','different_owner','different_mint','balance_index_bad','lookup_missing','slot_mismatch'])
+def test_seeded_ata_cannot_adopt_incomplete_or_conflicting_target_proof(mutation):
+    address,value=ata_fixture()
+    row=value['meta']['postTokenBalances'][0]
+    if mutation=='program_absent':row.pop('programId')
+    elif mutation=='owner_absent':row.pop('owner')
+    elif mutation=='different_owner':row['owner']=OTHER
+    elif mutation=='different_mint':row['mint']=OTHER
+    elif mutation=='balance_index_bad':row['accountIndex']=99
+    elif mutation=='lookup_missing':value['transaction']['message']['accountKeys']=[OWNER,P]
+    elif mutation=='slot_mismatch':value['slot']+=1
+    with pytest.raises(HistoricalAccountEvidenceError,match='ATA_'):
+        bind_ata(value,address)
+
+
+def test_closed_ata_address_can_reopen_without_implying_current_closure():
+    address,closed=ata_fixture(close=True)
+    _,reopened=ata_fixture(slot=101,sig='reopen',recreate=True)
+    close=bind_ata(closed,address)
+    reopen=bind_ata(reopened,address,sig='reopen',slot=101)
+    assert close['closed_at_transaction_end'] is True and close['positive_owner_delta'] is False
+    assert reopen['closed_at_transaction_end'] is False and reopen['positive_owner_delta'] is True
+    reopened['transaction']['message']['accountKeys'][0]['signer']=False
+    assert not bind_ata(reopened,address,sig='reopen',slot=101)['positive_owner_delta']
+
+
+def test_focused_ata_window_stays_at_two_pages_even_when_other_history_exhausts(monkeypatch):
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    close_sig='8'*64;buy_sig='9'*64;other_sig='7'*64
+    address,closed=ata_fixture(slot=102,sig=close_sig,close=True)
+    _,bought=ata_fixture(slot=100,sig=buy_sig)
+    _,passive=ata_fixture(slot=101,sig=other_sig)
+    passive['transaction']['message']['accountKeys'][0]['signer']=False
+    class RPC:
+        def __init__(self):self.pages=0
+        def call(self,method,params,ttl=0):
+            if method=='getSignaturesForAddress':
+                self.pages+=1
+                assert params[0]==address and params[1]['limit']==25
+                assert self.pages<=2
+                if self.pages==1:return [{'signature':close_sig,'slot':102},{'signature':other_sig,'slot':101}]
+                assert params[1]['before']==other_sig
+                return [{'signature':buy_sig,'slot':100}]
+            return {buy_sig:bought,close_sig:closed,other_sig:passive}[params[0]]
+    def classify(sig,transaction,owner):
+        assert sig==buy_sig and owner==OWNER
+        return {'classification':'ACTIVE_TRADE','trade':{'mint':MINT,'direction':'BUY'}}
+    monkeypatch.setattr('mission_agent.meme.cluster.classify',classify)
+    monkeypatch.setattr('mission_agent.meme.cluster.resolve_history_classification',lambda c,*args:c)
+    rpc=RPC()
+    a=WalletClusterAnalyzer(MINT,rpc=rpc,exhaust_history=True)
+    out=a._scan_canonical_ata_window(OWNER,P)
+    assert out['pages']==2 and out['stop_reason']=='PAGE_LIMIT'
+    assert out['history_complete'] is False and out['bound_transactions']==3
+    assert out['earliest_observed_buy']['signature']==buy_sig and out['observed_close']['signature']==close_sig
+    assert not a.trades and not a.edges
+
+
+def test_focused_report_reads_absent_current_ata_but_preserves_current_balance_and_first_claims(monkeypatch):
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    sig='5'*64
+    address,value=ata_fixture(slot=100,sig=sig,close=True)
+    class RPC:
+        def call(self,method,params,ttl=0):
+            if method=='getSignaturesForAddress':
+                assert params[0]==address
+                return [] if 'before' in params[1] else [{'signature':sig,'slot':100}]
+            if method=='getTransaction':
+                assert params[0]==sig
+                return value
+            raise AssertionError(method)
+    monkeypatch.setattr('mission_agent.meme.cluster.classify',lambda *a:pytest.fail('closure is not a buy'))
+    base={'mint':MINT,'decimals':0,'observed_at':1700000000,'token_profile':{'status':'OK','program_id':P},
+          'holders':[]}
+    report=WalletClusterAnalyzer(MINT,rpc=RPC(),query_scope='wallet',focus_owner=OWNER,wallet_base=base).analyze()
+    assert report['focus_owner']==OWNER and report['holders']==[]
+    detail=report['wallet_detail']
+    assert detail['first_acquisition']['status']=='NOT_SCANNED'
+    assert detail['raw'] is None and detail['canonical_ata_history']['observed_close']['signature']==sig
+    assert detail['canonical_ata_history']['stop_reason']=='PROVIDER_EMPTY_PAGE'
+    assert detail['canonical_ata_history']['history_complete'] is False

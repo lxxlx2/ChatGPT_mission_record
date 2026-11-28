@@ -85,3 +85,89 @@ def observe_token_accounts(tx,signature,mint,owner,decimals,*,expected_slot=None
                         'closure_at_transaction_end':'CONFIRMED_CLOSED_AT_TRANSACTION_END' if closure else 'NOT_PROVEN',
                         'response_sha256':digest})
     return out
+
+
+ASSOCIATED_TOKEN_PROGRAM='ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+
+
+def canonical_token_account(owner, mint, program):
+    """One deterministic lookup address, not proof the account exists or existed."""
+    from .holder_ranks import b58decode32, find_program_address
+    if not isinstance(program,str) or program not in PROGRAMS or not valid_pubkey(owner) or not valid_pubkey(mint):
+        return None
+    return find_program_address([b58decode32(owner),b58decode32(program),b58decode32(mint)],
+                                ASSOCIATED_TOKEN_PROGRAM)[0]
+
+
+def bind_seeded_ata_transaction(tx, signature, expected_slot, owner, mint, program, address, decimals):
+    """Scope balance validation to the exact candidate index in a finalized original."""
+    def reject(code):raise HistoricalAccountEvidenceError(code)
+    if (not isinstance(tx,dict) or type(expected_slot) is not int or expected_slot<=0
+            or type(tx.get('slot')) is not int or tx['slot']!=expected_slot):
+        reject('ATA_TRANSACTION_SLOT_UNVERIFIED')
+    meta,transaction=tx.get('meta'),tx.get('transaction')
+    if not isinstance(meta,dict) or 'err' not in meta or meta['err'] is not None:
+        reject('ATA_TRANSACTION_SUCCESS_UNVERIFIED')
+    if (not isinstance(transaction,dict) or not isinstance(transaction.get('signatures'),list)
+            or not transaction['signatures'] or transaction['signatures'][0]!=signature):
+        reject('ATA_TRANSACTION_IDENTITY_MISMATCH')
+    message=transaction.get('message')
+    keys=message.get('accountKeys') if isinstance(message,dict) else None
+    if not isinstance(keys,list) or not keys or len(keys)>256 or (message.get('addressTableLookups')
+            and any(not isinstance(key,dict) for key in keys)):
+        reject('ATA_ACCOUNT_KEYS_UNVERIFIED')
+    names=[key.get('pubkey') if isinstance(key,dict) else key for key in keys]
+    if not all(valid_pubkey(key) for key in names) or len(names)!=len(set(names)) or address not in names:
+        reject('ATA_ACCOUNT_KEYS_UNVERIFIED')
+    index=names.index(address)
+    target={}
+    other_gaps=0
+    for phase,field in [('pre','preTokenBalances'),('post','postTokenBalances')]:
+        rows=meta.get(field)
+        if not isinstance(rows,list) or len(rows)>MAX_BALANCE_ROWS:reject('ATA_BALANCE_ROWS_UNVERIFIED')
+        seen=set()
+        for row in rows:
+            i=row.get('accountIndex') if isinstance(row,dict) else None
+            if type(i) is not int or not 0<=i<len(names) or i in seen:reject('ATA_BALANCE_INDEX_UNVERIFIED')
+            seen.add(i)
+            if i!=index:
+                if not valid_pubkey(row.get('owner')) or not isinstance(row.get('programId'),str) or row['programId'] not in PROGRAMS:
+                    other_gaps+=1
+                continue
+            if (row.get('owner'),row.get('mint'),row.get('programId'))!=(owner,mint,program):
+                reject('ATA_BALANCE_IDENTITY_UNVERIFIED')
+            amount=row.get('uiTokenAmount')
+            raw=amount.get('amount') if isinstance(amount,dict) else None
+            if (not isinstance(raw,str) or not 1<=len(raw)<=20 or not raw.isascii() or not raw.isdigit()
+                    or int(raw)>=2**64 or type(amount.get('decimals')) is not int or amount['decimals']!=decimals):
+                reject('ATA_BALANCE_AMOUNT_UNVERIFIED')
+            target[phase]=int(raw)
+    if not target:reject('ATA_NO_TARGET_BALANCE')
+    before=target.get('pre')
+    if before is None:
+        lamports=meta.get('preBalances')
+        if isinstance(lamports,list) and len(lamports)==len(names) and type(lamports[index]) is int and lamports[index]==0:
+            before=0
+    after=target.get('post')
+    signer=any(isinstance(key,dict) and key.get('pubkey')==owner and key.get('signer') is True for key in keys)
+    before_lamports,after_lamports=meta.get('preBalances'),meta.get('postBalances')
+    closed=False
+    if ('pre' in target and 'post' not in target and isinstance(before_lamports,list)
+            and isinstance(after_lamports,list) and len(before_lamports)==len(after_lamports)==len(names)
+            and type(before_lamports[index]) is int and before_lamports[index]>0
+            and type(after_lamports[index]) is int and after_lamports[index]==0):
+        outer,inner=message.get('instructions'),meta.get('innerInstructions')
+        if isinstance(outer,list) and (inner is None or isinstance(inner,list)):
+            groups=inner or []
+            if all(isinstance(group,dict) and isinstance(group.get('instructions'),list) for group in groups):
+                instructions=outer+[ix for group in groups for ix in group['instructions']]
+                for ix in instructions:
+                    parsed=ix.get('parsed') if isinstance(ix,dict) and ix.get('programId')==program else None
+                    info=parsed.get('info') if isinstance(parsed,dict) and parsed.get('type')=='closeAccount' else None
+                    if isinstance(info,dict) and info.get('account')==address:
+                        closed=True
+                        break
+    return {'response_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
+            'positive_owner_delta':signer and before is not None and after is not None and after>before,
+            'closed_at_transaction_end':closed,
+            'unrelated_rows_with_optional_metadata_gaps':other_gaps}

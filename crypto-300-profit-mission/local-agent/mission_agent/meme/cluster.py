@@ -27,7 +27,10 @@ from .history_classification import resolve_history_classification, resolution_r
 from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
-from .historical_accounts import observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS
+from .historical_accounts import (
+    observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
+    canonical_token_account, bind_seeded_ata_transaction,
+)
 from .holder_ranks import collect_mint_holder_ranks, valid_pubkey, valid_enumeration_query, HolderRankSourceError, MAX_RESPONSE_BYTES, TOKEN_2022_PROGRAM
 
 DEFAULT_RPC = "https://api.mainnet.solana.com"
@@ -1431,8 +1434,9 @@ class WalletClusterAnalyzer:
         if type(page_size) is not int or not 1<=page_size<=1000:raise ValueError("HISTORY_PAGE_SIZE_INVALID")
         if self.exhaust_history and phase=='funding' and getattr(self.rpc,'supports_transaction_batches',False):page_size=1000
         if type(max_pages) is not int or not 1<=max_pages<=8:raise ValueError("HISTORY_PAGE_BOUND_INVALID")
+        exhaust=self.exhaust_history and phase!='ata_history'
         key=self._history_window_key(holder,address,before,phase)
-        previous=self._history_streams.get(key) if self.exhaust_history else None
+        previous=self._history_streams.get(key) if exhaust else None
         if previous is not None:
             state,seen,cursors=previous
             # Never automatically retry a failed source or restart an exhausted
@@ -1442,21 +1446,21 @@ class WalletClusterAnalyzer:
         else:
             state={"owner":holder.owner,"address":address,"phase":phase,
                    "initial_before":before,"next_before":before,"page_size":page_size,
-                   "page_limit":None if self.exhaust_history else max_pages,
+                   "page_limit":None if exhaust else max_pages,
                    "pages":0,"page_requests":0,"signature_count":0,"duplicates_skipped":0,
                    "oldest_slot":None,"newest_slot":None,"oldest_block_time":None,"newest_block_time":None,
                    "signature_slots_complete":True,"provider_pagination_end_observed":False,
                    "history_complete":False,"stop_reason":"RUNNING",
-                   "account_origin":"OWNER_FUNDING_WINDOW" if phase=="funding" else "HISTORICAL_OBSERVED_OWNER" if self._historical_scan_active else "CURRENT_SELECTED_ACCOUNT"}
+                   "account_origin":"OWNER_FUNDING_WINDOW" if phase=="funding" else "CANONICAL_ATA_CANDIDATE" if phase=="ata_history" else "HISTORICAL_OBSERVED_OWNER" if self._historical_scan_active else "CURRENT_SELECTED_ACCOUNT"}
             self.history_coverage[key]=state;self.history_attempts.append(state)
             cursor=before;seen={};cursors={before} if before else set()
-            if self.exhaust_history:self._history_streams[key]=(state,seen,cursors)
+            if exhaust:self._history_streams[key]=(state,seen,cursors)
         def fail(reason):
             state["stop_reason"]=reason
             self.tx_errors.append({"address":address,"phase":phase+"_signatures","error":reason})
         requested=0
         try:
-            while self.exhaust_history or requested<max_pages:
+            while exhaust or requested<max_pages:
                 opts={"commitment":"finalized","limit":page_size}
                 if cursor:opts["before"]=cursor
                 requested+=1;state["page_requests"]+=1
@@ -1516,6 +1520,54 @@ class WalletClusterAnalyzer:
             state["stop_reason"]="PAGE_LIMIT"
         finally:
             if state["stop_reason"]=="RUNNING":state["stop_reason"]="INTERRUPTED"
+
+    def _scan_canonical_ata_window(self, owner, program):
+        """Read one focused candidate, without widening graph or current balances."""
+        address=canonical_token_account(owner,self.mint,program)
+        if not address:return None
+        if address in self._owner_history_candidates.get(owner,{}):return None
+        candidate=Holder(address,owner,0,self._history_decimals,'UNRESOLVED','CANONICAL_ATA_CANDIDATE')
+        evidence={'version':1,'scope':'ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME',
+                  'owner':owner,'mint':self.mint,'address':address,'token_program':program,
+                  'bound_transactions':0,'unverified_transactions':0,'unrelated_metadata_gaps':0,'classification_gaps':0,
+                  'history_complete':False}
+        first=None;closure=None
+        for row in self._signature_pages(candidate,address,25,2,'ata_history'):
+            sig,slot=row['signature'],row.get('slot')
+            try:
+                tx=self.rpc.call("getTransaction",[sig,{"commitment":"finalized","encoding":"jsonParsed","maxSupportedTransactionVersion":1}],ttl=3650*86400)
+                bound=bind_seeded_ata_transaction(tx,sig,slot,owner,self.mint,program,address,self._history_decimals)
+            except RPCJobBudgetExceeded:
+                self.history_coverage[self._history_window_key(candidate,address,None,'ata_history')]['stop_reason']='JOB_BUDGET'
+                raise
+            except Exception:
+                evidence['unverified_transactions']+=1
+                continue
+            evidence['bound_transactions']+=1
+            evidence['unrelated_metadata_gaps']+=bound['unrelated_rows_with_optional_metadata_gaps']
+            if closure is None and bound['closed_at_transaction_end']:
+                closure={'slot':slot,'signature':sig,'response_sha256':bound['response_sha256']}
+            if not bound['positive_owner_delta']:continue
+            try:
+                c=classify(sig,tx,owner)
+                if self.exhaust_history:
+                    c=resolve_history_classification(c,sig,tx,owner,self.mint)
+            except Exception:
+                evidence['classification_gaps']+=1
+                continue
+            trade=c.get('trade') or {}
+            if c.get('classification')=='UNKNOWN_NEEDS_REVIEW':
+                evidence['classification_gaps']+=1
+            if c.get('classification')!='ACTIVE_TRADE' or trade.get('mint')!=self.mint or trade.get('direction')!='BUY':
+                continue
+            timestamp=tx.get('blockTime')
+            found={'type':'MARKET_BUY','slot':slot,'signature':sig,
+                   'block_time':timestamp if type(timestamp) is int and timestamp>=0 else None,
+                   'response_sha256':bound['response_sha256'],'evidence_scope':'OWNER_BUY_WITH_POSITIVE_CANONICAL_ATA_DELTA'}
+            first=self._earlier_buy(first,found)
+        state=self.history_coverage[self._history_window_key(candidate,address,None,'ata_history')]
+        return {**evidence,'stop_reason':state['stop_reason'],'pages':state['page_requests'],
+                'earliest_observed_buy':first,'observed_close':closure}
 
     def _scan_holder(self,holder:Holder,account_to_owner,top_owners,history_limit=None):
         limit=int(history_limit or self.history_per_holder)
@@ -2429,6 +2481,10 @@ class WalletClusterAnalyzer:
                                      "balance_observed_at":self.wallet_base.get("observed_at"),
                                      "raw":known_rank.get("raw") if source_complete and known_rank else None,
                                      "supply_pct":known_rank.get("supply_pct") if source_complete and known_rank else None}
+            if (detail_status!="NOT_APPLICABLE_PROTOCOL_POOL" and isinstance(self._expected_mint_program,str)
+                    and self._expected_mint_program in TOKEN_PROGRAMS):
+                ata=self._scan_canonical_ata_window(owner,self._expected_mint_program)
+                if ata is not None:report["wallet_detail"]["canonical_ata_history"]=ata
         if self._top_account_context_errors:
             report["coverage"]["top_account_context_errors"]=self._top_account_context_errors
         if self._history_classification_resolutions:

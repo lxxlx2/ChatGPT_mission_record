@@ -2376,3 +2376,25 @@ test('Meteora permanent locks use native pool units without implying vault, fees
     assert.doesNotMatch(html,/永久锁定流动性|Meteora DAMM v2 永久锁仓/);
   }
 });
+
+test('focused wallet ATA evidence shows bounded history with closure and never lifetime ownership',()=>{
+  const h=harness(),owner='3'.repeat(32),program='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+  const out={mint,focus_owner:owner,token_profile:{program_id:program},wallet_detail:{owner}};
+  const evidence={version:1,scope:'ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME',history_complete:false,owner,mint,address:'4'.repeat(32),
+    token_program:program,pages:2,bound_transactions:2,unverified_transactions:0,unrelated_metadata_gaps:1,
+    classification_gaps:0,stop_reason:'PAGE_LIMIT',
+    earliest_observed_buy:{type:'MARKET_BUY',slot:101,signature:'5'.repeat(64),response_sha256:'b'.repeat(64),
+      evidence_scope:'OWNER_BUY_WITH_POSITIVE_CANONICAL_ATA_DELTA'},
+    observed_close:{slot:104,signature:'6'.repeat(64),response_sha256:'a'.repeat(64)}};
+  out.wallet_detail.canonical_ata_history=evidence;
+  h.context.renderClusterWalletReport(out);
+  const html=h.element('cluster-wallet-detail').innerHTML;
+  assert.match(html,/默认代币账户历史补查/);
+  assert.match(html,/最早核实的买入所在 slot：101/);
+  assert.match(html,/slot 104 的交易结束时已关闭，不能判断现在是否关闭/);
+  assert.match(html,/不能确定终身首买/);
+  for (const bad of [{owner:'7'.repeat(32)},{mint:owner},{token_program:'other'},{pages:3},{history_complete:true}]) {
+    out.wallet_detail.canonical_ata_history={...evidence,...bad};
+    assert.equal(h.context.renderCanonicalAtaHistory(out),'');
+  }
+});

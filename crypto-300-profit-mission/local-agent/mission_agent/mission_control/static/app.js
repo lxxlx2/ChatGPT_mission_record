@@ -2886,6 +2886,36 @@ function clusterWalletButton(report,owner) {
   return '<button class="link-btn compact" type="button" data-cluster-owner="'+esc(owner)+'">查询钱包明细</button>';
 }
 
+function renderCanonicalAtaHistory(report) {
+  const detail=report.wallet_detail, e=detail?.canonical_ata_history;
+  const programs=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+  if (!e || e.version!==1 || e.scope!=='ONE_DERIVED_ATA_BOUNDED_NOT_LIFETIME' || e.history_complete!==false ||
+      e.owner!==report.focus_owner || e.owner!==detail.owner || e.mint!==report.mint ||
+      ![e.owner,e.mint,e.address].every(seriesAddress) || new Set([e.owner,e.mint,e.address]).size!==3 ||
+      !programs.includes(e.token_program) || e.token_program!==report.token_profile?.program_id ||
+      !Number.isInteger(e.pages) || e.pages<1 || e.pages>2 ||
+      !['bound_transactions','unverified_transactions','classification_gaps','unrelated_metadata_gaps'].every(k=>Number.isSafeInteger(e[k]) && e[k]>=0) ||
+      e.bound_transactions+e.unverified_transactions>50 || e.classification_gaps>e.bound_transactions) return '';
+  const reasons={PAGE_LIMIT:'到达本轮页数上限',PROVIDER_EMPTY_PAGE:'来源返回空页，不代表完整历史',SOURCE_UNAVAILABLE:'来源不可用',
+    CURSOR_STALLED:'分页未能继续',SOURCE_PAGE_CONFLICT:'来源分页结果不一致',MALFORMED_SIGNATURE_PAGE:'来源签名页无法核实'};
+  const txBound=x=>e.bound_transactions>0 && x && Number.isSafeInteger(x.slot) && x.slot>0 &&
+    clusterNarrativeDigest(x.response_sha256) && typeof x.signature==='string' && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(x.signature);
+  const buy=e.earliest_observed_buy, hasBuy=txBound(buy) && buy.type==='MARKET_BUY' &&
+    buy.evidence_scope==='OWNER_BUY_WITH_POSITIVE_CANONICAL_ATA_DELTA';
+  const line=hasBuy ? '<p>本次补查中最早核实的买入所在 slot：'+esc(buy.slot)+
+    (Array.isArray(buy.same_slot_buy_signatures) ? '；同槽交易顺序未核实。' :
+    '。 <a href="https://solscan.io/tx/'+encodeURIComponent(buy.signature)+'" target="_blank" rel="noreferrer">查看交易</a>')+'</p>'
+    : '<p>本次有限窗口未取得可展示的买入证据。</p>';
+  const closure=e.observed_close;
+  const closed=txBound(closure) ? '<p>slot '+esc(closure.slot)+' 的交易结束时已关闭，不能判断现在是否关闭。 '+
+    '<a href="https://solscan.io/tx/'+encodeURIComponent(closure.signature)+'" target="_blank" rel="noreferrer">查看关户交易</a></p>' : '';
+  return '<details class="cluster-detail-fold"><summary>默认代币账户历史补查（ATA）</summary>'+
+    '<p>补查地址 '+ownerCell(e.address)+'。推导出地址不证明该账户存在、曾关闭或一直归此钱包。</p>'+
+    '<p>核对 '+esc(e.pages)+' 页；可绑定交易 '+esc(e.bound_transactions)+'，未绑定 '+esc(e.unverified_transactions)+
+    '，归类未核实 '+esc(e.classification_gaps)+'；'+esc(reasons[e.stop_reason] || '停止原因未核实')+'。</p>'+line+closed+
+    '<p>只看一个推导账户，未枚举其他已关闭账户；不能确定终身首买。</p></details>';
+}
+
 function renderClusterWalletReport(report) {
   const detail=report.wallet_detail || {};
   $('cluster-wallet-panel').hidden=false;
@@ -2902,7 +2932,7 @@ function renderClusterWalletReport(report) {
     '<p>钱包 '+ownerCell(owner)+' · CA <code>'+esc(report.mint)+'</code></p>'+
     '<div class="cluster-preview-items">'+fact('摘要快照余额',esc(frankD2Decimal(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at)))+
     fact('占比',clusterMetricValue(detail.supply_pct))+fact('首次取得',acquisitionCell(detailRow))+
-    fact('首买前资金转入',fundingCell(detailRow))+'</div>'+
+    fact('首买前资金转入',fundingCell(detailRow))+'</div>'+renderCanonicalAtaHistory(report)+
     '<details class="cluster-detail-fold"><summary>查看该钱包的关系证据与覆盖</summary>'+
     '<p>此明细仅核对选中的 Owner 和这个 CA。</p>'+(rows ? '<ul>'+rows+'</ul>' : '<p>已读范围未取得可展示的关系证据。</p>')+
     renderClusterHistoryWindows(report.coverage || {})+'</details>';

@@ -7,7 +7,8 @@ import pytest
 
 from mission_agent.meme.cluster import RPCError, WalletClusterAnalyzer
 from test_meme_owner_account_history import A, B, MINT, T1, T2, TB, TZ, analyzer
-from test_meme_holder_ranks import account, key
+from test_meme_holder_ranks import account, key, P
+from mission_agent.meme.historical_accounts import canonical_token_account
 
 
 def test_overview_publishes_narrative_early_without_history_or_independent_holder_reads(monkeypatch):
@@ -128,7 +129,10 @@ def test_wallet_scope_reuses_parent_and_scans_only_selected_accounts_to_source_e
     assert report["wallet_detail"]["first_acquisition"]["signature"] == "oldest"
     requested_addresses = {address for address, _ in rpc.history}
     assert {T1, T2, TZ} <= requested_addresses
-    assert requested_addresses <= {T1, T2, TZ, A}
+    ata=canonical_token_account(A,MINT,P)
+    assert requested_addresses <= {T1, T2, TZ, A, ata}
+    assert report["wallet_detail"]["canonical_ata_history"]["address"]==ata
+    assert report["wallet_detail"]["canonical_ata_history"]["history_complete"] is False
     assert TB not in requested_addresses
     assert all(window["owner"] == A for window in report["coverage"]["history_windows"])
     assert len(report["coverage"]["owner_account_history"]) == 1
@@ -147,7 +151,9 @@ def test_wallet_scope_can_drill_a_visible_sample_without_claiming_full_balance(m
     assert report["wallet_detail"]["first_acquisition"]["signature"] == "shared"
     assert report["wallet_detail"]["raw"] is None
     assert report["coverage"]["owner_account_history"][0]["account_source_status"] == "OBSERVED_TOP20_ACCOUNTS"
-    assert {address for address, _ in rpc.history} <= {T1, A}
+    ata=canonical_token_account(A,MINT,P)
+    assert {address for address, _ in rpc.history} <= {T1, A, ata}
+    assert report["wallet_detail"]["canonical_ata_history"]["address"]==ata
     assert rpc.requests == []
 
 
@@ -186,7 +192,9 @@ def test_wallet_scope_can_read_small_ranked_owner_without_expanding_other_wallet
 
     assert out["wallet_detail"]["raw"] == "1"
     assert out["wallet_detail"]["first_acquisition"]["signature"] == "opening"
-    assert {address for address, _ in rpc.history} == {small_account, small_owner}
+    ata=canonical_token_account(small_owner,MINT,P)
+    assert {address for address, _ in rpc.history} == {small_account, small_owner, ata}
+    assert out["wallet_detail"]["canonical_ata_history"]["address"]==ata
     assert all(window["owner"] == small_owner for window in out["coverage"]["history_windows"])
 
 
