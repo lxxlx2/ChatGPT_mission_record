@@ -439,3 +439,24 @@ Python **633 通过**，Node **230 通过**，3 段 Mac Chrome **通过**。常�
 既有免费来源优先。按既定功能范围读取来源提供的全部分页，限流、来源拒绝和来源上限如实记入相应字段。每个确需实源验收的新场景使用此前未测的 CA，旧样本用冻结原件回归。需要增加功能、来源、取证或部署条件时，先向用户说明用途、时间与免费额度影响，由用户明确决定。先前报告的通过结果仍限定在原测试环境和固定源码。本节只修正验收范围，当前版本的 Chrome 实测与本机切换状态以当次实际记录为准。
 
 从干净候选 `df707e44e61026af4f5bd6f6be39af058c3ce51e` 的 `local-agent` 目录运行 `uv run --isolated --offline --no-project --with pytest==8.3.5 --with playwright --with numpy python -B -m scripts.accept_frank_rebuild --source-sha df707e44e61026af4f5bd6f6be39af058c3ce51e --chrome --allow-partial`，Playwright 指向本机已有副本。649 项 Python、230 项 Node、3 段隔离 Mac Chrome 均通过。常规 Python 阶段排除的 1 项 Chrome 专用测试在独立阶段通过。本轮运行沿用已有离线数据，真实 RPC 调用为零。输出 `PARTIAL`，发布原因 `OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE`。
+
+## 2026-11-29 按已确认的功能反查
+
+本轮基线 `27b3e42d0478a9ccfb3340a568ca7bc2c76db0f3`，受验源码 `1c8adeacd4692dc989eb34ee7bb5e58e776b525d`。用[需求反查](FRANK_REBUILD_REQUIREMENTS_20261122.md)逐项对照实现和既有证据。
+
+| 契约 | 本轮确认与修复 | 尚待实际验证 |
+| --- | --- | --- |
+| S01–S12、UI01–UI05 | 买入页仅收录可确认的 Solana Meme 主动买入。测试覆盖 BP 在通知入队前拦截、同笔独立成交腿、迟到补证不追发、追赶空态、按时间和 CA 查找，以及精简中文页面与美元显示。 | 候选含自动分类路径和时点美元计算。当前 Scanner 仍运行旧 SHA，未启用自动分类。缺可靠成交时点美元证据的交易仍留空。尚无候选 Scanner 自然触发至实际收件的时延结果。 |
+| C01–C07、C09–C10、C12 | 核对中文叙事、独立 CA 认领、分池 K 线、成交与交易者、风险和来源口径。全局前十依赖主来源的全量账户及适用供应分母。 | 既有实源报告的全量持有人请求遇 429，对这些报告不能给出精确全局排名。已有主源证据足够的字段按原口径交付。 |
+| C08、C11、C13 | 标准钱包补查沿用主源签名游标，继续读取同一派生 ATA 的第三页及后续页，回归在第三页找到买入、第四页读到空。切换 CA 时旧卡消失、迟到结果不可回填，原任务编号仍可取回。正式 Dashboard 入口启用既有分开的概览及钱包执行资源，共用原来源节流。 | 派生 ATA 补查只覆盖该地址来源窗口。两 CA 并发通过隔离 HTTP Chrome 验收，实际免费来源的当前时延以已记录实源版本为准。 |
+| F01–F09 | 核对流水稳定翻页、全钱包余额入口、收藏和备注、原币 FIFO、迁移校验、多候选人与多钱包隔离、统一验收。保留[多成交腿回退结果](FRANK_F05_MULTI_LEG_ROLLBACK_20261128.md)。 | 新写端升级后，旧读端会少显示同签名的部分成交；迁移代码与隔离回退已有验证，目标服务器尚未部署实测。 |
+
+在干净检出的 `crypto-300-profit-mission/local-agent` 运行，`FRANK_PLAYWRIGHT_MODULE` 指向本机既有 Playwright Core：
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with playwright --with numpy \
+  python -B -m scripts.accept_frank_rebuild \
+  --source-sha 1c8adeacd4692dc989eb34ee7bb5e58e776b525d --chrome --allow-partial
+```
+
+649 项 Python、231 项 Node、3 段隔离 Mac Chrome 均通过。Chrome 专用 Python 用例在浏览器阶段另过 1 项。Chrome 测试使用不同夹具 CA，含实际 Dashboard HTTP 入口。退出 0 表示隔离验收通过，统一输出为 `PARTIAL`，`source_intact=true`。未发起实源 CA、真实 RPC 或邮件。只读核对本机 8766 静态资源继续匹配 `fd06df4fbbc25721e0a87a3721571f0dc34cca75`，SHA-256 为 `89eecdfc40e78741d106f319fdc6bc647798be4d002c3d7277f6482e5810bf94`；运行中的 Scanner 健康记录仍为 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。
