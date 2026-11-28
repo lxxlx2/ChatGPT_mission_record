@@ -1,3 +1,16 @@
+latest_review_date: 2026-11-29
+run_context_time: 2026-11-29T00:55:38+07:00
+slot_status: SLOT_UNCERTAIN
+executed_shard: 1 provisional
+run_status: PARTIAL_ONLY
+run_path: airdrop-tge-monitor/runs/2026-11-29/005538-final.md
+projects_attempted: 6/6
+full_issuer_plus_user_rights_verified: 0/6
+notification_sent: false
+verified_complete: false
+last_verified_complete_at: 2026-10-10T07:52:16+07:00
+
+## Previous cache
 latest_review_date: 2026-11-28
 run_context_time: 2026-11-28T17:02:16+07:00
 scheduled_for_inferred: 2026-11-28T17:00:00+07:00
