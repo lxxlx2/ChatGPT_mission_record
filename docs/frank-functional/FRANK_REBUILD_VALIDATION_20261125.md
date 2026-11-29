@@ -477,3 +477,28 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with playwright 
 - **深查范围单独记录。** alidade 的隔离完整尽调沿来源页继续，钱包资金历史仍在读取。常规查询和部署依据上述两枚实源概览、行情、买入及本机验证。新版 Scanner 自动分类当前没有本机既有来源配置，真实的新币自动入列和真实投递仍未纳入本次本机 Dashboard 发布。
 
 实际入口是在固定检出的 local-agent 下运行 `PYTHONPATH="$PWD" python3 -B "$PRIVATE_PROBE/validate.py" "$PRIVATE_PROBE"`，随后以 `node "$PRIVATE_TRIAL/live.cjs" "$FIXED_CHECKOUT" "$PRIVATE_TRIAL/state" a19e9c7a964a9ce24361a1dba98091ae7b3297b2` 驱动实际 Chrome。通过后执行 `python3 -B "$PRIVATE_TRIAL/release_dashboard.py"`，仅切换本机 Dashboard。Scanner 原件、配置和回滚备份保留本机私有目录。两份 Chrome 概览及行情事件摘要 SHA-256 为 `bdfe4757e83906b58389c35b205742642b69807810dd8ae003c596e517aaaa14`，安装及核对记录 SHA-256 为 `96b614e79877811560123a666614af5ea83070656472b596ce1e191d68b80403`。
+
+## 2026-11-29 Scanner 续跑、重启和分类恢复
+
+基线 `68a2171aadd93a9b08961a7d02110b5de85f50b0`，受验源码 `6a50d5f4a288e37e077c0aa66dc841b9fc0be88a`。
+
+| 实际故障 | 修复及复验 |
+| --- | --- |
+| 检测状态写入失败时，旧代码已提交分类和游标。重启后再也读不到那一笔，检测状态永久停在 `RAW_PENDING`。 | 分类、检测状态及游标现在一起提交。注入 SQLite 写入失败时游标留在原处，重启复用已保存原件，恰好写入一条分类记录且不生成 outbox。旧账本中有相同钱包、签名、槽位及适用人物分类的检测状态在启动时修复。 |
+| 分类源返回错 Mint 或不可用响应后，单次买入在来源恢复后仍会一直待核。 | 沿用既有 60 秒退避，允许无再次买入时恢复。旧账本相同失败状态也可恢复，只有完整 Mint 与分类证据校验通过时才确认。 |
+| 缺少 Git 身份的启动目录会在退出前迁移旧账本。 | 正式入口先校验 Git 工作树和源码身份。回归证实此错误发生时账本字节与目录内容保持原样。独立备份的 `--check` 接口继续可用。 |
+
+从实际在用 Scanner 以 SQLite 只读备份取得 1 个钱包、11,150 个已分类签名和 23 条 outbox 记录。候选服务入口在同一副本完整启动、退出、重启。传输固定在快照的已知头部，两个运行周期都以原游标续跑，未发现待处理原件。对游标、签名、成交、信号和 outbox 逐表校验，迁移前后记录一致，旧成交键迁移到逐腿索引。夹具截获通知调用，两个周期真实出站请求和本地投递尝试均为零。首次、重启摘要 SHA-256 分别为 `fe65cd7426f4f9b5b2f431add0bbef8bc8f4f1a100dc2b0579abf26e44897beb`、`0a0cb30afa8f76627ebc5f8f164c298a3c71bb5c0112d0129103ad8caa269d6e`。
+
+从干净检查出的 `crypto-300-profit-mission/local-agent` 运行：
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy \
+  python -B -m scripts.accept_frank_rebuild \
+  --source-sha 6a50d5f4a288e37e077c0aa66dc841b9fc0be88a --allow-partial
+PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py" --prepare
+PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
+PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
+```
+
+652 项 Python、231 项 Node 通过，1 个浏览器专项未执行。本轮范围为 Scanner 和本机账本副本。统一验收输出 `PARTIAL`，`source_intact=true`。本机 Dashboard 继续使用已验收的 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`，常驻 Scanner 使用 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。已核实的本机资格文件可用于相应 Mint。新 Mint 自动发现依赖现有 CoinGecko Demo 入口，本机 Scanner 启动配置未启用该入口，也未配置所需密钥。新版常驻 Scanner 切换及自然买入到收件仍需实际运行验证。
