@@ -170,3 +170,7 @@ last_meaningful_attempt_shard1: 2026-11-26T13:00:41+07:00 (partial)
 last_meaningful_attempt_shard2: 2026-11-24T02:03:15+07:00
 last_meaningful_attempt_shard3: 2026-11-25T03:00:55+07:00
 Nov26 08:00 missing automatic final remains unresolved; manual repair does not advance automatic coverage. Prior other shard pointers carried from existing cache, not independently revalidated. No new confirmed ACTION; known-event suppressions unchanged.
+
+
+### 2026-11-30 01:58:15 ICT partial run
+Shard 2 nearest 02:00 slot inferred. PARTIAL_ONLY, no successful timestamp advancement. See runs/2026-11-30/015815-final.md. No email sent; full source and rights coverage incomplete.
