@@ -1,4 +1,4 @@
-"""Scanner-owned category receipts, using only an injected Demo transport."""
+"""Scanner-owned category receipts, using only injected transports."""
 from functools import partial
 import hashlib
 import io
@@ -9,14 +9,14 @@ import pytest
 
 from mission_agent.meme.holder_ranks import _b58
 from mission_agent.mission_control.frank_buys import read_buys
-from mission_agent.signals.auto_buy_category import AutoBuyCategory
+from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.buy_admission import BACKPACK_MINT, BuyDeliveryGate
 from mission_agent.signals.category_capture import capture
 from mission_agent.signals.category_evidence import COINGECKO_SOLANA, read_scanner_category_evidence
 from mission_agent.signals.engine import Engine
 from mission_agent.signals.policy import load_policy
 from mission_agent.signals.store import Ledger
-from test_frank_rebuild_buys import AS_OF, MINT, UNKNOWN
+from test_frank_rebuild_buys import AS_OF, MINT, UNKNOWN, config, put
 from test_frank_rebuild_delivery import indexed_buys
 from test_frank_v1 import POLICY
 
@@ -157,3 +157,131 @@ def test_unusable_receipt_can_recover_without_another_buy(tmp_path, legacy_outco
     assert calls == [COINGECKO_SOLANA + MINT] * 2
     assert read_scanner_category_evidence(ledger.db, clock[0], mint=MINT)[MINT].status == "VERIFIED_MEME"
     assert runner.refresh()["requests"] == 0
+
+
+def test_keyless_only_checks_new_proven_unknown_buys_before_existing_delivery_rule(tmp_path):
+    db = tmp_path / "ledger"
+    ledger = Ledger(db)
+    historical, demo_pending, bad_proof, other_user, local_conflict, shared_receipt = [
+        _b58(bytes([i])*32) for i in range(101, 107)
+    ]
+    put(ledger, 901, mint=historical)
+    manual = tmp_path / "manual.json"
+    config(manual)
+    local = tmp_path / "local.json"
+
+    def receipt(mint, categories):
+        url = COINGECKO_SOLANA + mint
+        body = Reply(url, mint, categories).getvalue()
+        return {"mint": mint, "observed_at": AS_OF - 1, "url": url, "body": body.decode(),
+                "sha256": hashlib.sha256(body).hexdigest()}
+
+    local.write_text(json.dumps({"version": 1, "records": [receipt(local_conflict, ["Meme", "Stablecoins"])]}))
+    AutoBuyCategory(ledger.db, api_key="fixture-key")
+    ledger.db.execute("INSERT INTO buy_category_auto(mint,last_buy_slot) VALUES(?,22)", (demo_pending,))
+    ledger.db.execute("INSERT INTO buy_category_auto(mint,last_buy_slot,receipt) VALUES(?,22,?)",
+                      (shared_receipt, json.dumps(receipt(shared_receipt, ["Stablecoins"]))))
+    calls = []
+
+    def wire(request, timeout):
+        mint = request.full_url.removeprefix(COINGECKO_SOLANA)
+        calls.append(mint)
+        assert request.header_items() == [("Accept", "application/json")]
+        return Reply(request.full_url, mint, ["Solana Meme"])
+
+    collector = KeylessBuyCategory(ledger.db, manual_path=manual, receipt_path=local,
+                                   collect=partial(capture, open_url=wire), clock=lambda: AS_OF)
+    assert collector.refresh() == {"status": "CURRENT", "requests": 0}
+    put(ledger, 902, mint=bad_proof, kind="mismatched")
+    put(ledger, 903, mint=other_user, person="other")
+    put(ledger, 904, mint=MINT)
+    put(ledger, 905, mint=BACKPACK_MINT)
+    put(ledger, 906, mint=UNKNOWN, kind="passive")
+    put(ledger, 907, mint=UNKNOWN, kind="failed")
+    put(ledger, 908, mint=UNKNOWN, kind="sell")
+    put(ledger, 909, mint=local_conflict)
+    put(ledger, 910, mint=shared_receipt)
+    assert collector.refresh() == {"status": "CURRENT", "requests": 0}
+    indexed_buys(ledger, tmp_path / "raw", [UNKNOWN])
+    assert collector.refresh() == {"status": "CURRENT", "requests": 1, "receipts": 1}
+    assert collector.refresh() == {"status": "CURRENT", "requests": 0}
+    assert calls == [UNKNOWN]
+    assert {row["mint"] for row in read_buys(db, manual, as_of=AS_OF)["rows"]} == {MINT, UNKNOWN}
+    gate = BuyDeliveryGate(manual, clock=lambda: AS_OF)
+    Engine(ledger, load_policy(POLICY), dry_run=False, delivery_gate=gate).drain()
+    assert {tuple(row) for row in ledger.db.execute("SELECT mint,channel FROM signals JOIN outbox USING(signal_id)")} == {
+        (UNKNOWN, "local"), (UNKNOWN, "gmail"),
+    }
+
+
+@pytest.mark.parametrize("first_error", [404, 429])
+def test_keyless_restart_resumes_unattempted_buy_then_rechecks_unknown_only_on_new_buy(tmp_path, first_error):
+    db = tmp_path / "ledger"
+    ledger = Ledger(db)
+    clock = [AS_OF]
+    calls = []
+
+    def wire(request, timeout):
+        mint = request.full_url.removeprefix(COINGECKO_SOLANA)
+        calls.append(mint)
+        if len(calls) == 1:
+            raise HTTPError(request.full_url, first_error, "fixture", {"Retry-After": "180"}, None)
+        return Reply(request.full_url, mint, ["Meme"])
+
+    def runner():
+        return KeylessBuyCategory(ledger.db, collect=partial(capture, open_url=wire), clock=lambda: clock[0])
+
+    runner()
+    put(ledger, 1, mint=MINT)
+    put(ledger, 2, mint=UNKNOWN)
+    # Both transactions were persisted before the first category pass.
+    ledger.db.close()
+    ledger = Ledger(db)
+    expected = "SOURCE_NO_RECORD" if first_error == 404 else "SOURCE_RATE_LIMIT"
+    assert runner().refresh()["status"] == expected
+    assert calls == [MINT]
+    ledger.db.close()
+    ledger = Ledger(db)
+    delay = 15 if first_error == 404 else 180
+    clock[0] += delay - 1
+    assert runner().refresh() == {"status": "SOURCE_BACKOFF", "requests": 0}
+    clock[0] += 1
+    assert runner().refresh()["receipts"] == 1
+    clock[0] += 1000
+    assert runner().refresh()["requests"] == 0
+    assert calls == [MINT, UNKNOWN]
+    put(ledger, 3, mint=MINT, at=clock[0])
+    assert runner().refresh()["receipts"] == 1
+    put(ledger, 4, mint=MINT, at=clock[0])
+    clock[0] += 15
+    assert runner().refresh()["requests"] == 0
+    assert calls == [MINT, UNKNOWN, MINT]
+
+
+def test_keyless_restart_does_not_repeat_a_reserved_request_with_unknown_result(tmp_path):
+    db = tmp_path / "ledger"
+    ledger = Ledger(db)
+    clock = [AS_OF]
+    calls = []
+
+    def wire(request, timeout):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise SystemExit("fixture interruption")
+        return Reply(request.full_url, MINT, ["Meme"])
+
+    def runner():
+        return KeylessBuyCategory(ledger.db, collect=partial(capture, open_url=wire), clock=lambda: clock[0])
+
+    collector = runner()
+    put(ledger, 1)
+    with pytest.raises(SystemExit, match="fixture interruption"):
+        collector.refresh()
+    ledger.db.close()
+    ledger = Ledger(db)
+    clock[0] += 60
+    assert runner().refresh()["requests"] == 0
+    assert read_scanner_category_evidence(ledger.db, clock[0]) == {}
+    put(ledger, 2, at=clock[0])
+    assert runner().refresh()["receipts"] == 1
+    assert calls == [COINGECKO_SOLANA+MINT]*2

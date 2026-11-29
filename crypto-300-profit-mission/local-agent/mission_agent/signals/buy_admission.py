@@ -228,10 +228,9 @@ def _buy_trade(event, mint, leg_index):
         return None
 
 
-def admit_buy(event, assets, *, wallet, signature, slot, block_time, raw_hash, mint, allow_unpriced=False, leg_index=None):
-    """Return only facts bound to this classified, archived wallet event."""
-    asset = assets.get(mint)
-    if not asset or asset.status != "VERIFIED_MEME" or mint in EXCLUDED_MINTS or not exact_mint(mint):
+def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, allow_unpriced=False, leg_index=None):
+    """Bind an active buy to the archived wallet event before applying category evidence."""
+    if mint in EXCLUDED_MINTS or not exact_mint(mint):
         return None
     if not isinstance(event, dict) or event.get("classification") != "ACTIVE_TRADE":
         return None
@@ -278,13 +277,23 @@ def admit_buy(event, assets, *, wallet, signature, slot, block_time, raw_hash, m
                 or int(after) - int(before) != int(trade["token_amount_raw"])):
             return None
         paid, currency = None, None
-    fact = {"mint": mint, "name": asset.name, "signature": signature, "slot": slot, "at": block_time,
+    fact = {"mint": mint, "signature": signature, "slot": slot, "at": block_time,
             "quantity": tokens, "paid": paid, "currency": {USDC: "USDC", USDT: "USDT"}.get(currency, currency)}
     if trade.get("leg_indices"):
         fact["leg_indices"] = trade["leg_indices"]
     elif type(trade.get("leg_index")) is int:
         fact["leg_index"] = trade["leg_index"]
     return fact
+
+
+def admit_buy(event, assets, *, wallet, signature, slot, block_time, raw_hash, mint, allow_unpriced=False, leg_index=None):
+    """Return only qualified facts bound to this classified, archived wallet event."""
+    asset = assets.get(mint)
+    if not asset or asset.status != "VERIFIED_MEME":
+        return None
+    fact = prove_buy(event, wallet=wallet, signature=signature, slot=slot, block_time=block_time,
+                     raw_hash=raw_hash, mint=mint, allow_unpriced=allow_unpriced, leg_index=leg_index)
+    return {**fact, "name": asset.name} if fact is not None else None
 
 
 def needs_archive_replay(event, identity):

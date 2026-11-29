@@ -8,7 +8,7 @@ from mission_agent.signals.policy import load_policy,POLICY_SHA256
 from mission_agent.signals.store import Ledger
 from mission_agent.signals.engine import Engine
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
-from mission_agent.signals.auto_buy_category import AutoBuyCategory
+from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
 from mission_agent.signals.delivery import LocalNotifier,drain
 from mission_agent.signals.runtime_io import atomic_json,utc
@@ -112,8 +112,11 @@ def main():
     p.add_argument('--rpc-config',type=Path,help='Private RPC config file. Defaults to the existing macOS FrankMeme file.')
     p.add_argument('--buy-qualifications',type=Path,help='Existing local Meme qualification file; overrides FRANK_BUY_QUALIFICATIONS_PATH.')
     p.add_argument('--buy-category-evidence',type=Path,help='Explicit, local opt-in category receipt file; no source fetch.')
-    p.add_argument('--auto-buy-categories', action='store_true',
-                   help='Qualify indexed unknown Mints through the existing CoinGecko Demo key.')
+    category_mode=p.add_mutually_exclusive_group()
+    category_mode.add_argument('--auto-buy-categories', action='store_true',
+                               help='Qualify indexed unknown Mints through the existing CoinGecko Demo key.')
+    category_mode.add_argument('--keyless-buy-categories', action='store_true',
+                               help='Use existing CoinGecko public access for newly indexed unknown buys.')
     p.add_argument('--check',action='store_true',help='Check a standalone SQLite backup without opening a writer.')
     a=p.parse_args()
     if not a.check or a.rpc_config is not None:
@@ -152,8 +155,13 @@ def main():
     if ledger.db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('SQLITE_INTEGRITY_FAILURE')
     if ledger.db.execute('PRAGMA foreign_key_check').fetchone() is not None:raise ValueError('SQLITE_FOREIGN_KEY_FAILURE')
     category_key = os.environ.get('COINGECKO_DEMO_API_KEY') if a.auto_buy_categories else None
-    categories = AutoBuyCategory(ledger.db, api_key=category_key, manual_path=delivery_gate.path,
-                                 receipt_path=a.buy_category_evidence) if category_key else None
+    categories = None
+    if a.keyless_buy_categories:
+        categories = KeylessBuyCategory(ledger.db, manual_path=delivery_gate.path,
+                                        receipt_path=a.buy_category_evidence)
+    elif category_key:
+        categories = AutoBuyCategory(ledger.db, api_key=category_key, manual_path=delivery_gate.path,
+                                     receipt_path=a.buy_category_evidence)
     stopped=False
     def stop(*_):
         nonlocal stopped

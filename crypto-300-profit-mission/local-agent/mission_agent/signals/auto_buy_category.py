@@ -1,9 +1,9 @@
-"""Fold existing CoinGecko Demo category capture into the Frank Scanner's run."""
+"""Capture exact-Mint CoinGecko evidence in the Frank Scanner's ledger."""
 import json
 import time
 
 from ..db.connection import transaction
-from .buy_admission import EXCLUDED_MINTS, exact_mint, qualification
+from .buy_admission import EXCLUDED_MINTS, exact_mint, prove_buy, qualification
 from .category_capture import _MAX_MINTS, capture
 from .category_evidence import _CONFLICT, _parse, read_category_evidence, read_scanner_category_evidence
 
@@ -16,6 +16,33 @@ _RETRY = {
 # Network failures must not spin through the backlog in one scanner cycle.
 # A provider Retry-After can raise this interval.
 _RETRY_SECONDS = 60
+_KEYLESS_INTERVAL = 15
+_KEYLESS_SOURCE = "coingecko-keyless"
+_CATEGORY_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS buy_category_auto(
+      mint TEXT PRIMARY KEY, last_buy_slot INTEGER NOT NULL, attempted_buy_slot INTEGER,
+      retry_at INTEGER, outcome TEXT, receipt TEXT
+    );
+    CREATE TABLE IF NOT EXISTS buy_category_source_state(
+      key TEXT PRIMARY KEY, retry_at INTEGER NOT NULL
+    );
+"""
+
+
+def _manual_qualification(path, at):
+    if path is None:
+        return {}
+    try:
+        return qualification(path, at)
+    except FileNotFoundError:
+        return {}
+
+
+def _already_qualified(mint, manual, local, discovered):
+    if mint in manual:
+        return True
+    return any(asset is not None and (asset.status in _TERMINAL or asset.source == _CONFLICT)
+               for asset in (local.get(mint), discovered.get(mint)))
 
 
 class AutoBuyCategory:
@@ -29,27 +56,14 @@ class AutoBuyCategory:
         self.collect = collect
         self.clock = clock
         self.source_fault = None
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS buy_category_auto(
-              mint TEXT PRIMARY KEY, last_buy_slot INTEGER NOT NULL, attempted_buy_slot INTEGER,
-              retry_at INTEGER, outcome TEXT, receipt TEXT
-            );
-            CREATE TABLE IF NOT EXISTS buy_category_source_state(
-              key TEXT PRIMARY KEY, retry_at INTEGER NOT NULL
-            );
-        """)
+        db.executescript(_CATEGORY_SCHEMA)
 
     def refresh(self):
         at = int(self.clock())
         if self.source_fault is not None:
             return {"status": self.source_fault, "requests": 0}
         local = read_category_evidence(self.receipt_path, at)
-        manual = {}
-        if self.manual_path is not None:
-            try:
-                manual = qualification(self.manual_path, at)
-            except FileNotFoundError:
-                pass
+        manual = _manual_qualification(self.manual_path, at)
         # Insert all unseen candidates durably. Reconsider a provider-confirmed
         # unlisted/unclassified Mint if the Scanner observes an additional buy.
         candidates = self.db.execute("""
@@ -82,10 +96,7 @@ class AutoBuyCategory:
         """, (at,))
         selected = {}
         for mint, stamp in waiting:
-            if mint in manual:
-                continue
-            prior = [asset for asset in (local.get(mint), discovered.get(mint)) if asset is not None]
-            if any(asset.status in _TERMINAL or asset.source == _CONFLICT for asset in prior):
+            if _already_qualified(mint, manual, local, discovered):
                 continue
             selected[mint] = stamp
             if len(selected) == _MAX_MINTS:
@@ -128,3 +139,124 @@ class AutoBuyCategory:
                     # A repaired key or configuration can retry on service restart.
                     self.db.execute("UPDATE buy_category_auto SET attempted_buy_slot=NULL WHERE mint=?", (mint,))
         return {"status": status, "requests": attempts, "receipts": len(receipts)}
+
+
+class KeylessBuyCategory:
+    """Look up unknown Mints only after a new, scanner-proven Frank buy."""
+
+    def __init__(self, db, *, manual_path=None, receipt_path=None, collect=capture, clock=time.time):
+        self.db = db
+        self.manual_path = manual_path
+        self.receipt_path = receipt_path
+        self.collect = collect
+        self.clock = clock
+        db.executescript(_CATEGORY_SCHEMA + """
+            CREATE TABLE IF NOT EXISTS buy_category_keyless_cursor(
+              id INTEGER PRIMARY KEY CHECK(id=1), trade_rowid INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS buy_category_keyless_pending(
+              mint TEXT PRIMARY KEY, trade_rowid INTEGER NOT NULL, buy_slot INTEGER NOT NULL,
+              block_time INTEGER NOT NULL, outcome TEXT
+            );
+            INSERT OR IGNORE INTO buy_category_keyless_cursor(id,trade_rowid)
+            SELECT 1,coalesce(max(rowid),0) FROM trades;
+        """)
+
+    def _discover(self):
+        # A concurrent commit after this read is picked up by the next cycle.
+        if self.db.execute("""
+            SELECT 1 FROM trades
+            WHERE rowid>(SELECT trade_rowid FROM buy_category_keyless_cursor WHERE id=1) LIMIT 1
+        """).fetchone() is None:
+            return
+        with transaction(self.db):
+            floor = self.db.execute("SELECT trade_rowid FROM buy_category_keyless_cursor WHERE id=1").fetchone()[0]
+            latest = self.db.execute("SELECT coalesce(max(rowid),0) FROM trades").fetchone()[0]
+            if latest <= floor:
+                return
+            rows = self.db.execute("""
+                SELECT t.rowid AS trade_rowid, t.mint, t.body AS leg, s.body AS event,
+                       s.wallet,s.signature,s.slot,s.block_time,s.raw_hash
+                FROM trades t JOIN signatures s USING(wallet,signature)
+                WHERE t.rowid>? AND s.person_id='frank' AND t.side IN ('BUY','ADD','REENTRY')
+                  AND t.block_time=s.block_time
+                ORDER BY t.rowid
+            """, (floor,))
+            for row in rows:
+                try:
+                    event, leg = json.loads(row["event"]), json.loads(row["leg"])
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(leg, dict) or leg.get("mint") != row["mint"] or leg.get("direction") != "BUY":
+                    continue
+                index = leg.get("leg_index")
+                if index is not None and type(index) is not int:
+                    continue
+                identity = {key: row[key] for key in ("wallet", "signature", "slot", "block_time", "raw_hash", "mint")}
+                if prove_buy(event, **identity, allow_unpriced=True, leg_index=index) is None:
+                    continue
+                self.db.execute("""
+                    INSERT INTO buy_category_keyless_pending(mint,trade_rowid,buy_slot,block_time) VALUES(?,?,?,?)
+                    ON CONFLICT(mint) DO UPDATE SET trade_rowid=excluded.trade_rowid,
+                      buy_slot=excluded.buy_slot, block_time=excluded.block_time, outcome=NULL
+                    WHERE excluded.trade_rowid>buy_category_keyless_pending.trade_rowid
+                """, (row["mint"], row["trade_rowid"], row["slot"], row["block_time"]))
+            self.db.execute("UPDATE buy_category_keyless_cursor SET trade_rowid=? WHERE id=1", (latest,))
+
+    def refresh(self):
+        self._discover()
+        at = int(self.clock())
+        waiting = self.db.execute("""
+            SELECT mint,buy_slot FROM buy_category_keyless_pending
+            WHERE outcome IS NULL AND block_time<=? ORDER BY trade_rowid
+        """, (at,)).fetchall()
+        if not waiting:
+            return {"status": "CURRENT", "requests": 0}
+        backoff = self.db.execute(
+            "SELECT retry_at FROM buy_category_source_state WHERE key=?", (_KEYLESS_SOURCE,)
+        ).fetchone()
+        if backoff and backoff[0] > at:
+            return {"status": "SOURCE_BACKOFF", "requests": 0}
+        local = read_category_evidence(self.receipt_path, at)
+        manual = _manual_qualification(self.manual_path, at)
+        for mint, slot in waiting:
+            if _already_qualified(mint, manual, local, read_scanner_category_evidence(self.db, at, mint=mint)):
+                self.db.execute("UPDATE buy_category_keyless_pending SET outcome='ALREADY_CLASSIFIED' WHERE mint=?",
+                                (mint,))
+                continue
+            return self._capture_pending(mint, slot, at)
+        return {"status": "CURRENT", "requests": 0}
+
+    def _capture_pending(self, mint, slot, at):
+        # Persist the attempt before the GET. After an ambiguous interruption,
+        # the same buy stays unresolved and a later buy can trigger a new lookup.
+        with transaction(self.db):
+            self.db.execute("UPDATE buy_category_keyless_pending SET outcome='REQUEST_RESERVED' WHERE mint=?", (mint,))
+            self.db.execute("""
+                INSERT INTO buy_category_source_state(key,retry_at) VALUES(?,?)
+                ON CONFLICT(key) DO UPDATE SET retry_at=excluded.retry_at
+            """, (_KEYLESS_SOURCE, at + _KEYLESS_INTERVAL))
+        outcomes = {}
+        bundle, _ = self.collect([mint], api_key=None, keyless=True, clock=self.clock,
+                                 on_result=lambda key, status, wait: outcomes.update({key: (status, wait)}))
+        ended = int(self.clock())
+        outcome, wait = outcomes.get(mint, ("REQUEST_RESERVED", None))
+        receipt = None
+        for row in bundle["records"]:
+            parsed = _parse(row, ended)
+            if parsed and parsed[0] == mint:
+                receipt = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+                break
+        with transaction(self.db):
+            self.db.execute("UPDATE buy_category_keyless_pending SET outcome=? WHERE mint=?",
+                            (None if outcome == "CAPTURE_DEADLINE" else outcome, mint))
+            if outcome == "SOURCE_RATE_LIMIT" or outcome in _AUTH_FAULT:
+                self.db.execute("UPDATE buy_category_source_state SET retry_at=? WHERE key=?",
+                                (ended + max(_RETRY_SECONDS, wait or 0), _KEYLESS_SOURCE))
+            if receipt is not None:
+                self.db.execute("""
+                    INSERT INTO buy_category_auto(mint,last_buy_slot,attempted_buy_slot,outcome,receipt)
+                    VALUES(?,?,?,?,?) ON CONFLICT(mint) DO UPDATE SET receipt=excluded.receipt
+                """, (mint, slot, slot, outcome, receipt))
+        status = outcome if outcome.startswith("SOURCE_") or outcome in ("CAPTURE_DEADLINE", "REQUEST_RESERVED") else "CURRENT"
+        return {"status": status, "requests": int(outcome != "CAPTURE_DEADLINE"), "receipts": int(receipt is not None)}
