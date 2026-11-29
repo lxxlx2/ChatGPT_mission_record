@@ -1,0 +1,1 @@
+Run context 2026-11-29T22:57:47+07:00; nearest slot 23:00 inferred, shard 3. Seven rule reads initiated and returned. Fixed urgent 0. Attempt only.
