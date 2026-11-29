@@ -161,6 +161,8 @@ CLUSTER_PRESETS = {
         "adaptive_history_per_holder": 30, "adaptive_funding_lookback": 12,
         "adaptive_history_max_pages": 8, "adaptive_funding_max_pages": 8,
         "exhaust_history": True,
+        # Only the full source-end token-account stream uses this width.
+        "source_end_holder_page_size": 100,
         "enumerate_holder_ranks": True, "compare_market_sources": True, "collect_narrative": True, "read_pool_vaults": True, "audit_holder_binary": True, "read_launch_identity": True,
     },
     "deep": {
@@ -709,6 +711,7 @@ class ClusterJobManager:
                 adaptive_history_max_pages=opts.get("adaptive_history_max_pages",1),
                 adaptive_funding_max_pages=opts.get("adaptive_funding_max_pages",1),
                 exhaust_history=opts.get("exhaust_history",False),
+                source_end_holder_page_size=opts.get("source_end_holder_page_size"),
                 market_client=source_client("market_client"),
                 independent_market_client=source_client("independent_market_client", opts.get("compare_market_sources") or scope=="overview"),
                 compare_market_sources=opts.get("compare_market_sources",False),

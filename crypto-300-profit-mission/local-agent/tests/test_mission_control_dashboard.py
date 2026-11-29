@@ -339,6 +339,9 @@ def test_standard_cluster_preset_covers_top20_owners_with_source_driven_history(
     assert standard["deep_holders"]==20
     assert standard["exhaust_history"] is True
     assert standard["history_per_holder"]==12
+    assert standard["source_end_holder_page_size"]==100
+    assert "source_end_holder_page_size" not in CLUSTER_PRESETS["quick"]
+    assert "source_end_holder_page_size" not in CLUSTER_PRESETS["deep"]
     assert standard["funding_lookback"]==8
     assert standard["adaptive_history_per_holder"]==30
     assert standard["adaptive_funding_lookback"]==12

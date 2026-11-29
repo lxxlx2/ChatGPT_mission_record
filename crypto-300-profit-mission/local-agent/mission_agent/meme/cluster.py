@@ -696,6 +696,7 @@ class WalletClusterAnalyzer:
         history_max_pages=1,funding_max_pages=1,independent_rpc=None,read_launch_identity=False,
         adaptive_history_max_pages=1,adaptive_funding_max_pages=1,exhaust_history=False,
         query_scope="full",focus_owner=None,wallet_base=None,read_launch_flow=False,
+        source_end_holder_page_size=None,
     ):
         if query_scope not in ("full", "overview", "wallet"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
@@ -724,6 +725,14 @@ class WalletClusterAnalyzer:
         self._acquisition_funding = {}
         self.adaptive_deepened_owners=[]
         self.exhaust_history=exhaust_history is True
+        if source_end_holder_page_size is not None and (
+            type(source_end_holder_page_size) is not int or not 1 <= source_end_holder_page_size <= 1000
+        ):
+            raise ValueError("HISTORY_PAGE_SIZE_INVALID")
+        # Keep the focused wallet and bounded presets on their existing query shape.
+        self._source_end_holder_page_size = (
+            source_end_holder_page_size if self.exhaust_history and query_scope == "full" else None
+        )
         self._history_streams={};self._holder_firsts={}
         self._protocol_pool_accounts=set();self._protocol_history_owners=set()
         self._snapshot_slots={}
@@ -1428,6 +1437,8 @@ class WalletClusterAnalyzer:
         terminal; an empty page is only the end of this provider address window.
         """
         if type(page_size) is not int or not 1<=page_size<=1000:raise ValueError("HISTORY_PAGE_SIZE_INVALID")
+        if phase == "holder" and self._source_end_holder_page_size is not None:
+            page_size = self._source_end_holder_page_size
         if self.exhaust_history and phase=='funding' and getattr(self.rpc,'supports_transaction_batches',False):page_size=1000
         if type(max_pages) is not int or not 1<=max_pages<=8:raise ValueError("HISTORY_PAGE_BOUND_INVALID")
         exhaust=self.exhaust_history
@@ -2504,8 +2515,11 @@ class WalletClusterAnalyzer:
                 "owners_not_scanned":owners_not_scanned,
                 "top_accounts_requested":getattr(self,"_top_accounts_requested",len(holders)),
                 "top_accounts_resolved":len(holders),"deep_holders_scanned":len(deep)-len(material_holders),
-                "history_per_holder":self.history_per_holder,"funding_lookback":self.funding_lookback,
-                "adaptive_history_per_holder":self.adaptive_history_per_holder,
+                "history_per_holder":self._source_end_holder_page_size or self.history_per_holder,"funding_lookback":self.funding_lookback,
+                "adaptive_history_per_holder":(
+                    (self._source_end_holder_page_size or self.adaptive_history_per_holder)
+                    if self.adaptive_history_per_holder else None
+                ),
                 "adaptive_funding_lookback":self.adaptive_funding_lookback,
                 "adaptive_deepened_owners":list(self.adaptive_deepened_owners),
                 "scan_mode":"SOURCE_END" if self.exhaust_history else "ADAPTIVE" if self.adaptive_history_per_holder or self.adaptive_funding_lookback else "FIXED",

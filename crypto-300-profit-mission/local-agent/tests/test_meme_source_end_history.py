@@ -1,5 +1,6 @@
 """Source-driven history drains real collector paths using offline RPC fixtures."""
 import copy
+import pytest
 from mission_agent.meme import cluster
 from mission_agent.meme.cluster import WalletClusterAnalyzer, Holder
 from test_meme_wallet_cluster_pagination import PageRPC, rows
@@ -233,3 +234,65 @@ def test_selected_vault_identity_missing_or_contradictory_keeps_history(monkeypa
     a,rpc=analyzer(monkeypatch,exhaust_history=True)
     a._apply_protocol_history_exclusions({},selected_pool_snapshot(),{'status':'SAME_SLOT_CONTRADICTION'})
     assert (A,T1) not in a._protocol_pool_accounts
+
+
+@pytest.mark.parametrize("terminal", ["PROVIDER_EMPTY_PAGE", "SOURCE_UNAVAILABLE"])
+def test_full_token_account_uses_larger_pages_without_losing_acquisitions(monkeypatch, terminal):
+    archived = rows(0, 205)
+    cursors = {row["signature"]: i + 1 for i, row in enumerate(archived)}
+    requested = []
+
+    class ReplayRPC(PageRPC):
+        def call(self, method, params, ttl=0):
+            if method != "getSignaturesForAddress":
+                return super().call(method, params, ttl)
+            address, opts = params
+            assert address == "ta" and opts["commitment"] == "finalized"
+            requested.append((opts["limit"], opts.get("before")))
+            start = cursors[opts["before"]] if "before" in opts else 0
+            if start == len(archived) and terminal == "SOURCE_UNAVAILABLE":
+                raise TimeoutError("fixture")
+            return archived[start:start + opts["limit"]]
+
+    monkeypatch.setattr(cluster, "classify", lambda sig, tx, owner:
+        {"classification": "ACTIVE_TRADE", "trade": {"mint": "Mint", "direction": "BUY"}}
+        if sig in {"s-19", "s-204"} else {})
+    h = Holder("ta", "A", 1, 0, "ORDINARY", "fixture")
+    results = []
+    for override, page_count in [(None, 19), (100, 4)]:
+        requested.clear()
+        rpc = ReplayRPC([])
+        a = WalletClusterAnalyzer("Mint", rpc=rpc, exhaust_history=True,
+                                  source_end_holder_page_size=override)
+        first = a._scan_holder(h, {"ta": "A"}, {"A"}, 12)
+        state = a.history_attempts[0]
+        assert len(requested) == page_count
+        assert state["stop_reason"] == terminal
+        assert state["provider_pagination_end_observed"] == (terminal == "PROVIDER_EMPTY_PAGE")
+        assert state["history_complete"] is False
+        assert state["next_before"] == "s-204"
+        assert rpc.transactions == [row["signature"] for row in archived]
+        assert first["signature"] == "s-204"
+        if override:
+            assert requested == [(100, None), (100, "s-99"), (100, "s-199"), (100, "s-204")]
+        results.append(first)
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("scope,exhaust,phase,width", [
+    ("full", True, "holder", 100),
+    ("full", True, "ata_history", 25),
+    ("full", True, "funding", 25),
+    ("full", False, "holder", 25),
+    ("wallet", True, "holder", 25),
+    ("wallet", True, "ata_history", 25),
+])
+def test_holder_page_override_does_not_widen_other_windows(scope, exhaust, phase, width):
+    rpc = PageRPC([[]])
+    selection = {"focus_owner": A, "wallet_base": {"mint": MINT}} if scope == "wallet" else {}
+    a = WalletClusterAnalyzer(MINT, rpc=rpc, exhaust_history=exhaust, query_scope=scope,
+                              source_end_holder_page_size=100, **selection)
+    h = Holder(T1, A, 1, 0, "ORDINARY", "fixture")
+    assert list(a._signature_pages(h, T1, 25, 2, phase)) == []
+    assert rpc.requests == [(T1, {"commitment": "finalized", "limit": width})]
+    assert a.history_attempts[0]["page_size"] == width
