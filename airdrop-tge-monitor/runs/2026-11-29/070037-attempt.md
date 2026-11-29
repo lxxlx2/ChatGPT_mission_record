@@ -1,0 +1,1 @@
+2026-11-29 07:00:37 ICT; nearest slot 07:00, shard 3; scheduled_for not supplied. Attempt only. Connector schema discovery completed.
