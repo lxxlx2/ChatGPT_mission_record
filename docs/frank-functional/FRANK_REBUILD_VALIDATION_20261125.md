@@ -460,3 +460,20 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with playwright 
 ```
 
 649 项 Python、231 项 Node、3 段隔离 Mac Chrome 均通过。Chrome 专用 Python 用例在浏览器阶段另过 1 项。Chrome 测试使用不同夹具 CA，含实际 Dashboard HTTP 入口。退出 0 表示隔离验收通过，统一输出为 `PARTIAL`，`source_intact=true`。未发起实源 CA、真实 RPC 或邮件。只读核对本机 8766 静态资源继续匹配 `fd06df4fbbc25721e0a87a3721571f0dc34cca75`，SHA-256 为 `89eecdfc40e78741d106f319fdc6bc647798be4d002c3d7277f6482e5810bf94`；运行中的 Scanner 健康记录仍为 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。
+
+## 2026-11-29 新版 Scanner 实源回补与本机发布
+
+受验及本机 Dashboard 源码 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。上一版本 `fd06df4fbbc25721e0a87a3721571f0dc34cca75` 的 Dashboard 启动脚本已保留可回退副本。
+
+- **新版 Scanner 实源回补通过。** 在隔离 SQLite 使用已配置的 Alchemy，按预先确认的 11 月 24 日 UTC 槽位窗口（从游标 473286875 到上边界 473307955 之前）执行候选 `Scanner.cycle`。14/14 个真实签名均持久化，槽位、链上时间和原件摘要与冻结账本一致，游标达到该窗口末端。两个 Mint 的三笔主动买入均通过原件核对与买入接口，无额外买入记录，outbox 为零。实测 1 次签名页、14 次交易读取，零重试，7.540 秒。实源回补是已发生交易的验证，当前时段自然触发与真实收件时延未验。本地摘要 SHA-256 为 `32c171884ac977563f7e417815df9973e6852384cc1e6b041857fde0a45a52f0`。
+- **两个新 CA 的常规查询通过。** Mac Google Chrome `158.0.8127.38` 走实际 Handler 和免费来源，使用私有 Unix socket 隔离，不监听新 TCP 端口。两枚 CA 从实际新池列表选择，历史测试及已存报告未发现这两个地址。两个结果都绑定原 CA、池、周期和任务编号，有可见 K 线且买卖筛选生效。主链上来源用现有私有 RPC，链上独立对照状态为 `NOT_REQUESTED`。
+
+| 首次验收 CA | 概览读回 | 切到 1 小时后读到近期成交 | 叙事和认领 |
+| --- | ---: | ---: | --- |
+| alidade · `GMazirEF2qizHL3CfwvoLtVuodG66pX44AZRLDetpump` | 4.929 秒 | 272 条 | 取得两条可读来源，认领只有链接 |
+| TITTER · `A4eo78PyAGWKifurmq6Fu28eVroeeQAkTnyZGUFypump` | 4.886 秒 | 90 条 | 没有可读原件，认领只有链接 |
+
+- **本机 8766 已更新。** 核对候选安装包与 Git 的 700 个文件；原端口返回的首页、JS 和 CSS 均匹配候选。按既有接口配置来源已核实的买入资格和美元观察文件。新页的 7 天筛选返回 3 笔，已有全部历史 34 笔，完整读回两页，BP 未出现。已有近 7 天历史中 1 笔有明确标示的同秒美元估算，两笔价格仍空白。已在用户 Chrome 验证两项入口切换，停留在「买入记录」。在用 Scanner 继续报告 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`，服务进程相同，源码无漂移。
+- **深查范围单独记录。** alidade 的隔离完整尽调沿来源页继续，钱包资金历史仍在读取。常规查询和部署依据上述两枚实源概览、行情、买入及本机验证。新版 Scanner 自动分类当前没有本机既有来源配置，真实的新币自动入列和真实投递仍未纳入本次本机 Dashboard 发布。
+
+实际入口是在固定检出的 local-agent 下运行 `PYTHONPATH="$PWD" python3 -B "$PRIVATE_PROBE/validate.py" "$PRIVATE_PROBE"`，随后以 `node "$PRIVATE_TRIAL/live.cjs" "$FIXED_CHECKOUT" "$PRIVATE_TRIAL/state" a19e9c7a964a9ce24361a1dba98091ae7b3297b2` 驱动实际 Chrome。通过后执行 `python3 -B "$PRIVATE_TRIAL/release_dashboard.py"`，仅切换本机 Dashboard。Scanner 原件、配置和回滚备份保留本机私有目录。两份 Chrome 概览及行情事件摘要 SHA-256 为 `bdfe4757e83906b58389c35b205742642b69807810dd8ae003c596e517aaaa14`，安装及核对记录 SHA-256 为 `96b614e79877811560123a666614af5ea83070656472b596ce1e191d68b80403`。

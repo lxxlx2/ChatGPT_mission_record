@@ -9,6 +9,10 @@
 - **CA 查询。** 两枚新 CA 的实源完整查询分别在 287.117 秒和 90.567 秒读回。按用户已确认的常规功能、来源覆盖和时效验收，免费来源提供的既定范围分页读全。每个新实源场景用此前未测的 CA，已测样本优先回放原件。常规查询使用既有主 RPC 和免费行情源，第二链上来源的持有人与池对账按用户另行确认的深查场景处理。 [当前验收范围](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#本机验收范围校正)
 - **交付与迁移**：#257 入口在上述实测候选上通过 633 项 Python、230 项 Node 和 3 段 Mac Chrome。隔离备份恢复和多候选人测试保留现有结论。未切换 8766，也未安装到其他服务器。[本轮命令与实源证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-28-新-ca-实源钱包窗口和-gmail-送达)
 
+### 2026-11-29 实源验证与本机运行
+
+本机 8766 Dashboard 已切换至 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。新 Scanner 在隔离真实来源窗口捕获 3/3 笔确认的买入。两个新 CA 在 Mac Chrome 读回概览、K 线和成交，本机 Chrome 读到三笔近 7 天买入。本机实际在用 Scanner 源码仍为 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。深查的资金历史和真实新币送达继续按实测范围记录。 [实源及部署记录](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-新版-scanner-实源回补与本机发布)
+
 ### 2026-11-29 契约反查
 
 候选源码 `1c8adeacd4692dc989eb34ee7bb5e58e776b525d` 已接通正式入口的概览及钱包独立执行，钱包 ATA 标准补查读取来源分页，切换 CA 后原任务不能覆盖当前页面。隔离验收 649 项 Python、231 项 Node、3 段 Mac Chrome 通过。现有免费主源的全量持有人 429、成交时点美元证据覆盖和新版 Scanner 的实际运行仍影响对应功能。本机 8766 与 Scanner 继续运行既有版本。 [逐项反查与实测命令](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-按已确认的功能反查)
