@@ -1,8 +1,8 @@
-"""One-shot CoinGecko Demo capture for a new local history sidecar.
+"""One-shot CoinGecko capture for a new local history sidecar.
 
-Only an explicit invocation performs reads. It needs an already authorized
-Demo key and accepts only Solana Mint addresses, never wallet or trade IDs.
-Use a fresh staging destination; this tool cannot replace a control file.
+Use an already authorized Demo key or explicitly select keyless access.
+The input is one or more complete Solana Mint addresses.
+The command creates a sidecar at a fresh staging destination.
 """
 import argparse
 from datetime import timezone
@@ -51,16 +51,19 @@ def _retry_after(headers, clock):
     return math.ceil(seconds) if math.isfinite(seconds) and 0 <= seconds < 2**31 else None
 
 
-def capture(mints, *, api_key, open_url=_open, clock=time.time, monotonic=time.monotonic, on_result=None):
+def capture(mints, *, api_key, keyless=False, open_url=_open, clock=time.time, monotonic=time.monotonic, on_result=None):
     """Return versioned raw captures and sanitized per-item coverage counts."""
     if not isinstance(mints, (list, tuple)) or not 1 <= len(mints) <= _MAX_MINTS:
         raise ValueError("CATEGORY_CAPTURE_MINT_LIMIT")
     if not all(exact_mint(mint) for mint in mints):
         raise ValueError("CATEGORY_CAPTURE_MINT_INVALID")
-    if not isinstance(api_key, str) or not api_key or len(api_key) > 256 or not api_key.isascii() or any(
-        ch.isspace() or not ch.isprintable() for ch in api_key
-    ):
-        raise ValueError("CATEGORY_CAPTURE_DEMO_KEY_REQUIRED")
+    headers = {"Accept": "application/json"}
+    if not keyless:
+        if not isinstance(api_key, str) or not api_key or len(api_key) > 256 or not api_key.isascii() or any(
+            ch.isspace() or not ch.isprintable() for ch in api_key
+        ):
+            raise ValueError("CATEGORY_CAPTURE_DEMO_KEY_REQUIRED")
+        headers["x-cg-demo-api-key"] = api_key
     records, counts = [], {}
 
     def count(status, *, retry_after=None):
@@ -78,7 +81,7 @@ def capture(mints, *, api_key, open_url=_open, clock=time.time, monotonic=time.m
             count("CAPTURE_DEADLINE")
             break
         url = COINGECKO_SOLANA + mint
-        request = urllib.request.Request(url, headers={"Accept": "application/json", "x-cg-demo-api-key": api_key})
+        request = urllib.request.Request(url, headers=headers)
         try:
             with open_url(request, timeout=min(8.0, remaining)) as response:
                 if response.geturl() != url:
@@ -137,6 +140,7 @@ def write_new_sidecar(path, document):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--keyless", action="store_true", help="use CoinGecko public access without an API key")
     parser.add_argument("--output", required=True, help="new local staging file, never overwritten")
     parser.add_argument("mint", nargs="+", help="one to six complete Solana mint addresses")
     args = parser.parse_args(argv)
@@ -144,7 +148,8 @@ def main(argv=None):
     if not target.parent.is_dir() or os.path.lexists(target):
         parser.error("CATEGORY_CAPTURE_NEW_STAGING_FILE_REQUIRED")
     try:
-        document, coverage = capture(args.mint, api_key=os.environ.get("COINGECKO_DEMO_API_KEY"))
+        api_key = None if args.keyless else os.environ.get("COINGECKO_DEMO_API_KEY")
+        document, coverage = capture(args.mint, api_key=api_key, keyless=args.keyless)
         if document["records"]:
             write_new_sidecar(target, document)
     except (OSError, ValueError) as error:
