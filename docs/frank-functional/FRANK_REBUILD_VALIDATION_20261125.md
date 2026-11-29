@@ -502,3 +502,21 @@ PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
 ```
 
 652 项 Python、231 项 Node 通过，1 个浏览器专项未执行。本轮范围为 Scanner 和本机账本副本。统一验收输出 `PARTIAL`，`source_intact=true`。本机 Dashboard 继续使用已验收的 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`，常驻 Scanner 使用 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。已核实的本机资格文件可用于相应 Mint。新 Mint 自动发现依赖现有 CoinGecko Demo 入口，本机 Scanner 启动配置未启用该入口，也未配置所需密钥。新版常驻 Scanner 切换及自然买入到收件仍需实际运行验证。
+
+### 真实原件的中断、续跑及二次重启
+
+受验分支 HEAD `1638b6e7883cab9e5eab738d2270575d895288fc`，Scanner 源码和 `6a50d5f4a288e37e077c0aa66dc841b9fc0be88a` 相同。复用已核验的 11 月 24 日真实交易原件。隔离账本从真实槽位 `473286875` 的游标启动，走正式 Scanner 服务入口。第 8 次交易读取注入超时，随后的两次启动沿同一账本继续。
+
+| 场景 | 游标槽位 | 已入库 | 原件待处理 | 实际动作 |
+| --- | ---: | ---: | ---: | --- |
+| 读取超时 | 473295679 | 7 | 7 | 停在最后一笔成功持久化的交易，未执行通知阶段。 |
+| 重启追平 | 473305800 | 14 | 0 | 只读取剩余 7 笔，14/14 个原件和槽位均与冻结数据相同，3/3 笔已核实 Meme 买入可读。 |
+| 二次重启 | 473305800 | 14 | 0 | 已到头部，无新交易读取，3 笔买入和空通知队列保持一致。 |
+
+在固定检出的 `local-agent` 依次运行 `PYTHONPATH="$PWD" python3 -B "$PRIVATE_REPLAY/replay.py" interrupt`、`catch_up`、`idle`。运用已存交易响应和隔离通知替身，外部来源调用、实际投递及新增通知均为零。三段摘要 SHA-256 依次为 `e866228bf85354a4ebb4ab2f9ffa6e5757db8df4ba4ef86ff4f2f66c3b778a4a`、`ee7403369ab696a898969a0f4427290e5ad7ebc742d521c4f9651a35546f2b5b`、`47d86a7cc3d58682275cb92ffa0c2ba3b4a0db649ac4d4810dad3d842cbd446c`。已再次核对运行中的旧 Scanner 及本机 8766。当前启动环境缺 CoinGecko Demo 配置。
+
+### 保留新增多成交腿的回退核查
+
+候选 `1638b6e7883cab9e5eab738d2270575d895288fc` 用现有合成交易夹具经 Scanner 暂存同签名、同 Mint 的三条成交腿。用三份隔离复制件分别启动候选、回退候选 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2` 和当前常驻版 `1f2c6afc28b9988eaacdc896562ff9a71b78f801` 的 Ledger 与 Engine。当前常驻旧版读到签名并将其标为已处理，模型成交数却为 0。候选与回退候选均保留三条成交腿，并按同签名聚合为一条模型事件。各自第一次处理一条，第二次为零；游标、成交、原件和既有投递记录摘要一致。检查表完整性及外键通过。
+
+实际运行命令为 `PYTHONPATH="$CHECKOUT/crypto-300-profit-mission/local-agent" python3 -B "$PRIVATE_ROLLBACK/rollback_probe.py" <latest|fallback|legacy> <SHA>`，使用现有夹具生成隔离原件，网络和通知已阻断。三个结果摘要 SHA-256 分别为 `75c8eeae73536c5712509509b15b7485b0b968118d8b7bf93ba50dabd534b6d7`、`1afaa55970b390644b88940bd35d6d5db4e8da3955259b809da3fae72f5bc068`、`ba0ae541d22cc6c40ce9b5a3f92b3e2df90fba7764f454be9cbfb5a5c9ae9938`。若新版已经写入多成交腿，应保全已升级账本和新原件，用具备多成交腿读取能力的回退版本接手。上线前仍需绑定同一现有 Scanner 锁、现有私有 RPC、账本和真实资格文件，确保单实例。运行态切换未执行。
