@@ -1,0 +1,1 @@
+2026-11-29 11:23:42 ICT; 11:20 recovery. Git rule fetches succeeded; Gmail search returned seven IDs; today's canonical fetch returned 404. Reading actual Sent and research directory before any delivery.
