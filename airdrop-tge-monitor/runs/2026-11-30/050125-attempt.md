@@ -1,0 +1,1 @@
+2026-11-30 05:01:25 ICT; nearest slot 05:00; shard 1; scheduled_for not supplied. Rule and Gmail reads initiated; not a success artifact.
