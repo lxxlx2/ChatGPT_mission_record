@@ -1,0 +1,1 @@
+Started 2026-11-30 05:56:20 ICT. Explicit scheduled_for absent; nearest hourly slot 06:00 candidate, DISPATCH_SLOT_UNVERIFIED pending runtime rule. Connector schemas discovered; source and delivery checks pending.
