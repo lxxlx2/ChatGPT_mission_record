@@ -3,18 +3,22 @@ import json
 from decimal import Decimal
 from ..db.connection import transaction
 from ..hashing import digest
-from .policy import POLICY_SHA256,USDC
+from .policy import BUY_DELIVERY_MAX_AGE_SECONDS,POLICY_SHA256,USDC
 from .evaluator import evaluate,watch_eligible,establish_t0,watch_tick,known_usdc_event
 from .store import quantity
 from .buy_admission import admit_buy
 from .classifier import transaction_market_trades
 
+_CATEGORY_WAIT = "MEME_QUALIFICATION_PENDING"
+_CATEGORY_UNPROVEN = ("MEME_QUALIFICATION_UNAVAILABLE", "MEME_QUALIFICATION_UNPROVEN")
+
 class Engine:
-    def __init__(self,ledger,policy,*,dry_run=True,rebuild_assets=None,delivery_gate=None):
+    def __init__(self,ledger,policy,*,dry_run=True,rebuild_assets=None,delivery_gate=None,keyless_categories=None):
         if rebuild_assets is not None and not dry_run:
             raise ValueError("REBUILD_ADMISSION_DRY_RUN_ONLY")
         self.rebuild_assets = rebuild_assets
         self.delivery_gate = delivery_gate
+        self.keyless_categories = keyless_categories if delivery_gate and not dry_run else None
         self.ledger,self.db,self.policy,self.dry_run=ledger,ledger.db,policy,dry_run
         self.db.executescript('''
         CREATE TABLE IF NOT EXISTS email_content(signal_id TEXT PRIMARY KEY,subject TEXT,body TEXT,content_hash TEXT);
@@ -114,7 +118,12 @@ class Engine:
         if fact:
             body["verified_buy"] = fact
         if blocked:
-            if prior:
+            if (blocked in _CATEGORY_UNPROVEN and active_signature == body["triggering_signature"]
+                    and latest["signature"] == active_signature and self.keyless_categories
+                    and self.keyless_categories.notification_status(body) == "WAITING"
+                    and self._category_wait_is_fresh(body)):
+                blocked = _CATEGORY_WAIT
+            if prior and blocked != _CATEGORY_WAIT and json.loads(prior["body"]).get("delivery_scope_reason") != _CATEGORY_WAIT:
                 return None
             body.update(delivery_forbidden=True, delivery_scope_reason=blocked)
         if prior:
@@ -137,18 +146,62 @@ class Engine:
             self.db.execute('INSERT INTO signals VALUES(?,?,?,?,?,?,?,?,?)',(sid,s['person_id'],s['mint'],s['episode_id'],stage['signal_type'],stage['stage'],str(at),content_hash,encoded))
         if stage['signal_type']=='FRANK_ACCUMULATION_SIGNAL':s['accumulation_emitted']=True
         else:s['multiple_emitted']=True
-        if blocked:
-            return None
-        for channel in (['local','gmail'] if stage['signal_type']=='FRANK_MULTIPLE_SIGNAL' else ['local']):self.db.execute('INSERT INTO outbox(signal_id,channel,status) VALUES(?,?,?)',(sid,channel,'DRY_RUN_AUDIT' if self.dry_run else 'PENDING'))
-        row=self.db.execute('SELECT body FROM signatures WHERE signature=? AND person_id=?',(body['latest_trade_signature'],s['person_id'])).fetchone()
+        return None if blocked else self._enqueue(body)
+
+    def _enqueue(self,body):
+        sid,person=body['signal_id'],body['person_id']
+        multiple=body['signal_type']=='FRANK_MULTIPLE_SIGNAL'
+        for channel in (['local','gmail'] if multiple else ['local']):
+            self.db.execute('INSERT INTO outbox(signal_id,channel,status) VALUES(?,?,?)',
+                            (sid,channel,'DRY_RUN_AUDIT' if self.dry_run else 'PENDING'))
+        row=self.db.execute('SELECT body FROM signatures WHERE signature=? AND person_id=?',(body['latest_trade_signature'],person)).fetchone()
         if row:
             audit=json.loads(row[0]);audit['signal_ids']=sorted(set(audit.get('signal_ids',[])+[sid]))
-            self.db.execute("UPDATE signatures SET body=?,alert_state='YES',alert_reason='DETERMINISTIC_STAGE_UPGRADE' WHERE signature=? AND person_id=?",(json.dumps(audit,sort_keys=True),body['latest_trade_signature'],s['person_id']))
-        if stage['signal_type']=='FRANK_MULTIPLE_SIGNAL':
+            self.db.execute("UPDATE signatures SET body=?,alert_state='YES',alert_reason='DETERMINISTIC_STAGE_UPGRADE' WHERE signature=? AND person_id=?",(json.dumps(audit,sort_keys=True),body['latest_trade_signature'],person))
+        if multiple:
             from .email import content
             mail=content(body)
             self.db.execute('INSERT INTO email_content VALUES(?,?,?,?)',(sid,mail['subject'],mail['body'],mail['content_hash']))
         return sid
+
+    def _category_wait_is_fresh(self, body):
+        age = int(self.delivery_gate.clock()) - body["position"]["last_buy_at"]
+        return 0 <= age <= BUY_DELIVERY_MAX_AGE_SECONDS[body["signal_type"]]
+
+    def _resolve_category_waits(self):
+        # Only newly recorded waits enter this path. Legacy blocks remain final.
+        rows = self.db.execute(
+            "SELECT body FROM signals WHERE person_id='frank' AND json_extract(body,'$.delivery_scope_reason')=?",
+            (_CATEGORY_WAIT,),
+        ).fetchall()
+        for row in rows:
+            body = json.loads(row["body"])
+            status = self.keyless_categories.notification_status(body)
+            if not self._category_wait_is_fresh(body):
+                blocked = "BUY_NOTIFICATION_EXPIRED"
+            elif status == "WAITING":
+                continue
+            elif status == "VERIFIED_MEME":
+                state = self._state(body["person_id"], body["mint"])
+                if (not state or state["episode_id"] != body["episode_id"] or state["state"] != "OPEN"
+                        or state["events"][-1]["signature"] != body["triggering_signature"]):
+                    blocked = "TRIGGER_IS_NOT_PROVEN_BUY"
+                else:
+                    del body["delivery_forbidden"]
+                    fact, blocked = self.delivery_gate.assess(self.db, body)
+                    if fact:
+                        body["verified_buy"] = fact
+            else:
+                blocked = "MEME_QUALIFICATION_EXCLUDED" if status == "EXCLUDED" else "MEME_QUALIFICATION_UNPROVEN"
+            if blocked:
+                body.update(delivery_forbidden=True, delivery_scope_reason=blocked)
+            else:
+                del body["delivery_scope_reason"]
+            self.db.execute("UPDATE signals SET body=?,content_hash=? WHERE signal_id=?",
+                            (json.dumps(body,sort_keys=True), digest(body), body["signal_id"]))
+            if not blocked:
+                self._enqueue(body)
+
     def _can_admit_after_block(self, row, events, active_signature):
         """Only a newer active buy can reuse a stage that never entered delivery."""
         latest = events[-1]
@@ -156,7 +209,7 @@ class Engine:
             return False
         prior = json.loads(row["body"])
         if prior.get("delivery_forbidden") is not True or prior.get("delivery_scope_reason") not in (
-            "BUY_NOTIFICATION_EXPIRED", "MEME_QUALIFICATION_UNAVAILABLE", "MEME_QUALIFICATION_UNPROVEN",
+            "BUY_NOTIFICATION_EXPIRED", *_CATEGORY_UNPROVEN, _CATEGORY_WAIT,
         ):
             return False
         original = next((e for e in events if e["signature"] == prior.get("triggering_signature")), None)
@@ -272,6 +325,9 @@ class Engine:
         rows=self.db.execute('SELECT s.* FROM signatures s LEFT JOIN v1_seen v USING(wallet,signature) WHERE v.signature IS NULL ORDER BY s.block_time,s.slot,s.signature').fetchall()
         for row in rows:self.process(row)
         if until is not None:self.tick(until)
+        if self.keyless_categories:
+            with transaction(self.db):
+                self._resolve_category_waits()
         return len(rows)
     def summary(self):
         counts=dict(self.db.execute('SELECT signal_type,count(*) FROM signals GROUP BY signal_type'))

@@ -227,6 +227,20 @@ class KeylessBuyCategory:
             return self._capture_pending(mint, slot, at)
         return {"status": "CURRENT", "requests": 0}
 
+    def notification_status(self, signal):
+        """Bind a waiting notification to the exact new Frank buy being classified."""
+        if signal["person_id"] != "frank":
+            return None
+        row = self.db.execute("""
+            SELECT p.outcome FROM buy_category_keyless_pending p
+            JOIN trades t ON t.rowid=p.trade_rowid AND t.mint=p.mint
+            JOIN signatures s ON s.wallet=t.wallet AND s.signature=t.signature
+            WHERE p.mint=? AND s.signature=? AND s.person_id='frank'
+        """, (signal["mint"], signal["triggering_signature"])).fetchone()
+        if row is None:
+            return None
+        return row["outcome"] or "WAITING"
+
     def _capture_pending(self, mint, slot, at):
         # Persist the attempt before the GET. After an ambiguous interruption,
         # the same buy stays unresolved and a later buy can trigger a new lookup.

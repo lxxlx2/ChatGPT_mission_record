@@ -118,6 +118,71 @@ def test_source_end_large_pages_preserve_all_signatures_and_empty_end():
     assert a.history_attempts[0]['stop_reason']=='PROVIDER_EMPTY_PAGE'
 
 
+def test_funding_skips_only_known_finalized_failures_and_keeps_failed_page_tail():
+    def signature(name, slot, **error):
+        return {'signature': name, 'slot': slot, 'confirmationStatus': 'finalized', **error}
+
+    pages = {
+        'acquisition': [
+            signature('transfer', 18, err=None),
+            signature('failed-tail', 17, err={'InstructionError': [3, {'Custom': 6001}]}),
+        ],
+        'failed-tail': [
+            signature('unknown', 16),
+            signature('malformed', 15, err={'InstructionError': []}),
+            {**signature('unconfirmed', 14, err={'InsufficientFundsForRent': {'account_index': 0}}),
+             'confirmationStatus': 'confirmed'},
+            signature('failed-rent', 13, err={'InsufficientFundsForRent': {'account_index': 0}}),
+        ],
+        'failed-rent': [],
+    }
+
+    class RPC:
+        supports_transaction_batches = True
+
+        def __init__(self):
+            self.cursors = []
+            self.plans = []
+            self.reads = []
+
+        def call(self, method, params, **kwargs):
+            if method == 'getSignaturesForAddress':
+                cursor = params[1]['before']
+                self.cursors.append(cursor)
+                return pages[cursor]
+            assert method == 'getTransaction'
+            sig = params[0]
+            self.reads.append(sig)
+            return {
+                'meta': {'err': None}, 'slot': 18 if sig == 'transfer' else None,
+                'blockTime': 180 if sig == 'transfer' else None,
+                'transaction': {'message': {'instructions': [{'parsed': {
+                    'type': 'transfer',
+                    'info': {'source': 'funder', 'destination': 'owner', 'lamports': 100},
+                }}] if sig == 'transfer' else []}},
+            }
+
+        def prefetch_transactions(self, signatures, *, ttl):
+            self.plans.append(signatures)
+
+    rpc = RPC()
+    analyzer = WalletClusterAnalyzer('Mint', rpc=rpc, exhaust_history=True)
+    holder = Holder('ta', 'owner', 1, 0, 'ORDINARY', 'fixture')
+    analyzer._scan_funding(holder, {'signature': 'acquisition', 'slot': 19, 'block_time': 190}, set())
+
+    assert rpc.cursors == ['acquisition', 'failed-tail', 'failed-rent']
+    assert rpc.plans == [['transfer'], ['unknown', 'malformed', 'unconfirmed']]
+    assert rpc.reads == ['transfer', 'unknown', 'malformed', 'unconfirmed']
+    assert [(item['signature'], item['asset'], item['amount_raw']) for item in analyzer.funding] == [
+        ('transfer', 'SOL', '100'),
+    ]
+    window, = analyzer.history_attempts
+    assert window['signature_count'] == 6
+    assert window['source_failed_signatures'] == 2
+    assert window['next_before'] == 'failed-rent'
+    assert window['stop_reason'] == 'PROVIDER_EMPTY_PAGE'
+
+
 def test_holder_prefetch_plans_only_next_consumer_reads_in_same_order_and_keeps_cursor():
     class RPC:
         supports_transaction_batches=True

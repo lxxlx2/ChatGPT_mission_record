@@ -14,7 +14,7 @@ from mission_agent.signals.buy_admission import BACKPACK_MINT, BuyDeliveryGate
 from mission_agent.signals.category_capture import capture
 from mission_agent.signals.category_evidence import COINGECKO_SOLANA, read_scanner_category_evidence
 from mission_agent.signals.engine import Engine
-from mission_agent.signals.policy import load_policy
+from mission_agent.signals.policy import BUY_DELIVERY_MAX_AGE_SECONDS, load_policy
 from mission_agent.signals.store import Ledger
 from test_frank_rebuild_buys import AS_OF, MINT, UNKNOWN, config, put
 from test_frank_rebuild_delivery import indexed_buys
@@ -285,3 +285,70 @@ def test_keyless_restart_does_not_repeat_a_reserved_request_with_unknown_result(
     put(ledger, 2, at=clock[0])
     assert runner().refresh()["receipts"] == 1
     assert calls == [COINGECKO_SOLANA+MINT]*2
+
+
+@pytest.mark.parametrize("result", ["positive", "expired", "unlisted", "rate_limited", "non_meme"])
+def test_keyless_queue_resolves_only_the_original_fresh_stage_after_restart(tmp_path, result):
+    path = tmp_path / "ledger"
+    manual = tmp_path / "manual.json"
+    names = [_b58(bytes([i]) * 32) for i in (121, 122)]
+    config(manual)
+    clock = [AS_OF]
+    requests = []
+
+    def wire(request, timeout):
+        mint = request.full_url.removeprefix(COINGECKO_SOLANA)
+        requests.append(mint)
+        if mint == names[1] and result == "unlisted":
+            raise HTTPError(request.full_url, 404, "fixture", {}, None)
+        if mint == names[1] and result == "rate_limited":
+            raise HTTPError(request.full_url, 429, "fixture", {"Retry-After": "180"}, None)
+        categories = ["Stablecoins"] if mint == names[1] and result == "non_meme" else ["Solana Meme"]
+        return Reply(request.full_url, mint, categories)
+
+    def start():
+        ledger = Ledger(path)
+        gate = BuyDeliveryGate(manual, clock=lambda: clock[0])
+        collector = KeylessBuyCategory(ledger.db, manual_path=manual,
+                                       collect=partial(capture, open_url=wire), clock=gate.clock)
+        engine = Engine(ledger, load_policy(POLICY), dry_run=False, delivery_gate=gate,
+                        keyless_categories=collector)
+        return ledger, collector, engine
+
+    def gmail_mints(ledger):
+        return [row[0] for row in ledger.db.execute(
+            "SELECT mint FROM signals JOIN outbox USING(signal_id) WHERE channel='gmail' ORDER BY mint"
+        )]
+
+    ledger, collector, engine = start()
+    indexed_buys(ledger, tmp_path / "raw", [*names, BACKPACK_MINT])
+    assert collector.refresh()["requests"] == 1 and requests == names[:1]
+    assert engine.drain() == 9
+    assert gmail_mints(ledger) == names[:1]
+    original = ledger.db.execute(
+        "SELECT body FROM signals WHERE mint=? AND signal_type='FRANK_MULTIPLE_SIGNAL'", (names[1],)
+    ).fetchone()[0]
+    assert json.loads(original)["delivery_scope_reason"] == "MEME_QUALIFICATION_PENDING"
+    ledger.db.close()
+
+    ledger, collector, engine = start()
+    clock[0] += BUY_DELIVERY_MAX_AGE_SECONDS["FRANK_MULTIPLE_SIGNAL"] if result == "expired" else 30
+    assert collector.refresh()["requests"] == 1
+    ledger.db.close()
+    ledger, collector, engine = start()
+    assert engine.drain() == engine.drain() == 0
+    assert collector.refresh()["requests"] == 0 and requests == names
+    assert gmail_mints(ledger) == sorted(names if result == "positive" else names[:1])
+    updated = json.loads(ledger.db.execute(
+        "SELECT body FROM signals WHERE mint=? AND signal_type='FRANK_MULTIPLE_SIGNAL'", (names[1],)
+    ).fetchone()[0])
+    assert updated["triggering_signature"] == json.loads(original)["triggering_signature"]
+    assert updated["triggered_at"] == json.loads(original)["triggered_at"]
+    if result == "positive":
+        assert updated["verified_buy"]["mint"] == names[1]
+    else:
+        assert updated["delivery_forbidden"] is True
+        assert updated["delivery_scope_reason"] == {
+            "expired": "BUY_NOTIFICATION_EXPIRED", "non_meme": "MEME_QUALIFICATION_EXCLUDED",
+            "unlisted": "MEME_QUALIFICATION_UNPROVEN", "rate_limited": "MEME_QUALIFICATION_UNPROVEN",
+        }[result]

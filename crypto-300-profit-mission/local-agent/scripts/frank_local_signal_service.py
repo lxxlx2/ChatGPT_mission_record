@@ -150,7 +150,7 @@ def main():
     authority=a.authority_lock.open('a');fcntl.flock(authority,fcntl.LOCK_EX|fcntl.LOCK_NB)
     own=(a.root/'service.lock').open('a');fcntl.flock(own,fcntl.LOCK_EX|fcntl.LOCK_NB)
     delivery_gate=BuyDeliveryGate(a.buy_qualifications, category_evidence_path=a.buy_category_evidence)
-    ledger=Ledger(a.root/'forward.sqlite');engine=Engine(ledger,policy,dry_run=False,delivery_gate=delivery_gate)
+    ledger=Ledger(a.root/'forward.sqlite')
     if any(ledger.cursor(w) is None for w in wallets):raise ValueError('CHECKPOINT_REQUIRED_NO_INITIAL_CURSOR_RESET')
     if ledger.db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('SQLITE_INTEGRITY_FAILURE')
     if ledger.db.execute('PRAGMA foreign_key_check').fetchone() is not None:raise ValueError('SQLITE_FOREIGN_KEY_FAILURE')
@@ -162,6 +162,8 @@ def main():
     elif category_key:
         categories = AutoBuyCategory(ledger.db, api_key=category_key, manual_path=delivery_gate.path,
                                      receipt_path=a.buy_category_evidence)
+    engine=Engine(ledger,policy,dry_run=False,delivery_gate=delivery_gate,
+                  keyless_categories=categories if a.keyless_buy_categories else None)
     stopped=False
     def stop(*_):
         nonlocal stopped
