@@ -2,7 +2,7 @@
 
 ## 当前重做主线
 
-现有分支 `codex/frank-rebuild-spec-20261122`。本机常驻 Scanner 运行 `29372972a957b9cd9ca28adff4fe5068cb1079ff`，已接入真实买入触发的无密钥分类。8766 Dashboard 源码为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。分类启用后通过两轮实源轮询和页面读回，原游标、交易与既有通知记录保留。[当前切换与验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-无密钥分类接入真实买入)
+现有分支 `codex/frank-rebuild-spec-20261122`。本机常驻 Scanner 已切换至 `27352a1825e0ca0439bbd92523629ec648a99e78`，沿用真实买入触发的无密钥分类，保留分类等待和原通知规则。两轮实源轮询通过，原游标、账本和通知记录保留。8766 Dashboard 的已验证版本为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。[当前切换与验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-分类等待版-scanner-切换)
 
 - **新钱包对账**：三个独立 UTC 日窗口 123、98、120 笔签名与冻结 Scanner 逐笔匹配。一个独立正例的候选买入记录一致。已合入逐腿买入、新币补证、未追平空态和带游标流水，真实自然触发到收件时延未评分。
 - **通知送达**：现有 Gmail 账户通过候选 TEST 通道实际自发自收一次，Sent 与 Inbox 回读一致，隔离恢复零重复发送。

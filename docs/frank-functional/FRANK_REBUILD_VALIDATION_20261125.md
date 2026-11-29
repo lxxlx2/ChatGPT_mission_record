@@ -571,3 +571,15 @@ PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
 - 在已有深查 SQLite 检查点以只读方式从 `reads.seq=1185` 沿签名页及其原件记录统计。199 页保留 199,000 条签名，检查点已经记录 198,560 次资金交易原件读取。将候选的判定应用到这些签名元数据，其中 140,618 条（70.82%）可省去原件读取，分别为 140,289 条 `InstructionError` 及 329 条 `InsufficientFundsForRent`。其余原件读取和全部签名、页尾游标保留。专项回归验证明确失败的页尾仍用于下一页，来源空页后停止，成功资金证据保留，缺少状态或状态异常的交易照常读取。70.82% 是该检查点所含资金原件读取的可省比例，整次深查的实源完成耗时仍未测得。旧检查点保留原有执行版本关联。
 - 在 Mac 隔离执行 `uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright python -B -m scripts.accept_frank_rebuild --source-sha 27352a1825e0ca0439bbd92523629ec648a99e78 --chrome --allow-partial`，`FRANK_PLAYWRIGHT_MODULE` 指向现有本机 Playwright Core。663 项 Python、231 项 Node、3 项 Mac Chrome 通过。Chrome 为隔离样本和本地测试服务，统一脚本结论为 `PARTIAL`。
 - 候选以 `python3 -B -m scripts.frank_local_signal_service --check` 预检从运行账本取得的隔离副本，保留 11,156 条签名、242 条成交和 23 条通知队列记录。Scanner 最新读回游标无滞后、无待处理签名，自分类启用以来暂无新增成交，仍等待自然买入与实收回执。常驻 Scanner 和 8766 Dashboard 版本见状态页。
+
+### 2026-11-29 分类等待版 Scanner 切换
+
+16:50（UTC+7）按用户授权切到 `27352a1825e0ca0439bbd92523629ec648a99e78`。切换前在隔离副本对候选和回退版本 `29372972a957b9cd9ca28adff4fe5068cb1079ff` 均执行 Scanner `--check`，校验 SQLite 完整性、外键及现有游标。LaunchAgent 只改源码工作目录，以原账本、无密钥参数、既有来源和通知配置启动单一进程。首轮读回的起始游标与停稳备份一致，验收后游标槽位仍为 475298551，分类游标仍为 242。
+
+两轮实源轮询正常，无积压或来源代码漂移。逐记录验证 11,164 条签名及已评估标识、242 条成交、18 条信号、23 条 outbox 与 5 条既有 Gmail 投递保留。8766 静态文件哈希保持一致，仍可读到近七天 3 笔已存在的买入。切换和验收环节无新增买入，无分类请求或测试邮件。停稳备份 SHA-256 为 `7c03c3bc33f04fb52d5d4891c11d34a85dd5d58abf4aa469904ef500fe9aff78`，执行器 SHA-256 为 `fd80830a281239a6a7bde4002f5a496aebc301e5f4c038735be604cfbb04af9d`，验收摘要 SHA-256 为 `20595787caff3d85c866a894cd3fb4a55313f8e58b51b3d0698c452e877bb46b`。
+
+### 2026-11-29 分类等待版实源深查
+
+Mac Chrome `158.0.8127.38` 通过隔离后端点击概览和 `standard/full` 完整尽调。固定验收 checkout 为 `28325bb10726769c4015b3caff0f0fd90c4f1a06`，运行代码与候选 `27352a1825e0ca0439bbd92523629ec648a99e78` 一致。沿既有 Alchemy 主 RPC 和免费行情，聚合请求数和耗时预算均为 `None`。
+
+- 首个新样本 TITTER，完整 Mint `G1zFZfoXd7EY4GpgvBVuGgiDWTiZnDHLkRM9qASGpump`，未发现既有完整报告或任务。Chrome 概览 6.127 秒，完整深查 104.973 秒，任务 `077a243038fe46ea8150922e2caa453f` 终态 `DONE`，后台耗时 104.447 秒，73 次传输尝试。唯一持有人历史窗口读过 177 条签名后收到来源空页。主源全量账户枚举 HTTP 429，精确全局持有人排名不可用，报告为 `INCOMPLETE_EVIDENCE`。该样本没有确定可用的取得锚点，因此未进入资金历史阶段。落盘报告 SHA-256 为 `109ece9b71a10bab9f2575f822eead99d0921a11fa2de49a7c15832657d9e194`。
