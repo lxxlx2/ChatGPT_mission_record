@@ -550,3 +550,15 @@ PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
 - 先用 BONK、Fartcoin 两枚公开 Mint 核实无密钥 HTTP 200 和分类字段。再实际执行 `env -u COINGECKO_DEMO_API_KEY python3 -B -m mission_agent.signals.category_capture --keyless --output "$PRIVATE_OUT/evidence.json" MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5`，现有读取器判定该完整地址为 `VERIFIED_MEME`。响应 SHA-256 为 `5b9519da6dca2ba913e9b8d03b64e2e40ae3a5dc93cfc56b0a725215a77acc24`。暂存证据 SHA-256 为 `8293cb786a09f36b6872e43538c437a509bace91d1985a36b75928a7a504c609`。公开样本用于验证分类接口。
 - 执行 `uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -p no:cacheprovider -q tests/test_frank_category_capture.py tests/test_frank_auto_buy_category.py tests/test_frank_rebuild_delivery.py`，28 项通过。未改动常驻配置和通知路径。
 - 自然买入验收以切换时的账本为起点。首轮观察新增签名 5 条，均为第三方代币账户创建或被动转入，成交和 outbox 无变化。下一笔主动买入分别核对完整交易身份、买入页、既有通知规则和实际回执。若按规则走 Gmail，以该笔通知的消息身份读取收件箱。自然买入及收件等待实际事件，本轮未发测试邮件。
+
+### 2026-11-29 无密钥分类接入真实买入
+
+源码 `29372972a957b9cd9ca28adff4fe5068cb1079ff`。Scanner 以 `--keyless-buy-categories` 启用既有 CoinGecko 完整 Mint 查询。首次启用保存当前成交行号。此后只从新增成交中选取签名、原件摘要和主动买入证明一致的 Frank 买入。硬排除、已登记、已明确分类或分类冲突的 Mint 不请求来源。收到正证据时写入既有类别回执，买入读端与原通知准入沿用该回执。分类处理在当轮通知评估之前，后到证据继续按已有规则处理，过往买入不补发。
+
+每个新的待查 Mint 由实际买入产生。收到 404、429、异常响应或请求结果未知时，不在空闲轮询中重复请求同一事件。后续实际买入可再次触发。按来源退避保留尚未请求的新事件。初始化及空闲轮询无需外部分类请求。 [现有无密钥接口说明](https://docs.coingecko.com/docs/keyless-public-api)
+
+固定 SHA 用 `uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy python -B -m scripts.accept_frank_rebuild --source-sha 29372972a957b9cd9ca28adff4fe5068cb1079ff --allow-partial` 执行，657 项 Python、231 项 Node 通过。本机现用账本的只读副本完成两次独立启动，11,155 条签名、242 条成交和 23 条通知队列记录保留，分类请求都为 0。隔离用例验证真实买入证明进入类别回执、前台及合格通知队列，外部投递由隔离替身阻断。
+
+在 **13:27（UTC+7）** 用 `python3 -B "$PRIVATE_STAGE/cutover.py"` 启用现有常驻服务。单实例启动，两轮真实轮询通过，游标续在槽位 `475226865`，无滞后或积压。分类从成交行号 242 开始，待查 Mint、回执及请求均为 0。切换前后旧成交 242 条，通知队列 23 条，Gmail 已验证投递 5 条，8766 仍读到 3 笔近 7 天买入。已验证回退源码 `1638b6e7883cab9e5eab738d2270575d895288fc` 可以沿用现有账本和新增分类回执。执行器 SHA-256 为 `73988b75223013204a0aa859ce21adf2c2e708a10a4485ab6e818776feb097d2`，验收摘要 SHA-256 为 `dd93fbe8aa053d151cba5057e8a2d7697f87fc33e6fcf9c53a165c04237eaecd`。
+
+本次上线窗口无自然买入。实际入列及通知收件须对应同一笔自然成交，样本尚缺。本轮未发测试邮件。
