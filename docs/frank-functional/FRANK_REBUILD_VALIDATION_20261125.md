@@ -540,3 +540,13 @@ PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
 现有行的交易原件引用、关键身份、Gmail 消息 ID 与内容摘要保留。既有已投递记录的状态、回执和尝试次数一致，逐腿成交索引已生效。切换窗口没有新增买入，真实买入到收件的耗时没有样本。既有规则由新版继续执行。未登记 Mint 的自动分类因本机没有既有 Demo 配置继续停用。
 
 实际按 `python3 -B "$PRIVATE_STAGE/cutover.py"` 运行。执行器 SHA-256 为 `84ec27c32efbb97fcb592783b4bff1627b448dec95dc966bb8cf6a15d7c63f70`，结果 `PASS`，摘要 SHA-256 为 `0acf3a37eab522f6a0af0b27a1b9c8667fabb4deea0ba5c397f31397c6f84f26`。切换后保留副本 SHA-256 为 `7b7bd14261e82cac878215f6afc35e52327f7ca6b260526b93ef443ce8ca68db`。Mac Chrome 已读回新版扫描器对应的 3 笔近 7 天买入。原端口首页、JS 和 CSS 摘要一致。
+
+### 现有 CoinGecko 无密钥分类与自然买入观察
+
+本机常驻 Scanner 继续使用 `1638b6e7883cab9e5eab738d2270575d895288fc`。启动配置、launchd 环境和当前环境均未发现既有 CoinGecko Demo 密钥。若按现有自动分类入口直接启用，现用账本的 51 个已买入 Mint 中有 43 个未被有效资格文件覆盖且不属于硬排除，会进入历史查询。官方说明无密钥访问为低频测试用途，共享 IP 配额，不适合定时生产轮询。 [CoinGecko 无密钥说明](https://docs.coingecko.com/docs/keyless-public-api) · [Demo 与无密钥接口目录](https://docs.coingecko.com/demo/reference/endpoint-overview)
+
+固定源码 `ebb32d69f1c88da8b5760d9c49ee2cfcf889c870` 为既有一次性分类命令增加显式 `--keyless`，使用同一个按完整 Solana 合约地址查询的接口。沿用双字段地址校验、Meme 分类和原件校验，合格结果写入新建的本机私有证据文件。运行中的自动入口仍按既有 Demo 路径，未启用无密钥定时扫描。
+
+- 先用 BONK、Fartcoin 两枚公开 Mint 核实无密钥 HTTP 200 和分类字段。再实际执行 `env -u COINGECKO_DEMO_API_KEY python3 -B -m mission_agent.signals.category_capture --keyless --output "$PRIVATE_OUT/evidence.json" MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5`，现有读取器判定该完整地址为 `VERIFIED_MEME`。响应 SHA-256 为 `5b9519da6dca2ba913e9b8d03b64e2e40ae3a5dc93cfc56b0a725215a77acc24`。暂存证据 SHA-256 为 `8293cb786a09f36b6872e43538c437a509bace91d1985a36b75928a7a504c609`。公开样本用于验证分类接口。
+- 执行 `uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -p no:cacheprovider -q tests/test_frank_category_capture.py tests/test_frank_auto_buy_category.py tests/test_frank_rebuild_delivery.py`，28 项通过。未改动常驻配置和通知路径。
+- 自然买入验收以切换时的账本为起点。首轮观察新增签名 5 条，均为第三方代币账户创建或被动转入，成交和 outbox 无变化。下一笔主动买入分别核对完整交易身份、买入页、既有通知规则和实际回执。若按规则走 Gmail，以该笔通知的消息身份读取收件箱。自然买入及收件等待实际事件，本轮未发测试邮件。
