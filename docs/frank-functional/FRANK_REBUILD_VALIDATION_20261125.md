@@ -597,3 +597,21 @@ Mac Chrome `158.0.8127.38` 通过隔离后端点击概览和 `standard/full` 完
 - 复用同一份完整报告，仅补验一位已存在正例的普通持有人。Chrome 1.287 秒显示原交易及 0.001339 SOL 钱包净支出，7 条本币签名读到来源空页，2 次传输，钱包地址签名请求仍为 0，页面错误为 0。正例回执 SHA-256 为 `1363ec4a42c087dade97dd86a6dc1e55c1cd7ca75f840591e505b540eef585dc`。
 - 对发布源码执行 `FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright python -B -m scripts.accept_frank_rebuild --source-sha 0fb23c230110c49ad4e4968ed616554510a459d4 --chrome --allow-partial`。664 项 Python、233 项 Node、3 项隔离 Mac Chrome 通过。
 - 22:52 左右按用户授权切换原端口 8766。执行器 `release.py --source-sha 0fb23c230110c49ad4e4968ed616554510a459d4 --trial <实源验收目录> --supplemental-wallet <正例目录> --install` 返回 `INSTALLED_PASS`。安装后端口与三项静态字节匹配，Chrome 干跑回读买入 3 笔、历史全量 34 笔，15 份完成报告和 16 个旧检查点保持。Encice 隔离暂停检查点仍为 62,697 条来源读取记录，未续跑。Scanner `27352a1825e0ca0439bbd92523629ec648a99e78` 仍在运行，无滞后或积压，截至 22:52 暂无新主动买入、无测试邮件。执行器 SHA-256 `b2d20563778c4a09cd04d01c490af0dace57bc34bffdb8a6b920daff2b5ba0af`，本机发布回执 SHA-256 `74a0445473ee15ecb96f107877642f16caa38c877617be3534ee78d64a114c9b`。
+
+### 2026-11-30 完整尽调签名分页候选
+
+基线文档提交 `c9918fe706cff59e12a14651d0b55dbd7ea55b8e`（运行版源码 `0fb23c230110c49ad4e4968ed616554510a459d4`）；验收源码 `ef45a55fa84cac54f9e39ee430a98081c56355bc`。只将 `standard/full` 的本币代币账户历史每页从 12 提至 100（当前和已观察到的历史账户）。概览、单钱包、单独 ATA 补查、资金窗口、限额预设及交易原件读取策略不变；报表记录实际页大小。依旧按上一页页尾继续，短页不当作结束，只有来源显式空页才标记该地址窗口结束，失败不会伪装成空页。这不证明钱包终身历史。 [Solana 分页接口](https://solana.com/docs/rpc/http/getsignaturesforaddress)
+
+- 在不可写的 JOHN 旧检查点上校验 7,270 条记录及哈希链，从真实保存的签名元数据构建本地分页替身，并走相同采集入口。原始 590 次签名页观察变为 104 次（少 82.4%）；20 个窗口的 6,670 条完整元数据及顺序逐条相同，保留 19 个显式空页和 1 个来源错误边界。生成的最大模拟页约 22.5 KB（行 JSON，不含传输封装）。旧检查点文件和读取绑定保持不变。没有发起真实 RPC；页数变化不能直接换算为耗时、调用账单或来源接受情况。
+- 复查同批 6,670 条交易原件读取，仅 31 条在签名页有可确认的失败状态（0.46%），且原件逐条证实失败。本次保留这些原件及全部交易原件读取。下一步先核查原件的已存响应、缓存命中及批处理回退；不把分页减少直接写成整单数倍提速。
+- Mac 隔离：统一验收 664 项 Python、233 项 Node、3 项 Chrome 通过，另定向 138 项 Python 通过（与统一验收有重叠）。统一验收仍为 `PARTIAL`，生产发布 `NO_GO`。未触碰常驻 8766、Scanner 或原 Encice 暂停任务；新增候选的实源耗时、429 和覆盖未验收。
+
+```sh
+FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
+  python -B -m scripts.accept_frank_rebuild --source-sha ef45a55fa84cac54f9e39ee430a98081c56355bc --chrome --allow-partial
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy python -B -m pytest -q -p no:cacheprovider \
+  tests/test_meme_source_end_history.py tests/test_ca_job_checkpoint.py tests/test_mission_control_dashboard.py \
+  tests/test_frank_ca_scoped_analyzer.py tests/test_meme_wallet_cluster_pagination.py tests/test_meme_transaction_batch.py
+```
+
+隔离验收摘要 SHA-256：`ab80909f371c42985f4c984f6e37cadef52d370e20837a84783df2e87de409bb`。
