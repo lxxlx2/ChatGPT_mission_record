@@ -520,3 +520,23 @@ PYTHONPATH="$PWD" python3 -B "$REHEARSAL_DIR/rehearse.py"
 候选 `1638b6e7883cab9e5eab738d2270575d895288fc` 用现有合成交易夹具经 Scanner 暂存同签名、同 Mint 的三条成交腿。用三份隔离复制件分别启动候选、回退候选 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2` 和当前常驻版 `1f2c6afc28b9988eaacdc896562ff9a71b78f801` 的 Ledger 与 Engine。当前常驻旧版读到签名并将其标为已处理，模型成交数却为 0。候选与回退候选均保留三条成交腿，并按同签名聚合为一条模型事件。各自第一次处理一条，第二次为零；游标、成交、原件和既有投递记录摘要一致。检查表完整性及外键通过。
 
 实际运行命令为 `PYTHONPATH="$CHECKOUT/crypto-300-profit-mission/local-agent" python3 -B "$PRIVATE_ROLLBACK/rollback_probe.py" <latest|fallback|legacy> <SHA>`，使用现有夹具生成隔离原件，网络和通知已阻断。三个结果摘要 SHA-256 分别为 `75c8eeae73536c5712509509b15b7485b0b968118d8b7bf93ba50dabd534b6d7`、`1afaa55970b390644b88940bd35d6d5db4e8da3955259b809da3fae72f5bc068`、`ba0ae541d22cc6c40ce9b5a3f92b3e2df90fba7764f454be9cbfb5a5c9ae9938`。若新版已经写入多成交腿，应保全已升级账本和新原件，用具备多成交腿读取能力的回退版本接手。上线前仍需绑定同一现有 Scanner 锁、现有私有 RPC、账本和真实资格文件，确保单实例。运行态切换未执行。
+
+## 2026-11-29 常驻 Scanner 切换与验收
+
+按用户明确授权，仅切换本机现用 Frank Scanner LaunchAgent，保留同一账本、原件目录、排他锁、人物配置及通知规则。使用已验证的本机资格文件和既有私有 RPC，沿用本机 8766 Dashboard。运行版本从 `1f2c6afc28b9988eaacdc896562ff9a71b78f801` 切换至 `1638b6e7883cab9e5eab738d2270575d895288fc`，和已验收代码 `6a50d5f4a288e37e077c0aa66dc841b9fc0be88a` 的 Scanner 源码一致。可保留新增成交腿的兼容回退版本为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。
+
+停旧进程前后用 SQLite backup 保留独立副本，两份摘要均为 `029e5817edede132a5a210fbf2ef45371f71f59e50087aff71e261fb8fb6cafb`，完整性及外键检查通过。随即加载同一 LaunchAgent 的新版配置。首轮从停止时完整游标读起，槽位 `475146451`，无积压或缺口。核对新进程单实例、实际工作目录、固定 SHA、两轮真实成功轮询、Dashboard API 状态 `LIVE` 及无源码漂移。此后只读确认链上滞后、原件待处理和模型未处理均为零。
+
+| 实际内容 | 切换前 | 切换后 |
+| --- | ---: | ---: |
+| 已分类签名 | 11,150 | 11,150 |
+| 成交 | 242 | 242 |
+| 信号 | 18 | 18 |
+| 通知队列 | 23 | 23 |
+| Gmail 已验证投递 | 5 | 5 |
+| 本地已接受通知 | 17 | 17 |
+| 近 7 天买入页面 | 3 | 3 |
+
+现有行的交易原件引用、关键身份、Gmail 消息 ID 与内容摘要保留。既有已投递记录的状态、回执和尝试次数一致，逐腿成交索引已生效。切换窗口没有新增买入，真实买入到收件的耗时没有样本。既有规则由新版继续执行。未登记 Mint 的自动分类因本机没有既有 Demo 配置继续停用。
+
+实际按 `python3 -B "$PRIVATE_STAGE/cutover.py"` 运行。执行器 SHA-256 为 `84ec27c32efbb97fcb592783b4bff1627b448dec95dc966bb8cf6a15d7c63f70`，结果 `PASS`，摘要 SHA-256 为 `0acf3a37eab522f6a0af0b27a1b9c8667fabb4deea0ba5c397f31397c6f84f26`。切换后保留副本 SHA-256 为 `7b7bd14261e82cac878215f6afc35e52327f7ca6b260526b93ef443ce8ca68db`。Mac Chrome 已读回新版扫描器对应的 3 笔近 7 天买入。原端口首页、JS 和 CSS 摘要一致。

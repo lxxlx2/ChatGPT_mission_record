@@ -2,20 +2,20 @@
 
 ## 当前重做主线
 
-现有分支 `codex/frank-rebuild-spec-20261122`。下列实源记录对应候选 `93142f511ae8cdd4613720b4d395ca14bd057ac1`，本次合同校正的源码检查基线为 `29cd71af690144b940276684a96ab8cbb7efc14b`。**8766 切换状态按当前候选的产品验收和实际运行核对判断。** 当前本机 8766 Dashboard 源码为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。
+现有分支 `codex/frank-rebuild-spec-20261122`。本机常驻 Scanner 已切换至 `1638b6e7883cab9e5eab738d2270575d895288fc`，8766 Dashboard 源码为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。旧账本迁移后通过两轮实源轮询和页面读回，原游标、交易及既有通知记录完整保留。[常驻切换与验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-常驻-scanner-切换与验收)
 
 - **新钱包对账**：三个独立 UTC 日窗口 123、98、120 笔签名与冻结 Scanner 逐笔匹配。一个独立正例的候选买入记录一致。已合入逐腿买入、新币补证、未追平空态和带游标流水，真实自然触发到收件时延未评分。
 - **通知送达**：现有 Gmail 账户通过候选 TEST 通道实际自发自收一次，Sent 与 Inbox 回读一致，隔离恢复零重复发送。
 - **CA 查询。** 两枚新 CA 的实源完整查询分别在 287.117 秒和 90.567 秒读回。按用户已确认的常规功能、来源覆盖和时效验收，免费来源提供的既定范围分页读全。每个新实源场景用此前未测的 CA，已测样本优先回放原件。常规查询使用既有主 RPC 和免费行情源，第二链上来源的持有人与池对账按用户另行确认的深查场景处理。 [当前验收范围](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#本机验收范围校正)
-- **交付与迁移**：#257 入口在上述实测候选上通过 633 项 Python、230 项 Node 和 3 段 Mac Chrome。隔离备份恢复和多候选人测试保留现有结论。未切换 8766，也未安装到其他服务器。[本轮命令与实源证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-28-新-ca-实源钱包窗口和-gmail-送达)
+- **交付与迁移**：#257 入口在上述实测候选上通过 633 项 Python、230 项 Node 和 3 段 Mac Chrome。隔离备份恢复和多候选人测试保留现有结论。系统迁移的隔离验收已完成，其他服务器尚未安装。[早期命令与实源证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-28-新-ca-实源钱包窗口和-gmail-送达)
 
 ### 2026-11-29 Scanner 重启恢复
 
-候选 `6a50d5f4a288e37e077c0aa66dc841b9fc0be88a` 修复检测与游标提交、分类来源恢复、启动身份检查。现用账本备份在候选入口完成两次启动，游标、11,150 条签名及 23 条 outbox 记录全部保留。以真实原件模拟读取超时及两次重启，7 笔续补后 14 笔全部入库，3 笔买入可读。经隔离验证，多成交腿写入后的回退候选为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。常驻 Scanner 的切换和新币自动分类仍待实际配置与验证。 [复现、命令及结果](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-scanner-续跑重启和分类恢复)
+候选 `6a50d5f4a288e37e077c0aa66dc841b9fc0be88a` 修复检测与游标提交、分类来源恢复、启动身份检查。现用账本备份在候选入口完成两次启动，游标、11,150 条签名及 23 条 outbox 记录全部保留。以真实原件模拟读取超时及两次重启，7 笔续补后 14 笔全部入库，3 笔买入可读。经隔离验证，多成交腿写入后的回退候选为 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。新币自动分类仍待既有来源配置。 [复现、命令及结果](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-scanner-续跑重启和分类恢复)
 
 ### 2026-11-29 实源验证与本机运行
 
-本机 8766 Dashboard 已切换至 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。新 Scanner 在隔离真实来源窗口捕获 3/3 笔确认的买入。两个新 CA 在 Mac Chrome 读回概览、K 线和成交，本机 Chrome 读到三笔近 7 天买入。本机实际在用 Scanner 源码仍为 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。深查的资金历史和真实新币送达继续按实测范围记录。 [实源及部署记录](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-新版-scanner-实源回补与本机发布)
+本机 8766 Dashboard 已切换至 `a19e9c7a964a9ce24361a1dba98091ae7b3297b2`。新 Scanner 在隔离真实来源窗口捕获 3/3 笔确认的买入。两个新 CA 在 Mac Chrome 读回概览、K 线和成交，本机 Chrome 读到三笔近 7 天买入。这轮 Dashboard 上线时使用的旧 Scanner 源码为 `1f2c6afc28b9988eaacdc896562ff9a71b78f801`。深查的资金历史和真实新币送达继续按实测范围记录。 [实源及部署记录](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-新版-scanner-实源回补与本机发布)
 
 ### 2026-11-29 契约反查
 
