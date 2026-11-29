@@ -5,6 +5,8 @@ import io
 import json
 from urllib.error import HTTPError
 
+import pytest
+
 from mission_agent.meme.holder_ranks import _b58
 from mission_agent.mission_control.frank_buys import read_buys
 from mission_agent.signals.auto_buy_category import AutoBuyCategory
@@ -124,3 +126,34 @@ def test_unlisted_token_reconsiders_only_after_fresh_buy_and_spoofed_receipt_is_
     receipt.update(mint=UNKNOWN, url=COINGECKO_SOLANA + UNKNOWN)
     ledger.db.execute("UPDATE buy_category_auto SET receipt=? WHERE mint=?", (json.dumps(receipt), MINT))
     assert read_scanner_category_evidence(ledger.db, clock[0]) == {}
+
+
+@pytest.mark.parametrize("legacy_outcome", [False, True])
+def test_unusable_receipt_can_recover_without_another_buy(tmp_path, legacy_outcome):
+    ledger = Ledger(tmp_path / "ledger")
+    indexed_buys(ledger, tmp_path / "raw", [MINT])
+    clock = [AS_OF]
+    calls = []
+
+    def wire(request, timeout):
+        calls.append(request.full_url)
+        return Reply(request.full_url, UNKNOWN if len(calls) == 1 else MINT, ["Meme"])
+
+    runner = AutoBuyCategory(ledger.db, api_key="fixture-key",
+                             collect=partial(capture, open_url=wire), clock=lambda: clock[0])
+    assert runner.refresh()["receipts"] == 0
+    assert read_scanner_category_evidence(ledger.db, clock[0]) == {}
+    assert ledger.db.execute(
+        "SELECT outcome FROM buy_category_auto WHERE mint=?", (MINT,),
+    ).fetchone()[0] == "SOURCE_RECEIPT_UNUSABLE"
+    if legacy_outcome:
+        ledger.db.execute("UPDATE buy_category_auto SET retry_at=NULL WHERE mint=?", (MINT,))
+    else:
+        clock[0] += 59
+        assert runner.refresh()["requests"] == 0
+        clock[0] += 1
+
+    assert runner.refresh()["receipts"] == 1
+    assert calls == [COINGECKO_SOLANA + MINT] * 2
+    assert read_scanner_category_evidence(ledger.db, clock[0], mint=MINT)[MINT].status == "VERIFIED_MEME"
+    assert runner.refresh()["requests"] == 0

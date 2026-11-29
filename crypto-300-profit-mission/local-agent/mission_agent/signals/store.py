@@ -65,9 +65,19 @@ class Ledger:
         with transaction(self.db):
             if self.cursor(wallet):raise ValueError('CURSOR_ALREADY_INITIALIZED')
             self.db.execute('INSERT INTO cursors VALUES(?,?,?,?)',(wallet,signature,slot,now()))
-    def put(self,person,e,raw_hash,raw_reference,*,advance=False,dry_run=True,stages=()):
+    def put(self,person,e,raw_hash,raw_reference,*,advance=False,dry_run=True,stages=(),
+            mark_detection_durable=False):
         wallet,sig=e['wallet'],e['signature']
         with transaction(self.db):
+            if mark_detection_durable:
+                # The detection, classification and cursor must commit together.
+                updated = self.db.execute("""
+                    UPDATE signature_detections SET state='CLASSIFIED_DURABLE'
+                    WHERE wallet=? AND signature=? AND slot=? AND (person_id=? OR person_id IS NULL)
+                    AND state IN ('RAW_PENDING','CLASSIFIED_DURABLE')
+                """, (wallet, sig, e['slot'], person)).rowcount
+                if updated != 1:
+                    raise ValueError('DETECTION_IDENTITY_CONFLICT')
             old=self.db.execute('SELECT raw_hash FROM signatures WHERE wallet=? AND signature=?',(wallet,sig)).fetchone()
             if old:
                 if old[0]!=raw_hash:raise ValueError('IMMUTABLE_RAW_CONFLICT')

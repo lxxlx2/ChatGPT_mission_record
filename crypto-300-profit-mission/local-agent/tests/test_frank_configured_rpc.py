@@ -1,6 +1,7 @@
 """Offline tests for configured RPC injection into the existing Frank scanner."""
 import json
 from pathlib import Path
+import sqlite3
 import sys
 
 import pytest
@@ -135,6 +136,32 @@ def test_scanner_claims_single_writer_lock_before_database_setup(monkeypatch, tm
         with pytest.raises(BlockingIOError):
             service.main()
     assert not (tmp_path / "service.lock").exists()
+
+
+def test_service_rejects_checkout_without_git_before_migrating_old_ledger(monkeypatch, tmp_path, capsys):
+    _scanner_state(tmp_path)
+    config = _private_config(tmp_path, "https://example.test/fixture-private-token")
+    monkeypatch.setattr(sys, "argv", _scanner_args(tmp_path, config))
+    archive_script = tmp_path / "archive/project/local-agent/scripts/frank_local_signal_service.py"
+    archive_script.parent.mkdir(parents=True)
+    archive_script.touch()
+    monkeypatch.setattr(service, "__file__", str(archive_script))
+    filename = tmp_path / "forward.sqlite"
+    with sqlite3.connect(filename) as db:
+        db.execute("DROP TABLE trades")
+        db.execute("CREATE TABLE trades(wallet TEXT,signature TEXT,mint TEXT,episode_id TEXT,"
+                   "block_time INTEGER,side TEXT,body TEXT,PRIMARY KEY(wallet,signature))")
+    db.close()
+    before = filename.read_bytes()
+    state_before = sorted(tmp_path.iterdir())
+
+    with pytest.raises(SystemExit) as stopped:
+        service.main()
+
+    assert stopped.value.code == 2
+    assert capsys.readouterr().err == "FRANK_SCANNER_GIT_CHECKOUT_REQUIRED\n"
+    assert filename.read_bytes() == before
+    assert sorted(tmp_path.iterdir()) == state_before
 
 
 def test_service_entrypoint_injects_explicit_endpoint_into_every_wallet(monkeypatch, tmp_path):

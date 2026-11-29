@@ -41,6 +41,17 @@ class Scanner:
         self.mode=mode
         ledger.db.execute('CREATE TABLE IF NOT EXISTS signature_detections(wallet TEXT,signature TEXT,person_id TEXT,slot INTEGER,block_time INTEGER,seen_at REAL,state TEXT,PRIMARY KEY(wallet,signature))')
         if 'person_id' not in {r[1] for r in ledger.db.execute('PRAGMA table_info(signature_detections)')}:ledger.db.execute('ALTER TABLE signature_detections ADD COLUMN person_id TEXT')
+        # Older scanners could commit the classification and cursor before marking
+        # the detection durable. Repair only rows backed by their exact ledger identity.
+        ledger.db.execute("""
+            UPDATE signature_detections AS detected SET state='CLASSIFIED_DURABLE'
+            WHERE detected.state='RAW_PENDING' AND EXISTS (
+                SELECT 1 FROM signatures AS classified
+                WHERE classified.wallet=detected.wallet AND classified.signature=detected.signature
+                AND classified.slot=detected.slot
+                AND (detected.person_id IS NULL OR classified.person_id=detected.person_id)
+            )
+        """)
         self.raw_root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.rpcs=rpcs or {w:WalletRPC(w) for w in wallets}
     def record_failure(self, wallet, error):
@@ -97,8 +108,8 @@ class Scanner:
                     if tx is None:raise ValueError('RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED')
                 payload=_validated_transaction_bytes(tx,sig,row['slot'])
                 if not archived:publish(path,gzip.compress(payload,mtime=0))
-                self.ledger.put(self.wallets[wallet],classify(sig,tx,wallet),hashlib.sha256(payload).hexdigest(),str(path),advance=True,dry_run=True)
-                db.execute("UPDATE signature_detections SET state='CLASSIFIED_DURABLE' WHERE wallet=? AND signature=?",(wallet,sig))
+                self.ledger.put(self.wallets[wallet],classify(sig,tx,wallet),hashlib.sha256(payload).hexdigest(),
+                                str(path),advance=True,dry_run=True,mark_detection_durable=True)
             health={'last_successful_poll':time.time(),'last_chain_signature':head['signature'] if head else None,'last_local_signature':self.ledger.cursor(wallet)['signature'],'lag_seconds':0 if head and head['signature']==self.ledger.cursor(wallet)['signature'] else None,'consecutive_errors':0,'status':'RUNNING' if self.mode=='LIVE' else 'RUNNING_SHADOW_DELIVERY_DISABLED'}
         except Exception as exc:
             self.record_failure(wallet, exc)

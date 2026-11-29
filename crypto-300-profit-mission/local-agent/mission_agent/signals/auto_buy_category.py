@@ -9,7 +9,10 @@ from .category_evidence import _CONFLICT, _parse, read_category_evidence, read_s
 
 _TERMINAL = {"VERIFIED_MEME", "EXCLUDED"}
 _AUTH_FAULT = {"SOURCE_AUTH_REQUIRED", "SOURCE_FORBIDDEN", "SOURCE_REDIRECT_REFUSED"}
-_RETRY = {"SOURCE_UNAVAILABLE", "SOURCE_HTTP_UNAVAILABLE", "SOURCE_RATE_LIMIT"}
+_RETRY = {
+    "SOURCE_UNAVAILABLE", "SOURCE_HTTP_UNAVAILABLE", "SOURCE_RATE_LIMIT",
+    "SOURCE_RECEIPT_UNUSABLE",
+}
 # Network failures must not spin through the backlog in one scanner cycle.
 # A provider Retry-After can raise this interval.
 _RETRY_SECONDS = 60
@@ -68,10 +71,13 @@ class AutoBuyCategory:
         if backoff and backoff[0] > at:
             return {"status": "SOURCE_BACKOFF", "requests": 0}
         discovered = read_scanner_category_evidence(self.db, at)
+        # Older ledgers stored unusable receipts without a retry deadline.
         waiting = self.db.execute("""
             SELECT mint,last_buy_slot FROM buy_category_auto
-            WHERE (attempted_buy_slot IS NULL OR (retry_at IS NOT NULL AND retry_at<=?)
-                   OR (retry_at IS NULL AND attempted_buy_slot<last_buy_slot))
+            WHERE attempted_buy_slot IS NULL OR retry_at<=?
+               OR (retry_at IS NULL AND (
+                   attempted_buy_slot<last_buy_slot OR outcome='SOURCE_RECEIPT_UNUSABLE'
+               ))
             ORDER BY coalesce(attempted_buy_slot,0), last_buy_slot DESC, mint
         """, (at,))
         selected = {}

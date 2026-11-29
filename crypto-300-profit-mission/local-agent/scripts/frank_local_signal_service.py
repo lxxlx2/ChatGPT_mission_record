@@ -1,5 +1,5 @@
 """One Frank-only local signal authority; scanner/model/notifier never depend on GPT."""
-import argparse,fcntl,hashlib,json,os,signal,sqlite3,stat,subprocess,time
+import argparse,fcntl,hashlib,json,os,re,signal,sqlite3,stat,subprocess,time
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -131,6 +131,18 @@ def main():
             p.exit(2,'SCANNER_SNAPSHOT_READ_FAILED\n')
         print(json.dumps(result))
         return
+    # An archive without Git metadata must fail before the writer can migrate
+    # the ledger. Do not accept the HEAD of an enclosing checkout either.
+    git_root=Path(__file__).resolve().parents[3]
+    try:
+        checkout,commit=subprocess.check_output(
+            ['git','rev-parse','--show-toplevel','HEAD'],cwd=git_root,text=True,stderr=subprocess.DEVNULL,
+        ).splitlines()
+        if Path(checkout).resolve()!=git_root or not re.fullmatch(r'[0-9a-f]{40}',commit):
+            raise ValueError('unexpected Git checkout')
+    except (OSError,subprocess.CalledProcessError,ValueError):
+        p.exit(2,'FRANK_SCANNER_GIT_CHECKOUT_REQUIRED\n')
+    source=source_hash()
     # Claim both exclusions before initializing or migrating the ledger.
     authority=a.authority_lock.open('a');fcntl.flock(authority,fcntl.LOCK_EX|fcntl.LOCK_NB)
     own=(a.root/'service.lock').open('a');fcntl.flock(own,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -149,7 +161,6 @@ def main():
     for sig in [signal.SIGTERM,signal.SIGINT]:signal.signal(sig,stop)
     scanner=Scanner(ledger,wallets,a.root/'raw',rpcs={w:WalletRPC(w,endpoint=endpoint) for w in wallets},mode='LIVE');notifier=LocalNotifier(receipt_root=a.root/'local-receipts')
     path=a.root/'health.json';old=json.loads(path.read_text()) if path.exists() else {};before={w:ledger.cursor(w) for w in wallets};first=True
-    git_root=Path(__file__).resolve().parents[3];commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=git_root,text=True).strip();source=source_hash()
     health={'system':'FRANK_ONLY','policy':'FRANK_LOCAL_SIGNAL_V1','policy_hash':POLICY_SHA256,'identifier':IDENTIFIER,'pid':os.getpid(),'started_at':utc(),'first_started_at':old.get('first_started_at',utc()),'restart_count':old.get('restart_count',-1)+1,'code_commit':commit,'loaded_source_sha256':source,'poll_count':old.get('poll_count',0),'consecutive_errors':0,'poll_interval_seconds':30,'delivery_authority':'LOCAL_DETERMINISTIC_SIGNAL','gpt_in_critical_path':False,'production_trading':'NO_GO','other_persons':'DEFERRED','new_automation':False,'status':'STARTING'}
     health.update(health_from_summary(summary_from_db(ledger.db)))
     health['buy_category_capture'] = {'status': (

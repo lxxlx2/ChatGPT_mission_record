@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import sqlite3
 
 import pytest
 
@@ -100,4 +101,51 @@ def test_conflicting_already_published_raw_is_preserved_in_place(tmp_path):
     assert path.read_bytes() == original
     assert rpc.raw_reads == []
     assert ledger.cursor(WALLET)["signature"] == "seed"
+    ledger.db.close()
+
+
+def test_detection_write_failure_rolls_back_classification_and_cursor(tmp_path):
+    rpc = FixtureRPC({None: [FIRST, SEED]}, {"first": raw("first", 11)})
+    ledger, service = scanner(tmp_path, rpc)
+    ledger.db.execute("""
+        CREATE TEMP TRIGGER fail_detection_update BEFORE UPDATE OF state ON signature_detections
+        BEGIN SELECT RAISE(ABORT, 'DETECTION_WRITE_FAILED'); END
+    """)
+    with pytest.raises(sqlite3.IntegrityError, match="DETECTION_WRITE_FAILED"):
+        service.cycle(WALLET)
+    assert ledger.cursor(WALLET)["signature"] == "seed"
+    assert ledger.db.execute("SELECT COUNT(*) FROM signatures").fetchone()[0] == 0
+    assert ledger.db.execute("SELECT state FROM signature_detections").fetchone()[0] == "RAW_PENDING"
+    assert (service.raw_root / "first.json.gz").is_file()
+    ledger.db.close()
+
+    ledger, service = scanner(tmp_path, rpc, checkpoint=False)
+    assert service.cycle(WALLET)["new_signatures"] == 1
+    assert rpc.raw_reads == ["first"]
+    assert ledger.cursor(WALLET)["signature"] == "first"
+    assert ledger.db.execute("SELECT state FROM signature_detections").fetchone()[0] == "CLASSIFIED_DURABLE"
+    assert ledger.db.execute("SELECT COUNT(*) FROM signatures").fetchone()[0] == 1
+    assert ledger.db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0] == 0
+    ledger.db.close()
+
+
+def test_restart_repairs_legacy_pending_only_when_classification_matches(tmp_path):
+    rpc = FixtureRPC({None: [FIRST, SEED]}, {"first": raw("first", 11)})
+    ledger, service = scanner(tmp_path, rpc)
+    service.cycle(WALLET)
+    ledger.db.execute("UPDATE signature_detections SET state='RAW_PENDING' WHERE signature='first'")
+    ledger.db.executemany("INSERT INTO signature_detections VALUES(?,?,?,?,?,?,'RAW_PENDING')", [
+        (WALLET, "second", "frank", 12, 100, 100),
+        ("another-wallet", "first", "frank", 11, 100, 100),
+    ])
+    ledger.db.close()
+
+    ledger, service = scanner(tmp_path, rpc, checkpoint=False)
+    assert service.cycle(WALLET)["new_signatures"] == 0
+    assert {tuple(row) for row in ledger.db.execute("SELECT wallet,signature,state FROM signature_detections")} == {
+        (WALLET, "first", "CLASSIFIED_DURABLE"),
+        (WALLET, "second", "RAW_PENDING"),
+        ("another-wallet", "first", "RAW_PENDING"),
+    }
+    assert rpc.raw_reads == ["first"]
     ledger.db.close()
