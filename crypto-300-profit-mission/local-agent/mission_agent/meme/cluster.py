@@ -2627,14 +2627,20 @@ def report_completeness(report:dict)->dict:
         "Verify pool/vault/CEX/treasury roles with dated program/account/transaction evidence.",
         ["holder_rankings.normalization_complete","holders","pool_holder_roles","special_address_roles"])
     overview=report.get("query_scope")=="overview"
+    funding_scope=(report.get("coverage") or {}).get("funding_scope")
+    scoped_funding=funding_scope in {"SELECTED_WALLET_ONLY", ACQUISITION_FUNDING_SCOPE}
     row("wallet_history","NOT_COLLECTED" if overview else "PARTIAL",
         "WALLET_HISTORY_ON_DEMAND" if overview else "BOUNDED_HISTORY_NOT_ALL_OWNER_ACCOUNTS",
-        [] if overview else ["Selected observed token-account history and owner prefunding signature windows; per-account coverage in coverage.owner_account_history"],
-        "Enumerate all material Owner token accounts and reconcile complete acquisition/sale/funding movements.",
-        ["historical_account_evidence","coverage.historical_account_history","coverage.owner_account_history","coverage.history_windows","coverage.owners_not_scanned","trade_evidence","funding_evidence"])
+        [] if overview else ["Selected observed target token-account history" if scoped_funding else
+            "Selected observed token-account history and owner prefunding signature windows"],
+        "Inspect the selected wallet's transaction-bound acquisition and available coverage." if scoped_funding else
+            "Enumerate all material Owner token accounts and reconcile complete acquisition/sale/funding movements.",
+        ["historical_account_evidence","coverage.historical_account_history","coverage.owner_account_history","coverage.history_windows","coverage.owners_not_scanned","trade_evidence",
+         "wallet_detail.funding" if funding_scope==ACQUISITION_FUNDING_SCOPE else "funding_evidence"])
     row("control_attribution","NOT_COLLECTED" if overview else "PARTIAL",
         "WALLET_RELATIONSHIPS_ON_DEMAND" if overview else "BOUNDED_RELATIONS_NOT_COMPLETE_BENEFICIAL_CONTROL",
-        [] if overview else ["Sampled transfers/funders/signers/consolidations with public-infrastructure exclusions"],
+        [] if overview else ["Transfers, signers and consolidations in observed target token-account transactions" if scoped_funding else
+                            "Sampled transfers/funders/signers/consolidations with public-infrastructure exclusions"],
         "Resolve material unknown relationships using independent non-public evidence; keep inherent uncertainty explicit.",
         ["assessment.cluster_status","unresolved_relation_edges","probable_control_clusters"])
     row("market","NOT_COLLECTED" if not market_requested else "PARTIAL" if market.get("status")=="OK" else "UNAVAILABLE",
