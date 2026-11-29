@@ -1,4 +1,18 @@
 # Current monitor execution pointer
+run_context_time: 2026-11-29T20:55:40+07:00
+slot_status: DISPATCH_SLOT_UNVERIFIED
+executed_shard: 1 provisional
+run_status: PARTIAL_ONLY
+run_path: airdrop-tge-monitor/runs/2026-11-29/205540-final.md
+projects_attempted: 6/6
+full_issuer_plus_user_rights_verified: 0/6
+notification_sent: false
+verified_complete: false
+code_gate: CODE_NOT_EXECUTED
+last_verified_complete_at: 2026-10-10T07:52:16+07:00
+
+## Previous cache
+# Current monitor execution pointer
 latest_review_date: 2026-11-29
 run_context_time: 2026-11-29T18:59:53+07:00
 scheduled_for_inferred: 2026-11-29T19:00:00+07:00
