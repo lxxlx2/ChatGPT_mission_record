@@ -1712,8 +1712,9 @@ function acquisitionCell(h) {
   return '<div class="holder-evidence">' + scope + '<span>' + esc(pay) + '</span>'+semantics+'<small>' + esc(when) + ' ' + tx + '</small></div>';
 }
 
-function fundingCell(h) {
+function fundingCell(h,scope) {
   if (h.first_acquisition?.status==='NOT_APPLICABLE_PROTOCOL_POOL') return '<span class="muted">协议账户，个人建仓资金不适用</span>';
+  if (scope==='SELECTED_WALLET_ONLY') return '<span class="muted">在钱包明细核对</span>';
   const f=h.funding;
   if (!h.deep_scanned) return '<span class="muted">未深扫</span>';
   if (!f) return '<span class="unresolved">未确认</span>';
@@ -1721,6 +1722,44 @@ function fundingCell(h) {
   const link=f.source ? '<a class="link-btn compact" href="https://solscan.io/account/' + encodeURIComponent(f.source) + '" target="_blank" rel="noreferrer">查看 ↗</a>' : '';
   return '<div class="holder-evidence"><code>' + esc(short(f.source,7,5)) + '</code><span>' +
     esc(f.sol != null ? n(f.sol,6) + ' SOL' : '金额未解析') + '</span><small>' + esc(role) + ' ' + link + '</small></div>';
+}
+
+const walletFundingScope='MINT_WALLET_ACQUISITION_TRANSACTION';
+function walletFundingEvidence(report,detail) {
+  const f=detail.funding;
+  const a=detail.first_acquisition;
+  if (a?.status==='NOT_APPLICABLE_PROTOCOL_POOL') return fundingCell(detail);
+  if (f?.status==='NO_VERIFIED_ACQUISITION') return '<span class="unresolved">未找到可核实的买入</span>';
+  const unknown='<span class="unresolved">本笔买入资金未核实</span>';
+  if (f?.scope!==walletFundingScope || f.status!=='ACQUISITION_TRANSACTION_VERIFIED' ||
+      !seriesAddress(report.focus_owner) || detail.owner!==report.focus_owner ||
+      !['CONFIRMED_BOUNDED','CONFIRMED_ACCOUNT_COMPLETE'].includes(a?.status) ||
+      !Array.isArray(f.evidence) || !f.evidence.length) return unknown;
+  const sameSlot=a.history_scope==='EARLIEST_OBSERVED_SLOT_INTRA_SLOT_ORDER_UNVERIFIED';
+  const signatures=sameSlot && Array.isArray(a.same_slot_buy_signatures) ? a.same_slot_buy_signatures : [a.signature];
+  const validSignature=v=>typeof v==='string' && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(v);
+  if (signatures.length<(sameSlot ? 2 : 1) || !signatures.every(validSignature)) return unknown;
+  const accepted=new Set(signatures);
+  const bySignature=new Map();
+  for (const row of f.evidence) {
+    if (!row || row.source!==report.focus_owner || !accepted.has(row.signature) ||
+        !(seriesAddress(row.asset) || row.asset==='SOL') || row.asset===report.mint ||
+        typeof row.amount_raw!=='string' || !/^[0-9]*[1-9][0-9]*$/.test(row.amount_raw)) return unknown;
+    const amount=frankD2Decimal(row.amount_raw,row.decimals);
+    if (amount==='未知') return unknown;
+    const asset=row.asset===WSOL_MINT ? 'WSOL' : quoteAssetLabel(row.asset);
+    const basis={WALLET_NET_OUTFLOW:'钱包净支出',INSTRUCTION_BOUND_PAYMENT:'可核对支付',NET_WALLET_PAIR:'钱包净交换量'};
+    const label=asset+' '+(basis[row.amount_basis] || '已观察');
+    if (!bySignature.has(row.signature)) bySignature.set(row.signature,{amounts:[],at:row.block_time});
+    bySignature.get(row.signature).amounts.push('<span>'+esc(amount+' '+label)+'</span>');
+  }
+  const rows=[...bySignature].map(([signature,{amounts,at}])=>{
+    const tx=clusterSourceLink('https://solscan.io/tx/'+encodeURIComponent(signature),sameSlot?'查看候选买入交易':'查看原买入交易');
+    return '<div class="holder-evidence">'+amounts.join('')+'<small>'+esc(clusterKnownTime(at ?? a.block_time))+' '+tx+'</small></div>';
+  });
+  if (sameSlot) rows.unshift('<small>同一 slot 有多笔候选，首买顺序未核实'+
+    (bySignature.size<accepted.size ? '，部分候选的资金未核实。' : '。')+'</small>');
+  return rows.join('');
 }
 
 const assessmentLabel = {
@@ -2532,8 +2571,9 @@ function renderOwnerAccountHistory(coverage) {
   const material=Object.entries(coverage.additional_material_owners||{});
   return '<details class="cluster-owner-accounts"><summary>Owner 逐账户历史覆盖</summary>'+
     '<p>包括所选当前零余额账户；已关闭账户的完整集合未枚举，历史 Owner 仅覆盖本轮发现证据。选择当前全部账户仍不证明完整经济历史，空页也不证明真实首买。</p>'+
-    (material.length?'<p>全量余额识别出 Top20 账户样本之外的 '+esc(material.length)+' 个重要 Owner。其取得记录和资金证据单列。</p><ul>'+
-      material.map(([owner,data])=>'<li>'+ownerCell(owner)+' · '+esc(data.history_scanned?'已读取账户历史':'本轮暂未读取历史')+acquisitionCell(data)+fundingCell({...data,deep_scanned:data.history_scanned})+'</li>').join('')+'</ul>':'')+
+    (material.length?'<p>全量余额识别出 Top20 账户样本之外的 '+esc(material.length)+' 个重要 Owner。'+
+      (coverage.funding_scope==='SELECTED_WALLET_ONLY'?'其取得记录单列。':'其取得记录和资金证据单列。')+'</p><ul>'+
+      material.map(([owner,data])=>'<li>'+ownerCell(owner)+' · '+esc(data.history_scanned?'已读取账户历史':'本轮暂未读取历史')+acquisitionCell(data)+fundingCell({...data,deep_scanned:data.history_scanned},coverage.funding_scope)+'</li>').join('')+'</ul>':'')+
     '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>Owner</th><th>账户来源</th><th>观察 / 已选择 / 已请求</th><th>所选账户</th><th>未选及停止原因</th></tr></thead><tbody>'+rows.map(r=>{
       const selected=Array.isArray(r.accounts_selected) ? r.accounts_selected : [];
       const queried=Array.isArray(r.accounts_with_windows) ? r.accounts_with_windows : [];
@@ -2806,6 +2846,7 @@ function renderClusterCompleteness(report) {
   const balanceProof=!independentSlotConflict(report,ranks?.snapshot_slot) &&
     (rankProof || holderBinaryMassView(ranks?.raw_balance_check || {},report.mint,ranks?.response_sha256).verified);
   const reads=report.collection_checkpoint;
+  const selectedFunding=report.coverage?.funding_scope==='SELECTED_WALLET_ONLY';
   const readInterval=reads?.version===1 && Number.isFinite(reads.source_epoch_started_at) && reads.source_epoch_started_at>0 &&
     Number.isFinite(reads.last_source_read_at) && reads.last_source_read_at>=reads.source_epoch_started_at
     ? '<p>本轮读取区间：'+esc(new Date(reads.source_epoch_started_at*1000).toLocaleString('zh-CN'))+' 至 '+
@@ -2813,6 +2854,7 @@ function renderClusterCompleteness(report) {
   // Fixed domain labels only. Unknown, duplicated or missing rows cannot hide a
   // coverage gap, and unsupported COMPLETE claims never produce a green state.
   const gaps=Object.entries(clusterRequiredEvidence).flatMap(([id,labels])=>{
+    if (id==='wallet_history' && selectedFunding) labels=['目标币账户历史与资金','历史账户和买入证据仍可能有缺口','所选目标币账户的历史窗口','按所选钱包核对本币买入交易'];
     const rows=requirements.filter(r=>r && r.id===id);
     const recordedVerified=rows.length===1 && rows[0].status==='VERIFIED_SNAPSHOT';
     if (valid && recordedVerified && ((id==='holder_balances' && balanceProof)||(id==='holder_roles' && rankProof))) return [];
@@ -2824,7 +2866,7 @@ function renderClusterCompleteness(report) {
   });
   node.innerHTML='<h2>'+esc(clusterCompletenessLabel)+'</h2><p>任务执行结束与尽调完整性分别核实；余额排名已核实也不能证明完整历史或可买。</p>'+
     readInterval+
-    (report.coverage?.history_scan_mode==='SOURCE_END' ? '<p>历史按来源分页结束采集，不设固定分页数或账户数配额；来源失败、交易分类歧义和无法发现的历史账户仍分别保留缺口。</p>' : '')+
+    (report.coverage?.history_scan_mode==='SOURCE_END' ? '<p>'+(selectedFunding?'目标币账户':'')+'历史按来源分页结束采集，不设固定分页数或账户数配额；来源失败、交易分类歧义和无法发现的历史账户仍分别保留缺口。</p>' : '')+
     (report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB' ? '<p>此报告从原任务继续完成，保留原始来源时间；任务完成时间不代表余额或行情已更新到当前。</p>' : '')+
     (!valid ? '<p>此报告没有受支持的完整性记录，保留原始证据，不补造已验收结论。</p>' : '')+
     '<details><summary>查看来源覆盖</summary><ul>'+gaps.join('')+'</ul></details>';
@@ -2931,11 +2973,15 @@ function renderClusterWalletReport(report) {
     return '<li>'+esc(clusterEdgeLabel[edge.type] || '链上证据')+' '+ownerCell(other)+' '+tx+'</li>';
   }).join('');
   const detailRow={...detail,deep_scanned:detail.deep_scanned===true || Boolean(detail.funding)};
+  const scopedFunding=report.coverage?.funding_scope===walletFundingScope || detail.funding?.scope===walletFundingScope;
+  const funding=scopedFunding
+    ? fact('本币买入资金',walletFundingEvidence(report,detail),'按原买入交易核对，上游资金来源未核实。')
+    : fact('首买前资金转入',fundingCell(detailRow));
   $('cluster-wallet-detail').innerHTML=
     '<p>钱包 '+ownerCell(owner)+' · CA <code>'+esc(report.mint)+'</code></p>'+
     '<div class="cluster-preview-items">'+fact('摘要快照余额',esc(frankD2Decimal(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at)))+
     fact('占比',clusterMetricValue(detail.supply_pct))+fact('首次取得',acquisitionCell(detailRow))+
-    fact('首买前资金转入',fundingCell(detailRow))+'</div>'+renderCanonicalAtaHistory(report)+
+    funding+'</div>'+renderCanonicalAtaHistory(report)+
     '<details class="cluster-detail-fold"><summary>查看该钱包的关系证据与覆盖</summary>'+
     '<p>此明细仅核对选中的 Owner 和这个 CA。</p>'+(rows ? '<ul>'+rows+'</ul>' : '<p>已读范围未取得可展示的关系证据。</p>')+
     renderClusterHistoryWindows(report.coverage || {})+'</details>';
@@ -3365,7 +3411,7 @@ function renderClusterReport(report) {
   $('cluster-holders').innerHTML = (report.holders || []).map(h =>
     '<tr><td>' + esc(h.rank) + '</td><td>' + ownerCell(h.owner) + '</td><td>' +
     clusterMetricValue(h.supply_pct) + '</td><td>' + holderRole(h) + '</td><td>' +
-    fundingCell(h) + '</td><td>' + acquisitionCell(h) + '</td><td>'+clusterWalletButton(report,h.owner)+'</td></tr>'
+    fundingCell(h,coverage.funding_scope) + '</td><td>' + acquisitionCell(h) + '</td><td>'+clusterWalletButton(report,h.owner)+'</td></tr>'
   ).join('') || '<tr><td colspan="7" class="empty">没有已解析的持有人</td></tr>';
   clusterRefreshDetailActions();
 
@@ -3405,7 +3451,9 @@ function renderClusterReport(report) {
       '<div><span>使用 RPC 节点</span><strong>' + esc(Object.keys(coverage.rpc_endpoint_calls || {}).length || 1) + '</strong></div>' +
       '<div><span>RPC 失败/限流</span><strong>' + esc(rpcFailures) + '</strong></div>' +
       '<div><span>初查每页目标币历史数</span><strong>' + esc(coverage.history_per_holder ?? 0) + '</strong></div>' +
-      '<div><span>初查每页资金历史数</span><strong>' + esc(coverage.funding_lookback ?? 0) + '</strong></div>' +
+      (coverage.funding_scope==='SELECTED_WALLET_ONLY'
+        ? '<div><span>资金证据范围</span><strong>按选中钱包核对本币买入交易</strong></div>'
+        : '<div><span>初查每页资金历史数</span><strong>' + esc(coverage.funding_lookback ?? 0) + '</strong></div>')+
     '</div>' +
     renderHolderClassificationGaps(report) +
     renderHistoryResolutions(report) +

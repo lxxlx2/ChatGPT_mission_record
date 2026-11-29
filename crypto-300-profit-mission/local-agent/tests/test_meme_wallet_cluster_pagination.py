@@ -216,12 +216,11 @@ def test_actual_standard_analyze_reaches_fourth_history_page_and_keeps_bounded_s
     assert history['pages']==8 and history['signature_count']==240
     assert history['stop_reason']=='PAGE_LIMIT' and history['history_complete'] is False
     assert 'HISTORY_PAGINATION_INCOMPLETE' in report['coverage']['gaps']
-    assert funding_plans[-1][0]['signature']=='s-110'
-    assert funding_plans[-1][1]==8
+    assert funding_plans==[]
 
 
 
-def test_deeper_acquisition_does_not_reuse_later_funding_as_first_buy_prefunding():
+def test_deeper_acquisition_does_not_claim_prefunding_in_full_report():
     a,h=make([])
     a.history_per_holder=12;a.adaptive_history_per_holder=30
     h.role='UNRESOLVED'
@@ -234,5 +233,6 @@ def test_deeper_acquisition_does_not_reuse_later_funding_as_first_buy_prefunding
     a._scan_funding=funding
     report=a.analyze()
     assert report['holders'][0]['first_acquisition']['block_time']==80
-    assert report['holders'][0]['funding']['block_time']==70
-    assert len(report['funding_evidence'])==2
+    assert report['holders'][0]['funding'] is None
+    assert report['coverage']['funding_scope']=='SELECTED_WALLET_ONLY'
+    assert report['funding_evidence']==[]

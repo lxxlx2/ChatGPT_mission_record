@@ -289,8 +289,8 @@ class TestReviewP1Regressions(unittest.TestCase):
         with self.assertRaisesRegex(RPCJobBudgetExceeded, "RPC_JOB_WIRE_BUDGET_EXHAUSTED"):
             rpc.assert_can_publish()
 
-    def test_real_funding_analyzer_and_worker_final_failure_never_save_or_publish(self):
-        # Real RPC adapter, real _scan_funding, real analyze and real _run;
+    def test_real_holder_analyzer_and_worker_final_failure_never_save_or_publish(self):
+        # Real RPC adapter, real _scan_holder, real analyze and real _run;
         # no network, no actual publication, no user data.
         class OneHolderAnalyzer(WalletClusterAnalyzer):
             def token_profile(self):
@@ -299,8 +299,6 @@ class TestReviewP1Regressions(unittest.TestCase):
                 return {"status": "UNAVAILABLE", "source": "FIXTURE"}
             def holders(self):
                 return 1000, 0, [Holder("ta", "owner", 100, 0, "ORDINARY", "fixture")]
-            def _scan_holder(self, holder, mapping, owners, history_limit=None):
-                return {"signature": "first", "block_time": 123}
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

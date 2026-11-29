@@ -1789,6 +1789,68 @@ test('overview and wallet are explicitly separate jobs and wallet details preser
   assert.deepEqual(posts[1],{mint,preset:'standard',scope:'full',base_job_id:jobId});
 });
 
+test('funding evidence displays verified payment legs grouped by the selected wallet and buy transaction',()=>{
+  const h=harness(),owner='3'.repeat(32),first='4'.repeat(64),second='5'.repeat(64);
+  const scope='MINT_WALLET_ACQUISITION_TRANSACTION';
+  const acquisition={status:'CONFIRMED_BOUNDED',history_scope:'EARLIEST_OBSERVED_SLOT_INTRA_SLOT_ORDER_UNVERIFIED',
+    same_slot_buy_signatures:[first,second]};
+  const leg=(signature,asset,amount_raw,decimals,amount_basis)=>({source:owner,signature,asset,amount_raw,decimals,amount_basis});
+  const evidence=[
+    leg(first,'SOL','1234567890',9,'WALLET_NET_OUTFLOW'),
+    leg(first,'So11111111111111111111111111111111111111112','9007199254740993',9,'INSTRUCTION_BOUND_PAYMENT'),
+    leg(second,'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','2500001',6,'NET_WALLET_PAIR'),
+  ];
+  const report={mint,query_scope:'wallet',focus_owner:owner,coverage:{funding_scope:scope},
+    wallet_detail:{owner,first_acquisition:acquisition,
+      funding:{scope,status:'ACQUISITION_TRANSACTION_VERIFIED',evidence}}};
+  const render=()=>{
+    h.context.renderClusterWalletReport(report);
+    return h.element('cluster-wallet-detail').innerHTML;
+  };
+  let html=render();
+  assert.match(html,/本币买入资金/);
+  assert.match(html,/1\.23456789 SOL 钱包净支出/);
+  assert.match(html,/9007199\.254740993 WSOL 可核对支付/);
+  assert.match(html,/2\.500001 USDC 钱包净交换量/);
+  assert.match(html,/同一 slot 有多笔候选，首买顺序未核实/);
+  assert.equal((html.match(/查看候选买入交易/g)||[]).length,2);
+  for (const signature of [first,second]) assert.ok(html.includes('https://solscan.io/tx/'+signature));
+  assert.match(html,/上游资金来源未核实/);
+  assert.doesNotMatch(html,/首买前资金转入|已核实上游/);
+
+  const funding=report.wallet_detail.funding;
+  funding.evidence=evidence.slice(0,2);
+  assert.match(render(),/部分候选的资金未核实/);
+  for (const conflict of [{source:mint},{signature:'7'.repeat(64)},{asset:mint}]) {
+    funding.evidence=[{...evidence[0],...conflict}];
+    html=render();
+    assert.match(html,/本笔买入资金未核实/);
+    assert.doesNotMatch(html,/查看候选买入交易/);
+  }
+  funding.status='ACQUISITION_TRANSACTION_UNAVAILABLE';
+  assert.match(render(),/本笔买入资金未核实/);
+  funding.status='NO_VERIFIED_ACQUISITION';
+  assert.match(render(),/未找到可核实的买入/);
+});
+
+test('full report defers funding to wallet details and legacy observations remain readable',()=>{
+  const h=harness(),owner='3'.repeat(32),source='4'.repeat(32);
+  const holders=[{rank:1,owner,deep_scanned:true,funding:{source,sol:'1.25'}}];
+  const report={...fixture,query_scope:'full',ca_job_id:jobId,holders,
+    coverage:{...fixture.coverage,funding_scope:'SELECTED_WALLET_ONLY',history_scan_mode:'SOURCE_END'}};
+  h.context.renderClusterReport(report);
+  assert.match(h.element('cluster-holders').innerHTML,/在钱包明细核对/);
+  assert.match(h.element('cluster-holders').innerHTML,/查询钱包明细/);
+  assert.doesNotMatch(h.element('cluster-holders').innerHTML,/1\.25 SOL/);
+  assert.match(h.element('cluster-coverage').innerHTML,/按选中钱包核对本币买入交易/);
+  assert.doesNotMatch(h.element('cluster-coverage').innerHTML,/初查每页资金历史数/);
+  assert.match(h.element('cluster-completeness').innerHTML,/目标币账户历史按来源分页结束采集/);
+
+  h.context.renderClusterReport({...report,coverage:fixture.coverage});
+  assert.match(h.element('cluster-holders').innerHTML,/1\.25 SOL/);
+  assert.match(h.element('cluster-coverage').innerHTML,/初查每页资金历史数/);
+});
+
 test('missing launch evidence does not hide the chain-proven Pump creator',()=>{
   const h=harness();
   h.context.renderClusterReport({...fixture,launch_identity:{pump:{status:'VERIFIED_CHAIN_STATE',creator:mint}},

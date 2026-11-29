@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from mission_agent.meme.cluster import RPCError, WalletClusterAnalyzer
+from mission_agent.meme.cluster import ACQUISITION_FUNDING_SCOPE, RPCError, WalletClusterAnalyzer
 from test_meme_owner_account_history import A, B, MINT, T1, T2, TB, TZ, analyzer
 from test_meme_holder_ranks import account, key, P
 from mission_agent.meme.historical_accounts import canonical_token_account
@@ -130,7 +130,8 @@ def test_wallet_scope_reuses_parent_and_scans_only_selected_accounts_to_source_e
     requested_addresses = {address for address, _ in rpc.history}
     assert {T1, T2, TZ} <= requested_addresses
     ata=canonical_token_account(A,MINT,P)
-    assert requested_addresses <= {T1, T2, TZ, A, ata}
+    assert requested_addresses <= {T1, T2, TZ, ata}
+    assert report["wallet_detail"]["funding"]["status"] == "ACQUISITION_TRANSACTION_UNAVAILABLE"
     assert report["wallet_detail"]["canonical_ata_history"]["address"]==ata
     assert report["wallet_detail"]["canonical_ata_history"]["history_complete"] is False
     assert TB not in requested_addresses
@@ -152,7 +153,7 @@ def test_wallet_scope_can_drill_a_visible_sample_without_claiming_full_balance(m
     assert report["wallet_detail"]["raw"] is None
     assert report["coverage"]["owner_account_history"][0]["account_source_status"] == "OBSERVED_TOP20_ACCOUNTS"
     ata=canonical_token_account(A,MINT,P)
-    assert {address for address, _ in rpc.history} <= {T1, A, ata}
+    assert {address for address, _ in rpc.history} <= {T1, ata}
     assert report["wallet_detail"]["canonical_ata_history"]["address"]==ata
     assert rpc.requests == []
 
@@ -193,9 +194,76 @@ def test_wallet_scope_can_read_small_ranked_owner_without_expanding_other_wallet
     assert out["wallet_detail"]["raw"] == "1"
     assert out["wallet_detail"]["first_acquisition"]["signature"] == "opening"
     ata=canonical_token_account(small_owner,MINT,P)
-    assert {address for address, _ in rpc.history} == {small_account, small_owner, ata}
+    assert {address for address, _ in rpc.history} == {small_account, ata}
     assert out["wallet_detail"]["canonical_ata_history"]["address"]==ata
     assert all(window["owner"] == small_owner for window in out["coverage"]["history_windows"])
+
+
+def test_wallet_funding_reuses_bound_buy_beyond_eight_pages_without_owner_reads(monkeypatch):
+    from mission_agent.meme import cluster
+    from mission_agent.signals.classifier import classify
+    from mission_agent.signals.policy import USDC
+    from test_frank_fm import tx
+
+    overview, _ = analyzer(monkeypatch, query_scope="overview", exhaust_history=True)
+    base = overview.analyze()
+    wallet, rpc = analyzer(monkeypatch, query_scope="wallet", focus_owner=A, wallet_base=base,
+                           exhaust_history=True, history_per_holder=1)
+    monkeypatch.setattr(cluster, "classify", classify)
+    ata = canonical_token_account(A, MINT, P)
+    signatures = [f"fixture-{i}" for i in range(11)]
+    stored = {}
+    for i, signature in enumerate(signatures):
+        doc = tx()
+        doc.update(slot=100-i, blockTime=1790760000-i)
+        doc["transaction"]["signatures"] = [signature]
+        keys = doc["transaction"]["message"]["accountKeys"]
+        keys[0]["pubkey"] = A
+        keys[1]["pubkey"] = T1
+        doc["transaction"]["message"]["instructions"][0]["parsed"]["info"]["authority"] = A
+        doc["meta"]["postBalances"][0] = doc["meta"]["preBalances"][0] - doc["meta"]["fee"]
+        for field in ("preTokenBalances", "postTokenBalances"):
+            base_token, quote_token = doc["meta"][field]
+            base_token.update(mint=MINT if i in (1, 9, 10) else B, owner=A)
+            quote_token.update(mint=USDC, owner=A)
+        if i == 10:
+            # An even earlier returned body has the wrong signed identity.
+            doc["transaction"]["signatures"] = ["some-other-signature"]
+        stored[signature] = doc
+
+    def transport(method, params, *, ttl):
+        if method == "getSignaturesForAddress":
+            address, options = params
+            rpc.history.append((address, options))
+            assert address in (T1, ata)
+            if address == ata:
+                return []
+            cursor = options.get("before")
+            offset = signatures.index(cursor) + 1 if cursor else 0
+            return [{"signature": signature, "slot": stored[signature]["slot"]}
+                    for signature in signatures[offset:offset + options["limit"]]]
+        assert method == "getTransaction"
+        rpc.transactions.append(params[0])
+        return stored[params[0]]
+
+    rpc.call = transport
+    report = wallet.analyze()
+    assert rpc.transactions == signatures
+    assert report["coverage"]["funding_scope"] == ACQUISITION_FUNDING_SCOPE
+    assert report["coverage"]["funding_history_pages"] == 0
+    account_window = next(window for window in report["coverage"]["history_windows"] if window["address"] == T1)
+    assert account_window["signature_count"] == 11
+    assert account_window["stop_reason"] == "PROVIDER_EMPTY_PAGE"
+    detail = report["wallet_detail"]
+    assert detail["first_acquisition"]["signature"] == signatures[9]
+    assert detail["funding"] == {
+        "scope": ACQUISITION_FUNDING_SCOPE, "status": "ACQUISITION_TRANSACTION_VERIFIED",
+        "unverified_transactions": 0, "evidence": [{
+            "source": A, "signature": signatures[9], "slot": 91, "block_time": 1790759991,
+            "asset": USDC, "amount_raw": "500000", "decimals": 6, "amount_basis": "WALLET_NET_OUTFLOW",
+        }],
+    }
+    assert report["funding_evidence"] == report["funding_transfers"] == []
 
 
 @pytest.mark.parametrize("how,quote", [

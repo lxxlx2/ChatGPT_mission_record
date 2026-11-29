@@ -148,7 +148,7 @@ def test_newly_discovered_historical_accounts_are_drained_to_multiple_frontiers(
     a._prepare_owner_account_history([holder],{})
     monkeypatch.setattr(cluster,'classify',lambda *args:{})
     firsts={A:a._scan_owner_history(holder,{T1:A},{A},2)}
-    a._scan_historical_account_frontier(firsts,{T1:A},{A},{A:holder})
+    a._scan_historical_account_frontier(firsts,{T1:A},{A})
     assert {address for address,_ in rpc.requests}=={T1,h1,h2,h3}
     assert {r['account'] for r in a.historical_account_scans if r['selected']}=={h1,h2,h3}
     assert all(r['window_stop_reason']=='PROVIDER_EMPTY_PAGE' for r in a.historical_account_scans if r['selected'])

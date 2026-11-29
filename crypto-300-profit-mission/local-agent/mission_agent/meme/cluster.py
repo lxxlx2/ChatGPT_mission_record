@@ -22,7 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from ..frank.parser import DEX_PROGRAMS, INFRA_PROGRAMS
-from ..signals.classifier import classify, CHAIN_METADATA_REASONS
+from ..signals.classifier import classify, CHAIN_METADATA_REASONS, event_trades, transaction_market_trades
 from .history_classification import resolve_history_classification, resolution_record
 from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
@@ -48,6 +48,7 @@ CA_BLOCK_SIGNATURE_OPTIONS = {
     "rewards": False,
 }
 SYSTEM_PROGRAM = "11111111111111111111111111111111"
+ACQUISITION_FUNDING_SCOPE = "MINT_WALLET_ACQUISITION_TRANSACTION"
 TOKEN_PROGRAMS = {
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
@@ -720,6 +721,7 @@ class WalletClusterAnalyzer:
         self.progress_callback=progress_callback
         self.edges=[];self.trades=[];self.funding=[];self.consolidations=[];self.tx_errors=[]
         self._funding_transfers={}
+        self._acquisition_funding = {}
         self.adaptive_deepened_owners=[]
         self.exhaust_history=exhaust_history is True
         self._history_streams={};self._holder_firsts={}
@@ -949,12 +951,11 @@ class WalletClusterAnalyzer:
             if identity not in grouped or row["slot"]<grouped[identity]["slot"]:grouped[identity]=row
         return sorted(grouped.values(),key=lambda row:(row["owner"],row["slot"],row["account"]))
 
-    def _scan_historical_account_frontier(self,firsts,mapping,owners,representatives):
+    def _scan_historical_account_frontier(self,firsts,mapping,owners):
         if self.exhaust_history:
-            return self._scan_discovered_account_histories(firsts,mapping,owners,representatives)
-        # One fixed discovery frontier per report. Accounts found during this
-        # pass or its new funding reads are recorded but never recurse.
-        selected=defaultdict(list);handled=set();changed=set()
+            return self._scan_discovered_account_histories(firsts,mapping,owners)
+        # Record accounts discovered during this pass without recursing.
+        selected=defaultdict(list);handled=set()
         for row in self._historical_frontier():
             owner=row["owner"];address=row["account"];handled.add((owner,address))
             plan=self._owner_history_selection.get(owner)
@@ -977,25 +978,21 @@ class WalletClusterAnalyzer:
                 first=self._scan_holder_bounded(Holder(address,owner,0,self._history_decimals,"UNRESOLVED","TRANSACTION_BOUND_HISTORICAL_OWNER"),mapping,owners,self.history_per_holder,1)
             finally:self._historical_scan_active=False
             record["window_stop_reason"]=self.history_coverage.get(("holder",address,None),{}).get("stop_reason","NOT_RECORDED")
-            previous=firsts.get(owner)
-            firsts[owner]=self._earlier_buy(previous,first)
-            if firsts[owner]!=previous:changed.add(owner)
-        for owner in sorted(changed):
-            self._scan_funding_bounded(representatives[owner],firsts.get(owner),owners,self.funding_lookback,1)
+            firsts[owner]=self._earlier_buy(firsts.get(owner),first)
         for row in self._historical_frontier():
             if (row["owner"],row["account"]) not in handled:
                 self.historical_account_scans.append({"owner":row["owner"],"account":row["account"],
                     "discovery_signature":row["signature"],"discovery_slot":row["slot"],
                     "selected":False,"stop_reason":"CURRENT_ACCOUNT_ALREADY_SELECTED" if any(h.token_account==row["account"] for h in (self._owner_history_selection.get(row["owner"]) or {}).get("holders",[])) else "FRONTIER_LIMIT","history_complete":False})
 
-    def _scan_discovered_account_histories(self,firsts,mapping,owners,representatives):
+    def _scan_discovered_account_histories(self,firsts,mapping,owners):
         """Drain transaction-proven accounts to the provider's end, once per Owner.
 
         Newly observed accounts form the next frontier. A closed account or a
         different historical owner is still only a transaction-bound association;
         no current-owner or lifetime first-buy claim follows from discovery.
         """
-        handled=set();funded=set()
+        handled=set()
         while True:
             pending=[r for r in self._historical_frontier() if (r['owner'],r['account']) not in handled]
             for row in pending:
@@ -1019,15 +1016,6 @@ class WalletClusterAnalyzer:
                 state=self.history_coverage.get(self._history_window_key(holder,address,None,'holder'),{})
                 record['window_stop_reason']=state.get('stop_reason','NOT_RECORDED')
                 firsts[owner]=self._earlier_buy(firsts.get(owner),first)
-            # Funding history can reveal further target-token accounts too. Each
-            # distinct earliest-buy anchor is consumed once; repeated frontiers
-            # cannot restart a successfully exhausted funding window.
-            anchors=[(owner,first) for owner,first in firsts.items()
-                     if isinstance(first,dict) and owner in representatives
-                     and (owner,first.get('signature')) not in funded]
-            for owner,first in anchors:
-                funded.add((owner,first.get('signature')))
-                self._scan_funding_bounded(representatives[owner],first,owners,self.funding_lookback)
             if not any((r['owner'],r['account']) not in handled for r in self._historical_frontier()):break
 
     def _owner_account_history_coverage(self):
@@ -1044,18 +1032,6 @@ class WalletClusterAnalyzer:
                          "selection_stop_reason":plan["reason"],
                          "closed_account_history":"PARTIAL_TRANSACTION_DISCOVERY" if any(r["owner"]==owner and r["closure_at_transaction_end"]=="CONFIRMED_CLOSED_AT_TRANSACTION_END" for r in self.historical_accounts) else "NOT_ENUMERATED","history_complete":False})
         return rows
-
-    def _scan_funding_bounded(self,holder,first,top_owners,limit,max_pages=None):
-        method=self._scan_funding
-        original=self.funding_lookback;original_pages=self._funding_page_limit
-        self._funding_page_limit=self.funding_max_pages if max_pages is None else max_pages
-        try:
-            if self._accepts_optional_limit(method,3):
-                return method(holder,first,top_owners,limit)
-            self.funding_lookback=int(limit)
-            return method(holder,first,top_owners)
-        finally:
-            self.funding_lookback=original;self._funding_page_limit=original_pages
 
     def _entry(self,address):
         token_cfg=(self.registry.get("tokens") or {}).get(self.mint) or {}
@@ -1585,7 +1561,7 @@ class WalletClusterAnalyzer:
             except Exception:
                 evidence['classification_gaps']+=1
                 continue
-            trade=c.get('trade') or {}
+            trade=next((item for item in transaction_market_trades(c) if item["mint"]==self.mint),{})
             if c.get('classification')=='UNKNOWN_NEEDS_REVIEW':
                 evidence['classification_gaps']+=1
             if c.get('classification')!='ACTIVE_TRADE' or trade.get('mint')!=self.mint or trade.get('direction')!='BUY':
@@ -1593,7 +1569,13 @@ class WalletClusterAnalyzer:
             timestamp=tx.get('blockTime')
             found={'type':'MARKET_BUY','slot':slot,'signature':sig,
                    'block_time':timestamp if type(timestamp) is int and timestamp>=0 else None,
+                   'quote_asset':trade.get('quote_asset'),'quote_amount_raw':trade.get('quote_amount_raw'),
+                   'quote_decimals':trade.get('quote_decimals'),'token_amount_raw':trade.get('token_amount_raw'),
+                   'token_decimals':trade.get('token_decimals'),
                    'response_sha256':bound['response_sha256'],'evidence_scope':'OWNER_BUY_WITH_POSITIVE_CANONICAL_ATA_DELTA'}
+            if c.get('history_resolution')=='TARGET_MINT_TWO_TOKEN_EXCHANGE':
+                found['quote_amount_semantics']=trade['route_amount_semantics']
+            self._record_acquisition_funding(owner, tx, c, found)
             first=self._earlier_buy(first,found)
         state=self.history_coverage[self._history_window_key(candidate,address,None,'ata_history')]
         return {**evidence,'stop_reason':state['stop_reason'],'pages':state['page_requests'],
@@ -1653,7 +1635,7 @@ class WalletClusterAnalyzer:
                 # that this account has no earlier market acquisition.
                 self.tx_errors.append({"signature":sig,"phase":"holder_classify","error":"CLASSIFICATION_UNRESOLVED",**self._classification_gap_reason(c)})
                 continue
-            trade=c.get("trade") or {}
+            trade=next((item for item in transaction_market_trades(c) if item["mint"]==self.mint),{})
             found=None
             if c.get("classification")=="ACTIVE_TRADE" and trade.get("mint")==self.mint:
                 record={"owner":holder.owner,"signature":sig,"slot":slot,"block_time":bt,"direction":trade.get("direction"),"quote_asset":trade.get("quote_asset"),"quote_amount_raw":trade.get("quote_amount_raw"),"quote_decimals":trade.get("quote_decimals"),"token_amount_raw":trade.get("token_amount_raw"),"token_decimals":trade.get("token_decimals"),"program_ids":(c.get("evidence") or {}).get("program_ids") or [],"signers":_signers(tx)}
@@ -1674,6 +1656,7 @@ class WalletClusterAnalyzer:
                     }
                     if c.get('history_resolution')=='TARGET_MINT_TWO_TOKEN_EXCHANGE':
                         found['quote_amount_semantics']=trade['route_amount_semantics']
+                    self._record_acquisition_funding(holder.owner, tx, c, found)
                     first=self._earlier_buy(first,found)
                     if self.exhaust_history:self._holder_firsts[identity]=first
             self._classified_holder_transactions[cache_key]=found
@@ -1683,6 +1666,53 @@ class WalletClusterAnalyzer:
                 context["transaction"]={"signatures":[transaction["signatures"][0]]}
             self._classified_holder_contexts[cache_key]=context
         return first
+
+    def _record_acquisition_funding(self, owner, tx, event, acquisition):
+        """Reuse exact trade evidence. A wallet outflow cannot establish its upstream source."""
+        if self.query_scope != "wallet" or owner != self.focus_owner:
+            return
+        signature, slot = acquisition["signature"], acquisition["slot"]
+        meta = tx.get("meta")
+        if (type(slot) is not int or slot <= 0 or tx.get("slot") != slot
+                or tx.get("transaction", {}).get("signatures", [])[:1] != [signature]
+                or not isinstance(meta, dict) or meta.get("err", False) is not None
+                or owner not in _signers(tx)):
+            return
+
+        evidence = []
+        for trade in event_trades(event):
+            if trade.get("mint") != self.mint or trade.get("direction") != "BUY":
+                continue
+            asset, raw, decimals = (trade.get(key) for key in ("quote_asset", "quote_amount_raw", "quote_decimals"))
+            if ((asset != "SOL" and not valid_pubkey(asset)) or not isinstance(raw, str)
+                    or not re.fullmatch(r"[1-9][0-9]{0,29}", raw)
+                    or type(decimals) is not int or not 0 <= decimals <= 255):
+                continue
+            if event.get("history_resolution") == "TARGET_MINT_TWO_TOKEN_EXCHANGE":
+                basis = "NET_WALLET_PAIR"
+            else:
+                delta = {"asset": asset, "raw_delta": "-" + raw, "decimals": decimals}
+                if delta not in (trade.get("quote_legs") or []):
+                    continue
+                basis = "INSTRUCTION_BOUND_PAYMENT" if trade.get("instruction_evidence") else "WALLET_NET_OUTFLOW"
+            evidence.append({
+                "source": owner, "asset": asset, "amount_raw": raw, "decimals": decimals,
+                "signature": signature, "slot": slot, "block_time": acquisition["block_time"],
+                "amount_basis": basis,
+            })
+        if evidence:
+            self._acquisition_funding[owner, signature] = evidence
+
+    def _wallet_acquisition_funding(self, owner, first):
+        result = {"scope": ACQUISITION_FUNDING_SCOPE, "status": "NO_VERIFIED_ACQUISITION", "evidence": []}
+        if not first:
+            return result
+        signatures = first.get("same_slot_buy_signatures") or [first["signature"]]
+        observations = [self._acquisition_funding.get((owner, signature), []) for signature in signatures]
+        evidence = [row for rows in observations for row in rows]
+        return {**result, "evidence": evidence,
+                "status": "ACQUISITION_TRANSACTION_VERIFIED" if evidence else "ACQUISITION_TRANSACTION_UNAVAILABLE",
+                "unverified_transactions": sum(not rows for rows in observations)}
 
     @staticmethod
     def _funding_precedes(row,anchor):
@@ -2072,15 +2102,10 @@ class WalletClusterAnalyzer:
             self._progress("OWNER_SCAN",scanned=idx-1,target=len(deep),owner=h.owner,mode="SHALLOW")
             firsts[h.owner]=self._scan_owner_history(h,account_to_owner,top_owners,self.history_per_holder)
             self._progress("OWNER_SCAN",scanned=idx,target=len(deep),owner=h.owner,mode="SHALLOW")
-        shallow_funding=deep if self.query_scope=="full" or not self.exhaust_history else []
-        for idx,h in enumerate(shallow_funding,1):
-            self._progress("FUNDING_SCAN",scanned=idx-1,target=len(deep),owner=h.owner,mode="SHALLOW")
-            self._scan_funding_bounded(h,firsts.get(h.owner),top_owners,self.funding_lookback)
         self._derive_pair_edges()
 
         adaptive_history=self.adaptive_history_per_holder or self.history_per_holder
-        adaptive_funding=self.adaptive_funding_lookback or self.funding_lookback
-        if self.query_scope=="full" and (adaptive_history>self.history_per_holder or adaptive_funding>self.funding_lookback):
+        if self.query_scope=="full" and adaptive_history>self.history_per_holder:
             history_targets=set()
             for edge in self.edges:
                 if edge.get("type") not in {"SHARED_INFRA","COMMON_FUNDER_CEX"}:
@@ -2110,16 +2135,19 @@ class WalletClusterAnalyzer:
                 self._progress("ADAPTIVE_DEEPEN",scanned=0,target=len(targets),owners=self.adaptive_deepened_owners)
                 for idx,h in enumerate(targets,1):
                     firsts[h.owner]=self._earlier_buy(firsts.get(h.owner),self._scan_owner_history(h,account_to_owner,top_owners,adaptive_history,self.adaptive_history_max_pages))
-                    self._scan_funding_bounded(h,firsts.get(h.owner),top_owners,adaptive_funding,self.adaptive_funding_max_pages)
                     self._progress("ADAPTIVE_DEEPEN",scanned=idx,target=len(targets),owner=h.owner)
                 self._derive_pair_edges()
         if self.enumerate_holder_ranks and self.query_scope!="overview":
-            representatives={h.owner:h for h in deep}
-            if self.query_scope=="full":
-                representatives={h.owner:h for h in holders}
-                representatives.update({h.owner:h for h in material_holders})
-            self._scan_historical_account_frontier(firsts,account_to_owner,top_owners,representatives)
+            self._scan_historical_account_frontier(firsts,account_to_owner,top_owners)
             self._derive_pair_edges()
+        ata = None
+        if (self.query_scope == "wallet" and self.focus_owner not in self._protocol_history_owners
+                and self._expected_mint_program in TOKEN_PROGRAMS):
+            ata = self._scan_canonical_ata_window(self.focus_owner, self._expected_mint_program)
+            if ata:
+                firsts[self.focus_owner] = self._earlier_buy(
+                    firsts.get(self.focus_owner), ata["earliest_observed_buy"],
+                )
         self._progress("FINALIZING",deep_holders_scanned=len(deep),adaptive_deepened=len(self.adaptive_deepened_owners))
 
         scanned_owners=(deep_seen | set(self.adaptive_deepened_owners))-self._protocol_history_owners
@@ -2179,13 +2207,15 @@ class WalletClusterAnalyzer:
                 return {"status":"CONFIRMED_BOUNDED","type":"MARKET_BUY",
                         "history_scope":"EARLIEST_OBSERVED_SLOT_INTRA_SLOT_ORDER_UNVERIFIED",
                         "slot":row["slot"],"same_slot_buy_signatures":row["same_slot_buy_signatures"]}
+            canonical_scope = row.get("evidence_scope")
+            complete = complete and not canonical_scope
             token_qty=None
             if row.get("token_amount_raw") not in {None,""} and row.get("token_decimals") is not None:
                 try:token_qty=str(Decimal(str(row["token_amount_raw"]))/(Decimal(10)**int(row["token_decimals"])))
                 except (ValueError,TypeError,InvalidOperation):token_qty=None
             return {
                 "status":"CONFIRMED_ACCOUNT_COMPLETE" if complete else "CONFIRMED_BOUNDED",
-                "history_scope":"ALL_SIGNATURES_OF_CURRENT_TOKEN_ACCOUNTS; CLOSED_ACCOUNTS_NOT_ENUMERATED" if complete else "BOUNDED_WINDOW",
+                "history_scope":canonical_scope or ("ALL_SIGNATURES_OF_CURRENT_TOKEN_ACCOUNTS; CLOSED_ACCOUNTS_NOT_ENUMERATED" if complete else "BOUNDED_WINDOW"),
                 "type":row.get("type") or "MARKET_BUY",
                 "slot":row.get("slot"),
                 "block_time":row.get("block_time"),
@@ -2465,6 +2495,7 @@ class WalletClusterAnalyzer:
                 "additional_history_accounts_selected":len(self._extra_history_accounts),
                 "holder_history_pages":sum(w["pages"] for w in self.history_attempts if w["phase"]=="holder"),
                 "funding_history_pages":sum(w["pages"] for w in self.history_attempts if w["phase"]=="funding"),
+                "funding_scope":"SELECTED_WALLET_ONLY",
                 "eligible_owner_rank_complete":holder_rank_complete or holder_rankings.get("status")=="COMPLETE_SNAPSHOT",
                 "sample_owner_rank_complete":holder_rank_complete,
                 "snapshot_slots":self._snapshot_slots,"snapshot_consistent":snapshot_consistent,
@@ -2504,19 +2535,18 @@ class WalletClusterAnalyzer:
             known_rank=next((row for row in holder_rankings.get("owners") or [] if row["owner"]==owner),None)
             source_complete=self._usable_holder_snapshot(holder_rankings,pool_holder_roles)
             report["focus_owner"]=owner
-            report["coverage"].update(scope="SINGLE_WALLET_ON_BOUND_CA",snapshot_observed_at=self.wallet_base.get("observed_at"))
+            report["coverage"].update(scope="SINGLE_WALLET_ON_BOUND_CA",snapshot_observed_at=self.wallet_base.get("observed_at"),
+                                      funding_scope=ACQUISITION_FUNDING_SCOPE)
             first=acquisition(owner)
-            detail_status="PARTIAL_EVIDENCE" if deep else "OWNER_NOT_IN_BOUND_SNAPSHOT"
+            detail_status="PARTIAL_EVIDENCE" if deep or firsts.get(owner) else "OWNER_NOT_IN_BOUND_SNAPSHOT"
             if first["status"]=="NOT_APPLICABLE_PROTOCOL_POOL":detail_status="NOT_APPLICABLE_PROTOCOL_POOL"
             report["wallet_detail"]={"status":detail_status,"owner":owner,"first_acquisition":first,
-                                     "deep_scanned":owner in scanned_owners,"funding":funding_record(owner),
+                                     "deep_scanned":owner in scanned_owners,
+                                     "funding":self._wallet_acquisition_funding(owner, firsts.get(owner)),
                                      "balance_observed_at":self.wallet_base.get("observed_at"),
                                      "raw":known_rank.get("raw") if source_complete and known_rank else None,
                                      "supply_pct":known_rank.get("supply_pct") if source_complete and known_rank else None}
-            if (detail_status!="NOT_APPLICABLE_PROTOCOL_POOL" and isinstance(self._expected_mint_program,str)
-                    and self._expected_mint_program in TOKEN_PROGRAMS):
-                ata=self._scan_canonical_ata_window(owner,self._expected_mint_program)
-                if ata is not None:report["wallet_detail"]["canonical_ata_history"]=ata
+            if ata is not None:report["wallet_detail"]["canonical_ata_history"]=ata
         if self._top_account_context_errors:
             report["coverage"]["top_account_context_errors"]=self._top_account_context_errors
         if self._history_classification_resolutions:

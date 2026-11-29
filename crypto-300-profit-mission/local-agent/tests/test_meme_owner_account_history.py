@@ -40,13 +40,13 @@ def analyzer(monkeypatch,records=None,windows=None,times=None,**kwargs):
     return a,rpc
 
 
-def test_second_and_zero_balance_accounts_find_earliest_buy_and_correct_funding_anchor(monkeypatch):
+def test_second_and_zero_balance_accounts_find_earliest_buy_without_owner_funding_scan(monkeypatch):
     a,rpc=analyzer(monkeypatch);anchors=[]
     a._scan_funding=lambda h,first,*args:anchors.append(first['signature'])
     out=a.analyze()
     assert {address for address,_ in rpc.history}=={T1,T2,TZ}
     assert out['holders'][0]['first_acquisition']['signature']=='oldest'
-    assert anchors==['oldest']
+    assert anchors==[]
     assert rpc.transactions.count('shared')==1
     assert len(out['trade_evidence'])==3
     summary=out['coverage']['owner_account_history'][0]
@@ -148,7 +148,7 @@ def test_adaptive_scan_keeps_earlier_buy_from_another_account(monkeypatch):
     a.holders=sample;anchors=[];a._scan_funding=lambda h,first,*args:anchors.append(first['signature']) if first else None
     out=a.analyze()
     assert out['holders'][0]['first_acquisition']['signature']=='oldest'
-    assert anchors==['oldest','oldest']
+    assert anchors==[]
     assert rpc.transactions.count('shared')==1
     assert len(out['trade_evidence'])==3
 
