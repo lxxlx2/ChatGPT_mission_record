@@ -418,6 +418,7 @@ def test_dev_identity_and_verified_sell_are_independent_from_balance_changes():
     assert result["dev"]["current_raw"] == "11"
     assert result["dev"]["verified_sell"] == {"signature": "sell", "slot": 103, "token_raw": "9"}
     assert result["buyers"][0]["status"] == "PARTIAL_REDUCED"
+    assert result["buyers"][0]["verified_sales"] == []
     assert result["buyers"][0]["sol_outflow_lamports"] is None
 
 
@@ -521,6 +522,33 @@ def test_scoped_opening_reads_no_later_transaction_bodies_or_page_prefetch(monke
     assert result["summary"]["first_buyers"]["count"] == 2
     assert result["summary"]["snipers"]["count"] == 2
     assert rpc.tx_reads == ["create", "a", "b"]
+
+
+def test_opening_buyer_sales_use_only_existing_proved_curve_trades_through_cutoff(monkeypatch):
+    monkeypatch.setattr(launch_flow, "MAX_BUYERS", 2)
+    rows = [("before_launch", 99, "sell", "A", 1),
+            ("create", 100, "create", DEV, 0),
+            ("same_slot_sale", 101, "sell", "A", 2),
+            ("a_buy", 101, "buy", "A", 50),
+            ("outsider_sale", 101, "sell", "other", 3),
+            ("b_buy", 102, "buy", "B", 50),
+            ("cutoff_sale", 102, "sell", "A", 4),
+            ("failed_sale", 102, "sell", "A", 5),
+            ("sniper_only", 103, "sell", "A", 6),
+            ("after_window", 104, "sell", "A", 7)]
+    txs = fixture(rows)
+    txs["failed_sale"]["meta"]["err"] = {"InstructionError": [1, "InsufficientFunds"]}
+    rpc = Replay(txs)
+    result = collect_launch_flow(MINT, rpc, launch=LAUNCH, current_balances={"A": 25})
+    assert result["status"] == "OK"
+    buyers = {row["owner"]: row for row in result["buyers"]}
+    assert buyers["A"]["verified_sales"] == [
+        {"signature": "same_slot_sale", "slot": 101, "token_raw": "2"},
+        {"signature": "cutoff_sale", "slot": 102, "token_raw": "4"},
+    ]
+    assert buyers["B"]["status"] == "CLEARED" and buyers["B"]["verified_sales"] == []
+    assert rpc.tx_reads == [sig for sig, *_ in rows if sig not in {"failed_sale", "after_window"}]
+    assert rpc.block_reads == []
 
 
 def test_raw_malformed_full_page_cannot_be_an_oldest_page():

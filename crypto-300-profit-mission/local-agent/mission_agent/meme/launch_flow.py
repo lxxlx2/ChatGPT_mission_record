@@ -668,6 +668,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     create, cutoff, transaction_errors = None, None, 0
     pre_creation_buys = []
     buy_evidence = {}
+    sales_by_owner = defaultdict(list)
     multi_buyer_txs = 0
 
     def transactions():
@@ -703,13 +704,18 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
                 return {**out, "status": "PARTIAL", "reason": "CONFLICTING_LAUNCH_CREATION"}
             create = {"signature": signature, "slot": slot, "block_time": row.get("blockTime"),
                       "create_instruction_observed": True, "basis": "PUMP_MINT_AND_CURVE_CREATE"}
-        tx_buyers = Counter()
+        tx_buyers, tx_sellers = Counter(), Counter()
         for action, owner, amount in actions:
             if action == "BUY" and owner not in excluded:
                 tx_buyers[owner] += amount
-            if action == "SELL" and dev is not None and owner == creator and dev["verified_sell"] is None:
-                dev["verified_sell"] = {"signature": signature, "slot": slot, "token_raw": str(amount)}
-                dev["sell_status"] = "VERIFIED"
+            if action == "SELL":
+                if owner not in excluded and (cutoff is None or slot <= cutoff):
+                    tx_sellers[owner] += amount
+                if dev is not None and owner == creator and dev["verified_sell"] is None:
+                    dev["verified_sell"] = {"signature": signature, "slot": slot, "token_raw": str(amount)}
+                    dev["sell_status"] = "VERIFIED"
+        for owner, amount in tx_sellers.items():
+            sales_by_owner[owner].append({"signature": signature, "slot": slot, "token_raw": str(amount)})
         if not tx_buyers:
             continue
         if create is None:
@@ -778,10 +784,14 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         current = current_balances.get(owner, 0) if known_balance else None
         rows = tied if tie_overflow and slot == cutoff else excluded_at_cutoff if owner in outside_cutoff else result
         buyer_rank = ranked_cutoff.get(owner, rank_by_slot[slot]) if not transaction_errors else None
+        # Sales are proved opening trades, independent of the first buy's
+        # ordering within its slot or any change in the current holding.
+        verified_sales = [sale for sale in sales_by_owner.get(owner, ()) if sale["slot"] >= create["slot"]]
         rows.append({"owner": owner, "rank": buyer_rank,
                        "first_signature": signature, "first_signatures": [s for s, _, _ in purchases],
                        "first_slot": slot, "first_block_time": block_time, "buy_count": len(purchases),
                        "bought_raw": None if first_amount is None else str(first_amount),
+                       "verified_sales": verified_sales,
                        "current_raw": None if current is None else str(current), "current_pct": pct(current),
                        "status": holding_status(first_amount, current), "sol_outflow_lamports": None,
                        "is_creator": owner == creator, "bundle": evidence["bundle"],

@@ -1791,6 +1791,89 @@ test('compact Meteora permanent lock only shows verified native pool units',()=>
   }
 });
 
+test('selected pool shows both finalized token reserves separately from market liquidity',()=>{
+  const h=harness(),pair='3'.repeat(32),vault='4'.repeat(32),quoteVault='5'.repeat(32);
+  const program='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+  const wsol='So11111111111111111111111111111111111111112';
+  const market={mint,status:'OK',source:'DEXSCREENER_API',name:'Demo Token',symbol:'DEMO',
+    main_pair:{pair_address:pair,base_address:mint,quote_address:wsol,liquidity_usd:24520}};
+  const reserve={version:1,status:'VAULT_BALANCE_SNAPSHOT',source:'SOLANA_FINALIZED_RAW_ACCOUNTS',
+    commitment:'finalized',scope:'RAW_VAULT_BALANCES_AND_DOCUMENTED_RESERVE_MODEL_NOT_MARKET_PRICE',
+    protocol:'PUMPSWAP',pool_program:'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA',
+    mint,pool_address:pair,vault_authority:pair,discovery_slot:100,snapshot_slot:101,response_sha256:'a'.repeat(64),
+    target:{mint,vault,authority:pair,token_program:program,raw:'408268367911150',decimals:6},
+    quote:{mint:wsol,vault:quoteVault,authority:pair,token_program:program,raw:'98118887439',decimals:9}};
+  const report={...fixture,market,decimals:6,token_profile:{status:'OK',is_initialized:true,program_id:program}};
+  const render=(pool=reserve,m=market)=>{
+    h.context.renderClusterReport({...report,market:m,pool_vaults:pool});
+    return h.element('cluster-market').innerHTML;
+  };
+  const archived=render();
+  assert.match(archived,/data-pool-reserves.*链上储备.*408268367\.91 DEMO \/ 98\.12 WSOL.*槽位 101/);
+  assert.doesNotMatch(archived,/\$|USD/);
+  assert.match(render(reserve,{...market,chain:'solana'}),/408268367\.91 DEMO \/ 98\.12 WSOL/);
+  assert.match(h.element('cluster-summary').innerHTML,/\$24\.52K/);
+  assert.doesNotMatch(render(reserve,{...market,chain:'ethereum'}),/data-pool-reserves/);
+  for (const wrong of [
+    {source:'INDEXER'}, {commitment:'confirmed'}, {snapshot_slot:99}, {response_sha256:'invalid'},
+    {pool_address:'7'.repeat(32)}, {vault_authority:'7'.repeat(32)}, {pool_program:'7'.repeat(32)},
+    {target:{...reserve.target,decimals:5}}, {target:{...reserve.target,vault:quoteVault}},
+    {quote:{...reserve.quote,authority:'7'.repeat(32)}}, {quote:{...reserve.quote,mint:'7'.repeat(32)}},
+    {quote:{...reserve.quote,token_program:'invalid'}}, {quote:{...reserve.quote,raw:'18446744073709551616'}},
+  ]) {
+    assert.doesNotMatch(render({...reserve,...wrong}),/data-pool-reserves/);
+  }
+});
+
+test('holder total requires a bound current-report supply and distinct positive wallet rows',()=>{
+  const h=harness(),total=h.element('cluster-holder-total');
+  const owner='3'.repeat(32),other='4'.repeat(32),supply='1000000';
+  const rows=[{owner,raw:'700000'},{owner:other,raw:'300000'}];
+  const ranks={status:'COMPLETE_SNAPSHOT',source:'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS',mint,
+    snapshot_slot:101,supply_slot:100,supply_raw:supply,total_raw:supply,nonzero_owner_count:2,
+    response_sha256:'a'.repeat(64),owners:rows,
+    supply_bracket:{method:'NO_MINT_AUTHORITY_MONOTONIC_SUPPLY_BRACKET',before_slot:100,after_slot:102,mint_authority_slot:99}};
+  const base={...fixture,mint,supply_raw:supply,decimals:6};
+  const render=(ranking=ranks,extra={})=>h.context.renderClusterReport({...base,holder_rankings:ranking,...extra});
+  render();
+  assert.equal(total.hidden,false);
+  assert.equal(total.textContent,'持有人总数 2');
+  for (const wrong of [{mint:other},{status:'INCOMPLETE_EVIDENCE'},{source:'INDEXER'},
+    {nonzero_owner_count:3},{total_raw:'999999'},{owners:rows.slice(0,1)},{top20_reconciled:false},
+    {owners:[rows[0],{...rows[1],owner}]},{supply_bracket:null}]) {
+    render({...ranks,...wrong});
+    assert.equal(total.hidden,true);
+    assert.equal(total.textContent,'');
+  }
+  render(ranks,{coverage:{gaps:['POOL_HOLDER_SAME_SLOT_CONTRADICTION']}});
+  assert.equal(total.hidden,true);
+  render({...ranks,snapshot_slot:100,supply_bracket:null});
+  assert.equal(total.hidden,false);
+});
+
+test('opening buyers show only verified sale evidence in a separate cell',()=>{
+  const h=harness(),body=h.element('cluster-launch-buyers');
+  const first='3'.repeat(64),second='4'.repeat(64),different='5'.repeat(64);
+  const evidence={signature:first,slot:100,token_raw:'1000002333'};
+  const buyer={owner:'3'.repeat(32),status:'PARTIAL_REDUCED',current_raw:'500000000',bought_raw:'1500000000'};
+  const render=sales=>{
+    h.context.renderClusterOpening({...fixture,decimals:6,launch_flow:{status:'PARTIAL',buyers:[
+      {...buyer,verified_sales:sales}, {...buyer,owner:'4'.repeat(32)},
+    ]}});
+    return body.innerHTML;
+  };
+  const single=render([evidence,evidence,{signature:different,slot:99,token_raw:'0'},
+    {signature:'https://unsafe.invalid',slot:99,token_raw:'5000000'}]);
+  assert.match(single,/<td>当前余额减少<\/td><td class="ca-opening-sale">1000\.0023 · /);
+  assert.match(single,new RegExp('https://solscan.io/tx/'+first+'[^>]*>1 笔'));
+  assert.match(single,/<td>当前余额减少<\/td><td class="ca-opening-sale">—<\/td>/);
+  assert.doesNotMatch(single,/unsafe/);
+  const multiple=render([evidence,{signature:second,slot:101,token_raw:'1234000'}]);
+  assert.match(multiple,/<td class="ca-opening-sale">1001\.24 · <details class="trade-proof"><summary>2 笔<\/summary>/);
+  assert.ok(multiple.includes('https://solscan.io/tx/'+second));
+  assert.doesNotMatch(render([{...evidence,slot:0}]),/https:\/\/solscan\.io\/tx\//);
+});
+
 test('focused wallet ATA evidence shows bounded history with closure and never lifetime ownership',()=>{
   const h=harness(),owner='3'.repeat(32),program='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
   const out={mint,focus_owner:owner,token_profile:{program_id:program},wallet_detail:{owner}};
