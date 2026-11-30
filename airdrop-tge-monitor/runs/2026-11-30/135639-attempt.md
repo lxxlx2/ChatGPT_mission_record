@@ -1,0 +1,1 @@
+Run context 2026-11-30 13:56:39 ICT; nearest scheduled slot inferred 14:00 ICT, shard 2. Git rules read. Attempt only.
