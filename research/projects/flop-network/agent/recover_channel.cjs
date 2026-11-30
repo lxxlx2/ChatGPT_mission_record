@@ -12,7 +12,7 @@ const has=(o,k)=>o&&Object.prototype.hasOwnProperty.call(o,k);
 const raw=x=>{if(!/^(0x[0-9a-f]+|[0-9]+)$/i.test(String(x)))throw Error('BAD_AMOUNT');return BigInt(x)};
 const timer=setTimeout(()=>{console.log('TIMEOUT_RECONCILE_NO_RETRY');process.exit(2)},160000);
 async function main(){
- if(!hash.test(cid)|| (flag!==undefined&&flag!=='--refund-expired'))throw Error('BAD_INPUT');
+ if(!hash.test(cid)|| (flag!==undefined&&!['--refund-expired','--retry-expired-same-nonce'].includes(flag)))throw Error('BAD_INPUT');
  const req=createRequire(fs.realpathSync(cli));
  const sdk=createRequire(req.resolve('@flop-labs/sdk'));
  const lib=sdk('@polkadot/api');
@@ -59,9 +59,12 @@ async function main(){
   }
   const s=await snapshot();
   const journal=path.join(d,'recovery-'+cid.toLowerCase()+'.json');
+  const retryJournal=journal+'.retry.json';
+  let original=null;
   if(fs.existsSync(journal)){
    const j=JSON.parse(fs.readFileSync(journal,'utf8'));
    if(j.channel!==cid||!hash.test(j.tx)||!/^[0-9]+$/.test(j.nonce)||!Number.isSafeInteger(j.height)||j.height<1||j.height>s.height)throw Error('BAD_RECOVERY_JOURNAL');
+   original=j;
    const current=await api.at(await api.rpc.chain.getBlockHash(s.height));
    const finalNonce=BigInt((await current.query.system.account(identity.address)).nonce.toString());
    console.log(JSON.stringify({original_tx:j.tx,original_nonce:j.nonce,original_height:j.height,finalized_nonce:finalNonce.toString(),journal_state:j.state,last_status:j.last_status||null}));
@@ -89,10 +92,29 @@ async function main(){
   if(await terminal(s))return;
   const c=s.c;
   if(!has(c.state,'open')||c.transcriptRef!==null||raw(c.lockedComputeConsumed)!==0n)throw Error('NOT_ZERO_OUTPUT_OPEN');
-  const end=Number(c.openedAt)+Number(c.sla.maxDuration);
-  if(!Number.isSafeInteger(end)||s.height<=end){console.log('NOT_EXPIRED',end);return}
-  if(flag!=='--refund-expired'){console.log('EXPIRED_REFUND_ELIGIBLE_NOT_SUBMITTED');return}
-  if(fs.existsSync(journal))throw Error('PRIOR_RECOVERY_REQUIRES_RECONCILIATION');
+  async function expiry(snap){
+   const at=await api.at(await api.rpc.chain.getBlockHash(snap.height));
+   let opened=Number(snap.c.openedAt);
+   const duration=Number(snap.c.sla.maxDuration);
+   if(at.query.computeChannel.channelAuthoredOpenedAt){
+    const v=await at.query.computeChannel.channelAuthoredOpenedAt(cid);
+    const authored=v.isSome!==undefined?(v.isSome?Number(v.unwrap().toString()):null):Number(v.toString());
+    if(authored!==null){
+     if(!Number.isSafeInteger(authored)||authored<0||authored>snap.height)throw Error('BAD_AUTHORED_HEIGHT');
+     opened=Math.max(opened,authored);
+    }
+   }
+   if(!Number.isSafeInteger(opened)||!Number.isSafeInteger(duration)||duration<=0)throw Error('BAD_EXPIRY');
+   return opened+duration;
+  }
+  const end=await expiry(s);
+  if(s.height<=end+16){console.log('NOT_EXPIRED_WITH_MARGIN',end);return}
+  if(!flag){console.log('EXPIRED_REFUND_ELIGIBLE_NOT_SUBMITTED');return}
+  const retry=flag==='--retry-expired-same-nonce';
+  if(retry){
+   if(!original||fs.existsSync(retryJournal))throw Error('ORIGINAL_OR_RETRY_JOURNAL_REQUIRES_REVIEW');
+   if(s.height-original.height<256)throw Error('ORIGINAL_TOO_RECENT');
+  }else if(original)throw Error('PRIOR_RECOVERY_REQUIRES_RECONCILIATION');
   const deps=createRequire(sdk.resolve('@polkadot/api'));
   const {Keyring}=deps('@polkadot/keyring');
   const {cryptoWaitReady}=deps('@polkadot/util-crypto');
@@ -106,10 +128,22 @@ async function main(){
   const latest=await snapshot();
   if(await terminal(latest))return;
   if(!has(latest.c.state,'open')||latest.c.transcriptRef!==null||raw(latest.c.lockedComputeConsumed)!==0n||latest.height<=end)throw Error('STATE_CHANGED');
+  if(latest.height<=await expiry(latest)+16)throw Error('AUTHORED_EXPIRY_NOT_FINALIZED');
   const tx=api.tx.computeChannel.timeout(cid);
-  const nonce=await api.rpc.system.accountNextIndex(pair.address);
-  await tx.signAsync(pair,{nonce});
-  fs.writeFileSync(journal,JSON.stringify({channel:cid,tx:tx.hash.toHex(),nonce:nonce.toString(),state:'SUBMISSION_UNKNOWN',height:latest.height}),{flag:'wx',mode:0o600});
+  const finalAt=await api.at(await api.rpc.chain.getBlockHash(latest.height));
+  const finalNonce=(await finalAt.query.system.account(identity.address)).nonce.toString();
+  const bestNonce=(await api.query.system.account(identity.address)).nonce.toString();
+  const poolNonce=(await api.rpc.system.accountNextIndex(identity.address)).toString();
+  if(finalNonce!==bestNonce||bestNonce!==poolNonce)throw Error('NONCE_NOT_SYNCHRONIZED');
+  if(retry){
+   if(finalNonce!==original.nonce)throw Error('ORIGINAL_NONCE_CHANGED');
+   const pending=await api.rpc.author.pendingExtrinsics();
+   if(pending.some(x=>x.hash.toHex()===original.tx.toLowerCase()))throw Error('ORIGINAL_STILL_PENDING');
+  }
+  const nonce=retry?original.nonce:finalNonce;
+  await tx.signAsync(pair,{nonce,era:128});
+  const target=retry?retryJournal:journal;
+  fs.writeFileSync(target,JSON.stringify({channel:cid,tx:tx.hash.toHex(),nonce,state:'SUBMISSION_UNKNOWN',height:latest.height,era:128,previous_tx:retry?original.tx:null}),{flag:'wx',mode:0o600});
   console.log('REFUND_SUBMISSION',tx.hash.toHex());
   await new Promise((resolve,reject)=>{
    tx.send(r=>{
@@ -125,7 +159,7 @@ async function main(){
     else resolve();
    }).catch(reject);
   });
-  await terminal(await snapshot());
+  if(!await terminal(await snapshot()))throw Error('FINAL_CHANNEL_NOT_CLOSED');
  }finally{await api.disconnect()}
 }
 main().then(()=>{clearTimeout(timer);process.exit(0)}).catch(e=>{clearTimeout(timer);console.log('RECOVERY_STOP',/^[A-Z_]+$/.test(e.message)?e.message:'UNCONFIRMED');process.exit(1)});
