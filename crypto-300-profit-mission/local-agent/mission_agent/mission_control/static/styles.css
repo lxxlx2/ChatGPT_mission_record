@@ -912,6 +912,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .cluster-summary-card:nth-child(2) .copy-btn { min-height: 36px; margin: 0; }
 #cluster-view .cluster-summary-card:nth-child(n+3) strong { font-variant-numeric: tabular-nums; }
 #cluster-view .cluster-summary-card:nth-child(3) strong { color: #174b4e; font-size: 20px; line-height: 1.2; }
+#cluster-report-observed { margin: 0; padding: 0 14px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 #cluster-view :is(.cluster-summary-card span,.fact-card span,.cluster-metric span,.ca-trade-counts) { font-size: 13px; color: var(--muted); }
 #cluster-view :is(.cluster-summary-card strong,.fact-card strong,.cluster-metric strong) { color: var(--ink); font-size: 15px; }
 #cluster-view :is(.ca-full,.summary-ca,.owner-cell code,.cluster-preview-head strong,.cluster-story h3) { color: var(--ink); }
@@ -935,6 +936,21 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .holder-table { min-width: 580px; font-size: 13px; }
 #cluster-view .holder-table :is(th,td) { border-color: var(--line); }
 #cluster-view .holder-table th { color: var(--muted); background: #eff5f5; font-size: 13px; }
+#cluster-holders td:is(:first-child,:nth-child(3)), .ca-holder-pages { font-variant-numeric: tabular-nums; }
+.ca-holder-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--panel);
+}
+.ca-holder-pages .link-btn { min-height: 36px; margin: 0; }
+#cluster-market:not([hidden]) { margin-top: 8px; }
+#cluster-launch:not([hidden]) { margin-top: 8px; }
 #cluster-quick-check .owner-cell { flex-wrap: wrap; }
 #cluster-quick-check .owner-cell .ca-evidence-address {
   flex-basis: 100%;

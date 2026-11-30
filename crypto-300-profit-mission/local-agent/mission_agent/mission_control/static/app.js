@@ -10,36 +10,40 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 }[c]));
 
-const n = (v, digits=4) => {
-  if (v == null || v === '') return '暂无';
-  const x = Number(v);
-  return Number.isFinite(x)
-    ? x.toLocaleString('zh-CN',{maximumFractionDigits:digits})
-    : '暂无';
-};
-
-function formatMoney(value, {prefix='',missing='暂无',signed=false,zero=true}={}) {
-  if (typeof value!=='number' && typeof value!=='string') return missing;
-  const parts=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d{1,3}))?$/i.exec(String(value));
-  if (!parts || !Number.isFinite(Number(value)) || (parts[1] && !signed)) return missing;
-
-  const [,sign,integer,fraction='',exponent='0']=parts;
-  const digits=integer+fraction;
-  if (!/[1-9]/.test(digits)) return zero ? prefix+'0' : missing;
-
-  const point=integer.length+Number(exponent);
+function decimalDisplay(digits,point,compactUnit) {
   const whole=(point>0 ? digits.slice(0,point).padEnd(point,'0') : '0').replace(/^0+(?=\d)/,'');
   const decimals=point<0 ? '0'.repeat(-point)+digits : digits.slice(point);
   const first=decimals.search(/[1-9]/);
-  if (first<0) return sign+prefix+whole;
+  if (first<0) return whole;
 
-  // The leading fractional zeros are positional. Round on digits so that
-  // values close to a rounding boundary retain their source precision.
-  const places=first+2;
+  // Keep leading zeros for place value and round on decimal digits.
+  const places=compactUnit ? 2 : first+2;
   let display=whole+decimals.slice(0,places).padEnd(places,'0');
   if (decimals[places]>='5') display=(BigInt(display)+1n).toString().padStart(places+1,'0');
   const tail=display.slice(-places).replace(/0+$/,'');
-  return sign+prefix+display.slice(0,-places)+(tail ? '.'+tail : '');
+  return display.slice(0,-places)+(tail ? '.'+tail : '');
+}
+
+const compactNumberUnits=['','K','M','B','T'];
+
+function formatMoney(value, {prefix='',missing='暂无',signed=false,zero=true,compact=false}={}) {
+  if (typeof value!=='number' && typeof value!=='string') return missing;
+  const parts=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d{1,3}))?$/i.exec(String(value));
+  if (!parts || !Number.isFinite(Number(value)) || (parts[1] && !signed)) return missing;
+  const [,sign,integer,fraction='',exponent='0']=parts;
+  const digits=integer+fraction;
+  const first=digits.search(/[1-9]/);
+  if (first<0) return zero ? prefix+'0' : missing;
+
+  const point=integer.length+Number(exponent);
+  const maxUnit=compactNumberUnits.length-1;
+  let unit=compact ? Math.max(0,Math.min(maxUnit,Math.floor((point-first-1)/3))) : 0;
+  let amount=decimalDisplay(digits,point-unit*3,unit>0);
+  if (compact && amount==='1000' && unit<maxUnit) {
+    unit+=1;
+    amount='1';
+  }
+  return sign+prefix+amount+compactNumberUnits[unit];
 }
 
 function formatUnitPrice(value, {prefix='',missing='暂无',signed=false}={}) {
@@ -169,7 +173,7 @@ function frankQuote(x) {
     ? new Date(at * 1000).toLocaleString('zh-CN') : '时间未确认';
   const timestamp = `<span class="subvalue">已识别买入时间：${esc(when)}</span>`;
   if (!hasAmount) return `未确认（原始支付数据不足）${timestamp}`;
-  const observed = `${n(qty,6)} ${esc(quoteAsset(asset))}`;
+  const observed = `${formatMoney(qty)} ${esc(quoteAsset(asset))}`;
   if (!verified) {
     const explanation = ({
       COMPOSITE_QUOTE_LEGS:'复合报价可能含其他资金腿',
@@ -180,7 +184,7 @@ function frankQuote(x) {
     return `未确认（已识别资金腿：${observed}；${esc(explanation)}，不代表完整支付）${timestamp}`;
   }
   const conversion = x.latest_buy_quote_was_normalized && x.latest_buy_usdc_equivalent != null
-    ? `<span class="subvalue">≈ ${n(x.latest_buy_usdc_equivalent,2)} USDC（历史换算）</span>` : '';
+    ? `<span class="subvalue">≈ ${formatMoney(x.latest_buy_usdc_equivalent)} USDC（历史换算）</span>` : '';
   return `${observed}${conversion}${timestamp}`;
 }
 
@@ -441,7 +445,7 @@ function renderFrankWatchlist(payload) {
       : '无交易签名';
     const chainState = x.snapshot_inventory_state;
     const balance = chainState === 'NONZERO_AT_SLOT'
-      ? '样本余额：' + esc(x.snapshot_token_quantity) + ' 代币'
+      ? '样本余额：' + esc(formatMoney(x.snapshot_token_quantity)) + ' 代币'
       : chainState === 'ZERO_AT_SLOT'
         ? '样本余额：0'
         : '链上余额未核实';
@@ -858,7 +862,7 @@ function tradeAmount(x) {
   const qty = x.observed_quote_quantity;
   if (qty == null || !asset) return '交易资金腿金额待核实';
   if (x.body?.amount_predicate === 'UNDETERMINED' && !x.body?.original_quote) return '多资产路线的目标成本未确认';
-  const amount = n(qty,asset === USDC_MINT ? 2 : 4);
+  const amount = formatMoney(qty);
   if (asset === USDC_MINT) return amount + ' USDC';
   if (asset === WSOL_MINT || asset === 'SOL') return amount + ' SOL';
   return amount + ' ' + short(asset,6,4);
@@ -1014,10 +1018,10 @@ function renderFrankIntelligence(snapshot) {
       ? '已核实 Frank 最近有卖出，先复核之前的观察结论'
       : (x.latest_side === 'UNVERIFIED' ? '最近真实买卖行为未核实' : '尚无额外已证实卖出风险');
     const price = x.price || {};
-    const change = price.change_pct_vs_last_verified_buy;
-    const delta = change == null
+    const change = pctText(price.change_pct_vs_last_verified_buy,'');
+    const delta = !change
       ? '无法核实（' + esc(intelligencePriceLabel[price.status] || price.status || '缺少可靠市场行情') + '）'
-      : esc(change) + '%（相对 Frank 核实买价，仅参考价变化）';
+      : esc(change) + '（相对 Frank 核实买价，仅参考价变化）';
     const side = x.latest_side === 'BUY' ? '买入' :
       x.latest_side === 'SELL' ? '卖出' : '未核实';
     const tx = typeof x.latest_signature === 'string' &&
@@ -1335,7 +1339,6 @@ const clusterEdgeLabel = {
 
 let clusterLastAutoLoaded=false;
 const CLUSTER_PENDING_KEY = 'mission-meme-cluster-pending-v1';
-let clusterCompletenessLabel = '完整性尚未评估';
 const CLUSTER_GET_MAX_RETRIES = 3;
 const CLUSTER_REPORTS_KEY = 'mission-meme-cluster-reports-v1';
 let clusterPollTimer = null;
@@ -1782,24 +1785,31 @@ function clusterStatus(kind, title, detail='') {
 
 function clusterMetricValue(v) {
   if (v === 'UNRESOLVED' || v == null) return '<span class="unresolved">未确认</span>';
-  const x = Number(v);
-  return Number.isFinite(x) ? n(x,4) + '%' : esc(v);
+  const display=pctText(v,'');
+  return display || esc(v);
 }
 
 
-function usd(value) {
-  return formatMoney(value,{prefix:'$',signed:true});
+function marketMoney(value) {
+  return formatMoney(value,{prefix:'$',missing:'—',compact:true});
 }
 
-function pctText(v) {
-  if (v == null || v === '') return '暂无';
-  const x=Number(v);
-  return Number.isFinite(x) ? n(x,2) + '%' : '暂无';
+function clusterMarketCap(market, pair={}) {
+  const positiveMoney=value=>formatMoney(value,{prefix:'$',missing:'',zero:false,compact:true});
+  const marketCap=positiveMoney(market.market_cap_usd) || positiveMoney(pair.market_cap_usd);
+  if (marketCap) return marketCap;
+  const estimate=positiveMoney(market.fdv_usd) || positiveMoney(pair.fdv_usd);
+  return estimate ? estimate+'（估算）' : '—';
+}
+
+function pctText(value, missing='暂无') {
+  const display=formatMoney(value,{missing:'',signed:true});
+  return display ? display+'%' : missing;
 }
 
 function authorityText(value,status='OK') {
   if (status!=='OK') return '<span class="unresolved">未确认</span>';
-  if (value == null || value==='') return '<span class="ok-text">已撤销 / null</span>';
+  if (value == null || value==='') return '<span class="ok-text">已撤销</span>';
   if (value==='UNAVAILABLE') return '<span class="unresolved">未自动确认</span>';
   return '<code>' + esc(short(String(value),8,6)) + '</code>' + copyButton(String(value),'复制');
 }
@@ -1826,14 +1836,14 @@ function quoteAssetLabel(asset) {
 
 function acquisitionCell(h) {
   const a=h.first_acquisition || {};
-  if (a.status==='NOT_SCANNED') return '<span class="muted">未深扫</span>';
+  if (a.status==='NOT_SCANNED') return '—';
   if (a.history_scope==='EARLIEST_OBSERVED_SLOT_INTRA_SLOT_ORDER_UNVERIFIED') return '<span class="unresolved">同一 slot 内有多笔候选，首买顺序未确认</span>';
   if (a.status==='NOT_APPLICABLE_PROTOCOL_POOL') return '<div class="holder-evidence"><b>已核实协议池／金库</b><small>协议账户的余额流转不作为个人首次买入</small></div>';
   if (a.status==='NO_MARKET_BUY_IN_COMPLETE_ACCOUNT_HISTORY') return '<div class="holder-evidence"><b>非市场买入取得</b><small>当前代币账户全部历史已读完，未见市场买入（转入/空投等）</small></div>';
   if (a.status!=='CONFIRMED_BOUNDED' && a.status!=='CONFIRMED_ACCOUNT_COMPLETE') return '<span class="unresolved">未确认</span>';
   const scope=a.status==='CONFIRMED_ACCOUNT_COMPLETE' ? '<b>首次买入（账户历史已读完）</b>' : '<b>扫描范围内最早买入</b>';
   const pay=a.quote_quantity != null
-    ? n(a.quote_quantity,6) + ' ' + quoteAssetLabel(a.quote_asset)
+    ? formatMoney(a.quote_quantity) + ' ' + quoteAssetLabel(a.quote_asset)
     : '支付额未解析';
   const when=a.block_time ? new Date(Number(a.block_time)*1000).toLocaleString('zh-CN') : '时间未知';
   const tx=a.signature ? '<a class="link-btn compact" href="https://solscan.io/tx/' + encodeURIComponent(a.signature) + '" target="_blank" rel="noreferrer">Tx ↗</a>' : '';
@@ -1846,12 +1856,12 @@ function fundingCell(h,scope) {
   if (h.first_acquisition?.status==='NOT_APPLICABLE_PROTOCOL_POOL') return '<span class="muted">协议账户，个人建仓资金不适用</span>';
   if (scope==='SELECTED_WALLET_ONLY') return '<span class="muted">在钱包明细核对</span>';
   const f=h.funding;
-  if (!h.deep_scanned) return '<span class="muted">未深扫</span>';
+  if (!h.deep_scanned) return '—';
   if (!f) return '<span class="unresolved">未确认</span>';
   const role=clusterRoleLabel[f.source_role] || f.source_role || '未确认';
   const link=f.source ? '<a class="link-btn compact" href="https://solscan.io/account/' + encodeURIComponent(f.source) + '" target="_blank" rel="noreferrer">查看 ↗</a>' : '';
   return '<div class="holder-evidence"><code>' + esc(short(f.source,7,5)) + '</code><span>' +
-    esc(f.sol != null ? n(f.sol,6) + ' SOL' : '金额未解析') + '</span><small>' + esc(role) + ' ' + link + '</small></div>';
+    esc(f.sol != null ? formatMoney(f.sol) + ' SOL' : '金额未解析') + '</span><small>' + esc(role) + ' ' + link + '</small></div>';
 }
 
 const walletFundingScope='MINT_WALLET_ACQUISITION_TRANSACTION';
@@ -1892,28 +1902,6 @@ function walletFundingEvidence(report,detail) {
   return rows.join('');
 }
 
-const assessmentLabel = {
-  'RISK / AUTHORITY_PRESENT':'风险 / 权限仍存在',
-  'RISK / ACTIVE_CHAIN_PERMISSION':'风险 / 存在有效链上权限或扩展',
-  'WATCH / CHAIN_PERMISSION_UNRESOLVED':'观察 / Token-2022 权限状态待核实',
-  'WATCH / CONTROL_CLUSTER_RISK':'观察 / 存在可能共同控制集群',
-  'WATCH / WALLET_CLUSTER_UNRESOLVED':'观察 / 钱包集群尚未完全确认',
-  'WATCH / CHAIN_STRUCTURE_PASS':'观察 / 链上结构通过当前扫描',
-};
-
-function renderAssessmentHistory(rows) {
-  rows=(rows || []).slice(-6).reverse();
-  if (!rows.length) return '<div class="next-checks"><b>结论变化</b><span>暂无历史结论记录</span></div>';
-  return '<div class="next-checks"><b>结论变化</b>' + rows.map(row => {
-    const when=row.observed_at ? new Date(Number(row.observed_at)*1000).toLocaleString('zh-CN') : '时间未知';
-    const risk=(row.new_risk || []).length ? ' · 新风险 ' + (row.new_risk || []).join(', ') : '';
-    const cleared=(row.removed_uncertainty || []).length ? ' · 已消除不确定项 ' + (row.removed_uncertainty || []).join(', ') : '';
-    return '<span><strong>' + esc(when) + '</strong> · ' +
-      esc(row.structure_rating || 'UNRESOLVED') + ' / ' + esc(row.investment_rating || 'UNRESOLVED') +
-      ' · ' + esc(row.reason || '') + esc(risk) + esc(cleared) + '</span>';
-  }).join('') + '</div>';
-}
-
 function clusterProgressDetail(job) {
   const p=job.progress || {};
   const stage=p.stage || job.status || 'RUNNING';
@@ -1950,10 +1938,11 @@ function renderClusterPreview(job) {
   const ready=known && p.market_bound===true;
   const display=caDisplayIdentity(job.mint,p.launch_identity?.metadata,{mint:job.mint,name:p.name,symbol:p.symbol});
   const launch=p.launch_identity?.pump;
-  const marketFacts=[
-    ['参考价',p.price_usd,true],['全稀释估值',p.fdv_usd],['主池流动性',p.liquidity_usd],['24 小时成交额',p.volume_h24_usd],
-  ].filter(([,value])=>ready && value!=null && Number.isFinite(Number(value)))
-    .map(([label,value,unitPrice])=>fact(label,esc(unitPrice ? formatUnitPrice(value,{prefix:'$'}) : usd(value)))).join('');
+  const marketFacts=ready ? [
+    ['参考价',formatUnitPrice(p.price_usd,{prefix:'$',missing:'—'})],
+    ['市值',clusterMarketCap(p)],['主池流动性',marketMoney(p.liquidity_usd)],
+    ['24 小时成交额',marketMoney(p.volume_h24_usd)],
+  ].filter(([,value])=>value!=='—').map(([label,value])=>fact(label,esc(value))).join('') : '';
   node.hidden=false;
   node.innerHTML=
     '<div class="cluster-preview-items">' +
@@ -2018,12 +2007,12 @@ function renderClusterGroup(group, kind) {
   const edgeTypes = [...new Set(evidence.map(e => clusterEdgeLabel[e.type] || e.type))];
   const wallets = (group.wallets || []).map(w =>
     '<div class="cluster-wallet">' + ownerCell(w) + '<span>' +
-    esc(n((group.wallet_balances_raw || {})[w],0)) + ' raw</span></div>'
+    esc(formatMoney(group.wallet_balances_raw?.[w])) + ' raw</span></div>'
   ).join('');
   return '<article class="cluster-card">' +
     '<div class="cluster-card-head"><div><span class="confidence ' + esc(String(confidence).toLowerCase()) + '">' +
       esc(confidence === 'CONFIRMED_RELATION' ? '确认关系' : confidence === 'PROBABLE_CONTROL_CLUSTER' ? '可能共同控制' : '可能共同执行') +
-    '</span><strong>' + esc(group.cluster_id || '') + '</strong></div><b>' + esc(group.supply_pct || '0') + '%</b></div>' +
+    '</span><strong>' + esc(group.cluster_id || '') + '</strong></div><b>' + esc(pctText(group.supply_pct,'—')) + '</b></div>' +
     '<div class="cluster-wallets">' + wallets + '</div>' +
     '<div class="cluster-evidence-tags">' + (edgeTypes.map(x => '<span>' + esc(x) + '</span>').join('') || '<span>无自动证据摘要</span>') + '</div>' +
   '</article>';
@@ -2111,103 +2100,6 @@ function renderLaunchIdentity(report) {
   }
   return '<div class="trust-box ca-launch-evidence"><strong>发射与创建者</strong>'+
     '<dl class="ca-launch-facts">'+rows+'</dl></div>';
-}
-
-function renderPairedHolderBatches(c) {
-  if (c.scope!=='ALL_PROVIDED_TOKEN_ACCOUNTS_AND_MINT_SUPPLY; NOT_INDEPENDENT_ENUMERATION'
-      || !Array.isArray(c.batches) || !c.batches.length) return '';
-  const valid=(n,min=0)=>Number.isSafeInteger(n)&&n>=min;
-  let covered=0, matches=0, differences=0, missing=0;
-  let sameBatches=0, sameItems=0, sameMatches=0, sameDifferences=0, sameMissing=0;
-  for (const [index,b] of c.batches.entries()) {
-    // These are disjoint address batches; missing or malformed audit data
-    // cannot be used to construct a more precise coverage claim.
-    if (!b || b.index!==index || b.address_offset!==covered || !valid(b.address_count,1)
-        || !valid(b.primary_slot,1) || !valid(b.secondary_slot,1)
-        || !valid(b.matches) || !valid(b.differences) || !valid(b.missing)
-        || b.matches+b.differences+b.missing!==b.address_count
-        || !valid(covered+b.address_count,1)) return '';
-    covered+=b.address_count;matches+=b.matches;differences+=b.differences;missing+=b.missing;
-    if (b.primary_slot!==b.secondary_slot) continue;
-    sameBatches++;
-    sameItems+=b.address_count;
-    sameMatches+=b.matches;
-    sameDifferences+=b.differences;
-    sameMissing+=b.missing;
-  }
-  if (!sameBatches || covered!==c.accounts_compared || c.batches.length!==c.batches_completed
-      || matches!==c.matches || differences!==c.differences || missing!==c.missing) return '';
-  return '<p>双方报告同槽的批次：'+sameBatches+' 批，'+sameItems+' 项（含该批次内适用的 Mint 供给）；一致 '+sameMatches+'，差异 '+sameDifferences+'，缺失 '+sameMissing+'。各批次按自己的槽位统计，仅覆盖所列账户。</p>';
-}
-
-function renderPoolHolderSameSlot(report,sample,safeCode) {
-  const pool=report.pool_vaults;
-  const integer=(value,min=0)=>Number.isSafeInteger(value) && value>=min;
-  const address=value=>typeof value==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value);
-  if (!sample || sample.version!==1 || pool?.status!=='VAULT_BALANCE_SNAPSHOT' ||
-      !address(sample.mint) || sample.mint!==report.mint || sample.mint!==pool.mint ||
-      !address(sample.pool_address) || sample.pool_address!==pool.pool_address ||
-      !integer(sample.holder_account_count,1) || sample.holder_account_count>5 ||
-      !integer(pool.snapshot_slot,1)) return '';
-  // Surface only a completed attempt's validated failure phase. An old
-  // unbound or contradictory unavailable object is not an attempt receipt.
-  if (sample.status==='UNAVAILABLE') {
-    const isPrimary=sample.failure_phase==='PRIMARY';
-    const isSecondary=sample.failure_phase==='SECONDARY';
-    if (!(isPrimary||isSecondary) || ['secondary_slot','matches','differences','missing','pool_match']
-        .some(key=>Object.hasOwn(sample,key)) ||
-        (isPrimary&&Object.hasOwn(sample,'primary_slot')) ||
-        (isSecondary&&(!integer(sample.primary_slot,pool.snapshot_slot) ||
-          typeof sample.primary_response_sha256!=='string' ||
-          !/^[a-f0-9]{64}$/.test(sample.primary_response_sha256)))) return '';
-    const approved=new Set(['JOINT_BANK_INVALID','JOINT_POOL_IDENTITY_INVALID',
-      'JOINT_POOL_TOKEN_PROGRAM_CHANGED','JOINT_HOLDER_LAYOUT_INVALID']);
-    const reason=(safeCode(sample.reason)||approved.has(sample.reason))
-      ? sample.reason : '来源未返回可核验数据';
-    const code=safeCode(sample.last_source_error)?sample.last_source_error:reason;
-    return '<p>池与持有人联合读取未完成：'+(isPrimary?'主来源':'第二来源')+'（'+esc(code)+'）。本次不能给出同槽结论。</p>';
-  }
-  if (!integer(sample.primary_slot,pool.snapshot_slot) ||
-      !integer(sample.secondary_slot,sample.primary_slot) ||
-      !integer(sample.matches) || !integer(sample.differences) || !integer(sample.missing) ||
-      sample.matches+sample.differences+sample.missing!==sample.holder_account_count ||
-      typeof sample.pool_match!=='boolean') return '';
-  if (sample.primary_slot!==sample.secondary_slot) {
-    return sample.status==='DIFFERENT_SLOTS'
-      ? '<p>池与持有人抽样：主来源槽位 '+sample.primary_slot+'，第二来源槽位 '+sample.secondary_slot+'（未同槽）。</p>' : '';
-  }
-  const heading='<p>池与持有人同槽抽样：槽位 '+sample.primary_slot+'，';
-  const consistent=sample.matches===sample.holder_account_count && sample.pool_match;
-  if (sample.status==='SAME_SLOT_ALL_MATCH' && consistent) {
-    return heading+sample.holder_account_count+' 个持有人账户及所选池两侧金库，两来源一致。</p>';
-  }
-  if (sample.status==='SAME_SLOT_DIFFERENCE' && !consistent) {
-    return heading+'持有人账户一致 '+sample.matches+'，差异 '+sample.differences+'，缺失 '+sample.missing+'；所选池证据'+(sample.pool_match?'一致':'有差异')+'。</p>';
-  }
-  return '';
-}
-function renderIndependentCheck(report) {
-  const c=report.independent_balance_check;
-  if (!c || c.version!==1 || c.status==='NOT_REQUESTED') return '';
-  const paired=renderPairedHolderBatches(c);
-  const safeCode=v=>typeof v==='string' && /^(?:HTTP_[0-9]{3}|RPC_-?[0-9]+|RPC_JOB_(?:TIME|WIRE)_BUDGET_EXHAUSTED|RPC_RATE_LIMITED|RPC_ENVELOPE_INVALID|RPC_POOL_RESPONSE_LIMIT|RPC_HOLDER_RANK_RESPONSE_LIMIT|RPC_ERROR|TimeoutError|URLError|OSError|ValueError|JSONDecodeError|RPCError)$/.test(v);
-  const poolSample=renderPoolHolderSameSlot(report,c.pool_holder_same_slot,safeCode);
-  if (c.status==='UNAVAILABLE' || c.status==='PARTIAL') {
-    const last=safeCode(c.last_source_error)?'最后来源错误：'+c.last_source_error+'。':'';
-    return '<div class="trust-box"><strong>第二提供方余额复核</strong><p>本轮未完成（'+esc(safeCode(c.reason)?c.reason:'来源不可用')+'）。'+esc(last)+'</p>'+
-      (Number.isSafeInteger(c.accounts_compared) && c.accounts_compared>0 ? '<p>已完成 '+esc(c.accounts_compared)+' 项；后续读取失败，成功批次保留在报告中，未核对账户不视为一致。</p>' : '')+paired+poolSample+'</div>';
-  }
-  const label={SAME_SLOT_ALL_MATCH:'同一 slot 全部一致',NEAR_TIME_ALL_MATCH:'相邻时间读取全部一致',SAME_SLOT_MISMATCH:'同一 slot 出现不一致',NEAR_TIME_DIFFERENCES:'相邻时间读取存在差异（可能是期间成交）'}[c.status]||c.status;
-  const diffs=(c.rows||[]).filter(r=>r.status!=='MATCH').slice(0,8).map(r=>'<li><code>'+esc(short(r.address,6,5))+'</code> 主 '+esc(r.primary_raw??'缺')+' / 第二 '+esc(r.secondary_raw??'缺')+'</li>').join('');
-  const batched=c.scope==='ALL_PROVIDED_TOKEN_ACCOUNTS_AND_MINT_SUPPLY; NOT_INDEPENDENT_ENUMERATION';
-  const scope=batched ? (c.supplied_set_origin==='PRIMARY_MINT_ENUMERATION'?'Mint 供给 + 主来源枚举的全部账户':'Mint 供给 + 本轮提供的地址') : 'Mint 供给 + 最大代币账户';
-  const slots=batched ? '逐批实际 slot 见报告；各批次可能来自不同时点。' : 'slot '+esc(c.primary_slot)+' / '+esc(c.secondary_slot)+'。';
-  const e=c.independent_account_set;
-  const enumerationStatus={SAME_SLOT_MATCH:'同一 finalized slot 枚举一致',SAME_SLOT_DIFFERENCE:'同一 finalized slot 枚举冲突',DIFFERENT_SLOTS:'两次枚举来自不同 slot',UNAVAILABLE:'来源未返回可核验结果'};
-  const enumeration=e && Object.hasOwn(enumerationStatus,e.status)
-    ? '第二来源独立枚举：'+enumerationStatus[e.status]+(Number.isSafeInteger(e.secondary_slot)?'。主 / 第二 slot '+e.primary_slot+' / '+e.secondary_slot+'，仅主源 '+(e.only_primary||[]).length+'，仅第二源 '+(e.only_secondary||[]).length+'，余额或 Owner 有差异 '+(e.changed_owner_or_raw||[]).length:'')+(safeCode(e.last_source_error)?'（'+e.last_source_error+'）':'')+'。'
-    : '当前结果来自逐地址复核，独立枚举结果尚未取得。';
-  return '<div class="trust-box"><strong>第二提供方余额复核（'+esc(c.secondary_provider)+'）</strong><p>'+esc(label)+'：比对 '+esc(c.accounts_compared)+' 项（'+scope+'），一致 '+esc(c.matches)+'，差异 '+esc(c.differences)+'，缺失 '+esc(c.missing)+'；'+slots+'</p>'+paired+poolSample+'<p>'+esc(enumeration)+' 相邻时间一致不能证明原子同快照一致。</p>'+(diffs?'<ul>'+diffs+'</ul>':'')+'</div>';
 }
 
 function clusterPublicEvidenceUrl(value) {
@@ -2397,80 +2289,16 @@ function renderNarrativeSources(report,links) {
 }
 
 
-function renderPoolReserveModel(r) {
-  const m=r.effective_reserves,t=r.target || {},q=r.quote || {};
-  if (!m) return '<div class="cluster-pool-reserves"><p>此报告未计算协议储备；读取历史报告不会补算或重采。</p></div>';
-  const heading='<div class="cluster-pool-reserves"><strong>按协议文档推导的储备</strong>';
-  const integer=v=>typeof v==='string' && /^-?(0|[1-9][0-9]{0,38})$/.test(v);
-  const number=v=>typeof v==='string' && v.length<=400 && /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:E[+-]?[0-9]+)?$/i.test(v);
-  const identity=m.version===1 && m.formula==='PUMPSWAP_SIGNED_VQR_V1' && m.target_mint===t.mint && m.quote_mint===q.mint &&
-    m.protocol_base_mint!==m.protocol_quote_mint && [t.mint,q.mint].includes(m.protocol_base_mint) && [t.mint,q.mint].includes(m.protocol_quote_mint);
-  const base=m.protocol_base_mint===t.mint?t:q,quote=m.protocol_quote_mint===t.mint?t:q;
-  const fields=['base_raw','quote_vault_raw','virtual_quote_raw','waiting_fees_raw','real_quote_raw','effective_quote_raw','boost_component_raw'];
-  let arithmetic=false;
-  if (identity && fields.every(k=>integer(m[k]))) {
-    const n=k=>BigInt(m[k]),max=18446744073709551615n;
-    arithmetic=m.base_raw===base.raw && m.quote_vault_raw===quote.raw &&
-      m.base_decimals===base.decimals && m.quote_decimals===quote.decimals &&
-      Number.isInteger(base.decimals) && base.decimals>=0 && base.decimals<=255 && Number.isInteger(quote.decimals) && quote.decimals>=0 && quote.decimals<=255 &&
-      n('waiting_fees_raw')>=0n && n('real_quote_raw')>=0n && n('effective_quote_raw')>=0n && n('effective_quote_raw')<=max &&
-      n('boost_component_raw')>=0n && n('real_quote_raw')===n('quote_vault_raw')-n('waiting_fees_raw') &&
-      n('effective_quote_raw')===n('quote_vault_raw')+n('virtual_quote_raw') && n('boost_component_raw')===n('virtual_quote_raw')+n('waiting_fees_raw');
-  }
-  if (!identity || !arithmetic || !['DERIVED_PROTOCOL_RESERVES','ARITHMETIC_ONLY'].includes(m.status))
-    return heading+'<p>协议储备证据不完整或不一致，未输出推导值与比值；原始余额另列。</p></div>';
-  const scaled=raw=>{
-    const negative=raw.startsWith('-'),digits=(negative?raw.slice(1):raw).padStart(m.quote_decimals+1,'0');
-    return (negative?'-':'')+(m.quote_decimals?digits.slice(0,-m.quote_decimals)+'.'+digits.slice(-m.quote_decimals):digits);
-  };
-  const labels={quote_vault_raw:'计价币金库余额',waiting_fees_raw:'待提取协议及创建者费用',virtual_quote_raw:'有符号虚拟储备',real_quote_raw:'真实计价币储备',boost_component_raw:'boost 储备分量',effective_quote_raw:'有效计价币储备'};
-  const rows=Object.entries(labels).map(([key,label])=>'<tr><td>'+label+'</td><td>'+esc(m[key])+'</td><td>'+esc(scaled(m[key]))+'</td></tr>').join('');
-  const defaults=Array.isArray(m.documented_zero_defaults)?m.documented_zero_defaults.filter(k=>['virtual_quote_reserves','protocol_fees','creator_fees'].includes(k)):[];
-  const ratio=m.status==='DERIVED_PROTOCOL_RESERVES' && BigInt(m.base_raw)>0n && BigInt(m.effective_quote_raw)>0n && number(m.effective_quote_per_target) && Number.isFinite(Number(m.effective_quote_per_target)) && Number(m.effective_quote_per_target)>0?m.effective_quote_per_target:null;
-  const ratioText=m.status==='ARITHMETIC_ONLY'?'Token-2022 或冻结状态的经济影响未核实，只列算术，不展示储备比值':m.ratio_reason==='ZERO_POOL_SIDE'?'池子至少一侧为零，不展示储备比值':'储备比值未核实';
-  return heading+'<p>有效储备 = 金库余额 + 有符号虚拟储备；不再重复减去待提取费用。真实储备 = 金库余额 - 待提取费用；boost 分量 = 虚拟储备 + 待提取费用。</p>'+
-    '<p>协议基础币 '+esc(m.protocol_base_mint)+' / 协议计价币 '+esc(m.protocol_quote_mint)+'；计价币精度 '+esc(m.quote_decimals)+'。协议方向与报告目标币方向分别保留。</p>'+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>计价币口径</th><th>原始整数</th><th>数量</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-    (defaults.length?'<p>文档约定的零默认值：'+esc(defaults.join(' / '))+'；原始缺失字段仍保留为未知。</p>':'')+
-    (ratio?'<p>协议储备比值（报告计价币 / 目标币）：'+esc(ratio)+'；不含下单规模、费用或价格冲击。</p>':'<p>'+ratioText+'</p>')+
-    '<p>仅按固定协议文档推导，未独立验证已部署程序二进制、美元估值或索引同快照；本项不能作为可执行报价或流动性安全结论。</p>'+
-    '<a class="link-btn compact" href="https://github.com/pump-fun/pump-public-docs/blob/main/docs/VIRTUAL_QUOTE_RESERVES_FEE_ADJUSTMENT.md" target="_blank" rel="noreferrer">官方费用与虚拟储备文档</a></div>';
-}
-
-function renderPoolQuoteComparison(r,market) {
-  const c=r.market_comparison;
-  if (!c) return '';
-  const m=r.effective_reserves || {},i=market.independent_market || {},pair=market.main_pair || {};
-  const heading='<div class="cluster-pool-ratio-comparison"><strong>同池币对报价参考对照</strong>';
-  const fields={BASE:'base_token_price_quote_token',QUOTE:'quote_token_price_base_token'};
-  const hash=v=>typeof v==='string' && /^[0-9a-f]{64}$/.test(v);
-  const received=v=>typeof v==='number' && Number.isFinite(v) && v>0?v:null;
-  const numeric=v=>typeof v==='string' && v.length<=800 && /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:E[+-]?[0-9]+)?$/i.test(v);
-  const valid=c.version===1 && c.status==='UNALIGNED_RATIO_COMPARISON' && c.mint===r.mint && c.pool_address===r.pool_address &&
-    c.quote_address===r.quote.mint && c.pool_address===pair.pair_address && c.quote_address===pair.quote_address &&
-    c.same_chain_snapshot===false && c.provider_asof==='UNVERIFIED' && c.price_basis_alignment==='UNVERIFIED' &&
-    m.status==='DERIVED_PROTOCOL_RESERVES' && m.formula==='PUMPSWAP_SIGNED_VQR_V1' && m.target_mint===r.mint && m.quote_mint===r.quote.mint && c.model_quote_per_target===m.effective_quote_per_target &&
-    i.status==='OK' && i.attempted===true && i.source==='GECKOTERMINAL_PUBLIC_API' && i.mint===r.mint && i.quote_address===r.quote.mint && i.pool_address===r.pool_address &&
-    typeof c.indexer_field==='string' && ['base_token_price_quote_token','quote_token_price_base_token'].includes(c.indexer_field) && c.indexer_field===fields[i.target_orientation] && c.indexer_field===i.price_quote_units_field && c.indexer_quote_per_target===i.price_quote_units &&
-    c.chain_result_received_at===received(r.observed_at) && c.indexer_result_received_at===received(i.observed_at) &&
-    c.retrieval_gap_seconds===(received(r.observed_at)!==null && received(i.observed_at)!==null?Math.abs(r.observed_at-i.observed_at):null) &&
-    c.snapshot_slot===r.snapshot_slot && hash(c.chain_response_sha256) && c.chain_response_sha256===r.response_sha256 &&
-    hash(c.indexer_response_sha256) && c.indexer_response_sha256===i.response_sha256 &&
-    [c.model_quote_per_target,c.indexer_quote_per_target,c.difference_indexer_minus_model,c.difference_pct_of_model].every(numeric);
-  if (!valid) {
-    const reasons={DIRECT_QUOTE_RATIO_UNAVAILABLE:'直接币对报价字段缺失或无效；未改用 USD 或 native currency 推算',MODEL_RATIO_UNVERIFIED:'协议储备比值尚未核实，未对照报价',INDEXER_UNIT_UNVERIFIED:'独立来源币对报价单位未核实'};
-    return heading+'<p>'+esc(reasons[c.reason] || '池子、币对、来源或模型证据不完整，未展示差异')+'</p></div>';
-  }
-  const when=v=>typeof v==='number' && Number.isFinite(v) && v>0 ? new Date(v*1000).toLocaleString('zh-CN') : '未记录';
-  return heading+'<p>单位 '+esc(c.quote_address)+' / '+esc(c.mint)+'；同一池子 '+esc(c.pool_address)+'。</p>'+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>协议储备比值</th><th>GeckoTerminal 直接币对报价</th><th>索引减协议</th><th>相对协议差异</th></tr></thead><tbody><tr><td>'+esc(c.model_quote_per_target)+'</td><td>'+esc(formatUnitPrice(c.indexer_quote_per_target))+'</td><td>'+esc(formatUnitPrice(c.difference_indexer_minus_model,{signed:true}))+'</td><td>'+esc(c.difference_pct_of_model)+'%</td></tr></tbody></table></div>'+
-    '<p>链上账户结果 slot '+esc(c.snapshot_slot)+'；结果读取 '+esc(when(c.chain_result_received_at))+' / 索引结果读取 '+esc(when(c.indexer_result_received_at))+'；读取间隔 '+esc(typeof c.retrieval_gap_seconds==='number' && Number.isFinite(c.retrieval_gap_seconds)?c.retrieval_gap_seconds+' 秒':'未记录')+'。</p>'+
-    '<p>读取结果可能来自缓存；区块时间、provider as-of 与价格计算口径未核实。相同数值也不能证明同一行情快照，差异不能直接判定来源错误。美元估值和可执行报价未核实。</p></div>';
-}
-
-function renderPumpLpSupply(r) {
-  const lp=r.lp_supply_evidence;
-  if (!lp || r.protocol!=='PUMPSWAP' || r.pool_program!=='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA') return '';
+function renderPumpLpSupply(report) {
+  const r=report.pool_vaults, lp=r?.lp_supply_evidence, market=report.market, pair=market?.main_pair;
+  const target=r?.target, quote=r?.quote;
+  if (!lp || r.protocol!=='PUMPSWAP' || r.pool_program!=='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA' ||
+      r.status!=='VAULT_BALANCE_SNAPSHOT' || r.mint!==report.mint || market?.mint!==report.mint ||
+      market.status!=='OK' || market.source!=='DEXSCREENER_API' || r.pool_address!==pair?.pair_address ||
+      !target || !quote || target.mint!==report.mint || target.mint!==pair.base_address ||
+      quote.mint!==pair.quote_address || target.vault===quote.vault ||
+      target.authority!==(r.vault_authority || r.pool_address) || quote.authority!==(r.vault_authority || r.pool_address) ||
+      !Number.isSafeInteger(r.snapshot_slot) || r.snapshot_slot<=0) return '';
   const u64=value=>typeof value==='string' && /^(0|[1-9][0-9]{0,19})$/.test(value) &&
     BigInt(value)<=18446744073709551615n;
   const valid=lp.version===1 && lp.status==='SUPPLY_OBSERVED' &&
@@ -2483,12 +2311,8 @@ function renderPumpLpSupply(r) {
     lp.token_program==='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' &&
     u64(lp.pool_counter_raw) && u64(lp.mint_supply_raw) &&
     (BigInt(lp.pool_counter_raw)-BigInt(lp.mint_supply_raw)).toString()===lp.counter_minus_mint_supply_raw;
-  const details=valid ? '<p>LP Mint '+esc(lp.lp_mint)+'；同批 finalized slot '+esc(lp.snapshot_slot)+
-    '。池内计数：'+esc(lp.pool_counter_raw)+'；Mint 供应量：'+esc(lp.mint_supply_raw)+
-    '；计数减供应量：'+esc(lp.counter_minus_mint_supply_raw)+'。以上均为原始整数。</p>'
-    : '<p>缺少可绑定到本池、同一槽位的 LP Mint 供应量凭证。</p>';
-  return '<div class="cluster-pool-lp"><strong>PumpSwap LP 供应观测</strong>'+details+
-    '<p>锁仓与销毁归因未核实。供应量差不能证明具体销毁、锁仓比例或 LP 持有人。</p></div>';
+  return valid ? fact('LP 供应量',esc(formatMoney(lp.mint_supply_raw,{compact:true})),
+    '原始单位 · 锁仓与销毁未核实') : '';
 }
 
 function renderMeteoraPoolLock(report) {
@@ -2510,347 +2334,14 @@ function renderMeteoraPoolLock(report) {
       !Number.isSafeInteger(e.snapshot_slot) || e.snapshot_slot<=0 || e.snapshot_slot!==r.discovery_slot ||
       !u128(e.liquidity_raw) || !u128(e.permanent_lock_liquidity_raw) ||
       BigInt(e.permanent_lock_liquidity_raw)>BigInt(e.liquidity_raw)) return '';
-  return '<div class="trust-box cluster-pool-lp"><strong>Meteora DAMM v2 永久锁仓</strong>'+
-    '<p>池账户记录的永久锁定流动性：'+esc(e.permanent_lock_liquidity_raw)+'；池流动性字段：'+esc(e.liquidity_raw)+
-    '。均为协议原生整数单位。finalized slot '+esc(e.snapshot_slot)+'。</p>'+
-    '<p>不是代币数量或金额，不代表金库中可提资金的比例。未核实各仓位、费用权利、代币销毁或金库余额。</p></div>';
-}
-
-function renderPoolVaults(report) {
-  const r=report.pool_vaults;
-  if (!r || r.status==='NOT_REQUESTED') return '';
-  const market=report.market || {},pair=market.main_pair || {},t=r.target || {},q=r.quote || {};
-  const valid=r.status==='VAULT_BALANCE_SNAPSHOT' && r.mint===report.mint && market.mint===report.mint &&
-    market.status==='OK' && market.source==='DEXSCREENER_API' && r.pool_address===pair.pair_address &&
-    t.mint===report.mint && t.mint===pair.base_address && q.mint===pair.quote_address && t.vault!==q.vault &&
-    t.authority===(r.vault_authority || r.pool_address) && q.authority===(r.vault_authority || r.pool_address) && Number.isSafeInteger(r.snapshot_slot) && r.snapshot_slot>0;
-  const reasons={UNSUPPORTED_POOL_PROGRAM:'所选池程序尚未支持，未读取其他池子',RPC_UNAVAILABLE:'链上账户读取失败',RESPONSE_LIMIT:'响应超过本轮上限',VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2:'此池未核实交易金库余额'};
-  const rows=valid ? [t,q].map((v,i)=>'<tr><td>'+(i?'计价币':'目标币')+'</td><td>'+esc(v.mint)+'</td><td>'+esc(v.vault)+'</td><td>'+esc(v.raw)+'</td><td>'+esc(v.decimals)+'</td><td>'+esc(v.quantity)+'</td></tr>').join('') : '';
-  return '<div class="trust-box cluster-pool-vaults"><strong>池子原始金库余额</strong><p>仅覆盖所选池。原始余额比值未扣累计费用、未纳入虚拟储备或 Token-2022 调整；美元价格、美元流动性、可执行报价与索引同快照对齐均未核实。</p>'+
-    (valid ? '<p>finalized slot '+esc(r.snapshot_slot)+'；发现池 slot '+esc(r.discovery_slot)+'。minContextSlot 只设下界，批次实际 slot 另行记录。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>方向</th><th>Mint</th><th>金库</th><th>原始整数余额</th><th>精度</th><th>数量</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>计价币 / 目标币原始余额比值：'+esc(r.raw_vault_quote_per_target)+'；这项比值不作为市场价格。</p><p>状态限制：'+esc((r.flags || []).join(' / ') || '无附加状态标记')+'</p>' + renderPoolReserveModel(r) + renderPoolQuoteComparison(r,market) + renderPumpLpSupply(r) : '<p>'+esc(reasons[r.reason] || '池子或金库证据不完整，未输出余额比值')+'</p>')+'</div>'+renderMeteoraPoolLock(report);
-}
-
-function renderMarketComparison(market,mint) {
-  const c=market.comparison;
-  if (!c || typeof c!=='object') return '';
-  const independent=market.independent_market || {},pair=market.main_pair || {};
-  const valid=['INDEXER_SNAPSHOTS_COMPARED','PARTIAL_INDEXER_SNAPSHOTS'].includes(c.status) && independent.status==='OK' &&
-    c.mint===mint && c.pool_address===pair.pair_address && c.quote_address===pair.quote_address &&
-    independent.mint===mint && independent.pool_address===c.pool_address && independent.quote_address===c.quote_address;
-  const labels={price_usd:'目标币 USD 价格',pool_liquidity_usd:'主池 USD 价值'};
-  const rows=valid ? Object.entries(labels).map(([id,label])=>{
-    const row=(c.metrics || {})[id] || {};
-    const difference=row.status==='COMPARED' ? row.difference : null;
-    const percent=row.status==='COMPARED' && row.difference_pct_of_primary!=='UNRESOLVED' ? row.difference_pct_of_primary : null;
-    const display=(value,missing,signed=false)=>formatMoney(value,{missing,signed});
-    return '<tr><td>'+label+'</td><td>'+esc(display(row.primary,'未提供'))+'</td><td>'+esc(display(row.independent,'未提供'))+'</td><td>'+esc(display(difference,'未核实',true))+'</td><td>'+esc(percent==null?'未核实':percent+'%')+'</td></tr>';
-  }).join('') : '';
-  const timeText=value=>{const n=Number(value);return Number.isFinite(n)&&n>0&&n<4102444800 ? new Date(n*1000).toLocaleString('zh-CN') : '未记录';};
-  const reasons={PRIMARY_POOL_IDENTITY_UNVERIFIED:'主来源池子身份未核实，未请求第二来源',POOL_IDENTITY_MISMATCH:'第二来源返回另一池子',TOKEN_MEMBERSHIP_MISMATCH:'第二来源交易对成员不一致',RESPONSE_LIMIT:'第二来源响应超过本轮上限',NETWORK_OR_RESPONSE_INVALID:'第二来源读取或响应异常',IDENTITY_INVALID:'池子或代币地址无效'};
-  const reason=reasons[independent.reason] || (/^HTTP_[0-9]{3}$/.test(independent.reason || '')?'第二来源返回 '+independent.reason:'独立来源身份未核实');
-  const gap=Number(c.retrieval_gap_seconds);
-  return '<div class="trust-box cluster-market-comparison"><strong>同池索引来源对照</strong><p>DexScreener / GeckoTerminal。读取时间不等于行情观测时间，尚未核对链上池子储备或独立持有人来源；差异不代表安全或可买。</p>'+
-    (valid ? '<p>同池 '+esc(c.pool_address)+'；DexScreener 读取 '+esc(timeText(market.observed_at))+' / GeckoTerminal 读取 '+esc(timeText(independent.observed_at))+'；读取间隔 '+esc(c.retrieval_gap_seconds!=null&&Number.isFinite(gap)?gap+' 秒':'未记录')+'。市值/FDV、主池价值和多池合计不混用。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>口径</th><th>DexScreener</th><th>GeckoTerminal</th><th>后者减前者</th><th>相对前者</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '<p>'+esc(reason)+'</p>')+'</div>';
-}
-
-function renderHolderClassificationGaps(report) {
-  const c=report.coverage?.holder_classification_gaps;
-  if (!c || c.version!==1) return '';
-  const keys=['observation_records','unique_owner_signatures','unique_signatures','affected_owners','unscoped_records'];
-  const reasons=c.reason_counts;
-  const valid=keys.every(k=>Number.isSafeInteger(c[k]) && c[k]>=0) && c.observation_records>=c.unique_owner_signatures &&
-    c.unique_owner_signatures>=c.unique_signatures && c.unique_owner_signatures>=c.affected_owners && c.unscoped_records===0 &&
-    reasons && typeof reasons==='object' && !Array.isArray(reasons) &&
-    Object.values(reasons).every(n=>Number.isSafeInteger(n) && n>=0) &&
-    Object.values(reasons).reduce((a,b)=>a+b,0)===c.unique_owner_signatures;
-  const title='<div class="trust-box"><strong>已读交易分类缺口</strong>';
-  if (!valid) return title+'<p>分类缺口统计尚未核实，保留各账户的未知状态。</p></div>';
-  if (!c.observation_records) return '';
-  const labels={WALLET_NOT_SIGNER_AUTHORITY_UNPROVEN:'签名授权尚未证明',AMBIGUOUS_USER_EXCHANGE_ASSETS:'多资产交换含义未明确',
-    WALLET_NOT_REFERENCED:'Owner 未出现在消息键中',INSUFFICIENT_MARKET_EXCHANGE_EVIDENCE:'市场交换证据不足'};
-  const rows=Object.entries(reasons).map(([reason,n])=>'<li>'+esc(labels[reason] || '其他未分类原因')+'：'+esc(n)+'</li>').join('');
-  return title+'<p>'+esc(c.observation_records)+' 条观察记录，去重为 '+esc(c.unique_owner_signatures)+' 个 Owner／签名组合、'+esc(c.unique_signatures)+' 个不同签名，涉及 '+esc(c.affected_owners)+' 个 Owner。</p><ul>'+rows+'</ul><p>分类不明不等于 RPC 失败；每个 Owner 独立保留缺口，未升级为完整首买。</p></div>';
-}
-
-function renderHistoryResolutions(report) {
-  const rows=report.coverage?.holder_classification_resolutions;
-  if (!Array.isArray(rows) || !rows.length) return '';
-  const labels={PASSIVE_TOKEN_OWNER_RECEIPT:'代币 Owner 的被动转入',TARGET_MINT_TWO_TOKEN_EXCHANGE:'目标币与另一代币的交换'};
-  const valid=rows.every(r=>r && Object.hasOwn(labels,r.reason) && r.mint===report.mint &&
-    typeof r.owner==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.owner) &&
-    typeof r.signature==='string' && r.signature.length>0 && r.signature.length<=128 &&
-    /^[a-f0-9]{64}$/.test(r.raw_transaction_sha256 || '')) &&
-    new Set(rows.map(r=>r.owner+'|'+r.signature)).size===rows.length;
-  if (!valid) return '<div class="trust-box"><p>补充分类记录尚未核实，保留原分类缺口。</p></div>';
-  return '<div class="trust-box"><strong>已补充的账户历史分类</strong><p>'+Object.entries(labels).map(([reason,label])=>
-    esc(label)+' '+rows.filter(r=>r.reason===reason).length+' 条').join('；')+
-    '。被动转入不作为买入或授权；非标准币对不折算美元，也不作为精确买入成本。其余分类缺口继续单独列明。</p></div>';
-}
-
-function renderTransactionBatchEvidence(report) {
-  const stats=report.coverage?.transaction_batch_transport;
-  if (!stats || !['http_batch_attempts','transaction_subrequests','fallbacks'].every(k=>Number.isSafeInteger(stats[k]) && stats[k]>=0)) return '';
-  return '<div class="trust-box"><strong>完整交易批量读取</strong><p>HTTP 批次 '+esc(stats.http_batch_attempts)+
-    ' 次，交易子请求 '+esc(stats.transaction_subrequests)+' 项，回退 '+esc(stats.fallbacks)+
-    ' 次。减少网络往返，不减少历史范围；每笔原始结果仍分别记录，失败项按原读取路径恢复。</p></div>';
-}
-
-function renderHistoricalAccountEvidence(report) {
-  if (!Array.isArray(report.historical_account_evidence)) return '';
-  const allEvidence=report.historical_account_evidence.filter(r=>r && typeof r==='object');
-  const evidence=allEvidence.slice(0,20);
-  const retention=report.coverage?.historical_account_retention;
-  const countKeys=['raw_valid_observations','retained_observations','compacted_observations','limit_rejected_observations','represented_owner_accounts'];
-  const validBalance=r=>typeof r.raw==='string' && /^[0-9]{1,20}$/.test(r.raw) && BigInt(r.raw)<=18446744073709551615n && Number.isInteger(r.decimals) && r.decimals>=0 && r.decimals<=255 &&
-    (report.decimals==null || (Number.isInteger(report.decimals) && r.decimals===report.decimals)) &&
-    (r.closure_at_transaction_end!=='CONFIRMED_CLOSED_AT_TRANSACTION_END' || r.balance_phase==='pre');
-  const validRetention=retention && retention.version===1 && retention.mode==='OLDEST_VALID_PER_OWNER_ACCOUNT_PHASE_CLOSURE_STATUS' && retention.complete_history===false && retention.max_observations===200 &&
-    countKeys.every(k=>Number.isSafeInteger(retention[k]) && retention[k]>=0) &&
-    retention.raw_valid_observations===retention.retained_observations+retention.compacted_observations+retention.limit_rejected_observations &&
-    retention.retained_observations<=200 && retention.retained_observations===allEvidence.length && allEvidence.length===report.historical_account_evidence.length &&
-    (retention.limit_rejected_observations===0 || retention.retained_observations===200) &&
-    allEvidence.every(r=>typeof r.owner==='string' && typeof r.account==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.owner) && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.account) && r.mint===report.mint && Number.isSafeInteger(r.slot) && r.slot>0 && /^[a-f0-9]{64}$/.test(r.response_sha256 || '') && typeof r.signature==='string' && r.signature.length>0 && r.signature.length<=128 && ['pre','post'].includes(r.balance_phase) && ['NOT_PROVEN','CONFIRMED_CLOSED_AT_TRANSACTION_END'].includes(r.closure_at_transaction_end) && validBalance(r)) &&
-    retention.represented_owner_accounts===new Set(allEvidence.map(r=>r.owner+'|'+r.account)).size &&
-    new Set(allEvidence.map(r=>[r.owner,r.account,r.balance_phase,r.closure_at_transaction_end].join('|'))).size===allEvidence.length;
-  const retentionText=validRetention ? '<p>有效来源观察 '+retention.raw_valid_observations+' 条，保留 '+retention.retained_observations+' 条代表证据，覆盖 '+retention.represented_owner_accounts+' 个 Owner／账户身份；同类账户状态观察压缩 '+retention.compacted_observations+' 条，容量拒绝 '+retention.limit_rejected_observations+' 条，上限 200 条。较早绑定与关闭证明分别保留；代表样本不等于完整账户历史或真实首买。</p>' :
-    retention ? '<p>历史证据保留摘要未通过核对，以下按原记录显示；历史完整性仍未核实。</p>' : '<p>此历史报告未记录代表证据保留策略，按原记录显示；不能补造压缩或覆盖统计。</p>';
-  const plans=Array.isArray(report.coverage?.historical_account_history) ? report.coverage.historical_account_history.filter(r=>r && typeof r==='object').slice(0,40) : [];
-  const reasons={CURRENT_ACCOUNT_ALREADY_SELECTED:'已在当前账户中选择',CURRENT_ACCOUNT_NOT_SELECTED:'当前账户尚未选择',OWNER_ACCOUNT_LIMIT:'达到单 Owner 账户上限',REPORT_EXTRA_ACCOUNT_LIMIT:'达到本轮额外账户上限',FRONTIER_LIMIT:'本轮只补查一轮',SELECTED_BOUNDED_HISTORY:'已选择有限历史补查'};
-  const rows=evidence.map(r=>{
-    const context=Number.isInteger(r.slot) && r.slot>0 && typeof r.response_sha256==='string' && /^[a-f0-9]{64}$/.test(r.response_sha256) && typeof r.signature==='string' && r.signature.length>0 && r.signature.length<=128;
-    const closed=context && r.balance_phase==='pre' && r.closure_at_transaction_end==='CONFIRMED_CLOSED_AT_TRANSACTION_END';
-    const stamp=Number(r.block_time);
-    const when=Number.isFinite(stamp) && stamp>0 && stamp<4102444800 ? new Date(stamp*1000).toLocaleString('zh-CN') : '时间未记录';
-    const signature=typeof r.signature==='string' ? '<a class="link-btn compact" href="https://solscan.io/tx/'+encodeURIComponent(r.signature)+'" target="_blank" rel="noreferrer">'+esc(short(r.signature,8,6))+'</a>' : '签名未记录';
-    return '<tr><td>'+ownerCell(r.owner || '')+'</td><td>'+ownerCell(r.account || '')+'</td><td>'+esc(r.balance_phase==='pre'?'交易前余额':r.balance_phase==='post'?'交易后余额':'余额阶段未记录')+' '+esc(frankD2Decimal(r.raw,r.decimals))+'</td><td>'+esc(when)+' / slot '+esc(r.slot ?? '未记录')+'</td><td>'+(closed?'该交易结束时关闭':'关闭状态未证明')+'</td><td>'+signature+'</td></tr>';
-  }).join('');
-  const coverage=plans.map(r=>'<li>'+ownerCell(r.owner || '')+' · '+ownerCell(r.account || '')+'：'+esc(reasons[r.stop_reason] || '未核实补查状态')+'</li>').join('');
-  if (!rows && !coverage && !retention) return '<p>本轮没有可核实的历史账户余额记录。</p>';
-  return '<details class="cluster-historical-accounts" open><summary>历史账户证据</summary>'+retentionText+
-    (rows?'<p>列出最多 20 条记录。当时关闭不能证明当前仍关闭。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>当时 Owner</th><th>账户</th><th>余额阶段</th><th>时间 / slot</th><th>关闭证据</th><th>交易</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
-    (coverage?'<ul>'+coverage+'</ul>':'')+'</details>';
-}
-
-function renderOwnerAccountHistory(coverage) {
-  const rows=Array.isArray(coverage.owner_account_history) ? coverage.owner_account_history.filter(r=>r && typeof r==='object') : [];
-  if (!rows.length) return '';
-  const sources={VERIFIED_CURRENT_MINT_ACCOUNTS:'本轮当前账户来源已核对',OBSERVED_TOP20_ACCOUNTS:'仅已解析 Top20 样本',SNAPSHOT_OWNER_CONFLICT:'账户快照 Owner 不一致'};
-  const reasons={ALL_OBSERVED_SELECTED:'当前观察到的账户均已选择',OWNER_ACCOUNT_LIMIT:'达到单 Owner 账户上限',REPORT_EXTRA_ACCOUNT_LIMIT:'达到本轮额外账户上限'};
-  const material=Object.entries(coverage.additional_material_owners||{});
-  return '<details class="cluster-owner-accounts" open><summary>Owner 逐账户历史覆盖</summary>'+
-    '<p>包括所选当前零余额账户；已关闭账户的完整集合未枚举，历史 Owner 仅覆盖本轮发现证据。选择当前全部账户仍不证明完整经济历史，空页也不证明真实首买。</p>'+
-    (material.length?'<p>全量余额识别出 Top20 账户样本之外的 '+esc(material.length)+' 个重要 Owner。'+
-      (coverage.funding_scope==='SELECTED_WALLET_ONLY'?'其取得记录单列。':'其取得记录和资金证据单列。')+'</p><ul>'+
-      material.map(([owner,data])=>'<li>'+ownerCell(owner)+' · '+esc(data.history_scanned?'已读取账户历史':'本轮暂未读取历史')+acquisitionCell(data)+fundingCell({...data,deep_scanned:data.history_scanned},coverage.funding_scope)+'</li>').join('')+'</ul>':'')+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>Owner</th><th>账户来源</th><th>观察 / 已选择 / 已请求</th><th>所选账户</th><th>未选及停止原因</th></tr></thead><tbody>'+rows.map(r=>{
-      const selected=Array.isArray(r.accounts_selected) ? r.accounts_selected : [];
-      const queried=Array.isArray(r.accounts_with_windows) ? r.accounts_with_windows : [];
-      const selection=r.account_selection_complete===true && r.account_source_status==='VERIFIED_CURRENT_MINT_ACCOUNTS' ? '当前来源账户均已选择' : '账户集合覆盖仍有缺口';
-      return '<tr><td>'+ownerCell(r.owner || '')+'</td><td>'+esc(sources[r.account_source_status] || '未核实来源')+'</td><td>'+esc(r.current_accounts_observed ?? '未记录')+' / '+esc(selected.length)+' / '+esc(queried.length)+'</td><td>'+selected.map(address=>ownerCell(address)).join('<br>')+'</td><td>'+esc(r.accounts_not_selected ?? '未记录')+' 个未选；'+esc(reasons[r.selection_stop_reason] || '未记录停止原因')+'；'+selection+'</td></tr>';
-    }).join('')+'</tbody></table></div></details>';
-}
-
-function renderClusterHistoryWindows(coverage) {
-  const windows=Array.isArray(coverage.history_windows) ? coverage.history_windows.filter(w=>w && typeof w==='object') : [];
-  const reasons={PROVIDER_EMPTY_PAGE:'来源返回空页',PAGE_LIMIT:'达到本轮页数上限',
-    SOURCE_UNAVAILABLE:'来源读取失败',CURSOR_STALLED:'来源游标未推进',
-    SOURCE_PAGE_CONFLICT:'来源分页冲突',MALFORMED_SIGNATURE_PAGE:'来源页结构异常',
-    JOB_BUDGET:'触及任务硬上限',INTERRUPTED:'读取中断',RUNNING:'读取中'};
-  const rows=windows.map(w=>{
-    const phase=w.phase==='holder' ? '目标币账户历史' : w.phase==='funding' ? '建仓前资金历史' : '未记录范围';
-    const oldest=Number(w.oldest_block_time);
-    const when=Number.isFinite(oldest) && oldest>0 ? new Date(oldest*1000).toLocaleString('zh-CN') : '未记录';
-    const cursor=typeof w.next_before==='string' && w.next_before.length<=128
-      ? '<code>'+esc(short(w.next_before,8,6))+'</code>'+copyButton(w.next_before,'复制游标') : '未记录';
-    const stop=w.stop_reason==='SOURCE_UNAVAILABLE' && w.source_error==='RATE_LIMITED'
-      ? '来源限流，历史未读全' : (reasons[w.stop_reason] || '未记录停止原因');
-    return '<tr><td>'+ownerCell(w.owner || '')+'</td><td>'+ownerCell(w.address || '')+'</td><td>'+phase+'</td><td>'+esc(w.pages ?? 0)+
-      ' 页 / '+esc(w.signature_count ?? 0)+' 条（每页上限 '+esc(w.page_size ?? '未记录')+'）</td><td>'+esc(when)+'</td><td>'+esc(stop)+
-      '</td><td>'+cursor+'</td></tr>';
-  }).join('');
-  if (!rows) return '';
-  return '<details class="cluster-history-windows" open><summary>历史分页与覆盖窗口</summary>'+
-    '<p>来源空页也不证明完整钱包历史。</p>'+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>钱包</th><th>查询地址</th><th>采集范围</th><th>页数 / 签名数</th><th>最早可见时间</th><th>停止原因</th><th>分页游标</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
-}
-
-function clusterExactPercent(raw,supply) {
-  if (supply===0n) return 'UNRESOLVED';
-  const numerator=raw*1000000n;let n=numerator/supply;const remainder=numerator%supply;
-  if (remainder*2n>supply || (remainder*2n===supply && n%2n)) n+=1n;
-  const digits=String(n).padStart(5,'0');return digits.slice(0,-4)+'.'+digits.slice(-4);
-}
-
-function holderBinaryMassView(c,mint,enumerationHash) {
-  const uint=v=>typeof v==='string' && /^[0-9]{1,20}$/.test(v) && BigInt(v)<=18446744073709551615n;
-  const hash=v=>typeof v==='string' && /^[0-9a-f]{64}$/.test(v);
-  const owners=Array.isArray(c.owners)?c.owners:[],records=Array.isArray(c.records)?c.records:[],selected=Array.isArray(c.selected_accounts)?c.selected_accounts:[];
-  const extensions=c.token_2022_extension_types;
-  const verifiedToken2022=c.program_id==='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' && c.token_2022_tlv_version===1 &&
-    c.token_2022_mass_semantics==='NO_WITHHELD_FEE_OR_CONFIDENTIAL_EXTENSION' && Array.isArray(extensions) &&
-    extensions.every(kind=>Number.isInteger(kind) && kind>=1 && kind<=28 && ![1,2,4,5,16,17,24].includes(kind)) &&
-    new Set(extensions).size===extensions.length;
-  let verified=c.version===1 && c.status==='RECONCILED_NONZERO_BALANCE_MASS' && c.full_positive_mass_reconciled===true && c.all_selected_accounts_decoded===true &&
-    (c.program_id==='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' || verifiedToken2022) && c.mint===mint && c.independent_provider===false &&
-    hash(c.enumeration_response_sha256) && c.enumeration_response_sha256===enumerationHash && hash(c.response_sha256) &&
-    Number.isSafeInteger(c.snapshot_slot) && c.snapshot_slot>0 && uint(c.mint_supply_raw) && BigInt(c.mint_supply_raw)>0n && c.selected_total_raw===c.mint_supply_raw &&
-    (c.flags===undefined || Array.isArray(c.flags)) && records.length>0 && records.length<=99 && records.length===c.selected_account_count && selected.length===records.length && !(c.flags || []).includes('WRAPPED_NATIVE_ACCOUNT');
-  const amounts=new Map(),seen=new Set();
-  if (verified) for (const row of records) {
-    if (!row || !['MATCH','DIFFERS'].includes(row.status) || row.mint!==mint || typeof row.owner!=='string' || typeof row.token_account!=='string' || seen.has(row.token_account) || !selected.includes(row.token_account) || !uint(row.raw)) { verified=false;break; }
-    seen.add(row.token_account);const raw=BigInt(row.raw);
-    if (raw>0n) amounts.set(row.owner,(amounts.get(row.owner)||0n)+raw);
-  }
-  const ranked=[...amounts].sort((a,b)=>a[1]===b[1]?(a[0]<b[0]?-1:a[0]>b[0]?1:0):a[1]>b[1]?-1:1);
-  if (verified) verified=ranked.reduce((sum,row)=>sum+row[1],0n)===BigInt(c.mint_supply_raw) && owners.length===ranked.length && owners.every((row,i)=>row.owner===ranked[i][0] && row.raw===String(ranked[i][1]));
-  const percent=raw=>clusterExactPercent(raw,BigInt(c.mint_supply_raw));
-  if (verified) verified=percent(ranked.slice(0,10).reduce((sum,row)=>sum+row[1],0n))===c.owner_top10_pct;
-  return {verified,owners,percent,ranked};
+  return fact('永久锁仓',esc(formatMoney(e.permanent_lock_liquidity_raw,{compact:true})),
+    'Meteora DAMM v2 · 流动性单位');
 }
 
 function independentSlotConflict(report,slot) {
   const e=report.independent_balance_check?.independent_account_set;
   return Number.isSafeInteger(slot) && slot>0 && e?.status==='SAME_SLOT_DIFFERENCE' &&
     e.primary_slot===slot && e.secondary_slot===slot;
-}
-
-function renderHolderBinary(report,ranks) {
-  const c=ranks.raw_balance_check;
-  if (!c || c.status==='NOT_REQUESTED') return '';
-  const view=holderBinaryMassView(c,report.mint,ranks.response_sha256);
-  const {owners,percent}=view;
-  const verified=view.verified && !independentSlotConflict(report,c.snapshot_slot);
-  const reasons={TOKEN_2022_MASS_SEMANTICS_UNVERIFIED:'Token-2022 扩展的余额计量尚未核实',SUPPLY_MASS_NOT_RECONCILED:'已读余额尚未覆盖同期供给',ZERO_SUPPLY:'供给为零，未计算百分比',NATIVE_BALANCE_MASS_UNVERIFIED:'原生包装币计量尚未核实',RESPONSE_LIMIT:'二进制响应超过本轮大小上限',RPC_UNAVAILABLE:'二进制账户读取不可用'};
-  const rows=owners.filter(row=>row&&typeof row==='object').slice(0,10).map(row=>'<tr><td>'+ownerCell(row.owner || '')+'</td><td>'+esc(row.raw ?? '未核实')+'</td><td>'+esc(row.observed_account_count ?? '未记录')+'</td><td>'+clusterMetricValue(verified?percent(BigInt(row.raw)):'UNRESOLVED')+'</td></tr>').join('');
-  return '<div class="trust-box cluster-holder-binary"><strong>同批二进制余额核验</strong><p>枚举 slot '+esc(c.enumeration_slot ?? '未记录')+' / 二进制批次实际 slot '+esc(c.snapshot_slot ?? '未记录')+'。minContextSlot 只设下界，读取结果可能来自缓存。</p>'+
-    '<p>枚举地址 '+esc(c.enumeration_account_count ?? '未记录')+'，本批读取 '+esc(c.selected_account_count ?? '未记录')+'，未选 '+esc(c.accounts_not_selected ?? '未记录')+'；Mint 精度 '+esc(c.decimals ?? '未核实')+'。</p>'+
-    (verified?'<p>同批非零余额已覆盖：已读原始整数之和 '+esc(c.selected_total_raw)+' = 同批 Mint 供给 '+esc(c.mint_supply_raw)+'；原始 Owner Top10 '+clusterMetricValue(c.owner_top10_pct)+'。</p>':'<p>'+esc(reasons[c.reason] || '二进制余额证明尚未完成或不一致，未展示精确 Owner 比例')+'</p>')+
-    (c.enumeration_relation==='SAME_SLOT_CONTRADICTION'?'<p>同 slot 的两种表示存在矛盾，原枚举精确比例已撤下，原始来源记录保留。</p>':'')+
-    '<p>复用同一 RPC 的二进制解码；独立提供方、完整账户枚举、地址角色、实际控制归属与全历史仍未核实。本项原始 Owner 包含池、Vault 等特殊地址，未做排除口径。</p>'+
-    (rows?'<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>原始 Owner</th><th>已读整数余额</th><th>已读账户数</th><th>同批供给占比</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+'</div>';
-}
-
-function renderPoolHolderRoles(report,ranks) {
-  const c=report.pool_holder_roles;
-  if (!c || c.status==='NOT_REQUESTED') return '';
-  const p=report.pool_vaults || {},t=p.target || {},h=ranks.raw_balance_check || {};
-  const heading='<div class="trust-box cluster-pool-holder-roles"><strong>所选池目标币金库角色核对</strong>';
-  const uint=v=>typeof v==='string' && /^[0-9]{1,20}$/.test(v) && BigInt(v)<=18446744073709551615n;
-  const identity=c.version===1 && c.status==='SELECTED_VAULT_BOUND' &&
-    c.mint===report.mint && c.mint===p.mint && p.status==='VAULT_BALANCE_SNAPSHOT' && p.source==='SOLANA_FINALIZED_RAW_ACCOUNTS' && ['pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA','CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C','675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8','CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK','whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc','LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo'].includes(p.pool_program) && c.pool_program===p.pool_program && c.pool_address===p.pool_address && c.vault_address===t.vault && c.authority===(p.vault_authority || c.pool_address) && t.authority===c.authority &&
-    c.pool_slot===c.holder_slot && c.pool_slot===p.snapshot_slot && c.holder_slot===h.snapshot_slot &&
-    c.pool_response_sha256===p.response_sha256 && c.holder_response_sha256===h.response_sha256 &&
-    c.vault_raw===t.raw && t.token_program===h.program_id && t.decimals===h.decimals && h.mint_supply_raw===t.mint_supply_raw &&
-    c.independent_provider===false && c.all_special_roles_normalized===false && uint(c.vault_raw);
-  const mass=identity && holderBinaryMassView(h,report.mint,ranks.response_sha256).verified && !independentSlotConflict(report,h.snapshot_slot);
-  const records=Array.isArray(h.records)?h.records:[];
-  const known=identity && (records.some(row=>row && ['MATCH','DIFFERS'].includes(row.status) && row.token_account===t.vault && row.mint===report.mint && row.owner===c.authority && row.raw===t.raw) || (mass && t.raw==='0' && c.vault_binding==='ZERO_VAULT_NOT_SAMPLED'));
-  let verified=known && mass && c.metric_status==='SINGLE_VAULT_DEDUCTION_ONLY' && c.mint_supply_raw===h.mint_supply_raw;
-  let expected=[];
-  if (verified) {
-    const amounts=new Map(h.owners.map(row=>[row.owner,BigInt(row.raw)])),before=amounts.get(c.authority)||0n,vault=BigInt(c.vault_raw),supply=BigInt(c.mint_supply_raw);
-    if (before<vault || supply<vault) verified=false;
-    else {
-      amounts.set(c.authority,before-vault);expected=[...amounts].filter(row=>row[1]>0n).sort((a,b)=>a[1]===b[1]?(a[0]<b[0]?-1:a[0]>b[0]?1:0):a[1]>b[1]?-1:1);
-      const top=expected.slice(0,10).reduce((sum,row)=>sum+row[1],0n);
-      verified=c.pool_owner_raw_before===String(before) && c.pool_owner_raw_after===String(before-vault) && c.remaining_raw===String(supply-vault) && c.top10_raw_after===String(top) &&
-        c.top10_pct_of_mint_supply===clusterExactPercent(top,supply) && c.top10_pct_of_remaining===clusterExactPercent(top,supply-vault) &&
-        Array.isArray(c.owners_after) && c.owners_after.length===expected.length && c.owners_after.every((row,i)=>row.owner===expected[i][0] && row.raw===String(expected[i][1]));
-    }
-  }
-  if (!verified) {
-    const reason=c.status==='SAME_SLOT_CONTRADICTION'?'同 slot 池子与持有人记录存在矛盾，相关派生指标已撤下':c.status==='OBSERVED_AT_DIFFERENT_SLOTS'?'池子与持有人 slot 尚未对齐，未计算扣除指标':'角色或完整非零余额证明不足，未计算扣除指标';
-    const fact=known?'<p>所选池目标币金库身份已核对：'+ownerCell(c.vault_address)+'，原始余额 '+esc(c.vault_raw)+'，authority '+ownerCell(c.authority)+'，slot '+esc(c.pool_slot)+'。完整非零余额尚未核实，未计算扣除比例。</p><p>本项只覆盖所选池金库，其他 LP、特殊地址与独立提供方仍未核实。</p>':'<p>'+reason+'</p>';
-    return heading+fact+'</div>';
-  }
-  return heading+'<p>仅扣所选池目标币金库 '+ownerCell(c.vault_address)+'，原始整数余额 '+esc(c.vault_raw)+'；池子 '+ownerCell(c.pool_address)+'；同 slot '+esc(c.pool_slot)+'。</p>'+
-    '<p>同一 Owner 的其他余额仍保留：扣除前 '+esc(c.pool_owner_raw_before)+'，扣除后 '+esc(c.pool_owner_raw_after)+'。</p>'+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>Top10 占全部 Mint 供给</th><th>Top10 占扣除后剩余余额</th></tr></thead><tbody><tr><td>'+clusterMetricValue(c.top10_pct_of_mint_supply)+'</td><td>'+clusterMetricValue(c.top10_pct_of_remaining)+'</td></tr></tbody></table></div>'+
-    '<p>全部供给分母 '+esc(c.mint_supply_raw)+'，扣除后分母 '+esc(c.remaining_raw)+'；剩余分母为0时不计算集中度。扣除的是原始金库余额，含其费用，不把虚拟储备计入扣除额。</p>'+
-    '<p>这项证据只覆盖所选池的一个目标币金库，不能代表已排除全部 LP、其他池、CEX、锁仓或所有特殊地址；独立提供方与归属仍未核实。</p></div>';
-}
-
-function renderRoleCoverage(audit,rows,valid) {
-  const coverage=(audit.rankings || {}).role_coverage;
-  if (!coverage) return '';
-  const withheld='<div class="cluster-role-coverage"><strong>身份覆盖分解</strong><p>覆盖分解未通过同批余额核对，不展示精确覆盖比例或待核查排名。</p></div>';
-  if (!valid || coverage.version!==1 || coverage.status!=='EXACT_OBSERVED_ROLE_PARTITION' || coverage.scope!=='PER_TOKEN_ACCOUNT_EVIDENCE_NOT_WHOLE_OWNER_IDENTITY' || coverage.holder_snapshot_slot!==audit.snapshot_slot || coverage.holder_response_sha256!==audit.balance_check.response_sha256 || coverage.all_special_roles_normalized!==false) return withheld;
-  const keys=['chain_role_raw','attribution_claim_raw','unknown_role_raw'],groups=new Map(),totals=[0n,0n,0n];let unknownAccounts=0;
-  for (const row of rows) {
-    const n=BigInt(row.raw),index=row.classification==='CHAIN_ACCOUNT_ROLE'?0:row.classification==='ATTRIBUTION_CLAIM'?1:2;
-    if (!groups.has(row.owner))groups.set(row.owner,{owner:row.owner,raw:0n,account_count:0,parts:[0n,0n,0n],chain_roles:new Set(),claimed_roles:new Set()});
-    const g=groups.get(row.owner);g.raw+=n;g.account_count++;g.parts[index]+=n;totals[index]+=n;
-    if(n>0n && index===2)unknownAccounts++;
-    if(n>0n && index!==2)g[index===0?'chain_roles':'claimed_roles'].add(row.role);
-  }
-  const owners=[...groups.values()].filter(g=>g.raw>0n).sort((a,b)=>a.raw===b.raw?(a.owner<b.owner?-1:a.owner>b.owner?1:0):a.raw>b.raw?-1:1);
-  const supply=BigInt(audit.balance_check.mint_supply_raw),unknownOwners=owners.filter(o=>o.parts[2]>0n);
-  if (coverage.observed_account_count!==rows.length || coverage.observed_raw!==String(totals.reduce((a,b)=>a+b,0n)) || keys.some((k,i)=>coverage[k]!==String(totals[i])) || coverage.unknown_positive_account_count!==unknownAccounts || coverage.unknown_nonzero_owner_count!==unknownOwners.length || coverage.unknown_pct_of_mint_supply!==clusterExactPercent(totals[2],supply) || !Array.isArray(coverage.owners) || coverage.owners.length!==owners.length) return withheld;
-  for (let i=0;i<owners.length;i++) {
-    const g=owners[i],stored=coverage.owners[i];
-    if (!stored || stored.owner!==g.owner || stored.raw!==String(g.raw) || stored.account_count!==g.account_count || keys.some((k,j)=>stored[k]!==String(g.parts[j])) || stored.mixed_evidence!==(g.parts.filter(n=>n>0n).length>1) || !['chain_roles','claimed_roles'].every(k=>Array.isArray(stored[k]) && JSON.stringify(stored[k])===JSON.stringify([...g[k]].sort()))) return withheld;
-  }
-  const pending=unknownOwners.sort((a,b)=>a.parts[2]===b.parts[2]?(a.owner<b.owner?-1:a.owner>b.owner?1:0):a.parts[2]>b.parts[2]?-1:1).slice(0,20);
-  return '<div class="cluster-role-coverage"><strong>身份覆盖分解</strong><p>实际 slot '+esc(audit.snapshot_slot)+'；仅按本批 token 账户证据分解，不推断整个 Owner 的身份或实际控制人。未知余额占 Mint 供给 '+clusterMetricValue(coverage.unknown_pct_of_mint_supply)+'；'+esc(unknownAccounts)+' 个正余额账户 / '+esc(unknownOwners.length)+' 个 Owner 仍有未知余额。</p><table class="holder-table"><thead><tr><th>证据类别</th><th>原始整数余额</th></tr></thead><tbody><tr><td>同批链上角色账户</td><td>'+esc(String(totals[0]))+'</td></tr><tr><td>带来源的归属声明账户</td><td>'+esc(String(totals[1]))+'</td></tr><tr><td>身份仍未知的账户</td><td>'+esc(String(totals[2]))+'</td></tr></tbody></table><h4>待核查 Owner（按未知余额排序，最多20个）</h4><table class="holder-table"><thead><tr><th>Owner</th><th>已核实角色余额</th><th>归属声明余额</th><th>未知余额</th><th>证据范围</th></tr></thead><tbody>'+pending.map(g=>'<tr><td>'+ownerCell(g.owner)+'</td>'+g.parts.map(n=>'<td>'+esc(String(n))+'</td>').join('')+'<td>'+(g.parts.filter(n=>n>0n).length>1?'混合证据，只按账户归类':'未知身份，待核查')+'</td></tr>').join('')+'</tbody></table><p>分解算术精确不代表所有池、CEX、做市、锁仓等身份已识别；未核实账户不能标为普通用户。</p></div>';
-}
-
-function renderSpecialAddressRoles(report,ranks) {
-  const audit=report.special_address_roles;
-  if (!audit || audit.status==='NOT_REQUESTED') return '';
-  const r=audit.rankings || {},c=audit.balance_check || {},pools=Array.isArray(audit.pools)?audit.pools:[];
-  const title='<div class="trust-box cluster-special-roles"><strong>多池与特殊地址排除核对</strong>';
-  const holderOnly=audit.audit_path==='HOLDER_ONLY_NO_BOUND_POOL'?'<p>本轮未核实池身份；已单独核对同批 Mint 与持仓余额。LP 扣除为0只表示没有已核对的金库，不能证明没有池。带日期的归属声明按实际批次 slot 核对，未识别余额仍保留。</p>':'';
-  const footer='<p>只排除有记录的账户，按账户扣除后重新聚合 Owner；同 Owner 的其他余额保留。CEX、做市商、锁仓、桥等身份可能无法从链上结构辨认，未标注地址保持未知。已知排除后的精确算术不能代表全部特殊地址已识别。</p>';
-  const mass=holderBinaryMassView(c,report.mint,ranks.response_sha256).verified && !independentSlotConflict(report,c.snapshot_slot);
-  const uint=v=>typeof v==='string' && /^[0-9]{1,20}$/.test(v) && BigInt(v)<=18446744073709551615n;
-  const specials=new Set(['LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN','CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER']);
-  const lp=new Set(['LP','AMM_POOL','PROTOCOL_VAULT']);
-  let valid=mass && audit.version===1 && audit.mint===report.mint && r.mint===report.mint &&
-    r.version===1 && r.holder_snapshot_slot===c.snapshot_slot && audit.snapshot_slot===c.snapshot_slot &&
-    r.holder_response_sha256===c.response_sha256 && r.all_special_roles_normalized===false &&
-    audit.all_special_roles_normalized===false && r.independent_provider===false &&
-    Array.isArray(r.conflicts) && r.conflicts.length===0 && Array.isArray(r.records) && r.records.length===c.records.length;
-  const original=new Map((c.records || []).map(row=>[row.token_account,row])),seen=new Set();
-  const rows=Array.isArray(r.records)?r.records:[];
-  if (valid) for (const row of rows) {
-    const raw=original.get(row.token_account);
-    if (!raw || seen.has(row.token_account) || row.owner!==raw.owner || row.raw!==raw.raw || !uint(row.raw)) {valid=false;break;}
-    seen.add(row.token_account);
-    if (row.role==='UNKNOWN') continue;
-    if (row.classification==='CHAIN_ACCOUNT_ROLE' && row.role==='PROTOCOL_VAULT') {
-      const bound=pools.filter(p=>p && p.status==='POOL_IDENTITY_BOUND' && p.snapshot_slot===c.snapshot_slot && p.decoded &&
-        p.decoded.authority===row.owner && ((p.decoded.base_mint===report.mint && p.decoded.base_vault===row.token_account) || (p.decoded.quote_mint===report.mint && p.decoded.quote_vault===row.token_account)));
-      if (!bound.length || !Array.isArray(row.pools) || !row.pools.every(a=>bound.some(p=>p.pool_address===a))) {valid=false;break;}
-    } else if (row.classification==='ATTRIBUTION_CLAIM' && row.basis==='DATED_REGISTRY_ATTRIBUTION') {
-      if (!['TOKEN_ACCOUNT','OWNER'].includes(row.scope) || !Number.isSafeInteger(row.valid_from_slot) || !Number.isSafeInteger(row.valid_until_slot) || !(row.valid_from_slot<=c.snapshot_slot && c.snapshot_slot<=row.valid_until_slot) || !row.label_version || !/^https:\/\//.test(row.evidence_url || '') || !/^[0-9a-f]{64}$/.test(row.evidence_sha256 || '')) {valid=false;break;}
-    } else {valid=false;break;}
-  }
-  const rendered=[],rankTables=[];
-  if (valid) for (const [key,excluded,label] of [['known_ex_lp',lp,'扣除已核对 LP 金库'],['known_ex_special',specials,'扣除已记录特殊账户']]) {
-    const metric=(r.metrics || {})[key] || {},amounts=new Map();let deducted=0n,unknown=0n,claimed=0n;
-    for (const row of rows) {
-      const n=BigInt(row.raw);if(row.role==='UNKNOWN')unknown+=n;if(row.classification==='ATTRIBUTION_CLAIM')claimed+=n;
-      if(excluded.has(row.role))deducted+=n;else amounts.set(row.owner,(amounts.get(row.owner)||0n)+n);
-    }
-    const owners=[...amounts].filter(x=>x[1]>0n).sort((a,b)=>a[1]===b[1]?(a[0]<b[0]?-1:a[0]>b[0]?1:0):a[1]>b[1]?-1:1),top=owners.slice(0,10).reduce((s,x)=>s+x[1],0n),supply=BigInt(c.mint_supply_raw),remaining=supply-deducted;
-    if (remaining<0n || metric.status!=='EXACT_KNOWN_EXCLUSION_ARITHMETIC' || metric.deducted_raw!==String(deducted) || metric.remaining_raw!==String(remaining) || metric.top10_raw!==String(top) || metric.unknown_role_raw!==String(unknown) || metric.registry_attributed_raw!==String(claimed) || metric.top10_pct_of_mint_supply!==clusterExactPercent(top,supply) || metric.top10_pct_of_remaining!==clusterExactPercent(top,remaining) || metric.global_exhaustive_top10!=='UNRESOLVED' || !Array.isArray(metric.owners) || metric.owners.length!==owners.length || !metric.owners.every((o,i)=>o.owner===owners[i][0] && o.raw===String(owners[i][1]))) {valid=false;break;}
-    rankTables.push('<h4>'+label+'的已知排除后 Top10 Owner</h4><table class="holder-table"><thead><tr><th>排名</th><th>Owner</th><th>保留整数余额</th></tr></thead><tbody>'+owners.slice(0,10).map((row,i)=>'<tr><td>'+(i+1)+'</td><td>'+ownerCell(row[0])+'</td><td>'+esc(String(row[1]))+'</td></tr>').join('')+'</tbody></table>');
-    rendered.push('<tr><td>'+label+'</td><td>'+esc(metric.deducted_raw)+'</td><td>'+clusterMetricValue(metric.top10_pct_of_mint_supply)+'</td><td>'+clusterMetricValue(metric.top10_pct_of_remaining)+'</td><td>'+esc(metric.unknown_role_raw)+'</td><td>'+esc(metric.registry_attributed_raw)+'</td></tr>');
-  }
-  const discovery=audit.program_pool_discovery;
-  const programNames={'CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C':'Raydium CPMM','675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8':'Raydium AMM v4'};
-  const queryCount=discovery && Number.isSafeInteger(discovery.logical_queries) && discovery.logical_queries>=0 && discovery.logical_queries<=4?discovery.logical_queries:null;
-  const sourceRows=discovery && Array.isArray(discovery.attempts)?discovery.attempts.slice(0,4).map(a=>'<li>'+esc(programNames[a.program] || '未识别程序')+' / '+esc(a.mint_side==='BASE'?'目标Mint在基础币侧':a.mint_side==='QUOTE'?'目标Mint在计价币侧':'方向未核实')+'：'+(a.status==='OBSERVED_QUERY_RESULT'?'已返回该过滤结果；账户 '+esc(Number.isSafeInteger(a.matching_rows)?a.matching_rows:'未记录')+'，可用线索 '+esc(Number.isSafeInteger(a.eligible_rows)?a.eligible_rows:'未记录')+'，实际slot '+esc(a.snapshot_slot):'来源仍有缺口')+'</li>').join(''):'';
-  const programInfo=queryCount===null?'':'<p>共享 authority 程序发现：本轮 '+esc(queryCount)+' 个过滤查询，最多4个。源响应上限为 256 KiB，超过上限时该来源保留缺口。只有与持仓处于同一 finalized slot 的金库证据可用于扣除。</p>'+(sourceRows?'<ul>'+sourceRows+'</ul>':'<p>未发现触发条件或有效来源，未新增程序查询。</p>');
-  const attempts=pools.map(p=>'<li>'+ownerCell(p.pool_address)+'：'+esc((p.decoded || {}).protocol || p.status)+'；'+esc(p.reason || p.status)+'；线索 '+esc((Array.isArray(p.candidate_sources)?p.candidate_sources:[]).map(x=>x==='HOLDER_OWNER_ACCOUNT'?'已读 Owner 账户':x==='DEXSCREENER_API'?'索引':x==='MINT_FILTERED_PROGRAM_QUERY'?'Mint 过滤程序查询':'未核实来源').join(' / ') || '旧报告未记录')+'</li>').join('');
-  const facts=rows.filter(row=>row.role!=='UNKNOWN').slice(0,100).map(row=>'<tr><td>'+ownerCell(row.token_account)+'</td><td>'+esc(row.role)+'</td><td>'+esc(row.raw)+'</td><td>'+esc(row.classification==='CHAIN_ACCOUNT_ROLE'?'同批链上角色':'带日期的归属声明')+'</td><td>'+esc(row.evidence_url || (row.pools || []).join(', '))+(row.classification==='ATTRIBUTION_CLAIM'?'<br>'+esc(row.scope==='TOKEN_ACCOUNT'?'仅此 token 账户':row.scope==='OWNER'?'明确 Owner 范围':'范围未核实')+'；slot '+esc(row.valid_from_slot)+' 至 '+esc(row.valid_until_slot)+'；版本 '+esc(row.label_version):'')+'</td></tr>').join('');
-  const candidateCount=Number.isSafeInteger(audit.candidate_count) ? audit.candidate_count : pools.length;
-  const discoveryBatches=Array.isArray(audit.discovery_batches) ? audit.discovery_batches : [];
-  const batchText=discoveryBatches.length?'，'+discoveryBatches.length+' 个查询批次，'+discoveryBatches.filter(b=>b?.status==='UNAVAILABLE').length+' 个批次未取得结果':'';
-  return title+'<p>持仓 slot '+esc(audit.snapshot_slot || '未获得')+'；合并池候选 '+esc(candidateCount)+' 个'+esc(batchText)+'。候选来自现有索引、Owner 账户和 Mint 过滤程序查询，覆盖范围有限。未选线索 '+esc(audit.not_selected_pool_hints || 0)+'。</p><p>有效 Owner 池线索 '+esc(audit.owner_pool_hints_available || 0)+'；拒绝的 Owner 线索 '+esc(audit.rejected_owner_pool_hints || 0)+'。</p>'+
-    holderOnly+(valid?'<p>已知排除口径已复算；未知角色仍保留在余额中。以下两列分别使用原 Mint 供给和扣除后剩余余额作分母。</p><table class="holder-table"><thead><tr><th>口径</th><th>扣除整数余额</th><th>Top10 / 原供给</th><th>Top10 / 剩余余额</th><th>未知角色余额</th><th>归属声明余额</th></tr></thead><tbody>'+rendered.join('')+'</tbody></table>'+rankTables.join(''):'<p>角色、余额或派生指标未通过完整核对，未展示精确排除后比例。</p>')+
-    (facts?'<table class="holder-table"><thead><tr><th>账户</th><th>角色</th><th>原始余额</th><th>证据等级</th><th>依据</th></tr></thead><tbody>'+facts+'</tbody></table>':'')+
-    (attempts?'<ul>'+attempts+'</ul>':'')+programInfo+renderRoleCoverage(audit,rows,valid)+footer+'</div>';
 }
 
 function holderRankSupplyBasis(r) {
@@ -2864,85 +2355,42 @@ function holderRankSupplyBasis(r) {
   return null;
 }
 
-function renderHolderRankings(report) {
-  const r=report.holder_rankings;
-  const panel=$('cluster-rankings-panel');
-  if (!r || !r.requested) { panel.hidden=true; $('cluster-rankings').innerHTML=''; return; }
-  panel.hidden=false;
-  const reasons={SOURCE_UNAVAILABLE:'当前 RPC 来源未返回可核验的完整排名',RESPONSE_LIMIT:'来源响应超过本轮大小上限',
-    ACCOUNT_LIMIT:'来源账户数超过本轮上限',SUPPLY_SUM_MISMATCH:'来源余额总和与供给未对上',
-    HOLDER_ENUMERATION_SLOT_CHANGED:'来源分页跨槽，无法给出同一时点的全量排名',
-    HOLDER_ENUMERATION_CURSOR_INVALID:'来源分页游标异常，全量枚举未确认',
-    SNAPSHOT_SLOT_UNRECONCILED:'账户与供给快照 slot 尚未对齐',TOP20_RECONCILIATION_MISMATCH:'同 slot 的全量来源与 Top20 账户数据不一致',
-    TOP_ACCOUNT_CONTEXT_CONFLICT:'Top20 与同 slot 账户表示存在冲突，精确排名已撤下',
-    MINT_IDENTITY_UNVERIFIED:'Mint 或 Token Program 身份未核实',ACCOUNT_ROW_INVALID:'来源账户结构未通过核对',
-    MINT_SUPPLY_SAME_SLOT_CONFLICT:'同 slot 的 Mint 状态与供给来源冲突，精确排名已撤下',
-    ENVELOPE_INVALID:'来源快照上下文不完整',OWNER_METADATA_INVALID:'Owner 身份来源未通过核对',SUPPLY_INVALID:'供给格式未核实',RAW_BINARY_REPRESENTATION_CONTRADICTION:'同 slot 二进制与解析表示存在矛盾，原枚举精确比例已撤下'};
-  const b=r.supply_bracket;
-  const basis=holderRankSupplyBasis(r);
-  const bracketed=basis==='BRACKETED';
-  const independentConflict=independentSlotConflict(report,r.snapshot_slot);
-  const complete=r.status==='COMPLETE_SNAPSHOT' && basis!==null && !independentConflict;
-  const supplyBasis=bracketed ? '账户余额总和与跨 slot 供给夹逼已核对（无增发权限，前后供给相等）；非同 slot 原子快照' :
-    basis==='SAME_SLOT' ? '账户余额总和与同 slot 供给已核对' : '报告记录余额总和与供给相等，供给与账户的 slot 关系未记录或未核实';
-  const intro=independentConflict ? '独立来源在同一 slot 的账户、Owner 或余额存在冲突，精确排名已撤下。' :
-    r.status==='COMPLETE_SNAPSHOT' ? supplyBasis+'；钱包归因与历史仍须分别核实' : (r.reason==='SOURCE_UNAVAILABLE' && r.source_error==='RATE_LIMITED'
-      ? '来源限流，未取得完整持有人排名' : (reasons[r.reason] || '完整排名来源尚未核实'));
-  const labels={GLOBAL_OWNER_TOP10_PCT:'全局 Owner Top10',GLOBAL_EX_LP_OWNER_TOP10_PCT:'全局排除池/Vault 后 Owner Top10',GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT:'全局排除特殊地址后 Owner Top10',GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT:'排除已核实池后 Owner Top10（其他池/CEX/锁仓仍计入）'};
-  const cards=Object.keys(labels).map(key=>'<div class="cluster-metric"><span>'+labels[key]+'</span><strong>'+clusterMetricValue(complete && (key==='GLOBAL_OWNER_TOP10_PCT' || key==='GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT' || r.normalization_complete===true || ((r.role_sufficient_top10||{}).metrics||{})[key]===(r.metrics||{})[key]) ? (r.metrics || {})[key] : 'UNRESOLVED')+'</strong></div>').join('');
-  const owners=Array.isArray(r.owners) ? r.owners.filter(x=>x && typeof x==='object').slice(0,20) : [];
-  const rows=owners.map((row,i)=>'<tr><td>'+esc(i+1)+'</td><td>'+ownerCell(row.owner || '')+'</td><td>'+esc(frankD2Decimal(row.raw,r.decimals))+'</td><td>'+esc(row.account_count ?? '未记录')+'</td><td>'+clusterMetricValue(complete ? row.supply_pct : 'UNRESOLVED')+'</td><td>'+holderRole(row)+'</td><td>'+(row.history_scanned===true ? '已读取持有人历史' : '本轮未覆盖历史')+' '+clusterWalletButton(report,row.owner)+'</td></tr>').join('');
-  $('cluster-rankings').innerHTML='<p>'+esc(intro)+'</p><p>来源返回 '+esc(r.account_count ?? '未记录')+' 个账户 / '+esc(r.nonzero_owner_count ?? '未记录')+' 个非零 Owner；账户 slot '+esc(r.snapshot_slot ?? '未记录')+' / 供给 slot '+esc(r.supply_slot ?? '未记录')+'</p>'+
-    (complete && bracketed ? '<p>权限 slot '+esc(b.mint_authority_slot)+'；供给夹逼 slot：前 '+esc(b.before_slot)+' / 账户 '+esc(r.snapshot_slot)+' / 后 '+esc(b.after_slot)+'。</p>' : '')+
-    '<div class="cluster-metrics-extra">'+cards+'</div>'+ (r.normalization_complete===true ? '' : (r.role_sufficient_top10 ? '<p>排除口径按“前 10 名范围内身份已全部判定”计算：同次枚举核实的池与已登记特殊地址被排除；前缀中出现未判定程序地址时该项保持未确认。完整全表身份登记仍未完成。</p>' : '<p>身份标签或其快照 slot 尚未全部核实，排除口径保持未确认。</p>'))+'<p>页面最多展示前20个 Owner，完整来源排名保存在报告中。排除口径仍取决于已核实的身份标签。</p>'+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>#</th><th>Owner</th><th>代币数量</th><th>账户数</th><th>供给占比</th><th>身份</th><th>历史覆盖</th></tr></thead><tbody>'+(rows || '<tr><td colspan="7">完整排名未获得，原始Top20样本仍可查看</td></tr>')+'</tbody></table></div>'+renderIndependentCheck(report)+renderHolderBinary(report,r)+renderPoolHolderRoles(report,r)+renderSpecialAddressRoles(report,r);
-}
+const clusterHolderPageSize=25;
+let clusterHolderPage=0;
 
-const clusterRequiredEvidence = {
-  contract:['合约控制与来源','Mint 解析未覆盖全部合约来源与控制','Mint 账户解析','核对元数据权限及适用程序控制证据'],
-  holder_balances:['全局持有人余额排名','完整 Mint 账户来源或供给核对条件尚未核实','供给、Top20 及按需全 Mint 枚举','取得完整账户来源并核对实际 slot、总供给及适用的供给夹逼条件'],
-  holder_roles:['特殊地址身份','特殊地址身份尚未全部核实','Owner 元数据和身份登记','逐项核对池、Vault、CEX 及金库证据'],
-  wallet_history:['完整历史与资金','有界采样未覆盖全部 Owner 账户及经济历史','逐 Owner/代币账户及资金历史窗口','枚举重大 Owner 全部账户并核对买入、卖出和资金流'],
-  control_attribution:['控制关系归因','样本关系未形成完整受益控制归因','已覆盖的转账、资金、签名及归集证据','补独立非公共关系证据并保留归属不确定性'],
-  market:['市场与池子核对','索引行情尚未核对链上池子储备','市场参考及按需同池索引读取路径','核对指定池子的链上储备与独立市场定义'],
-  narrative:['外部叙事','公开页面陈述仍缺官方归属与传播起源核对','有界发射台及市场提示公开页面，实际尝试见叙事明细','读取可访问的项目、发射台及社区来源并核对 exact CA'],
-};
-function renderClusterCompleteness(report) {
-  const node=$('cluster-completeness');
-  const contract=report.analysis_completeness;
-  const valid=contract?.version===1 && contract.status==='INCOMPLETE_EVIDENCE' && Array.isArray(contract.requirements);
-  clusterCompletenessLabel=valid ? '证据不完整' : contract ? '完整性状态无法核实' : '完整性尚未评估';
-  const states={PARTIAL:'部分覆盖',UNAVAILABLE:'来源不可用',NOT_COLLECTED:'尚未采集'};
-  const requirements=valid ? contract.requirements : [];
+function renderClusterHolders(report) {
+  const body=$('cluster-holders');
+  const title=$('cluster-holder-title');
   const ranks=report.holder_rankings;
-  const rankProof=ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)!==null;
-  const balanceProof=!independentSlotConflict(report,ranks?.snapshot_slot) &&
-    (rankProof || holderBinaryMassView(ranks?.raw_balance_check || {},report.mint,ranks?.response_sha256).verified);
-  const reads=report.collection_checkpoint;
-  const selectedFunding=report.coverage?.funding_scope==='SELECTED_WALLET_ONLY';
-  const readInterval=reads?.version===1 && Number.isFinite(reads.source_epoch_started_at) && reads.source_epoch_started_at>0 &&
-    Number.isFinite(reads.last_source_read_at) && reads.last_source_read_at>=reads.source_epoch_started_at
-    ? '<p>本轮读取区间：'+esc(new Date(reads.source_epoch_started_at*1000).toLocaleString('zh-CN'))+' 至 '+
-      esc(new Date(reads.last_source_read_at*1000).toLocaleString('zh-CN'))+'。各来源与缓存保留各自观测时点，任务结束不代表全部数据已刷新到结束时点。</p>' : '';
-  // Fixed domain labels only. Unknown, duplicated or missing rows cannot hide a
-  // coverage gap, and unsupported COMPLETE claims never produce a green state.
-  const gaps=Object.entries(clusterRequiredEvidence).flatMap(([id,labels])=>{
-    if (id==='wallet_history' && selectedFunding) labels=['目标币账户历史与资金','历史账户和买入证据仍可能有缺口','所选目标币账户的历史窗口','按所选钱包核对本币买入交易'];
-    const rows=requirements.filter(r=>r && r.id===id);
-    const recordedVerified=rows.length===1 && rows[0].status==='VERIFIED_SNAPSHOT';
-    if (valid && recordedVerified && ((id==='holder_balances' && balanceProof)||(id==='holder_roles' && rankProof))) return [];
-    const state=recordedVerified ? states.PARTIAL : rows.length===1 ? states[rows[0].status] : null;
-    const sourceLabel=valid && rows.length===1 && rows[0].status==='NOT_COLLECTED'
-      ? '无（尚未采集）' : valid ? labels[2] : '未记录，旧报告未做本轮来源复核';
-    return ['<li><strong>'+esc(labels[0])+'</strong>：'+esc(state || '尚未评估')+'。'+esc(labels[1])+
-      '。已用来源：'+esc(sourceLabel)+'；下一来源：'+esc(labels[3])+'。</li>'];
-  });
-  node.innerHTML='<h2>'+esc(clusterCompletenessLabel)+'</h2><p>任务执行结束与尽调完整性分别核实；余额排名已核实也不能证明完整历史或可买。</p>'+
-    readInterval+
-    (report.coverage?.history_scan_mode==='SOURCE_END' ? '<p>'+(selectedFunding?'目标币账户':'')+'历史按来源分页结束采集，不设固定分页数或账户数配额；来源失败、交易分类歧义和无法发现的历史账户仍分别保留缺口。</p>' : '')+
-    (report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB' ? '<p>此报告从原任务继续完成，保留原始来源时间；任务完成时间不代表余额或行情已更新到当前。</p>' : '')+
-    (!valid ? '<p>此报告没有受支持的完整性记录，保留原始证据，不补造已验收结论。</p>' : '')+
-    '<details open><summary>查看来源覆盖</summary><ul>'+gaps.join('')+'</ul></details>';
+  const ranked=ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)!==null &&
+    !independentSlotConflict(report,ranks.snapshot_slot) && Array.isArray(ranks.owners) && ranks.owners.length>0;
+  const sample=Array.isArray(report.holders) ? report.holders : [];
+  const byOwner=new Map();
+  for (const row of sample) {
+    if (!byOwner.has(row.owner)) byOwner.set(row.owner,row);
+  }
+  const holders=ranked ? ranks.owners : sample;
+  const offset=clusterHolderPage*clusterHolderPageSize;
+  const last=Math.min(offset+clusterHolderPageSize,holders.length);
+  if (title) title.textContent=ranked ? '持有人' :
+    ranks?.source_error==='RATE_LIMITED' ? '持有人样本 · 来源限流' : '持有人样本';
+  body.innerHTML=holders.slice(offset,last).map((row,index)=>{
+    const evidence=ranked ? byOwner.get(row.owner) : row;
+    const acquisition=evidence?.first_acquisition && evidence.first_acquisition.status!=='NOT_SCANNED'
+      ? acquisitionCell(evidence) : '—';
+    return '<tr><td>'+esc(ranked ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
+      ownerCell(row.owner)+'</td><td>'+clusterMetricValue(row.supply_pct)+'</td><td>'+
+      holderRole(row)+'</td><td>'+acquisition+'</td><td>'+
+      clusterWalletButton(report,row.owner)+'</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="empty">暂无持有人数据</td></tr>';
+  const pages=$('cluster-holder-pages');
+  if (pages) {
+    pages.hidden=holders.length<=clusterHolderPageSize;
+    $('cluster-holder-range').textContent=holders.length ? (offset+1)+'–'+last+' / '+holders.length : '';
+    $('cluster-holder-prev').disabled=clusterHolderPage===0;
+    $('cluster-holder-next').disabled=last>=holders.length;
+  }
+  clusterRefreshDetailActions();
 }
 
 function renderClusterOpeningSummary(quick,flow,identity) {
@@ -3021,8 +2469,8 @@ function renderClusterOpening(report) {
   $('cluster-launch-buyers').innerHTML=rows.map(r=>{
     const date=clusterKnownTime(r.first_block_time);
     const tx=r.first_signature ? clusterSourceLink('https://solscan.io/tx/'+encodeURIComponent(r.first_signature),'原交易') : '';
-    return '<tr><td>'+esc(r.rank)+'</td><td>'+ownerCell(r.owner)+'</td><td>'+esc(frankD2Decimal(r.bought_raw,report.decimals))+
-      '</td><td>'+esc(frankD2Decimal(r.current_raw,report.decimals))+'</td><td>'+esc(states[r.status] || '未核实')+
+    return '<tr><td>'+esc(r.rank)+'</td><td>'+ownerCell(r.owner)+'</td><td>'+esc(formatTokenQuantity(r.bought_raw,report.decimals))+
+      '</td><td>'+esc(formatTokenQuantity(r.current_raw,report.decimals))+'</td><td>'+esc(states[r.status] || '未核实')+
       '</td><td>'+esc(date)+' '+tx+'</td></tr>';
   }).join('') || '<tr><td colspan="6" class="empty">'+(flow?.status==='OK' ? '在已验证的开盘窗口未检出买家' : '未取得可核实的开盘买家')+'</td></tr>';
 }
@@ -3081,14 +2529,17 @@ function renderClusterWalletReport(report) {
   const funding=scopedFunding
     ? fact('本币买入资金',walletFundingEvidence(report,detail),'按原买入交易核对，上游资金来源未核实。')
     : fact('首买前资金转入',fundingCell(detailRow));
+  const windows=(Array.isArray(report.coverage?.history_windows) ? report.coverage.history_windows : [])
+    .filter(row=>row?.owner===owner && ['holder','ata_history'].includes(row.phase));
+  const historyStatus=windows.some(row=>row.source_error==='RATE_LIMITED') ? '本币交易 · 来源限流'
+    : windows.some(row=>row.stop_reason==='SOURCE_UNAVAILABLE') ? '部分本币交易读取失败' : '';
   $('cluster-wallet-detail').innerHTML=
     '<p>钱包 '+ownerCell(owner)+' · CA <code>'+esc(report.mint)+'</code></p>'+
-    '<div class="cluster-preview-items">'+fact('摘要快照余额',esc(frankD2Decimal(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at)))+
+    '<div class="cluster-preview-items">'+fact('摘要快照余额',esc(formatTokenQuantity(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at)))+
     fact('占比',clusterMetricValue(detail.supply_pct))+fact('首次取得',acquisitionCell(detailRow))+
     funding+'</div>'+renderCanonicalAtaHistory(report)+
-    '<details class="cluster-detail-fold" open><summary>查看该钱包的关系证据与覆盖</summary>'+
-    '<p>此明细仅核对选中的 Owner 和这个 CA。</p>'+(rows ? '<ul>'+rows+'</ul>' : '<p>已读范围未取得可展示的关系证据。</p>')+
-    renderClusterHistoryWindows(report.coverage || {})+'</details>';
+    (historyStatus ? '<p>'+esc(historyStatus)+'</p>' : '')+
+    (rows ? '<details class="cluster-detail-fold" open><summary>关联交易</summary><ul>'+rows+'</ul></details>' : '');
 }
 
 function seriesAddress(v) { return typeof v==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v); }
@@ -3156,7 +2607,7 @@ function renderClusterTrades() {
       : '—';
     const tx=signature.test(row.signature)
       ? '<a href="https://solscan.io/tx/'+encodeURIComponent(row.signature)+'" target="_blank" rel="noreferrer">原交易 ↗</a>' : '—';
-    const details=row.quantity==null?'':' <details class="trade-proof" open><summary>币量</summary><span>'+esc(row.quantity)+'</span></details>';
+    const details=row.quantity==null?'':' <details class="trade-proof" open><summary>币量</summary><span>'+esc(formatMoney(row.quantity,{missing:'—'}))+'</span></details>';
     return '<tr><td>'+esc(clusterMarketFreshness(null,row.at))+'</td><td>'+(row.side==='BUY'?'买入':'卖出')+
       '</td><td>'+esc(formatMoney(row.usd_amount,{prefix:'$',missing:'—'}))+'</td><td>'+
       esc(formatUnitPrice(row.price_usd,{prefix:'$',missing:'—'}))+'</td><td>'+address+'</td><td>'+tx+details+'</td></tr>';
@@ -3263,26 +2714,22 @@ function renderClusterReport(report) {
     || !/^[0-9a-f]{32}$/.test(report.ca_job_id || '');
   $('cluster-opening-query').hidden=report.query_scope!=='overview';
   clusterDetailStatus('');
+  const observation=$('cluster-report-observed');
+  const resumedAt=report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB'
+    ? clusterKnownTime(report.collection_checkpoint.source_epoch_started_at ?? report.observed_at) : '';
+  observation.textContent=resumedAt ? '原查询时间 '+resumedAt : '';
+  observation.hidden=!resumedAt;
   prepareClusterTrades(report);
   renderClusterOpening(report);
-  renderHolderRankings(report);
-  const holderTitle=$('cluster-holder-title');
-  if (holderTitle) holderTitle.textContent=report.query_scope==='overview' && report.holder_rankings?.status==='NOT_REQUESTED' ? '持有人样本' : '持有人';
-  renderClusterCompleteness(report);
-  const coverage = report.coverage || {};
-  const metrics = report.metrics || {};
+  clusterHolderPage=0;
+  renderClusterHolders(report);
   const mint = report.mint || '';
-  const strictComplete = coverage.special_normalization_complete === true &&
-    (coverage.sample_owner_rank_complete ?? coverage.eligible_owner_rank_complete) === true && coverage.snapshot_consistent === true;
   const ctrl = report.probable_control_clusters || [];
   const exec = report.probable_execution_clusters || [];
   const rel = report.confirmed_relation_groups || [];
-  const unresolvedEdges = report.unresolved_relation_edges || [];
-  const errors = report.transaction_errors || [];
   const profile = report.token_profile || {};
   const market = report.market || {};
   const mainPair = market.main_pair || {};
-  const assessment = report.assessment || {};
 
   const {name:tokenName,symbol:tokenSymbol}=caDisplayIdentity(mint,report.launch_identity?.metadata,market);
   const marketBound=profile.status==='OK' && profile.is_initialized===true && market.status==='OK' &&
@@ -3296,14 +2743,11 @@ function renderClusterReport(report) {
   const reverse=marketBound ? null : verifiedReversedMarket(report);
   const price=marketBound ? market.price_usd : reverse?.price_usd;
   const liquidity=marketBound ? mainPair.liquidity_usd : reverse?.pool_liquidity_usd;
-  const positive=v=>v!==null && v!==undefined && Number.isFinite(Number(v)) && Number(v)>0;
-  const pct=marketBound ? mainPair.price_change?.h24 : null;
-  const change=pct!==null && pct!==undefined && Number.isFinite(Number(pct))
-    ? ' <span class="ca-change" title="24 小时涨跌">'+esc(pctText(pct))+'</span>' : '';
+  const pct=marketBound ? pctText(mainPair.price_change?.h24,'') : '';
+  const change=pct ? ' <span class="ca-change" title="24 小时涨跌">'+esc(pct)+'</span>' : '';
   const tx=marketBound ? mainPair.txns?.h24 : null;
   const tradeCounts=Number.isSafeInteger(tx?.buys) && tx.buys>=0 && Number.isSafeInteger(tx?.sells) && tx.sells>=0
     ? '<small class="ca-trade-counts">买 '+esc(tx.buys)+' · 卖 '+esc(tx.sells)+'</small>' : '';
-  const money=value=>esc(formatMoney(value,{prefix:'$',missing:'—'}));
   const icon=caTokenAvatar(mint,profile.status==='OK' && profile.is_initialized===true && report.token_avatar);
 
   let untranslated;
@@ -3318,10 +2762,10 @@ function renderClusterReport(report) {
   $('cluster-summary').innerHTML='<div class="cluster-summary-card"><span>代币</span>'+
     '<div class="ca-token-heading"><strong>'+identity+'</strong>'+narrative+'</div></div>'+[
     ['CA', '<code class="summary-ca" title="'+esc(mint)+'">' + esc(mint) + '</code>' + copyButton(mint,'复制 CA')],
-    ['参考价', (positive(price) ? money(price) : '—') + change],
-    ['全稀释估值（FDV）', money(marketBound ? (market.fdv_usd ?? mainPair.fdv_usd) : null)],
-    ['流动性', money(liquidity)],
-    ['24 小时成交额',money(marketBound ? mainPair.volume?.h24 : null),tradeCounts],
+    ['参考价', esc(formatUnitPrice(price,{prefix:'$',missing:'—'})) + change],
+    ['市值', esc(marketBound ? clusterMarketCap(market,mainPair) : '—')],
+    ['流动性', esc(marketMoney(liquidity))],
+    ['24 小时成交额',esc(marketMoney(marketBound ? mainPair.volume?.h24 : null)),tradeCounts],
   ].map(([k,v,note]) => '<div class="cluster-summary-card"><span>' + k + '</span><strong>' + v + '</strong>'+(note || '')+'</div>').join('');
   $('cluster-summary').querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
   $('cluster-story').innerHTML=story;
@@ -3335,165 +2779,28 @@ function renderClusterReport(report) {
     storyPopover.addEventListener('toggle',translateOnOpen);
   }
 
-  const activeAuthorities = assessment.active_authorities || [];
-  const activeExtensionRisks=assessment.active_extension_risks || [];
-  const unresolvedExtensionRisks=assessment.unresolved_extension_risks || [];
-  let chainConclusion = '合约权限未确认';
-  if (assessment.chain_permission_status === 'PASS') {
-    chainConclusion = 'Mint authority 与 Freeze authority 均未活动；已解析的敏感 Token-2022 扩展未发现活动风险。';
-  } else if (assessment.chain_permission_status === 'RISK') {
-    const risks=activeAuthorities.concat(activeExtensionRisks.map(x => 'Token-2022 ' + (x.name || '扩展') + ' / ' + (x.reason || 'ACTIVE_RISK')));
-    chainConclusion = '存在活动链上权限/扩展风险：' + risks.join('、') + '。';
-  } else if (assessment.chain_permission_status === 'UNRESOLVED' && unresolvedExtensionRisks.length) {
-    chainConclusion = '存在 Token-2022 敏感扩展，但当前 RPC 解析信息不足以判断其是否活动：' +
-      unresolvedExtensionRisks.map(x => (x.name || '扩展') + ' / ' + (x.reason || 'UNRESOLVED')).join('、') + '。';
-  }
-
-  let clusterConclusion = '钱包集群状态未确认';
-  if (assessment.cluster_status === 'PROBABLE_CONTROL_CLUSTER_PRESENT') {
-    clusterConclusion = '发现可能共同控制集群，最大占比 ' + (metrics.LARGEST_PROBABLE_CONTROL_CLUSTER_PCT || '未知') + '%。';
-  } else if (assessment.cluster_status === 'WALLET_CLUSTER_UNRESOLVED') {
-    const unknownShare = metrics.UNRESOLVED_MATERIAL_HOLDER_PCT;
-    clusterConclusion = '当前未完成全部钱包归因；重大未确认持仓约 ' +
-      (unknownShare == null || unknownShare === 'UNRESOLVED' ? '未确认' : unknownShare + '%') +
-      '。不能写成“筹码已确认干净”。';
-  } else if (assessment.cluster_status === 'NO_MATERIAL_CONTROL_CLUSTER_FOUND') {
-    clusterConclusion = '当前 bounded scan 未发现重大 probable control cluster。';
-  }
-
-  if (rel.length) {
-    const confirmedMax = Math.max(...rel.map(x=>Number(x.supply_pct)).filter(Number.isFinite));
-    if (Number.isFinite(confirmedMax)) {
-      clusterConclusion = '发现直接资金或代币关系，最大关联组约 ' + n(confirmedMax,2) +
-        '%；这不能证明同一控制人。' + clusterConclusion;
-    }
-  }
-
-  const structureConclusion=assessmentLabel[assessment.trading_status] || assessment.trading_status || '等待数据';
-  $('cluster-conclusion').innerHTML =
-    '<div class="conclusion-leads">' +
-      '<div class="conclusion-lead"><span>链上 / 市场结构结论</span><strong>' + esc(structureConclusion) + '</strong></div>' +
-    '</div>' +
-    '<div class="conclusion-grid">' +
-      '<div><b>链上权限</b><p>' + esc(chainConclusion) + '</p></div>' +
-      '<div><b>持有人与钱包关系</b><p>' + esc(clusterConclusion) + '</p></div>' +
-    '</div>' +
-    '<details class="cluster-assessment-history" open><summary>历史判断变化（仅供复核）</summary>' +
-    renderAssessmentHistory(report.assessment_history) + '</details>';
-
-  const supplyApprox = report.supply_raw == null || report.decimals == null
-    ? NaN : Number(report.supply_raw) / (10 ** Number(report.decimals));
-  $('cluster-token-profile').innerHTML =
-    fact('名称 / Symbol','<span>' + esc(tokenName) + ' · ' + esc(tokenSymbol) + '</span>','名称来自市场元数据；权限来自链上') +
-    fact('Token Program','<span>' + esc(profile.token_program || '未确认') + '</span>') +
-    fact('Supply','<span>' + esc(Number.isFinite(supplyApprox) ? n(supplyApprox,2) : '暂无') + '</span>') +
-    fact('Mint authority',authorityText(profile.mint_authority,profile.status)) +
-    fact('Freeze authority',authorityText(profile.freeze_authority,profile.status)) +
-    fact('Metadata update authority',authorityText(profile.metadata_update_authority,profile.metadata_update_authority_status==='CHAIN_PARSED' ? 'OK' : 'UNAVAILABLE')) +
-    fact('Token-2022 扩展','<span>' + esc((profile.extensions || []).join(', ') || '无已解析扩展') + '</span>') +
-    fact('活动扩展风险','<span>' + ((profile.active_extension_risks || []).length ? '<span class="warn-text">' + esc((profile.active_extension_risks || []).map(x => (x.name || '扩展') + ': ' + (x.reason || 'ACTIVE_RISK')).join(', ')) + '</span>' : '<span class="ok-text">未发现</span>') + '</span>') +
-    fact('非活动敏感扩展','<span>' + esc((profile.inactive_sensitive_extensions || []).map(x => x.name || '扩展').join(', ') || '无') + '</span>') +
-    fact('待核实敏感扩展','<span>' + ((profile.unresolved_sensitive_extensions || []).length ? '<span class="warn-text">' + esc((profile.unresolved_sensitive_extensions || []).map(x => x.name || '扩展').join(', ')) + '</span>' : '<span class="ok-text">无</span>') + '</span>');
-
-  const h24tx=(mainPair.txns || {}).h24 || {};
-  const h1tx=(mainPair.txns || {}).h1 || {};
-  const safeMarketUrl=safeHttpUrl(mainPair.url);
-  const marketUrl=safeMarketUrl
-    ? '<a class="link-btn compact" href="' + esc(safeMarketUrl) + '" target="_blank" rel="noreferrer">市场页 ↗</a>'
-    : '';
-  const pairLink=mainPair.pair_address
-    ? '<a class="link-btn compact" href="https://solscan.io/account/' + encodeURIComponent(mainPair.pair_address) + '" target="_blank" rel="noreferrer">Pool ↗</a>'
-    : '';
-
-  $('cluster-market').innerHTML = (marketBound ?
-    fact('查询时参考价','<span>' + (positive(price) ? formatUnitPrice(price,{prefix:'$'}) : '<span class="unresolved">不可用</span>') + '</span>','DexScreener 参考价') +
-    fact('全稀释估值（FDV）','<span>' + usd(market.fdv_usd) + '</span>') +
-    fact('主池流动性','<span>' + (market.status==='OK' ? usd(mainPair.liquidity_usd) : '暂无') + '</span>') +
-    fact('24h 成交额','<span>' + (market.status==='OK' ? usd((mainPair.volume || {}).h24) : '暂无') + '</span>') +
-    fact('24h 买 / 卖','<span>' + esc((h24tx.buys ?? '—') + ' / ' + (h24tx.sells ?? '—')) + '</span>') +
-    fact('1h 买 / 卖','<span>' + esc((h1tx.buys ?? '—') + ' / ' + (h1tx.sells ?? '—')) + '</span>') +
-    fact('价格变化','<span>1h ' + esc(pctText((mainPair.price_change || {}).h1)) + ' · 24h ' + esc(pctText((mainPair.price_change || {}).h24)) + '</span>') +
-    fact('主池 / DEX','<span>' + esc((mainPair.dex_id || '未确认') + ' · ' + short(mainPair.pair_address || '',7,5)) + '</span>',pairLink + ' ' + marketUrl) + renderMarketComparison(market,mint) :
-    reverse ? fact('目标 CA 的参考价','<span>'+esc(formatUnitPrice(price,{prefix:'$'}))+'</span>', '独立索引提供的目标币美元字段') :
-    '<p>未取得可绑定本代币与交易池的市场报价。</p>') + renderPoolVaults(report);
-
-  const primary = [
-    'RAW_TOP10_PCT','KNOWN_EX_LP_TOP10_PCT','DEV_LINKED_CLUSTER_PCT',
-    'LARGEST_PROBABLE_CONTROL_CLUSTER_PCT','UNRESOLVED_MATERIAL_HOLDER_PCT'
+  const permissions=[
+    ['增发权限',profile.mint_authority,profile.status],
+    ['冻结权限',profile.freeze_authority,profile.status],
+    ['元数据更新权限',profile.metadata_update_authority,profile.metadata_update_authority_status==='CHAIN_PARSED' ? 'OK' : 'UNAVAILABLE'],
   ];
-  const extra = [
-    'EX_LP_TOP10_PCT','EX_SPECIAL_TOP10_PCT','LARGEST_CONFIRMED_RELATION_GROUP_PCT',
-    'LARGEST_PROBABLE_EXECUTION_CLUSTER_PCT','CLUSTER_ADJUSTED_TOP10_PCT'
-  ];
-  const renderConcentration = key => {
-    const value = !strictComplete && ['EX_LP_TOP10_PCT','EX_SPECIAL_TOP10_PCT','DEV_LINKED_CLUSTER_PCT','CLUSTER_ADJUSTED_TOP10_PCT'].includes(key) ? 'UNRESOLVED' : metrics[key];
-    let display = clusterMetricValue(value);
-    // A zero is an empty result within covered evidence, not proof of absence.
-    if ((typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number(value) === 0) {
-      if (key === 'LARGEST_PROBABLE_CONTROL_CLUSTER_PCT') display = '已覆盖样本中未建立共同控制证据（不代表不存在隐蔽控制）';
-      if (key === 'LARGEST_PROBABLE_EXECUTION_CLUSTER_PCT') display = '已覆盖样本中未建立共同执行证据';
-    }
-    return '<div class="cluster-metric"><span>' + esc(clusterMetricLabel[key] || key) + '</span><strong>' + display + '</strong></div>';
-  };
-  $('cluster-metrics').innerHTML = primary.map(renderConcentration).join('') +
-    '<details class="cluster-extra-metrics" open><summary>查看其余集中度指标</summary><div class="cluster-metrics-extra">' +
-    extra.map(renderConcentration).join('') + '</div></details>';
-
-  $('cluster-holders').innerHTML = (report.holders || []).map(h =>
-    '<tr><td>' + esc(h.rank) + '</td><td>' + ownerCell(h.owner) + '</td><td>' +
-    clusterMetricValue(h.supply_pct) + '</td><td>' + holderRole(h) + '</td><td>' +
-    fundingCell(h,coverage.funding_scope) + '</td><td>' + acquisitionCell(h) + '</td><td>'+clusterWalletButton(report,h.owner)+'</td></tr>'
-  ).join('') || '<tr><td colspan="7" class="empty">没有已解析的持有人</td></tr>';
-  clusterRefreshDetailActions();
-
-  const rpcFailures=Object.values(coverage.rpc_endpoint_failures || {}).reduce((a,b)=>a+Number(b||0),0);
-  const warnings = [];
-  if (coverage.special_normalization_complete !== true) warnings.push('特殊地址分类未核实完整');
-  if (coverage.eligible_owner_rank_complete !== true) warnings.push('完整持有人排名未核实，前十为样本');
-  if (coverage.snapshot_consistent !== true) warnings.push('持仓与供给未核实在同一 slot');
-  const gapLabels = {
-    NO_RESOLVED_HOLDERS:'没有已解析持有人', SUPPLY_UNAVAILABLE:'代币供给尚未核实',
-    TOP_ACCOUNT_RESOLUTION_GAPS:'部分 Top20 账户尚未解析',
-    TOP_ACCOUNT_CONTEXT_CONFLICT:'Top20 账户身份、精度或同 slot 金额未通过核对；相关精确比例已撤下',
-    OWNER_HISTORY_NOT_SCANNED:'部分钱包历史尚未扫描',
-    MULTIPLE_TOKEN_ACCOUNTS_PER_OWNER:'同一钱包存在多个代币账户，逐账户覆盖仍不证明全经济历史',
-    OWNER_ACCOUNT_SELECTION_INCOMPLETE:'部分已发现账户因本轮账户上限未选择',
-    OWNER_ACCOUNT_SNAPSHOT_CONFLICT:'Top20 与当前账户来源的 Owner 不一致，未合并为已核实账户集合',
-    HISTORICAL_ACCOUNT_CONTEXT_GAPS:'部分交易的历史账户上下文无法核实',
-    HISTORICAL_ACCOUNT_EVIDENCE_LIMIT:'历史账户余额记录达到本轮保存上限',
-    HISTORICAL_ACCOUNT_SCAN_INCOMPLETE:'部分历史发现账户未补查，原因见逐账户记录',
-    TRANSACTION_READ_GAPS:'历史交易存在读取缺口',
-    HOLDER_ENUMERATION_INCOMPLETE:'完整持有人来源仍未核实',
-    GLOBAL_OWNER_HISTORY_NOT_SCANNED:'完整来源中的部分重大 Owner 尚未覆盖历史',
-    HISTORY_PAGINATION_INCOMPLETE:'部分历史窗口达到页数上限、来源失败或来源信息不足',
-  };
-  const gaps = Array.isArray(coverage.gaps) ? coverage.gaps : [];
-  const gapMessages = Object.keys(gapLabels).filter(key => gaps.includes(key)).map(key => gapLabels[key]);
-  if (gapMessages.length) warnings.push('尚缺证据：' + gapMessages.join('；') + '。');
-  if (unresolvedEdges.length) warnings.push(unresolvedEdges.length + ' 条钱包关联待核实');
-  if (errors.length) warnings.push('历史读取或分类缺口 ' + errors.length + ' 条');
-  if (rpcFailures) warnings.push('RPC 失败或限流 ' + rpcFailures + ' 次');
-  if (market.status!=='OK') warnings.push('市场参考数据不可用');
-
-  $('cluster-coverage').innerHTML =
-    '<div class="coverage-grid">' +
-      '<div><span>RPC 调用</span><strong>' + esc(coverage.rpc_calls ?? 0) + '</strong></div>' +
-      '<div><span>本地缓存命中</span><strong>' + esc(coverage.rpc_cache_hits ?? 0) + '</strong></div>' +
-      '<div><span>使用 RPC 节点</span><strong>' + esc(Object.keys(coverage.rpc_endpoint_calls || {}).length || 1) + '</strong></div>' +
-      '<div><span>RPC 失败/限流</span><strong>' + esc(rpcFailures) + '</strong></div>' +
-      '<div><span>初查每页目标币历史数</span><strong>' + esc(coverage.history_per_holder ?? 0) + '</strong></div>' +
-      (coverage.funding_scope==='SELECTED_WALLET_ONLY'
-        ? '<div><span>资金证据范围</span><strong>按选中钱包核对本币买入交易</strong></div>'
-        : '<div><span>初查每页资金历史数</span><strong>' + esc(coverage.funding_lookback ?? 0) + '</strong></div>')+
-    '</div>' +
-    renderHolderClassificationGaps(report) +
-    renderHistoryResolutions(report) +
-    renderTransactionBatchEvidence(report) +
-    renderHistoricalAccountEvidence(report) +
-    renderOwnerAccountHistory(coverage) +
-    renderClusterHistoryWindows(coverage) +
-    renderLaunchIdentity(report) +
-    (warnings.length ? '<div class="trust-box ca-coverage-notes"><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>' : '');
+  const risks=Array.isArray(profile.active_extension_risks) ? profile.active_extension_risks : [];
+  $('cluster-token-profile').innerHTML=permissions.map(([label,value,status])=>
+    fact(label,authorityText(value,status))).join('')+
+    (risks.length ? fact('活动扩展风险',esc(risks.map(r=>r.name).filter(Boolean).join('、'))) : '');
+  const marketFacts=[];
+  if (marketBound || reverse) {
+    const pool=reverse?.pool_address || mainPair.pair_address;
+    const venue=reverse?.dex_id || mainPair.dex_id;
+    const source=reverse?.source || market.source;
+    const marketLink=clusterSourceLink(safeHttpUrl(mainPair.url),'市场页');
+    if (seriesAddress(pool)) marketFacts.push(fact('交易池',caEvidenceAddress(pool),esc(venue || '')));
+    if (marketLink) marketFacts.push(fact('行情来源',marketLink,esc(source==='DEXSCREENER_API'?'DexScreener':source || '')));
+  }
+  $('cluster-market').innerHTML=marketFacts.join('')+renderPumpLpSupply(report)+renderMeteoraPoolLock(report);
+  $('cluster-market').hidden=!$('cluster-market').innerHTML;
+  $('cluster-launch').innerHTML=renderLaunchIdentity(report);
+  $('cluster-launch').hidden=!$('cluster-launch').innerHTML;
 
   const control=$('cluster-control'), execution=$('cluster-execution');
   control.innerHTML=rel.map(g=>renderClusterGroup(g,'relation')).join('')+
@@ -3505,19 +2812,6 @@ function renderClusterReport(report) {
   const relationships=controlPanel?.parentElement;
   if (relationships) relationships.hidden=!control.innerHTML && !execution.innerHTML;
 
-  const edges = report.edges || [];
-  const grouped = {};
-  edges.forEach(e => grouped[e.type] = (grouped[e.type] || 0) + 1);
-  $('cluster-evidence').innerHTML =
-    '<div class="evidence-counts">' +
-      Object.entries(grouped).sort((a,b)=>b[1]-a[1]).map(([type,count]) =>
-        '<div><span>' + esc(clusterEdgeLabel[type] || type) + '</span><strong>' + esc(count) + '</strong></div>'
-      ).join('') +
-    '</div>' +
-    '<details class="cluster-raw-details" open><summary>查看覆盖与限制说明</summary>' +
-      '<div class="limitations">' + (report.limitations || []).map(x => '<p>' + esc(x) + '</p>').join('') + '</div>' +
-    '</details>';
-
   const websites=(Array.isArray(market.websites) ? market.websites : []).map(url=>
     clusterSourceLink(clusterPublicEvidenceUrl(url),'网站')).filter(Boolean);
   const socials=(Array.isArray(market.socials) ? market.socials : []).map(row=>
@@ -3525,8 +2819,6 @@ function renderClusterReport(report) {
   const related=renderNarrativeOrigin(report)+renderNarrativeSources(report,[...websites,...socials].join(' '));
   const narrativeNode=$('cluster-narrative');
   narrativeNode.innerHTML='<div id="cluster-narrative-supplement" class="cluster-browser-supplement" hidden></div>'+related;
-  const sourceDetails=narrativeNode.closest?.('details');
-  if (sourceDetails) sourceDetails.hidden=!related;
   clusterNarrativeSupplementReport=report;
 
   clusterStatus('ready','');
@@ -3559,6 +2851,10 @@ function frankD2Decimal(raw, decimals) {
   const integer = number.slice(0, -decimals);
   const fraction = number.slice(-decimals).replace(/0+$/, '');
   return fraction ? integer + '.' + fraction : integer;
+}
+
+function formatTokenQuantity(raw,decimals) {
+  return formatMoney(frankD2Decimal(raw,decimals),{missing:'未知'});
 }
 
 function frankD2Paint(payload) {
@@ -3597,7 +2893,7 @@ function frankD2Paint(payload) {
         ' · 最后记录 ' + esc(historical.last_event_side || 'UNRESOLVED')
       : '不在本地观察池，历史信号未核实';
     const atSlot = row.raw_amount === '0' ? 'ZERO_AT_SLOT' : 'NONZERO_AT_SLOT';
-    const balance = frankD2Decimal(row.raw_amount, row.decimals);
+    const balance = formatTokenQuantity(row.raw_amount,row.decimals);
     return '<tr><td><code title="' + esc(row.mint) + '">' +
       esc(short(row.mint,9,6)) + '</code> ' + copyButton(row.mint,'复制 Mint') +
       '</td><td>' + esc(balance) + ' 枚 · ' + atSlot +
@@ -3787,6 +3083,7 @@ async function pollClusterJob(jobId, failures=0) {
         clusterRememberMint(mint);
         // Completed-job report GET is scoped to its original job ID.
         if (!clusterLastReportJobVerified) clusterStatus('running','历史报告');
+        if (job.query_scope==='full') clusterStatus('ready','完整尽调已完成');
       }
       return;
     }
@@ -3805,7 +3102,11 @@ async function pollClusterJob(jobId, failures=0) {
     clusterShowRecovery(false);
     $('cluster-resume-get').textContent='继续读取原任务';
     if (clusterIsDetailScope(clusterActiveJob.scope)) {
-      clusterDetailStatus(job.status==='QUEUED' ? '排队中…' : clusterScopeLabel(clusterActiveJob.scope)+'进行中…');
+      const stage=clusterProgressDetail(job);
+      clusterDetailStatus(job.status==='QUEUED' ? '排队中…' :
+        [clusterScopeLabel(clusterActiveJob.scope)+'进行中',stage,
+          clusterVisibleReport && '当前显示'+clusterScopeLabel(clusterVisibleReport.query_scope)]
+          .filter(Boolean).join(' · '));
     }
     renderClusterPreview(job);
     clusterStatus('running',job.status==='QUEUED'?'排队中':'查询中',clusterProgressDetail(job));
@@ -3857,7 +3158,7 @@ async function clusterLoadHistoricalCache() {
     // A successful report GET does not guarantee that the HTML renderer succeeded.
     phase='RENDER';
     clusterPresentReport(report);
-    clusterStatus('running','历史报告',clusterKnownTime(report.observed_at));
+    clusterStatus('ready',clusterScopeLabel(report.query_scope)+'历史报告',clusterKnownTime(report.observed_at));
   } catch (_) {
     if (clusterPollVersion!==version ||
         (clusterActiveJob?.id||null)!==jobId ||
@@ -3902,6 +3203,7 @@ $('cluster-resume-get').addEventListener('click',()=>{
         $('cluster-submit').disabled=false;
         $('cluster-submit').textContent='重新查询';
         if (!clusterLastReportJobVerified) clusterStatus('running','历史报告');
+        if (clusterVisibleReport?.query_scope==='full') clusterStatus('ready','完整尽调已完成');
       }
     });
     return;
@@ -4019,6 +3321,16 @@ function clusterStartDetail(scope) {
 $('cluster-opening-query').addEventListener('click',()=>clusterStartDetail('opening'));
 $('cluster-full-query').addEventListener('click',()=>clusterStartDetail('full'));
 
+for (const [id,step] of [['cluster-holder-prev',-1],['cluster-holder-next',1]]) {
+  $(id)?.addEventListener('click',()=>{
+    if (!clusterVisibleReport) return;
+    clusterHolderPage+=step;
+    renderClusterHolders(clusterVisibleReport);
+    const opposite=$('cluster-holder-'+(step<0?'next':'prev'));
+    if ($(id).disabled) opposite?.focus();
+  });
+}
+
 $('cluster-result').addEventListener('click',event=>{
   const owner=event.target?.closest?.('button[data-cluster-owner]')?.dataset.clusterOwner;
   const report=clusterVisibleReport;
@@ -4083,7 +3395,7 @@ async function clusterReadSavedReport(id) {
     if (report?.mint!==row.mint || report?.ca_job_id!==row.id) throw new Error('SAVED_REPORT_IDENTITY_MISMATCH');
     clusterPresentReport(report);
     clusterRememberReport(report);
-    clusterStatus('running','历史报告',clusterKnownTime(report.observed_at));
+    clusterStatus('ready',clusterScopeLabel(report.query_scope)+'历史报告',clusterKnownTime(report.observed_at));
   } catch (_) {
     if (!current()) return;
     clusterHideReport();

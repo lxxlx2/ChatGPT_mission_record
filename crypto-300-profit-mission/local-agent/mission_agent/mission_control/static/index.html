@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Meme 研究台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=meme-workspace-v5">
+  <link rel="stylesheet" href="/static/styles.css?v=meme-workspace-v6">
 </head>
 <body>
   <header class="topbar workspace-header">
@@ -475,6 +475,7 @@
 
       <section id="cluster-result" class="cluster-result" hidden>
         <div class="cluster-summary" id="cluster-summary"></div>
+        <p id="cluster-report-observed" hidden></p>
         <aside class="ca-notes" aria-label="筹码与风险">
           <section class="panel">
             <div class="panel-title ca-risk-bar">
@@ -518,53 +519,36 @@
         </details>
         <details class="panel cluster-detail-fold" open>
           <summary id="cluster-holder-title">持有人</summary>
-          <section id="cluster-rankings-panel" hidden>
-            <div id="cluster-rankings"></div>
-          </section>
-          <div class="holder-table-wrap">
+          <div class="holder-table-wrap" tabindex="0" role="region" aria-label="持有人数据表">
             <table class="holder-table">
-              <thead><tr><th>#</th><th>钱包</th><th>占比</th><th>角色</th><th>资金来源</th><th>首次买入记录</th><th>钱包明细</th></tr></thead>
+              <thead><tr><th>#</th><th>钱包</th><th>占比</th><th>角色</th><th>买入与资金</th><th>钱包明细</th></tr></thead>
               <tbody id="cluster-holders"></tbody>
             </table>
           </div>
+          <nav id="cluster-holder-pages" class="ca-holder-pages" aria-label="持有人分页" hidden>
+            <button class="link-btn compact" id="cluster-holder-prev" type="button">上一页</button>
+            <span id="cluster-holder-range" role="status"></span>
+            <button class="link-btn compact" id="cluster-holder-next" type="button">下一页</button>
+          </nav>
         </details>
         <details class="panel cluster-detail-fold" open>
-          <summary>链上证据</summary>
+          <summary>合约与交易池</summary>
           <div class="cluster-detail-body">
-            <section class="panel"><div class="panel-title"><h2>行情来源和池</h2></div><div id="cluster-market" class="fact-grid"></div></section>
-            <section class="panel" aria-label="分析证据完整性"><div id="cluster-completeness"></div></section>
-            <section class="panel conclusion-panel">
-              <div class="panel-title"><h2>链上结论依据</h2></div>
-              <div id="cluster-conclusion" class="cluster-conclusion"></div>
-            </section>
-            <section class="panel">
-              <div class="panel-title"><h2>筹码集中度明细</h2></div>
-              <div id="cluster-metrics" class="cluster-metrics"></div>
-            </section>
-            <section class="panel">
-              <div class="panel-title"><div><h2>代币合约与权限详情</h2><p>来自 finalized RPC，包含 Token-2022 敏感扩展。</p></div></div>
-              <div id="cluster-token-profile" class="fact-grid"></div>
-            </section>
-            <section class="panel">
-              <div class="panel-title"><div><h2>证据覆盖率</h2><p>未解析的所有权和 RPC 缺口会保留。</p></div></div>
-              <div id="cluster-coverage" class="cluster-coverage"></div>
-            </section>
-            <div class="grid cluster-grid">
-              <section class="panel">
-                <div class="panel-title"><div><h2>关系 / 控制集群</h2><p>确认关系与可能共同控制分开。</p></div></div>
-                <div id="cluster-control" class="cluster-list"></div>
-              </section>
-              <section class="panel">
-                <div class="panel-title"><div><h2>同步交易钱包</h2><p>相似交易不等于同一所有人。</p></div></div>
-                <div id="cluster-execution" class="cluster-list"></div>
-              </section>
-            </div>
-            <section class="panel">
-              <div class="panel-title"><div><h2>原始证据摘要</h2><p>可复核共同资金源、直接转账和同步交易。</p></div></div>
-              <div id="cluster-evidence" class="cluster-evidence"></div>
-            </section>
+            <div id="cluster-token-profile" class="fact-grid"></div>
+            <div id="cluster-market" class="fact-grid" hidden></div>
+            <div id="cluster-launch" hidden></div>
           </div>
         </details>
+        <div class="grid cluster-grid" id="cluster-relations" hidden>
+          <section class="panel" hidden>
+            <div class="panel-title"><h2>关联钱包</h2></div>
+            <div id="cluster-control" class="cluster-list"></div>
+          </section>
+          <section class="panel" hidden>
+            <div class="panel-title"><h2>同步交易钱包</h2></div>
+            <div id="cluster-execution" class="cluster-list"></div>
+          </section>
+        </div>
       </section>
       <section class="panel cluster-wallet-report" id="cluster-wallet-panel" hidden aria-live="polite">
         <div class="panel-title"><h2>钱包明细</h2></div>
@@ -574,7 +558,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=meme-workspace-v5"></script>
+  <script src="/static/app.js?v=meme-workspace-v6"></script>
   <script src="/static/frank_research.js?v=source-contract-v1"></script>
   <script src="/static/frank_watch_metadata.js?v=watch-metadata-v2"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>

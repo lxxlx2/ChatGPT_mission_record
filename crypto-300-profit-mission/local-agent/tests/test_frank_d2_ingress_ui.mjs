@@ -8,7 +8,10 @@ const html=readFileSync(new URL('../mission_agent/mission_control/static/index.h
 const begin=app.indexOf('// D2: MANUAL/EXPLICIT local GET only.');
 const end=app.indexOf("$('watch-filter').addEventListener",begin);
 assert.ok(begin>=0 && end>begin,'isolate the real D2 page handlers, not a mocked replica');
-const realSource=app.slice(begin,end);
+const numberBegin=app.indexOf('function decimalDisplay');
+const numberEnd=app.indexOf('const short',numberBegin);
+assert.ok(numberBegin>=0 && numberEnd>numberBegin);
+const realSource=app.slice(numberBegin,numberEnd)+'\n'+app.slice(begin,end);
 const allControls=['frank-d2-panel','frank-d2-read','frank-d2-mint','frank-d2-find',
  'frank-d2-page-prev','frank-d2-page-next','frank-d2-summary','frank-d2-rows',
  'frank-d2-updated'];
