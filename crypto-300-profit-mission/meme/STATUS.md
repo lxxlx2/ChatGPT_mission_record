@@ -2,11 +2,11 @@
 
 ## 当前重做主线
 
-现有分支 `codex/frank-rebuild-spec-20261122`。本机 Scanner 与 `127.0.0.1:8766` Dashboard 均运行 `b56857b349e1da74c732563ba282b4104724933e`。新版 Scanner 从原游标续跑，账本与通知记录保留。两轮轮询正常。新版 Pump 开盘与 Meteora DBC 买入证据已回放核实。自然买入与实际收件等待符合原规则的真实事件。 [发布与验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-pump-v3-开盘与-meteora-dbc-买入)
+现有分支 `codex/frank-rebuild-spec-20261122`。本机 `127.0.0.1:8766` Dashboard 已更新至 `72c790f8965b3f0fa091a54f52c13dda23ee341c`，开盘统计按链上交易地址归属。Scanner 持续运行 `b56857b349e1da74c732563ba282b4104724933e`，原有买入、游标和通知路径继续工作。自然买入与实际收件等待符合原规则的真实事件。 [回放与发布](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-路由交易地址与开盘买家)
 
 - **新钱包对账**：三个独立 UTC 日窗口 123、98、120 笔签名与冻结 Scanner 逐笔匹配。一个独立正例的候选买入记录一致。已合入逐腿买入、新币补证、未追平空态和带游标流水，真实自然触发到收件时延未评分。
 - **通知送达**：现有 Gmail 账户通过候选 TEST 通道实际自发自收一次，Sent 与 Inbox 回读一致，隔离恢复零重复发送。
-- **CA 查询。** 新 CA SA 仅做一次 Chrome 实源流程，概览 4.902 秒，完整尽调 33.896 秒。最终版从保存的 62 条开盘签名回放，恢复四笔买入，Chrome 显示的买家由 7 行增至 11 行。持有人排名因已有来源 HTTP 429 不完整，开盘仍有 14 项交易证据待核。 [发布与验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-pump-v3-开盘与-meteora-dbc-买入)
+- **CA 查询。** 复用 SA 已保存的 62 条开盘签名，补足 6 笔路由买入、6 笔路由卖出及 2 笔非交易费用归集。Chrome 的开盘买家从 11 个地址增至 12 个，开盘解析无未核项。已保存的持有人排名因来源 HTTP 429 保持缺失。 [回放与发布](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-路由交易地址与开盘买家)
 - **交付与迁移**：#257 的统一入口在本次候选上通过 692 项 Python 和 234 项 Node。本次 Chrome 实源与离线回放另有验收记录。隔离备份恢复和多候选人测试保留现有结论。系统迁移的隔离验收已完成，其他服务器尚未安装。[早期命令与实源证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-28-新-ca-实源钱包窗口和-gmail-送达)
 
 ### 2026-11-30 完整尽调分页候选（未安装）

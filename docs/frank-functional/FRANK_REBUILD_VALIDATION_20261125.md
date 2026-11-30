@@ -757,3 +757,18 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 ```
 
 **本机更新通过。** Dashboard 原端口 `127.0.0.1:8766` 单监听，实际 Chrome 读到 3 笔近期买入。保留 15 份历史报告和 16 个检查点。Scanner 使用现有标签从原游标 `475690436` 续跑，两轮轮询正常、无待处理。切换前后的 11,306 条签名、242 条成交、18 条信号、23 条队列记录和 5 条历史 Gmail 回执逐项校验一致。原账本、原通知策略及去重记录继续沿用。Dashboard 回执 SHA-256 `994e87934b3b06f3648aafd66a07cc0619d3fcbb71063939910b078160ac05f6`。Scanner 回执 SHA-256 `1a693e7f5d294cd9fbf0ddac6c196d937ce51a1a45a039b88051654ea338b010`。截至 15:18（Asia/Bangkok），暂无自然新增主动买入，实际入列和符合原规则的收件待真实事件。未发送测试邮件。
+
+### 2026-11-30 路由交易地址与开盘买家
+
+代码基线 `1b2bf4914dd590b362ea4539f8851245ff7091a3`，原本机 Dashboard `b56857b349e1da74c732563ba282b4104724933e`，本次发布 `72c790f8965b3f0fa091a54f52c13dda23ee341c`。只读复用 SA 的原采集报告、检查点及回执。全量持有人仍按原报告中的 HTTP 429 标注覆盖。
+
+- 14 笔前版未归类原件中，6 笔为旧版 Pump 路由买入，6 笔为同一地址的路由卖出，2 笔为可识别的费用归集。旧实现从外层签名地址查找成交人，漏掉程序调用授权的实际交易地址。新版仅对已核实形态绑定 Pump 指令、Mint、曲线金库、实际代币账户 Owner、同一调用内的转账权限及数量。买入另核对同一调用内的 SOL 付款。开盘按实际交易地址计数，外层签名人和最终控制人没有由此归属。已核实的开发者卖出不受影响。 [Pump 指令定义](https://github.com/pump-fun/pump-public-docs/blob/main/idl/pump.json) · [Solana 跨程序调用](https://solana.com/developers/docs/core/cpi)
+- 基线回放复现新增的 5 个正例失败。最终对相同 62 条签名回放，解析错误从 14 降为 0，保留来源空页，开盘状态为 `OK`。六笔买入归并为一个新增交易地址，Chrome 显示 12 行，金额与原交易链接逐条核对。Chrome 离线回放以实际 HTML 与 JS 字节核验「交易地址」表头。零 RPC、零缺失回放读取、零页面错误。回放回执 SHA-256 `0ab19c3000fd0ef8f5e20a09fdfe051ceb74aee9e18146cc7b4f909032867837`。
+- 固定源码运行统一验收，703 项 Python 和 234 项 Node 通过。专项 68 项开盘回归通过。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy python -B \
+  -m scripts.accept_frank_rebuild --source-sha 72c790f8965b3f0fa091a54f52c13dda23ee341c --allow-partial
+```
+
+本机 `8766` Dashboard 更新通过，单监听，保留 15 份历史报告和 16 个检查点。安装后在 Mac Chrome 从实际 `8766` 读到 3 笔近期买入并切换主要视图。Scanner 继续运行 `b56857b349e1da74c732563ba282b4104724933e`。截至 15:52（Asia/Bangkok），待处理为零，尚无自然新增主动买入。实际入列和符合原规则的邮件核对等待真实事件。未发送测试邮件。发布回执 SHA-256 `5f3ebad4016373cc918645f4dd7b32ac40f990b4d85bbdb04ffe89dde0b32192`。
