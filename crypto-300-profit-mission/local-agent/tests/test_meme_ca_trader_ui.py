@@ -56,24 +56,32 @@ def test_ca_ui_has_independent_fast_view_and_disclosed_technical_evidence():
     root = Handler.static_root
     html = (root / "index.html").read_text()
     js = (root / "app.js").read_text()
+    workspace = html.split('id="cluster-view"', 1)[1].split("</main>", 1)[0]
     parser = IDs()
-    parser.feed(html)
+    parser.feed(workspace)
     needed = [
-        "cluster-preview", "cluster-summary", "cluster-conclusion",
-        "cluster-market", "cluster-metrics", "cluster-holders",
-        "cluster-token-profile", "cluster-coverage", "cluster-evidence",
+        "cluster-preview", "cluster-summary", "cluster-story", "cluster-quick-check",
+        "cluster-opening-query", "cluster-full-query", "cluster-holders", "cluster-holder-basis",
+        "cluster-launch-buyers", "cluster-series-panel", "cluster-market",
+        "cluster-token-profile", "cluster-wallet-detail",
     ]
     assert all(parser.ids.count(node) == 1 for node in needed)
-    assert html.index('id="cluster-story"') < html.index('id="cluster-quick-check"')
-    assert html.index('id="cluster-quick-check"') < html.index('id="cluster-holders"')
-    assert html.index('id="cluster-holders"') < html.index('id="cluster-conclusion"')
-    assert html.index('id="cluster-series-panel"') < html.index('id="cluster-holders"') < html.index('id="cluster-market"')
-    assert html.index('id="cluster-holders"') < html.index('id="cluster-coverage"')
-    assert 'class="panel cluster-detail-fold"' in html
-    assert 'id="cluster-frank"' not in html
+    sections = (
+        "cluster-preview", "cluster-summary", "cluster-story", "cluster-quick-check",
+        "cluster-holders", "cluster-series-panel", "cluster-token-profile", "cluster-wallet-detail",
+    )
+    positions = [workspace.index(f'id="{node}"') for node in sections]
+    assert positions == sorted(positions)
+    assert '<aside class="ca-notes" aria-label="筹码与风险">' in workspace
+    assert '<summary id="cluster-holder-title">持有人</summary>' in workspace
+    assert '<summary>合约与交易池</summary>' in workspace
+    assert 'id="cluster-holder-range" role="status"' in workspace
+    assert {"cluster-coverage", "cluster-evidence", "cluster-frank"}.isdisjoint(parser.ids)
     assert "$('cluster-frank')" not in js
-    assert "renderClusterPreview(job)" in js
-    assert "trade_confirmed" not in js.split("function renderClusterPreview(job)")[1].split("function clusterErrorMessage")[0]
+    assert "renderClusterPreview(job);" in js
+    preview = js.split("function renderClusterPreview(job)", 1)[1].split("function clusterErrorMessage", 1)[0]
+    assert "trade_confirmed" not in preview
+    assert all(label in preview for label in ("参考价", "市值", "权限"))
     assert 'data-view="buys"' in html and 'data-view="cluster"' in html
     assert 'data-view="signals"' not in html and 'id="signals-view"' in html
 
@@ -108,11 +116,14 @@ def test_ca_preview_never_requests_preset_jupiter_quote(tmp_path):
 def test_ca_ui_does_not_show_fixed_execution_quote():
     root = Handler.static_root
     js = (root / "app.js").read_text()
-    assert "fact('$30 可成交报价'" not in js
-    assert "fact('$30 实际可成交价'" not in js
     assert "execution_quote_30_usdc" not in js
-    assert "renderClusterPreview(job)" in js
-    assert "查询时参考价" in js
+    preview = js.split("function renderClusterPreview(job)", 1)[1].split("function clusterErrorMessage", 1)[0]
+    assert "参考价" in preview and "p.price_usd" in preview
+    assert all(text not in preview for text in ("$30", "可成交报价", "实际可成交价", "fetch("))
+    query = js.split("async function clusterStartQuery(", 1)[1].split("function clusterStartDetail(", 1)[0]
+    assert "const request={mint,preset:'standard',scope};" in query
+    assert "fetch('/api/cluster-analysis'" in query
+    assert query.count("fetch(") == 1
 
 
 def test_ca_legacy_fixed_quote_is_hidden_without_modifying_archive(tmp_path):

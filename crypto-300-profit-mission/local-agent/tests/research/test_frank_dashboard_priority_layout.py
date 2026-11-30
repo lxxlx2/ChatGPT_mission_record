@@ -120,12 +120,12 @@ const ctx={
   copyButton:()=> '',
   metric:(label,value)=>'<p>'+label+': '+value+'</p>',
   n:x=>String(x),
-  money:x=>String(x),
   quoteAsset:()=> 'USDC',
   frankPriceText:()=> '参考价未确认',
   quoteUnavailableText:()=> '未请求',
 };
 vm.createContext(ctx);
+vm.runInContext(extract('function decimalDisplay','function formatUnitPrice'),ctx);
 vm.runInContext(extract('function frankQuote(x) {','function reasonFor(x) {'),ctx);
 vm.runInContext(extract('function renderCandidates(rows) {','function withinHours('),ctx);
 ctx.renderCandidates([]);
@@ -149,7 +149,7 @@ assert(!html.includes('当前跟单结论：“可跟”'));
 assert(!html.includes('近期来源信号（仅观察）'));
 """
     subprocess.run(["node", "-e", script, str(STATIC / "app.js")],
-                   check=True, capture_output=True, text=True, timeout=10)
+                   check=True, text=True, timeout=10)
 
 
 
@@ -177,25 +177,25 @@ function rendered(fields) {
 }
 const direct=rendered({latest_buy_original_quote_quantity:'15000',
   latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
-assert(direct.includes('15,000 USDC') && !direct.includes('未确认'));
+assert(direct.includes('15000 USDC') && !direct.includes('未确认'));
 assert(direct.includes('已识别买入时间：'));
 const multi=rendered({latest_buy_original_quote_quantity:'10000',
   latest_buy_amount_predicate:'UNDETERMINED',latest_buy_amount_predicate_reason:'COMPOSITE_QUOTE_LEGS'});
-assert(multi.includes('未确认（已识别资金腿：10,000 USDC'));
+assert(multi.includes('未确认（已识别资金腿：10000 USDC'));
 assert(multi.includes('复合报价可能含其他资金腿'));
 const routed=rendered({latest_buy_original_quote_quantity:'2500',
   latest_buy_amount_predicate:'UNDETERMINED',latest_buy_amount_predicate_reason:'ROUTED_RESIDUAL_ASSETS'});
-assert(routed.includes('未确认（已识别资金腿：2,500 USDC'));
+assert(routed.includes('未确认（已识别资金腿：2500 USDC'));
 assert(routed.includes('最终目标成本不可核实'));
 const fallback=rendered({latest_buy_original_quote_quantity:'',
   latest_buy_quote_quantity:'7000',latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
-assert(fallback.includes('7,000 USDC') && !fallback.includes('暂无'));
+assert(fallback.includes('7000 USDC') && !fallback.includes('暂无'));
 const missing=rendered({latest_buy_original_quote_quantity:null,
   latest_buy_quote_quantity:null,latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
 assert(missing.includes('未确认（原始支付数据不足）') && !missing.includes('0 USDC'));
 """
     subprocess.run(["node", "-e", script, str(STATIC / "app.js")],
-                   check=True, capture_output=True, text=True, timeout=10)
+                   check=True, text=True, timeout=10)
 
 
 def test_watch_pool_stays_secondary_and_defaults_to_high_priority_rows():
