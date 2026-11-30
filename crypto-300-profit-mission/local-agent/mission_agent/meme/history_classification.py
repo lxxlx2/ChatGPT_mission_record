@@ -9,11 +9,21 @@ from collections import defaultdict
 import hashlib
 import json
 
-from ..frank.parser import _program_id, DEX_PROGRAMS, AUTH_FIELDS
+from ..frank.parser import _program_id, DEX_PROGRAMS, AUTH_FIELDS, WSOL
 from ..signals.classifier import QUOTE_MINTS
+from ..signals.multi_buy_proof import _b58
+from .dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
+from .historical_accounts import bind_seeded_ata_transaction, canonical_token_account
+from .holder_ranks import LEGACY_TOKEN_PROGRAM, valid_pubkey
+from .launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 
 TOKEN_PROGRAMS = frozenset({'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
                             'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'})
+SYSTEM_PROGRAM = '11111111111111111111111111111111'
+PUMP_NATIVE_BUYS = {
+    hashlib.sha256(b'global:buy_v3').digest()[:8]: 'buy_v3',
+    hashlib.sha256(b'global:buy_exact_quote_in_v3').digest()[:8]: 'buy_exact_quote_in_v3',
+}
 
 
 def _uint(value):
@@ -93,6 +103,111 @@ def _passive_owner_receipt(tx, owner, target):
     return all(observed[address] == delta for address, delta in expected.items())
 
 
+def _pump_native_buy(tx, signature, owner, mint, evidence):
+    """Bind a directly invoked Pump V3 buy to its exact native payment."""
+    if not valid_pubkey(owner) or not valid_pubkey(mint) or mint == WSOL:
+        return None
+    curve, _ = pump_bonding_curve_address(mint)
+    names, instructions = _instructions(tx)
+    message, meta = tx['transaction']['message'], tx['meta']
+    if not any(key['pubkey'] == owner and key['signer'] is True for key in message['accountKeys']):
+        return None
+    matches = []
+    for index, ix in instructions:
+        if not isinstance(ix, dict):
+            return None
+        if _program_id(ix, names) != PUMP_PROGRAM:
+            continue
+        accounts = ix.get('accounts')
+        if not isinstance(accounts, list):
+            return None
+        if mint in accounts or curve in accounts:
+            matches.append((index, ix, accounts))
+    if len(matches) != 1:
+        return None
+    index, ix, accounts = matches[0]
+    if ix is not message['instructions'][index] or len(accounts) != 17:
+        return None
+    data = _b58(ix['data'], 24)
+    action = PUMP_NATIVE_BUYS.get(data[:8])
+    if not action or accounts[1:3] != [mint, WSOL] or accounts[4:6] != [LEGACY_TOKEN_PROGRAM, curve]:
+        return None
+    program, vault, buyer, destination = accounts[3], accounts[6], accounts[8], accounts[9]
+    if (buyer != owner or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM
+            or vault != canonical_token_account(curve, mint, program)
+            or destination != canonical_token_account(owner, mint, program)
+            or vault not in names or destination not in names or vault == destination):
+        return None
+
+    groups = [group['instructions'] for group in meta['innerInstructions'] if group['index'] == index]
+    if len(groups) != 1:
+        return None
+    flows = [flow for flow in evidence['wallet_token_transfer_flows']
+             if flow['mint'] == mint or flow['outer_index'] == index]
+    if len(flows) != 1:
+        return None
+    flow = flows[0]
+    transfer_index = flow['inner_index']
+    if (flow['outer_index'] != index or type(transfer_index) is not int
+            or not 0 <= transfer_index < len(groups[0]) or flow['direction'] != 'IN'
+            or (flow['mint'], flow['source'], flow['destination']) != (mint, vault, destination)):
+        return None
+    transfer = groups[0][transfer_index]
+    parsed = transfer.get('parsed')
+    if (_program_id(transfer, names) != program or transfer.get('stackHeight') != 2
+            or not isinstance(parsed, dict) or parsed.get('type') != 'transferChecked'
+            or not isinstance(parsed.get('info'), dict) or parsed['info'].get('authority') != curve):
+        return None
+    raw, decimals = flow['raw_amount'], flow['decimals']
+    amount = _uint(raw)
+    if not amount or type(decimals) is not int or not 0 <= decimals <= 255:
+        return None
+    deltas = {(row['account_index'], row['owner'], row['decimals']): int(row['delta'])
+              for row in evidence['token_balance_deltas'] if row['mint'] == mint}
+    if (deltas.get((names.index(vault), curve, decimals)) != -amount
+            or deltas.get((names.index(destination), owner, decimals)) != amount):
+        return None
+    if not bind_seeded_ata_transaction(tx, signature, tx['slot'], owner, mint, program,
+                                       destination, decimals)['positive_owner_delta']:
+        return None
+
+    payments = []
+    previous_height = 1
+    for offset, child in enumerate(groups[0]):
+        height = child.get('stackHeight')
+        if type(height) is not int or not 2 <= height <= previous_height + 1:
+            return None
+        previous_height = height
+        if _program_id(child, names) != SYSTEM_PROGRAM:
+            continue
+        parsed = child.get('parsed')
+        if not isinstance(parsed, dict) or not isinstance(parsed.get('info'), dict):
+            return None
+        info = parsed['info']
+        if info.get('source') != owner:
+            continue
+        lamports = info.get('lamports')
+        if (height != 2 or parsed.get('type') != 'transfer' or info.get('destination') != curve
+                or type(lamports) is not int or not 0 < lamports < 2**64):
+            return None
+        payments.append((offset, lamports))
+    if len(payments) != 1:
+        return None
+    payment_index, lamports = payments[0]
+    first, second = int.from_bytes(data[8:16], 'little'), int.from_bytes(data[16:24], 'little')
+    if action == 'buy_v3' and (first != amount or lamports > second):
+        return None
+    if action == 'buy_exact_quote_in_v3' and (first != lamports or amount < second):
+        return None
+    return {'mint': mint, 'direction': 'BUY', 'token_amount_raw': str(amount), 'token_decimals': decimals,
+            'quote_asset': 'SOL', 'quote_amount_raw': str(lamports), 'quote_decimals': 9,
+            'quote_legs': [{'asset': 'SOL', 'raw_delta': str(-lamports), 'decimals': 9}],
+            'instruction_evidence': {'program_id': PUMP_PROGRAM, 'instruction': action,
+                                     'curve': curve, 'outer_index': index,
+                                     'token_transfer_inner_index': transfer_index,
+                                     'payment_inner_index': payment_index}}
+
+
 def resolve_history_classification(result, signature, tx, owner, target):
     """Refine only a proved CA account-history context; default results stay intact."""
     if result.get('classification') != 'UNKNOWN_NEEDS_REVIEW': return result
@@ -107,6 +222,21 @@ def resolve_history_classification(result, signature, tx, owner, target):
                                                'authority': 'NOT_ESTABLISHED', 'market_buy': False},
                     'history_resolution': 'PASSIVE_TOKEN_OWNER_RECEIPT'}
         e = result.get('evidence') or {}
+        programs = e.get('program_ids') or []
+        if (reason == 'INSUFFICIENT_MARKET_EXCHANGE_EVIDENCE' and e.get('wallet_is_signer') is True
+                and (PUMP_PROGRAM in programs or DBC_PROGRAM in programs)):
+            raw_sha = hashlib.sha256(json.dumps(tx, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+            if e.get('signature') != signature or e.get('wallet') != owner or e.get('raw_transaction_sha256') != raw_sha:
+                return result
+            if DBC_PROGRAM in programs:
+                trade = prove_dbc_history_buy(signature, tx, owner, target)
+                resolution = 'METEORA_DBC_BOUND_BUY'
+            else:
+                trade = _pump_native_buy(tx, signature, owner, target, e)
+                resolution = 'PUMP_V3_BOUND_NATIVE_BUY'
+            if trade is not None:
+                return {**result, 'classification': 'ACTIVE_TRADE', 'classification_reason': resolution,
+                        'history_resolution': resolution, 'trade': trade}
         changed = details.get('changed_assets') or []
         if reason != 'AMBIGUOUS_USER_EXCHANGE_ASSETS' or len(changed) != 2: return result
         if e.get('wallet_is_signer') is not True or e.get('mechanical_classification') != 'ACTIVE_SWAP_LIKE': return result

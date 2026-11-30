@@ -12,6 +12,7 @@ TOKEN_2022_PROGRAM='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 PROGRAMS={LEGACY_TOKEN_PROGRAM,TOKEN_2022_PROGRAM}
 MAX_RESPONSE_BYTES=64*1024*1024
 MAX_ACCOUNTS=200000
+HOLDER_PAGE_SIZE=1000
 BINARY_SLICE={'offset':0,'length':166}
 ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 DEFAULT_SPECIAL={'LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN','CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER'}
@@ -48,6 +49,21 @@ def valid_enumeration_query(params):
     if not isinstance(match,dict) or set(match)!={'offset','bytes'} or type(match['offset']) is not int or match['offset']!=0 or not valid_pubkey(match['bytes']):return False
     slot=cfg.get('minContextSlot')
     return slot is None or (type(slot) is int and slot>0)
+
+
+def _valid_cursor(value):
+    return isinstance(value,str) and 0<len(value)<=4096 and value.isascii() and value.isprintable() and not value.isspace()
+
+
+def valid_paged_enumeration_query(params):
+    if not isinstance(params,list) or len(params)!=2 or not isinstance(params[1],dict):
+        return False
+    cfg=params[1].copy()
+    if type(cfg.get('limit')) is not int or cfg.pop('limit')!=HOLDER_PAGE_SIZE:
+        return False
+    if 'paginationKey' in cfg and not _valid_cursor(cfg.pop('paginationKey')):
+        return False
+    return cfg.get('encoding')=='base64' and valid_enumeration_query([params[0],cfg])
 
 
 def _b58(raw):
@@ -137,6 +153,33 @@ def discover_owner_pool_hint(mint,owner,account,metadata_slot,enumeration_slot,e
             'enumeration_response_sha256':enumeration_hash,'owner_metadata_response_sha256':metadata_hash}
 
 
+def _paged_holder_envelope(rpc,program,cfg,max_accounts):
+    params={**cfg,'limit':HOLDER_PAGE_SIZE}
+    records=[];snapshot_slot=None;slots_match=True;cursors=set()
+    while True:
+        page=rpc.call('getProgramAccountsV2',[program,params])
+        context=page.get('context') if isinstance(page,dict) else None
+        value=page.get('value') if isinstance(page,dict) else None
+        slot=context.get('slot') if isinstance(context,dict) else None
+        if (not _slot(slot) or slot<cfg.get('minContextSlot',1) or not isinstance(value,dict)
+                or not isinstance(value.get('accounts'),list) or 'paginationKey' not in value):
+            raise HolderRankSourceError('ENVELOPE_INVALID')
+        if snapshot_slot is None:snapshot_slot=slot
+        slots_match &= slot==snapshot_slot
+        accounts=value['accounts']
+        if len(accounts)>HOLDER_PAGE_SIZE:raise HolderRankSourceError('ENVELOPE_INVALID')
+        if len(records)+len(accounts)>max_accounts:raise HolderRankSourceError('ACCOUNT_LIMIT')
+        records.extend(accounts)
+        cursor=value['paginationKey']
+        if cursor is None:break
+        if not _valid_cursor(cursor) or cursor in cursors:
+            raise HolderRankSourceError('HOLDER_ENUMERATION_CURSOR_INVALID')
+        cursors.add(cursor)
+        params={**params,'paginationKey':cursor}
+    if not slots_match:raise HolderRankSourceError('HOLDER_ENUMERATION_SLOT_CHANGED')
+    return {'context':{'slot':snapshot_slot},'value':records}
+
+
 def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=MAX_ACCOUNTS,ttl=0):
     if (not valid_pubkey(mint) or program not in PROGRAMS
             or type(decimals) is not int or not 0<=decimals<=255):
@@ -144,7 +187,10 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     cfg={'encoding':'base64','dataSlice':dict(BINARY_SLICE),'commitment':'finalized','withContext':True,
          'filters':([{'dataSize':165}] if program==LEGACY_TOKEN_PROGRAM else [])+[{'memcmp':{'offset':0,'bytes':mint}}]}
     if _slot(minimum_slot):cfg['minContextSlot']=minimum_slot
-    result=rpc.call('getProgramAccounts',[program,cfg],ttl=ttl)
+    if getattr(rpc,'supports_paged_holder_scan',False) is True:
+        result=_paged_holder_envelope(rpc,program,cfg,max_accounts)
+    else:
+        result=rpc.call('getProgramAccounts',[program,cfg],ttl=ttl)
     if not isinstance(result,dict) or set(result)-{'context','value'} or not isinstance(result.get('context'),dict) or not _slot(result['context'].get('slot')) or not isinstance(result.get('value'),list):
         raise HolderRankSourceError('ENVELOPE_INVALID')
     records=result['value'];snapshot_slot=result['context']['slot']
@@ -217,7 +263,8 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
              'GLOBAL_EX_LP_OWNER_TOP10_PCT':pct(top10({'LP','AMM_POOL','PROTOCOL_VAULT'})) if role_complete else 'UNRESOLVED',
              'GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT':pct(top10(special_roles)) if role_complete else 'UNRESOLVED',
              'GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT':pct(top10_ex_owners(all_pool_authorities)) if all_pool_authorities else 'UNRESOLVED'}
-    return {'requested':True,'status':'COMPLETE_SNAPSHOT' if complete else 'INCOMPLETE_EVIDENCE','reason':reason,
+    pagination={'rpc_method':'getProgramAccountsV2','cursor_end_observed':True} if getattr(rpc,'supports_paged_holder_scan',False) is True else {}
+    return {'requested':True,'status':'COMPLETE_SNAPSHOT' if complete else 'INCOMPLETE_EVIDENCE','reason':reason,**pagination,
             'source':'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS','mint':mint,'program_id':program,
             'snapshot_slot':snapshot_slot,'supply_slot':supply_slot,'supply_bracket':supply_bracket,'encoding':'base64','largest_slot':largest_slot,'top20_reconciled':top_reconciled,'owner_metadata_slots':role_slots,
             'response_sha256':enumeration_hash,

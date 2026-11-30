@@ -401,3 +401,63 @@ def test_holder_ranks_labels_only_confirmed_throttling_without_claiming_coverage
     assert rank['reason'] == 'SOURCE_UNAVAILABLE' and rank.get('source_error') == expected
     assert not rank['metrics'] and not rank['owners']
     assert 'private-source-text' not in str(rank)
+
+
+def test_paged_holder_source_drains_short_pages_and_rejects_mixed_slots():
+    class PagedRPC(RPC):
+        supports_paged_holder_scan = True
+
+        def __init__(self, second_slot):
+            super().__init__([])
+            self.second_slot = second_slot
+
+        def call(self, method, params, ttl=0):
+            if method != 'getProgramAccountsV2':
+                return super().call(method, params, ttl)
+            self.requests.append((method, params))
+            assert ranks.valid_paged_enumeration_query(params)
+            options = params[1]
+            assert options['minContextSlot'] == 100
+            if 'paginationKey' not in options:
+                slot, rows, cursor = 100, [account(1,301,700)], 'next-a'
+            elif options['paginationKey'] == 'next-a':
+                slot, rows, cursor = self.second_slot, [], 'next-b'
+            else:
+                assert options['paginationKey'] == 'next-b'
+                slot, rows, cursor = 100, [account(2,302,300)], None
+            return {'context':{'slot':slot},'value':{'accounts':rows,'paginationKey':cursor}}
+
+    for second_slot in (100, 101):
+        rpc = PagedRPC(second_slot)
+        if second_slot == 100:
+            result = ranks.collect_mint_holder_ranks(MINT,P,1000,0,100,rpc,lambda *args:('ORDINARY','fixture'))
+            assert result['status'] == 'COMPLETE_SNAPSHOT'
+            assert result['account_count'] == 2
+            assert result['cursor_end_observed'] is True
+        else:
+            with pytest.raises(ranks.HolderRankSourceError,match='HOLDER_ENUMERATION_SLOT_CHANGED'):
+                ranks.read_mint_account_set(MINT,P,0,100,rpc)
+        assert [args[1].get('paginationKey') for method,args in rpc.requests if method=='getProgramAccountsV2'] == [None,'next-a','next-b']
+
+
+@pytest.mark.parametrize('retry_after,attempts,slept', [(None,2,[1.5]),('30',1,[])])
+def test_holder_429_does_not_wait_through_exponential_backoff(retry_after, attempts, slept):
+    from urllib.error import HTTPError
+    from mission_agent.meme.cluster import SolanaReadOnlyRPC, RPCError
+
+    read = []
+    delays = []
+
+    def throttled(request, timeout):
+        read.append(request)
+        headers = {'Retry-After':retry_after} if retry_after else {}
+        raise HTTPError(request.full_url,429,'fixture',headers,None)
+
+    rpc = SolanaReadOnlyRPC('https://fixture.alchemy.com', fallback_endpoints=[], open_url=throttled,
+                            monotonic=lambda:10, sleep=delays.append, min_interval=0)
+    with pytest.raises(RPCError, match='^HTTP_429$'):
+        ranks.read_mint_account_set(MINT,P,0,100,rpc)
+    assert len(read) == attempts
+    assert delays == slept
+    if retry_after:
+        assert rpc._effective_cooldown(rpc.endpoint) == 40

@@ -31,7 +31,9 @@ from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
     canonical_token_account, bind_seeded_ata_transaction,
 )
-from .holder_ranks import collect_mint_holder_ranks, valid_pubkey, valid_enumeration_query, HolderRankSourceError, MAX_RESPONSE_BYTES, TOKEN_2022_PROGRAM
+from .holder_ranks import (collect_mint_holder_ranks, valid_pubkey, valid_enumeration_query,
+                           valid_paged_enumeration_query, HolderRankSourceError, MAX_RESPONSE_BYTES,
+                           TOKEN_2022_PROGRAM)
 
 DEFAULT_RPC = "https://api.mainnet.solana.com"
 DEFAULT_RPC_FALLBACKS = (
@@ -272,7 +274,7 @@ class RpcCache:
 
 
 class SolanaReadOnlyRPC:
-    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getBlock"}
+    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getProgramAccountsV2","getBlock"}
     RETRYABLE_HTTP={403,429,500,502,503,504}
 
     def __init__(
@@ -305,6 +307,8 @@ class SolanaReadOnlyRPC:
                 raise ValueError("RPC_ENDPOINT_INVALID")
             if value not in self.endpoints:self.endpoints.append(value)
         self.endpoint=self.endpoints[0]
+        self.supports_paged_holder_scan=(len(self.endpoints)==1
+                                        and (urlsplit(self.endpoint).hostname or "").endswith(".alchemy.com"))
         # The shipped transport must reject redirects before any second wire request.
         # Injected open_url is for controlled offline testing only.
         self.open_url=open_url if open_url is not None else urllib.request.build_opener(_NoRPCRedirectHandler()).open
@@ -442,10 +446,14 @@ class SolanaReadOnlyRPC:
                     or type(params[1]["maxSupportedTransactionVersion"]) is not int):
                 raise ValueError("CA_FINALIZED_BLOCK_SIGNATURE_QUERY_INVALID")
         pool_discovery_query=False
+        holder_scan=method=="getProgramAccountsV2"
+        if holder_scan and (not self.supports_paged_holder_scan or not valid_paged_enumeration_query(params)):
+            raise ValueError("HOLDER_ENUMERATION_QUERY_INVALID")
         if method=="getProgramAccounts":
             from .pool_discovery import valid_pool_discovery_query
             pool_discovery_query=valid_pool_discovery_query(params)
             if not pool_discovery_query and not valid_enumeration_query(params):raise ValueError("HOLDER_ENUMERATION_QUERY_INVALID")
+            holder_scan=not pool_discovery_query
         self._check_job_budget()
         now=time.time()
         if ttl and self.cache:
@@ -484,7 +492,7 @@ class SolanaReadOnlyRPC:
                 self._last_wire_succeeded=False
                 self.last_wire_error_code=None
                 with self.open_url(req,timeout=timeout) as response:
-                    if method=="getProgramAccounts":
+                    if holder_scan or pool_discovery_query:
                         from .pool_vaults import MAX_RPC_BYTES
                         limit=MAX_RPC_BYTES if pool_discovery_query else MAX_RESPONSE_BYTES
                         payload=response.read(limit+1)
@@ -501,10 +509,12 @@ class SolanaReadOnlyRPC:
                     error=value.get("error") or {}
                     if self._rpc_rate_limited(error):
                         self.endpoint_failures[endpoint]+=1
-                        self._extend_cooldown(endpoint, min(30.0,1.5*(2**min(attempt,4))))
                         last_error=RPCError("RPC_RATE_LIMITED")
                         self.last_wire_error_code="RPC_RATE_LIMITED"
+                        backoff=1.5 if holder_scan else min(30.0,1.5*(2**min(attempt,4)))
+                        self._extend_cooldown(endpoint,backoff)
                         self._check_job_budget()
+                        if holder_scan and attempt>=1:raise last_error
                         continue
                     failure=RPCError("RPC_"+str(error.get("code","ERROR")))
                     self.last_wire_error_code=self._safe_wire_error_code(failure)
@@ -527,9 +537,12 @@ class SolanaReadOnlyRPC:
                 if exc.code not in self.RETRYABLE_HTTP:
                     self._check_job_budget()
                     raise last_error
-                retry=max(self._retry_after(exc),min(30.0,1.5*(2**min(attempt,4))))
+                retry_after=self._retry_after(exc)
+                holder_throttled=holder_scan and exc.code==429
+                retry=max(retry_after,1.5 if holder_throttled else min(30.0,1.5*(2**min(attempt,4))))
                 self._extend_cooldown(endpoint, retry)
                 self._check_job_budget()
+                if holder_throttled and (attempt>=1 or retry_after>1.5):raise last_error
             except (urllib.error.URLError,TimeoutError,OSError,ValueError) as exc:
                 last_error=RPCError(type(exc).__name__);self.endpoint_failures[endpoint]+=1
                 self.last_wire_error_code=self._safe_wire_error_code(exc)

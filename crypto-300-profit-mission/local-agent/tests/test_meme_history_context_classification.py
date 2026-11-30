@@ -1,5 +1,10 @@
 import copy
 import pytest
+from mission_agent.frank.parser import WSOL
+from mission_agent.meme.cluster import WalletClusterAnalyzer
+from mission_agent.meme.historical_accounts import canonical_token_account
+from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM, _b58
+from mission_agent.meme.launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 from mission_agent.signals.classifier import classify
 
 try:
@@ -88,3 +93,95 @@ def test_two_asset_scope_does_not_promote_unbound_or_ambiguous_exchange(change):
     if change=='wrong_target':result=resolve_history_classification(classify('s',tx,OWNER),'s',tx,OWNER,'absent')
     else:result=resolve(tx)
     assert result['classification']=='UNKNOWN_NEEDS_REVIEW'
+
+
+@pytest.fixture
+def pump_buy():
+    keys = [_b58(bytes([i]) * 32) for i in range(1, 11)]
+    owner, mint = keys[:2]
+    curve, _ = pump_bonding_curve_address(mint)
+    vault = canonical_token_account(curve, mint, TOKEN)
+    user_token = canonical_token_account(owner, mint, TOKEN)
+    system = '11111111111111111111111111111111'
+    accounts = [keys[2], mint, WSOL, TOKEN, LEGACY_TOKEN_PROGRAM, curve, vault, keys[3],
+                owner, user_token, keys[4], keys[5], keys[6], keys[7], system, keys[8], PUMP_PROGRAM]
+    names = list(dict.fromkeys([owner, *accounts, keys[9]]))
+    buy = {'programId': PUMP_PROGRAM, 'accounts': accounts,
+           'data': pump_data('07051dc4f5176550', 50, 200)}
+    receipt = {'programId': TOKEN, 'stackHeight': 2, 'parsed': {'type': 'transferChecked', 'info': {
+        'source': vault, 'destination': user_token, 'authority': curve, 'mint': mint,
+        'tokenAmount': {'amount': '50', 'decimals': 6}}}}
+    payment = {'programId': system, 'stackHeight': 2, 'parsed': {'type': 'transfer', 'info': {
+        'source': owner, 'destination': curve, 'lamports': 123}}}
+    tip = {'programId': system, 'parsed': {'type': 'transfer', 'info': {
+        'source': owner, 'destination': keys[9], 'lamports': 29}}}
+    before = [{**balance(names.index(vault), curve, mint, 100), 'programId': TOKEN}]
+    after = [{**balance(names.index(vault), curve, mint, 50), 'programId': TOKEN},
+             {**balance(names.index(user_token), owner, mint, 50), 'programId': TOKEN}]
+    pre_lamports = [1000] * len(names)
+    pre_lamports[names.index(user_token)] = 0
+    message = {'accountKeys': [{'pubkey': key, 'signer': key == owner} for key in names], 'instructions': [buy, tip]}
+    tx = {'slot': 10, 'blockTime': 10, 'version': 0, 'transaction': {'signatures': ['s'], 'message': message},
+          'meta': {'err': None, 'fee': 3, 'preBalances': pre_lamports, 'postBalances': [500] * len(names),
+                   'preTokenBalances': before, 'postTokenBalances': after,
+                   'innerInstructions': [{'index': 0, 'instructions': [receipt, payment]}]}}
+    return tx, owner, mint
+
+
+def pump_data(discriminator, first, second):
+    return _b58(bytes.fromhex(discriminator) + first.to_bytes(8, 'little') + second.to_bytes(8, 'little'))
+
+
+@pytest.mark.parametrize('discriminator, first, second', [('07051dc4f5176550', 50, 200), ('e1f7501ed5b38488', 123, 45)])
+def test_pump_v3_direct_ca_payment_excludes_top_level_tip(pump_buy, discriminator, first, second):
+    tx, owner, mint = pump_buy
+    tx['transaction']['message']['instructions'][0]['data'] = pump_data(discriminator, first, second)
+    strict = classify('s', tx, owner)
+    assert strict['classification'] == 'UNKNOWN_NEEDS_REVIEW'
+    result = resolve_history_classification(strict, 's', tx, owner, mint)
+    assert result['history_resolution'] == 'PUMP_V3_BOUND_NATIVE_BUY'
+    assert result['trade']['token_amount_raw'] == '50'
+    assert result['trade']['quote_amount_raw'] == '123'
+    assert result['trade']['instruction_evidence']['payment_inner_index'] == 1
+    analyzer = WalletClusterAnalyzer(mint, rpc=None, query_scope='wallet', focus_owner=owner, wallet_base={'mint': mint})
+    acquisition = {'signature': 's', 'slot': 10, 'block_time': 10}
+    analyzer._record_acquisition_funding(owner, tx, result, acquisition)
+    funding = analyzer._wallet_acquisition_funding(owner, acquisition)
+    assert funding['status'] == 'ACQUISITION_TRANSACTION_VERIFIED'
+    assert [row['amount_raw'] for row in funding['evidence']] == ['123']
+    assert [row['amount_basis'] for row in funding['evidence']] == ['INSTRUCTION_BOUND_PAYMENT']
+    assert classify('s', tx, owner) == strict
+
+
+@pytest.mark.parametrize('change', ['sell', 'wrong_curve', 'unsigned', 'wrong_payment_target', 'nested_payment',
+                                   'duplicate_payment', 'different_outer_group', 'divergent_token_balance',
+                                   'failed', 'unexpected_data_size', 'conflicting_instruction_budget'])
+def test_pump_v3_requires_successful_same_instruction_payment_and_token_conservation(pump_buy, change):
+    tx, owner, mint = pump_buy
+    message = tx['transaction']['message']
+    buy = message['instructions'][0]
+    group = tx['meta']['innerInstructions'][0]['instructions']
+    if change == 'sell':
+        buy['data'] = pump_data('1c92de7726c469d5', 50, 200)
+    elif change == 'wrong_curve':
+        buy['accounts'][5] = buy['accounts'][7]
+    elif change == 'unsigned':
+        message['accountKeys'][0]['signer'] = False
+    elif change == 'wrong_payment_target':
+        group[1]['parsed']['info']['destination'] = buy['accounts'][7]
+    elif change == 'nested_payment':
+        group[1]['stackHeight'] = 3
+    elif change == 'duplicate_payment':
+        group.append(copy.deepcopy(group[1]))
+    elif change == 'different_outer_group':
+        tx['meta']['innerInstructions'].append({'index': 1, 'instructions': [group.pop()]})
+    elif change == 'divergent_token_balance':
+        tx['meta']['postTokenBalances'][0]['uiTokenAmount']['amount'] = '51'
+    elif change == 'failed':
+        tx['meta']['err'] = {'InstructionError': [0, 'failed']}
+    elif change == 'unexpected_data_size':
+        buy['data'] = _b58(bytes.fromhex('07051dc4f5176550'))
+    elif change == 'conflicting_instruction_budget':
+        buy['data'] = pump_data('07051dc4f5176550', 50, 100)
+    strict = classify('s', tx, owner)
+    assert resolve_history_classification(strict, 's', tx, owner, mint) == strict
