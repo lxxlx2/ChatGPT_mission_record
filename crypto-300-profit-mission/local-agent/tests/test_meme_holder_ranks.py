@@ -382,3 +382,22 @@ def test_verified_pool_exclusion_uses_only_bound_self_authority_pools(monkeypatc
 def test_no_bound_pool_keeps_verified_pool_metric_unresolved():
     out,_=run([account(1,301,1000)])
     assert out['metrics']['GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT']=='UNRESOLVED'
+
+
+@pytest.mark.parametrize('code,expected', [('HTTP_429','RATE_LIMITED'),
+    ('RPC_RATE_LIMITED','RATE_LIMITED'),('HTTP_403',None),('HTTP_429 private-source-text',None)])
+def test_holder_ranks_labels_only_confirmed_throttling_without_claiming_coverage(code, expected):
+    from mission_agent.meme.cluster import RPCError, WalletClusterAnalyzer
+
+    class FailedEnumeration(RPC):
+        def call(self, method, params, ttl=0):
+            assert method == 'getProgramAccounts'
+            raise RPCError(code)
+
+    analyzer = WalletClusterAnalyzer(MINT, rpc=FailedEnumeration([]), enumerate_holder_ranks=True)
+    analyzer._snapshot_slots['supply'] = 90
+    rank = analyzer._holder_ranks({'status':'OK','program_id':P,'is_initialized':True}, 1000, 0)
+    assert rank['status'] == 'UNAVAILABLE'
+    assert rank['reason'] == 'SOURCE_UNAVAILABLE' and rank.get('source_error') == expected
+    assert not rank['metrics'] and not rank['owners']
+    assert 'private-source-text' not in str(rank)

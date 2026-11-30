@@ -39,14 +39,22 @@ def test_interrupted_page_replays_without_losing_pending_signatures_or_cursor():
     assert len(a.history_attempts)==1
 
 
-def test_source_failure_is_terminal_and_does_not_become_empty_or_leak_error():
-    rpc=PageRPC([rows(0,1),TimeoutError('https://private.invalid/SECRET')])
+@pytest.mark.parametrize("error,limited",[
+    (TimeoutError('https://private.invalid/SECRET'),False),
+    (cluster.RPCError('HTTP_429'),True),
+    (cluster.RPCError('RPC_RATE_LIMITED'),True),
+    (cluster.RPCError('HTTP_429 https://private.invalid/SECRET'),False),
+])
+def test_source_failure_is_terminal_and_does_not_become_empty_or_leak_error(error,limited):
+    rpc=PageRPC([rows(0,1),error])
     a=WalletClusterAnalyzer('Mint',rpc=rpc,exhaust_history=True)
     h=Holder('ta','A',1,0,'ORDINARY','fixture')
     assert len(list(a._signature_pages(h,'ta',1,1,'holder')))==1
     state=a.history_attempts[0]
     assert state['next_before']=='s-0' and state['stop_reason']=='SOURCE_UNAVAILABLE'
+    assert state.get('source_error')==('RATE_LIMITED' if limited else None)
     assert state['provider_pagination_end_observed'] is False
+    assert 'SECRET' not in str(state)
     assert list(a._signature_pages(h,'ta',1,1,'holder'))==[]
     assert len(rpc.requests)==2
     assert 'SECRET' not in str(a.tx_errors)
@@ -327,3 +335,40 @@ def test_holder_page_override_does_not_widen_other_windows(scope, exhaust, phase
     assert list(a._signature_pages(h, T1, 25, 2, phase)) == []
     assert rpc.requests == [(T1, {"commitment": "finalized", "limit": width})]
     assert a.history_attempts[0]["page_size"] == width
+
+
+def test_checkpoint_replays_confirmed_window_throttle_and_keeps_verified_prefix(tmp_path):
+    from mission_agent.meme.job_checkpoint import JobCheckpoint
+
+    binding = {'source': 'fixture'}
+    budget = {'max_wire_attempts': None, 'max_elapsed_seconds': None}
+    job = {'job_id': '6' * 32, 'mint': 'Mint', 'preset': 'standard', 'created_at': 1000}
+    JobCheckpoint.create(tmp_path, job, binding, budget, clock=lambda: 1000)
+    saved = JobCheckpoint(tmp_path, job['job_id'], clock=lambda: 1000)
+    saved.begin(binding, budget)
+    h = Holder('ta', 'A', 1, 0, 'ORDINARY', 'fixture')
+    before = rows(0, 1)
+    queries = [{'commitment':'finalized','limit':1}, {'commitment':'finalized','limit':1,'before':'s-0'}]
+
+    def throttle():
+        raise cluster.RPCError('HTTP_429')
+
+    saved.invoke('rpc','getSignaturesForAddress',[['ta',queries[0]]],{'ttl':300},lambda: before)
+    with pytest.raises(cluster.RPCError, match='HTTP_429'):
+        saved.invoke('rpc','getSignaturesForAddress',[['ta',queries[1]]],{'ttl':300},throttle)
+    saved.finish('DONE')
+    saved.close()
+    archive = JobCheckpoint(tmp_path, job['job_id'], readonly=True, clock=lambda: 1000)
+
+    class Replay:
+        def call(self, method, params, *, ttl):
+            return archive.invoke('rpc', method, [params], {'ttl':ttl},
+                                  lambda: pytest.fail('REPLAY_MUST_NOT_CONTACT_SOURCE'))
+
+    a = WalletClusterAnalyzer('Mint', rpc=Replay(), exhaust_history=True)
+    assert list(a._signature_pages(h,'ta',1,1,'holder')) == before
+    state = a.history_attempts[0]
+    assert state['source_error'] == 'RATE_LIMITED' and state['next_before'] == 's-0'
+    assert state['provider_pagination_end_observed'] is False and state['signature_count'] == 1
+    assert archive.replayed == 2
+    archive.close()

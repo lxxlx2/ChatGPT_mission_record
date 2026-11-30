@@ -2594,8 +2594,10 @@ function renderClusterHistoryWindows(coverage) {
     const when=Number.isFinite(oldest) && oldest>0 ? new Date(oldest*1000).toLocaleString('zh-CN') : '未记录';
     const cursor=typeof w.next_before==='string' && w.next_before.length<=128
       ? '<code>'+esc(short(w.next_before,8,6))+'</code>'+copyButton(w.next_before,'复制游标') : '未记录';
+    const stop=w.stop_reason==='SOURCE_UNAVAILABLE' && w.source_error==='RATE_LIMITED'
+      ? '来源限流，历史未读全' : (reasons[w.stop_reason] || '未记录停止原因');
     return '<tr><td>'+ownerCell(w.owner || '')+'</td><td>'+ownerCell(w.address || '')+'</td><td>'+phase+'</td><td>'+esc(w.pages ?? 0)+
-      ' 页 / '+esc(w.signature_count ?? 0)+' 条（每页上限 '+esc(w.page_size ?? '未记录')+'）</td><td>'+esc(when)+'</td><td>'+esc(reasons[w.stop_reason] || '未记录停止原因')+
+      ' 页 / '+esc(w.signature_count ?? 0)+' 条（每页上限 '+esc(w.page_size ?? '未记录')+'）</td><td>'+esc(when)+'</td><td>'+esc(stop)+
       '</td><td>'+cursor+'</td></tr>';
   }).join('');
   return '<details class="cluster-history-windows"><summary>历史分页与覆盖窗口</summary>'+
@@ -2814,7 +2816,8 @@ function renderHolderRankings(report) {
   const supplyBasis=bracketed ? '账户余额总和与跨 slot 供给夹逼已核对（无增发权限，前后供给相等）；非同 slot 原子快照' :
     basis==='SAME_SLOT' ? '账户余额总和与同 slot 供给已核对' : '报告记录余额总和与供给相等，供给与账户的 slot 关系未记录或未核实';
   const intro=independentConflict ? '独立来源在同一 slot 的账户、Owner 或余额存在冲突，精确排名已撤下。' :
-    r.status==='COMPLETE_SNAPSHOT' ? supplyBasis+'；钱包归因与历史仍须分别核实' : (reasons[r.reason] || '完整排名来源尚未核实');
+    r.status==='COMPLETE_SNAPSHOT' ? supplyBasis+'；钱包归因与历史仍须分别核实' : (r.reason==='SOURCE_UNAVAILABLE' && r.source_error==='RATE_LIMITED'
+      ? '来源限流，未取得完整持有人排名' : (reasons[r.reason] || '完整排名来源尚未核实'));
   const labels={GLOBAL_OWNER_TOP10_PCT:'全局 Owner Top10',GLOBAL_EX_LP_OWNER_TOP10_PCT:'全局排除池/Vault 后 Owner Top10',GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT:'全局排除特殊地址后 Owner Top10',GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT:'排除已核实池后 Owner Top10（其他池/CEX/锁仓仍计入）'};
   const cards=Object.keys(labels).map(key=>'<div class="cluster-metric"><span>'+labels[key]+'</span><strong>'+clusterMetricValue(complete && (key==='GLOBAL_OWNER_TOP10_PCT' || key==='GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT' || r.normalization_complete===true || ((r.role_sufficient_top10||{}).metrics||{})[key]===(r.metrics||{})[key]) ? (r.metrics || {})[key] : 'UNRESOLVED')+'</strong></div>').join('');
   const owners=Array.isArray(r.owners) ? r.owners.filter(x=>x && typeof x==='object').slice(0,20) : [];

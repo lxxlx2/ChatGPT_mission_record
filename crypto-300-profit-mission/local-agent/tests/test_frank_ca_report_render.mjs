@@ -2488,3 +2488,21 @@ test('focused wallet ATA evidence shows bounded history with closure and never l
     assert.equal(h.context.renderCanonicalAtaHistory(out),'');
   }
 });
+
+
+test('confirmed throttling is explicit without promoting history or ranking coverage',()=>{
+  const h=harness(), r=structuredClone(fixture);
+  r.coverage.history_windows=[
+    {owner:mint,address:mint,phase:'holder',stop_reason:'SOURCE_UNAVAILABLE',source_error:'RATE_LIMITED',next_before:'last-verified-cursor'},
+    {owner:mint,address:mint,phase:'holder',stop_reason:'SOURCE_UNAVAILABLE',source_error:'https://private.invalid/SECRET'},
+  ];
+  r.holder_rankings={requested:true,status:'INCOMPLETE_EVIDENCE',reason:'SOURCE_UNAVAILABLE',source_error:'RATE_LIMITED',metrics:{GLOBAL_OWNER_TOP10_PCT:'99.8765'},owners:[]};
+  h.context.renderClusterReport(r);
+  const history=h.element('cluster-coverage').innerHTML, ranks=h.element('cluster-rankings').innerHTML;
+  assert.match(history,/来源限流，历史未读全/);
+  assert.match(history,/来源读取失败/);
+  assert.match(history,/last-verified-cursor/);
+  assert.doesNotMatch(history,/SECRET/);
+  assert.match(ranks,/来源限流，未取得完整持有人排名/);
+  assert.doesNotMatch(ranks,/99\.8765/);
+});

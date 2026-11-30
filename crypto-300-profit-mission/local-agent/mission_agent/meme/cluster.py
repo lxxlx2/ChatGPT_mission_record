@@ -540,6 +540,12 @@ class SolanaReadOnlyRPC:
         raise last_error or RPCError("RPC_FAILED")
 
 
+def _is_recorded_rate_limit(exc):
+    # Only fixed RPC error codes, also preserved in checkpoint replay. A
+    # provider message or earlier wire's last status is not current evidence.
+    return isinstance(exc, RPCError) and str(exc) in {"HTTP_429", "RPC_RATE_LIMITED"}
+
+
 def _source_failed_funding_signature(row):
     """Recognize finalized failure forms observed in the funding source."""
     slot = row.get("slot")
@@ -1422,7 +1428,8 @@ class WalletClusterAnalyzer:
         except HolderRankSourceError as exc:return {**base,"reason":str(exc)}
         except Exception as exc:
             reason="RESPONSE_LIMIT" if str(exc)=="RPC_HOLDER_RANK_RESPONSE_LIMIT" else "SOURCE_UNAVAILABLE"
-            return {**base,"reason":reason}
+            source = {"source_error": "RATE_LIMITED"} if _is_recorded_rate_limit(exc) else {}
+            return {**base,"reason":reason,**source}
 
     def _history_window_key(self,holder,address,before,phase):
         # A reused historical account may have belonged to multiple Owners.
@@ -1478,6 +1485,7 @@ class WalletClusterAnalyzer:
                     raise
                 except Exception as exc:
                     state["stop_reason"]="SOURCE_UNAVAILABLE"
+                    if _is_recorded_rate_limit(exc): state["source_error"]="RATE_LIMITED"
                     self.tx_errors.append({"address":address,"phase":phase+"_signatures","error":type(exc).__name__})
                     return
                 state["pages"]+=1
