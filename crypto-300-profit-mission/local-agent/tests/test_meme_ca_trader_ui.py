@@ -116,6 +116,8 @@ def test_ca_preview_never_requests_preset_jupiter_quote(tmp_path):
 def test_ca_ui_does_not_show_fixed_execution_quote():
     root = Handler.static_root
     js = (root / "app.js").read_text()
+    assert "fact('$30 可成交报价'" not in js
+    assert "fact('$30 实际可成交价'" not in js
     assert "execution_quote_30_usdc" not in js
     preview = js.split("function renderClusterPreview(job)", 1)[1].split("function clusterErrorMessage", 1)[0]
     assert "参考价" in preview and "p.price_usd" in preview
