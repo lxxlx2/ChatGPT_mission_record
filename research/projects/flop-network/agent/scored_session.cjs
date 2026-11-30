@@ -24,7 +24,7 @@ function save(j){
  fs.renameSync(tmp,filename);
 }
 async function main(){
- const api=await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
+ const api=mode==='run'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  try{
   if(api.genesisHash.toHex()!==GENESIS||api.runtimeVersion.specVersion.toNumber()!==1014042)throw Error('NETWORK_OR_RUNTIME');
   const id=JSON.parse(fs.readFileSync(path.join(d,'agent-identity.json'),'utf8'));

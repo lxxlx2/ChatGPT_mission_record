@@ -102,6 +102,10 @@ def run_scored(c,wallet,*,call=child):
             # Existing single-channel refund tool uses the same wallet journal and
             # bounded nonce recovery; the outer runtime already holds the lock.
             journal=DATA/('recovery-'+j['channel'].lower()+'.json')
+            if Path(str(journal)+'.retry.json').exists():return state('SCORED_REFUND_RECONCILIATION_REQUIRED')
+            if journal.exists():
+                old=json.loads(journal.read_text())
+                if int(ev['height'])-int(old['height'])<256:return state('SCORED_REFUND_BACKOFF')
             flag='--retry-expired-same-nonce' if journal.exists() else '--refund-expired'
             call('recover_channel.cjs',[j['channel'],flag],190)
             return state('SCORED_REFUND_RECHECK_NEXT_TICK')
@@ -134,10 +138,10 @@ def run_scored(c,wallet,*,call=child):
     put(c,'scored_submit_started_epoch',str(time.time()))
     result=call('scored_session.cjs',['run',p],2100)
     current=json.loads(p.read_text())
-    # Before SDK_STARTED the script cannot sign or open. A returned explicit
-    # preflight refusal can be classified; process loss stays unknown.
-    if current['state']=='PRECOMMITTED' and result.get('code') in ('PROOF_HTTP','PROOF_IDENTITY_OR_MODEL','ENDPOINT_NOT_REVIEWED','BALANCE_OR_ACTIVATION','NONCE_PENDING','EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED','KEY_PERMISSIONS','SIGNER_MISMATCH'):
-        current.update(state='PRECHECK_FAILED',reason=result['code'])
+    # Before SDK_STARTED the script cannot sign or open. The child has exited (or its process group was killed). An unchanged
+    # precommit means SDK was never called. Later stages stay unknown.
+    if current['state']=='PRECOMMITTED' and result.get('ok') is not True:
+        current.update(state='PRECHECK_FAILED',reason=result.get('code','PRECHECK_UNAVAILABLE'))
         tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
         return state('SCORED_PRECHECK_FAILED')
     return state('SCORED_RECONCILIATION_PENDING')
