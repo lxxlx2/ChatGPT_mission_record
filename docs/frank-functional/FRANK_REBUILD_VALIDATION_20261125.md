@@ -640,3 +640,32 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytes
   tests/test_meme_special_roles.py tests/test_meme_holder_binary.py tests/test_meme_pool_holder_roles.py \
   tests/test_frank_ca_scoped_analyzer.py tests/test_mission_control_dashboard.py
 ```
+
+### 2026-11-30 每枚 CA 单次实源验收与 Pump 曲线金库
+
+使用 Mac Google Chrome `158.0.8127.38` 和隔离 Dashboard 实际提交。样本取自现有 GeckoTerminal 新池聚合的一次 GET，按本机及 Git 验收记录去重。每枚只依次提交一次概览、钱包和完整尽调，后端串行使用原有主 RPC 和免费行情源。耗时为浏览器点击到该任务报告显示。请求数为链上 RPC 传输尝试，含批次和重试，不含市场、叙事，也不是提供方配额计量。实源对照只测候选，旧方法按[查询路径与性能决策](FRANK_REBUILD_DESIGN_20261122.md#8-ca-查询路径与性能决策)评估。
+
+| 样本 | 源码 | 概览 | 钱包 | 完整尽调 | RPC 尝试（概览、钱包、完整） |
+| --- | --- | ---: | ---: | ---: | --- |
+| INU | `464cf4d810da1718538b9bfda8a0331f1f448725` | 6.122 秒 | 2.477 秒 | 293.224 秒 | 6、3、455 |
+| RIGBY | `464cf4d810da1718538b9bfda8a0331f1f448725` | 4.923 秒 | 2.472 秒 | 159.341 秒 | 6、3、96 |
+| MONDAY | `20bba8c682357cd91d077cdeda407db115b0487c` | 7.336 秒 | 2.476 秒 | 106.343 秒 | 6、3、41 |
+
+- 两枚概览均为零签名和交易原件读取。钱包各读选中钱包的一个本币账户并到来源空页，均未核实买入付款。完整尽调的 9 个和 20 个持有人历史窗口均到空页。全 Mint 持有人枚举两次均为 HTTP 429，各约 47.3 秒。不存在本地页上限截断或钱包通用历史扫描。
+- INU 的开盘曲线地址读取 3 页，另将同一曲线已核实的 canonical Token-2022 金库误入个人持有人历史。错误阶段读了 17 页、1,592 条签名。开盘曲线读取是已有功能所需，金库个人历史请求应移除。RIGBY 没有可核实的 Pump 曲线，40 次签名请求均用于入选本币账户或它们的终止页。
+- 修复 `20bba8c682357cd91d077cdeda407db115b0487c` 只排除当前已验证 Pump 曲线 PDA 对应的本币 canonical 金库的个人历史。余额、开盘、其他账户及不确定身份仍保留。以 INU 保存的真实报告输入调用当前选择逻辑，排除 1,592 条签名对应的金库窗口，个人历史传输为零。已存开盘仍有 1,226 条签名观察，开盘覆盖仍为部分。未重新提交 INU。
+- 修复版 MONDAY 的概览零历史读取。钱包查一个本币账户并到空页，拿到原件但未核实付款。完整尽调保留原曲线开盘读取（15 条签名、2 页），已记录的 canonical 金库无个人历史读取，8 个其他持有人窗口均到空页。全 Mint 枚举仍因 HTTP 429 缺失，该调用约 47.3 秒。开盘没有核实创建交易。三个流程各只提交一次，实际覆盖标记为 `INCOMPLETE_EVIDENCE`。三枚的不同链上历史不能用来计算版本提速倍数。
+- 一次精确源码离线专项命令通过 172 项。统一固定 SHA 验收的 Python、Node 和三个隔离 Chrome 场景全部通过，整体记录 `PARTIAL`，其真实钱包、真实来源和投递项由相应证据单独验证。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q \
+  tests/test_meme_source_end_history.py tests/test_meme_special_roles.py tests/test_meme_transaction_batch.py \
+  tests/test_frank_ca_scoped_analyzer.py tests/test_frank_ca_launch_flow.py
+FRANK_PLAYWRIGHT_MODULE=<已安装的 Playwright 模块> uv run --isolated --offline --no-project \
+  --with pytest==8.3.5 --with numpy --with playwright python -B -m scripts.accept_frank_rebuild \
+  --source-sha 20bba8c682357cd91d077cdeda407db115b0487c --chrome --allow-partial
+```
+
+浏览器／来源原件留在隔离状态。脱敏核验汇总 SHA-256 为 INU `283d993fae660744c6b103ff41e9aefa33a098e5cee71371a9f9a8c8e92498a9`、RIGBY `da0151981476b3c55fe9dd2464eb4e337c604006b00f999ef406d66de0078d84`、MONDAY `06805d1d69f27c5dd9598124fd9086bd182c27ce94cc65711232538211cf23d3`。
+
+本机 8766 验收 `INSTALLED_PASS`。按已授权范围，从 `0fb23c230110c49ad4e4968ed616554510a459d4` 切换到 `20bba8c682357cd91d077cdeda407db115b0487c`。先用发布器 `release.py --source-sha 20bba8c682357cd91d077cdeda407db115b0487c --trial <MONDAY 验收目录>` 完成预检，再加 `--install`。核对唯一 8766 监听、服务源码目录和静态文件哈希，安装后的 Chrome 买入页读到 3 条近期记录，全部历史 34 条。原有 15 份完成报告和 16 个检查点校验通过，旧检查点按源码版本保留。Scanner 仍是 `27352a1825e0ca0439bbd92523629ec648a99e78`，无滞后与积压。截至 09:51（Asia/Bangkok）未出现切换后的自然买入。发布器 SHA-256 `f75a007f55c1b327a6bba9bdc5ba94a5800e1c212dfa8979ffe27258152799f2`，安装回执 SHA-256 `26d3ef45a6c1f6c134e15f0529eeda3a9a52177ced5ee356ae538d4283f55444`。
