@@ -7,7 +7,7 @@ import pytest
 from mission_agent.meme import launch_flow
 from mission_agent.meme.cluster import CA_BLOCK_SIGNATURE_OPTIONS, RPCJobBudgetExceeded, SolanaReadOnlyRPC
 from mission_agent.meme.historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
-from mission_agent.meme.holder_ranks import _b58, find_program_address
+from mission_agent.meme.holder_ranks import _b58, find_program_address, on_ed25519_curve
 from mission_agent.meme.launch_flow import collect_launch_flow
 from mission_agent.meme.launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 
@@ -141,7 +141,7 @@ def v3_transaction(name, *, tail=b"", nested=False, create=False):
 
 
 @pytest.mark.parametrize("name, tail, nested, direction", [
-    ("buy_v3", b"", False, "BUY"), ("buy_v3", b"\0", False, "BUY"),
+    ("buy_v3", b"", False, "BUY"), ("buy_v3", b"\0", False, "BUY"), ("buy_v3", b"\1", False, "BUY"),
     ("buy_exact_quote_in_v3", b"", False, "BUY"),
     ("buy_exact_quote_in_v3", b"\0", True, "BUY"), ("buy_exact_quote_in_v3", b"\1", True, "BUY"),
     ("sell_v3", b"", True, "SELL"),
@@ -175,7 +175,7 @@ def test_buy_exact_quote_in_v3_rejects_unobserved_extensions(tail):
     "different_program", "wrong_authority", "wrong_amount", "decimals", "nested_other_cpi", "ambiguous_receipt",
 ])
 def test_unproven_v3_leg_does_not_create_buy_evidence(mismatch):
-    tx, pump, transfer = v3_transaction("buy_v3", tail=b"\x01" if mismatch == "payload_tail" else b"")
+    tx, pump, transfer = v3_transaction("buy_v3", tail=b"\x02" if mismatch == "payload_tail" else b"")
     account_keys = tx["transaction"]["message"]["accountKeys"]
     group = tx["meta"]["innerInstructions"][0]["instructions"]
     info = transfer["parsed"]["info"]
@@ -200,6 +200,78 @@ def test_unproven_v3_leg_does_not_create_buy_evidence(mismatch):
         transfer["stackHeight"] = 3
     elif mismatch == "ambiguous_receipt":
         group.append(transfer.copy())
+    with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
+        launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE)
+
+
+def v3_trade_with_distinct_roles(action, *, routed):
+    tx, pump, transfer = v3_transaction(action, nested=routed)
+    message, meta = tx["transaction"]["message"], tx["meta"]
+    if routed:
+        payer = ROUTED_TRADER
+        message["accountKeys"].extend({"pubkey": key, "signer": False} for key in (ROUTER, ROUTED_TRADER))
+        message["instructions"][0]["programId"] = ROUTER
+        group = meta["innerInstructions"][0]["instructions"]
+        group.insert(0, {"programId": ROUTER, "stackHeight": 2})
+        pump["accounts"][8], pump["stackHeight"], transfer["stackHeight"] = payer, 3, 4
+        owner = payer
+        if action == "sell_v3":
+            transfer["parsed"]["info"]["authority"] = payer
+    else:
+        payer = V3_WALLET
+        owner = _b58(bytes([23]) * 32)  # Recipient need not be a message account.
+    for field in ("preTokenBalances", "postTokenBalances"):
+        next(row for row in meta[field] if row["owner"] == V3_WALLET)["owner"] = owner
+    payment = {"programId": SYSTEM_PROGRAM, "stackHeight": pump["stackHeight"] + 1, "parsed": {
+        "type": "transfer", "info": {"source": payer, "destination": V3_CURVE, "lamports": 200},
+    }}
+    if action != "sell_v3":
+        meta["innerInstructions"][0]["instructions"].append(payment)
+    return tx, pump, transfer, payment
+
+
+@pytest.mark.parametrize("action, direction", [("buy_exact_quote_in_v3", "BUY"), ("sell_v3", "SELL")])
+def test_nested_v3_attributes_proven_trade_to_off_curve_owner(action, direction):
+    tx, *_ = v3_trade_with_distinct_roles(action, routed=True)
+    assert launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE) == [
+        (direction, ROUTED_TRADER, 50),
+    ]
+
+
+def test_direct_v3_buy_for_third_party_counts_signed_payer():
+    tx, *_ = v3_trade_with_distinct_roles("buy_exact_quote_in_v3", routed=False)
+    assert launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE) == [
+        ("BUY", V3_WALLET, 50),
+    ]
+
+
+@pytest.mark.parametrize("routed, change", [
+    (False, "wrong_payer"), (False, "outside_cpi"), (False, "wrong_layout"),
+    (True, "wrong_payer"), (True, "outside_cpi"), (True, "wrong_layout"), (True, "unsigned_on_curve"),
+])
+def test_v3_trade_with_distinct_roles_requires_bound_payment(routed, change):
+    tx, pump, _, payment = v3_trade_with_distinct_roles("buy_exact_quote_in_v3", routed=routed)
+    message, meta = tx["transaction"]["message"], tx["meta"]
+    if change == "wrong_payer":
+        payment["parsed"]["info"]["source"] = V3_WALLET if routed else ROUTED_TRADER
+    elif change == "outside_cpi":
+        children = meta["innerInstructions"][0]["instructions"]
+        if routed:
+            payment["stackHeight"] = pump["stackHeight"]
+        else:
+            children.remove(payment)
+            payment["stackHeight"] = 1
+            message["instructions"].append(payment)
+    elif change == "wrong_layout":
+        pump["accounts"][14] = TOKEN_PROGRAM
+    elif change == "unsigned_on_curve":
+        # The signer cannot be substituted for the declared trade account.
+        unsigned = next(_b58(bytes([i]) * 32) for i in range(24, 30)
+                        if on_ed25519_curve(_b58(bytes([i]) * 32)) is True)
+        message["accountKeys"].append({"pubkey": unsigned, "signer": False})
+        pump["accounts"][8] = payment["parsed"]["info"]["source"] = unsigned
+        for field in ("preTokenBalances", "postTokenBalances"):
+            next(row for row in meta[field] if row["owner"] == ROUTED_TRADER)["owner"] = unsigned
     with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
         launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE)
 
@@ -674,3 +746,92 @@ def test_block_allowlist_permits_exact_finalized_signature_request_only():
     assert requests == []
     assert rpc.call("getBlock", valid) == cutoff_block([A_SIGNATURE])
     assert requests == [{"jsonrpc": "2.0", "id": 1, "method": "getBlock", "params": valid}]
+
+
+def multi_hop_curve_transaction():
+    mint, curve, sponsor = V3_MINT, V3_CURVE, V3_WALLET
+    token_2022 = launch_flow.TOKEN_2022_PROGRAM
+    swap_program = launch_flow.PUMP_SWAP_PROGRAM
+    wrapper, fee_config, global_config, fees, event = (_b58(bytes([i]) * 32) for i in range(44, 49))
+    trader, _ = find_program_address([b"route-user"], wrapper)
+    source = canonical_token_account(trader, V3_QUOTE, TOKEN_PROGRAM)
+    destination = canonical_token_account(trader, mint, token_2022)
+    vault = canonical_token_account(curve, mint, token_2022)
+    addresses = [mint, V3_QUOTE, curve, vault, fees]
+    native = (50_000).to_bytes(8, "little")
+    parent = {
+        "programId": swap_program, "stackHeight": 2,
+        "accounts": [trader, source, destination, global_config, fee_config, event, fees, TOKEN_PROGRAM,
+                     token_2022, SYSTEM_PROGRAM, event, swap_program, PUMP_PROGRAM, global_config,
+                     fee_config, event, *addresses],
+        "data": _b58(launch_flow.PUMP_MULTI_HOP_SWAP + native + (100).to_bytes(8, "little")),
+    }
+    pump = {
+        "programId": PUMP_PROGRAM, "stackHeight": 3,
+        "accounts": [global_config, fee_config, global_config, trader, trader, source, destination, fees,
+                     TOKEN_PROGRAM, token_2022, SYSTEM_PROGRAM, event, PUMP_PROGRAM, *addresses],
+        "data": _b58(launch_flow.PUMP_MULTI_HOP_CURVE_SWAP + native + bytes([1, 0, 0, 0, 3])),
+    }
+    pay = {"programId": SYSTEM_PROGRAM, "stackHeight": 4, "parsed": {
+        "type": "transfer", "info": {"source": trader, "destination": curve, "lamports": 50_000},
+    }}
+    receive = {"programId": token_2022, "stackHeight": 4, "parsed": {
+        "type": "transferChecked", "info": {"source": vault, "destination": destination, "mint": mint,
+                                          "authority": curve, "tokenAmount": {"amount": "120", "decimals": 6}},
+    }}
+    names = list(dict.fromkeys([sponsor, wrapper, *parent["accounts"], *pump["accounts"]]))
+
+    def row(address, owner, raw):
+        return {"accountIndex": names.index(address), "owner": owner, "mint": mint, "programId": token_2022,
+                "uiTokenAmount": {"amount": str(raw), "decimals": 6}}
+
+    tx = {"slot": 13, "transaction": {"signatures": ["near-launch"], "message": {
+        "accountKeys": [{"pubkey": name, "signer": name == sponsor} for name in names],
+        "instructions": [{"programId": wrapper, "stackHeight": 1}],
+    }}, "meta": {"err": None, "innerInstructions": [{"index": 0, "instructions": [parent, pump, pay, receive]}],
+                 "preTokenBalances": [row(vault, curve, 1000)],
+                 "postTokenBalances": [row(vault, curve, 880), row(destination, trader, 120)]}}
+    return tx, trader
+
+
+def test_multi_hop_curve_buy_uses_the_actual_route_account():
+    tx, trader = multi_hop_curve_transaction()
+    actions = launch_flow._opening_actions(tx, {"signature": "near-launch", "slot": 13}, V3_MINT, V3_CURVE)
+    assert actions == [("BUY", trader, 120)]
+
+
+@pytest.mark.parametrize("mismatch", [
+    "wrong_parent_program", "sibling", "short_child", "wrong_signer", "different_shared_source",
+    "underpaid", "payment_not_immediate", "below_parent_minimum", "nonconserved", "extra_target_transfer",
+    "outer_buy_cannot_borrow_nested_transfer",
+])
+def test_multi_hop_curve_buy_rejects_inconsistent_proof(mismatch):
+    tx, _ = multi_hop_curve_transaction()
+    instructions = tx["meta"]["innerInstructions"][0]["instructions"]
+    parent, pump, pay, receive = instructions
+    if mismatch == "wrong_parent_program":
+        parent["programId"] = SYSTEM_PROGRAM
+    elif mismatch == "sibling":
+        pump["stackHeight"], pay["stackHeight"], receive["stackHeight"] = 2, 3, 3
+    elif mismatch == "short_child":
+        pump["data"] = _b58(launch_flow._instruction_data(pump["data"])[:-1])
+    elif mismatch == "wrong_signer":
+        pay["parsed"]["info"]["source"] = V3_WALLET
+    elif mismatch == "different_shared_source":
+        parent["accounts"][1] = V3_WALLET
+    elif mismatch == "underpaid":
+        pay["parsed"]["info"]["lamports"] -= 1
+    elif mismatch == "payment_not_immediate":
+        pay["stackHeight"] = 5
+        instructions[2:4] = [receive, pay]
+    elif mismatch == "below_parent_minimum":
+        parent["data"] = _b58(launch_flow._instruction_data(parent["data"])[:16] + (121).to_bytes(8, "little"))
+    elif mismatch == "nonconserved":
+        tx["meta"]["postTokenBalances"][0]["uiTokenAmount"]["amount"] = "881"
+    elif mismatch == "extra_target_transfer":
+        instructions.append(dict(receive))
+    elif mismatch == "outer_buy_cannot_borrow_nested_transfer":
+        top = tx["transaction"]["message"]["instructions"][0]
+        top.update(programId=PUMP_PROGRAM, accounts=[V3_MINT, V3_CURVE, V3_WALLET], data=discriminator("buy"))
+    with pytest.raises(launch_flow.OpeningEvidenceError, match="^TRANSACTION_EVIDENCE_INCOMPLETE$"):
+        launch_flow._opening_actions(tx, {"signature": "near-launch", "slot": 13}, V3_MINT, V3_CURVE)

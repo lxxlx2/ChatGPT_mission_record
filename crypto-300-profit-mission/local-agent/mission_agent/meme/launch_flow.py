@@ -4,10 +4,12 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 import hashlib
 
+from ..frank.parser import WSOL
 from .cluster import CA_BLOCK_SIGNATURE_OPTIONS, RPCJobBudgetExceeded
 from .historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
-from .holder_ranks import on_ed25519_curve, valid_pubkey
+from .holder_ranks import LEGACY_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, on_ed25519_curve, valid_pubkey
 from .launch_identity import PUMP_PROGRAM
+from .pool_vaults import PROGRAM as PUMP_SWAP_PROGRAM
 from .transaction_batch import OPTIONS as TX_OPTIONS
 
 SIGNATURE_PAGE = 1000
@@ -27,7 +29,7 @@ PUMP_ROUTED_NATIVE = {
 PUMP_FEE_SWEEPS = {hashlib.sha256(f"global:{name}".encode()).digest()[:8]
                    for name in ("sweep_creator_fee", "sweep_protocol_fee")}
 PUMP_V3_ACTIONS = {"buy_v3": "BUY", "buy_exact_quote_in_v3": "BUY", "sell_v3": "SELL"}
-PUMP_V3_TRAILING_BYTES = {"buy_v3": (0,), "buy_exact_quote_in_v3": (0, 1)}
+PUMP_V3_TRAILING_BYTES = {"buy_v3": (0, 1), "buy_exact_quote_in_v3": (0, 1)}
 PUMP_ACTIONS = {
     hashlib.sha256(f"global:{name}".encode()).digest()[:8]: action
     for action, names in {
@@ -100,6 +102,8 @@ def _action(instruction, names, mint, curve):
     data = _instruction_data(instruction.get("data"))
     if data is None:
         return "OTHER"
+    if data[:8] == PUMP_MULTI_HOP_CURVE_SWAP:
+        return "multi_hop_curve_swap"
     if data[:8] in PUMP_FEE_SWEEPS:
         if (len(data) == 8 and len(accounts) == 13 and accounts[2] == mint and accounts[7] == curve
                 and valid_pubkey(accounts[3]) and accounts[3] != mint and accounts[4] in TOKEN_PROGRAMS
@@ -240,7 +244,8 @@ def _bound_transfers(instructions, names, token_owners, users, mint, curve, dire
     return next(iter(matched.items()))
 
 
-def _v3_bound_transfer(ix, action, children, names, token_owners, signers, mint, curve, transient_sources, meta):
+def _v3_bound_transfer(ix, action, children, names, token_owners, signers, mint, curve,
+                       transient_sources, meta, *, nested=False):
     """Bind the declared Pump V3 wallet and token accounts to its immediate CPI."""
     accounts = ix["accounts"]
     data = _instruction_data(ix.get("data"))
@@ -251,19 +256,41 @@ def _v3_bound_transfer(ix, action, children, names, token_owners, signers, mint,
             or accounts[3] not in TOKEN_PROGRAMS or accounts[4] not in TOKEN_PROGRAMS
             or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM):
         raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
-    program, vault, wallet, wallet_token = (accounts[i] for i in (3, 6, 8, 9))
-    if (wallet not in signers or not valid_pubkey(wallet) or wallet in {curve, mint}
+    program, vault, trader, trader_token = (accounts[i] for i in (3, 6, 8, 9))
+    routed = trader not in signers
+    if (not valid_pubkey(trader) or trader not in names or trader in {curve, mint}
+            or (routed and not (nested and accounts[2] == WSOL and on_ed25519_curve(trader) is False))
             or vault != canonical_token_account(curve, mint, program) or token_owners.get(vault) != curve
-            or wallet_token not in names or wallet_token in {vault, wallet, mint, curve}):
+            or trader_token not in names or trader_token in {vault, trader, mint, curve}):
         raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
     direction = PUMP_V3_ACTIONS[action]
-    raw = _checked_trade_amount(children, names, token_owners, direction, mint, curve,
-                                program, vault, wallet, wallet_token, transient_sources, meta)
     first, second = int.from_bytes(data[8:16], "little"), int.from_bytes(data[16:24], "little")
+    recipient = token_owners.get(trader_token) if direction == "BUY" else trader
+    if direction == "BUY" and (routed or recipient != trader):
+        if accounts[2] != WSOL or not valid_pubkey(recipient) or recipient in {curve, mint, vault, trader_token}:
+            raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+        # The declared trade account paid the curve even when the token was delivered to another owner.
+        _native_curve_payment(children, names, trader, curve, first if action == "buy_exact_quote_in_v3" else second)
+    raw = _checked_trade_amount(children, names, token_owners, direction, mint, curve,
+                                program, vault, recipient, trader_token, transient_sources, meta)
     if (action == "buy_exact_quote_in_v3" and (not first or raw < second)
             or action != "buy_exact_quote_in_v3" and raw != first):
         raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
-    return direction, wallet, raw
+    return direction, trader, raw
+
+
+def _native_curve_payment(children, names, trader, curve, maximum):
+    payments = []
+    for _, child in children:
+        if _program(child, names) != SYSTEM_PROGRAM:
+            continue
+        parsed = child.get("parsed")
+        info = parsed.get("info") if isinstance(parsed, dict) and parsed.get("type") == "transfer" else None
+        if isinstance(info, dict) and info.get("source") == trader and info.get("destination") == curve:
+            payments.append(info.get("lamports"))
+    if len(payments) != 1 or type(payments[0]) is not int or not 0 < payments[0] <= maximum:
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+    return payments[0]
 
 
 def _checked_trade_amount(children, names, token_owners, direction, mint, curve,
@@ -345,18 +372,73 @@ def _routed_native_trade(data, layout, accounts, children, names, token_owners, 
     if raw != int.from_bytes(data[8:16], "little"):
         raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
     if direction == "BUY":
-        payments = []
-        for _, child in children:
-            if _program(child, names) != SYSTEM_PROGRAM:
-                continue
-            parsed = child.get("parsed")
-            info = parsed.get("info") if isinstance(parsed, dict) and parsed.get("type") == "transfer" else None
-            if isinstance(info, dict) and info.get("source") == trader and info.get("destination") == curve:
-                payments.append(info.get("lamports"))
-        if (len(payments) != 1 or type(payments[0]) is not int
-                or not 0 < payments[0] <= int.from_bytes(data[16:24], "little")):
-            raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+        _native_curve_payment(children, names, trader, curve, int.from_bytes(data[16:24], "little"))
     return direction, trader, raw
+
+
+PUMP_MULTI_HOP_SWAP = hashlib.sha256(b"global:multi_hop_swap").digest()[:8]
+PUMP_MULTI_HOP_CURVE_SWAP = hashlib.sha256(b"global:multi_hop_curve_swap").digest()[:8]
+
+
+def _multi_hop_curve_buy(ix, parent, children, names, token_owners, signers, mint, curve, meta):
+    """Bind a native one-hop PumpSwap route to its Pump curve payment and receipt.
+
+    The two program IDLs define the fixed account prefixes and Borsh args.
+    This path proves the observed Mint/WSOL curve hop from its five extra accounts
+    and transfers. Additional hops, other assets and unproved accounts remain open.
+    """
+    data = _instruction_data(ix.get("data"))
+    parent_data = _instruction_data(parent.get("data"))
+    accounts, outer_accounts = ix["accounts"], parent.get("accounts")
+    if (data is None or len(data) != 21 or data[16:20] != b"\x01\x00\x00\x00"
+            or parent_data is None or len(parent_data) != 24 or parent_data[:8] != PUMP_MULTI_HOP_SWAP
+            or _program(parent, names) != PUMP_SWAP_PROGRAM or len(accounts) != 18
+            or not isinstance(outer_accounts, list) or len(outer_accounts) != 21
+            or not all(isinstance(account, str) and account in names for account in [*accounts, *outer_accounts])):
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+
+    trader, source, destination = outer_accounts[:3]
+    legacy, token_2022 = LEGACY_TOKEN_PROGRAM, TOKEN_2022_PROGRAM
+    if (outer_accounts[7:10] != [legacy, token_2022, SYSTEM_PROGRAM]
+            or outer_accounts[11:13] != [PUMP_SWAP_PROGRAM, PUMP_PROGRAM]
+            or accounts[:8] != [outer_accounts[13], outer_accounts[14], outer_accounts[3], trader, trader,
+                                source, destination, outer_accounts[6]]
+            or accounts[8:13] != [legacy, token_2022, SYSTEM_PROGRAM, outer_accounts[15], PUMP_PROGRAM]
+            or accounts[13:] != outer_accounts[16:]
+            or accounts[13:16] != [mint, WSOL, curve]
+            or not valid_pubkey(trader)
+            or (trader not in signers and (ix["stackHeight"] <= 2 or on_ed25519_curve(trader) is not False))
+            or source != canonical_token_account(trader, WSOL, legacy)):
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+
+    vault = accounts[16]
+    program = next((pid for pid in (legacy, token_2022)
+                    if vault == canonical_token_account(curve, mint, pid)
+                    and destination == canonical_token_account(trader, mint, pid)), None)
+    if (program is None or len({trader, curve, mint, source, destination, vault}) != 6
+            or token_owners.get(vault) != curve or token_owners.get(destination) != trader):
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+    raw = _checked_trade_amount(children, names, token_owners, "BUY", mint, curve,
+                                program, vault, trader, destination, {}, meta)
+    expected_paid = int.from_bytes(data[8:16], "little")
+    minimum_received = int.from_bytes(parent_data[16:24], "little")
+    if (data[8:16] != parent_data[8:16] or raw < minimum_received
+            or _native_curve_payment(children, names, trader, curve, expected_paid) != expected_paid):
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+
+    indexes = (names.index(vault), names.index(destination))
+    before, after = ({row["accountIndex"]: row["uiTokenAmount"].get("amount") for row in meta[field]
+                      if type(row.get("accountIndex")) is int and row["accountIndex"] in indexes}
+                     for field in ("preTokenBalances", "postTokenBalances"))
+    balances = (before.get(indexes[0]), after.get(indexes[0]),
+                before.get(indexes[1], "0"), after.get(indexes[1]))
+    if any(not isinstance(value, str) or not 0 < len(value) <= 20
+           or not value.isascii() or not value.isdecimal() or int(value) >= 2**64 for value in balances):
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+    pre_vault, post_vault, pre_destination, post_destination = map(int, balances)
+    if pre_vault - post_vault != raw or post_destination - pre_destination != raw:
+        raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+    return "BUY", trader, raw
 
 
 def _opening_actions(tx, row, mint, curve):
@@ -401,7 +483,7 @@ def _opening_actions(tx, row, mint, curve):
         if any(not isinstance(ix, dict) for ix in [top, *nested]):
             raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
         group_actions = [(ix, _action(ix, names, mint, curve)) for ix in [top, *nested]]
-        if any(action in PUMP_V3_ACTIONS for _, action in group_actions):
+        if any(action in PUMP_V3_ACTIONS or action == "multi_hop_curve_swap" for _, action in group_actions):
             _cpi_stack(top, nested)
         for offset, (ix, action) in enumerate(group_actions):
             if action == "CREATE":
@@ -421,7 +503,8 @@ def _opening_actions(tx, row, mint, curve):
                             for child_offset, child in enumerate(nested, start=1)
                             if action not in PUMP_V3_ACTIONS or child["stackHeight"] == 2]
                 # A nested market invocation is not evidence for the parent's own fill.
-                if any(PUMP_V3_ACTIONS.get(other, other) in {"BUY", "SELL"} for _, other in group_actions[1:]):
+                if any(PUMP_V3_ACTIONS.get(other, other) in {"BUY", "SELL", "multi_hop_curve_swap"}
+                       for _, other in group_actions[1:]):
                     raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
             else:
                 height = ix.get("stackHeight")
@@ -438,7 +521,15 @@ def _opening_actions(tx, row, mint, curve):
                         children.append(((index, child_offset), child))
             if action in PUMP_V3_ACTIONS:
                 actions.append(_v3_bound_transfer(ix, action, children, names, token_owners, signers,
-                                                  mint, curve, transient_sources or {}, meta))
+                                                  mint, curve, transient_sources or {}, meta, nested=bool(offset)))
+                continue
+            if action == "multi_hop_curve_swap":
+                if not offset:
+                    raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+                parent = next((ancestor for ancestor in reversed(nested[:offset - 1])
+                               if ancestor["stackHeight"] < ix["stackHeight"]), top)
+                actions.append(_multi_hop_curve_buy(ix, parent, children, names, token_owners, signers,
+                                                    mint, curve, meta))
                 continue
             if offset and len(ix["accounts"]) >= 7 and ix["accounts"][6] not in signers:
                 data = _instruction_data(ix.get("data"))
