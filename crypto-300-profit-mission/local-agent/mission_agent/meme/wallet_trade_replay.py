@@ -50,7 +50,9 @@ def _case_expectations(case):
 
 
 def _observed(tx, signature, mint, owner, decimals):
-    event = resolve_history_classification(classify(signature, tx, owner), signature, tx, owner, mint)
+    event = resolve_history_classification(
+        classify(signature, tx, owner), signature, tx, owner, mint, include_program_wallets=True,
+    )
     trade = next((row for row in transaction_market_trades(event) if row["mint"] == mint), {})
     movement = wallet_movement(tx, signature, tx.get("slot"), owner, mint, decimals, event, trade)
     side = movement["side"] if movement else None

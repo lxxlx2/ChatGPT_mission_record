@@ -16,6 +16,8 @@ from .dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
 from .historical_accounts import canonical_token_account
 from .holder_ranks import LEGACY_TOKEN_PROGRAM, _b58 as encode_pubkey, b58decode32, find_program_address, valid_pubkey
 from .launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
+from .pump_mayhem import MAYHEM_SOL_VAULT
+from .pump_mayhem_history import resolve_mayhem_history
 
 TOKEN_PROGRAMS = frozenset({'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
                             'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'})
@@ -410,11 +412,27 @@ def _pump_native_sell(tx, owner, mint, evidence):
                                      'outer_index': index, 'token_transfer_inner_index': 0, 'proceeds_event_inner_index': 1}}
 
 
-def resolve_history_classification(result, signature, tx, owner, target, *, include_native_sells=True):
+def resolve_history_classification(result, signature, tx, owner, target, *, include_native_sells=True,
+                                   include_program_wallets=True):
     """Refine only a proved CA account-history context; default results stay intact."""
-    if result.get('classification') != 'UNKNOWN_NEEDS_REVIEW': return result
+    classification = result.get('classification')
+    mayhem = include_program_wallets and owner == MAYHEM_SOL_VAULT and classification in {
+        'UNKNOWN_NEEDS_REVIEW', 'PASSIVE_TRANSFER',
+    }
+    if classification != 'UNKNOWN_NEEDS_REVIEW' and not mayhem: return result
     try:
         if tx['transaction']['signatures'][0] != signature or tx['meta']['err'] is not None: return result
+        if mayhem:
+            names, instructions = _instructions(tx)
+            proved = resolve_mayhem_history(tx, names, instructions, target)
+            if proved is not None:
+                resolution, trade = proved
+                refined = {**result, 'classification': 'ACTIVE_TRADE' if trade else 'PASSIVE_TRANSFER',
+                           'classification_reason': resolution, 'history_resolution': resolution}
+                if trade is not None:
+                    refined['trade'] = trade
+                return refined
+        if classification != 'UNKNOWN_NEEDS_REVIEW': return result
         reason = result.get('classification_reason')
         details = result.get('classification_details') or {}
         if details.get('chain_metadata_reason') == 'WALLET_NOT_REFERENCED' and _passive_owner_receipt(tx, owner, target):

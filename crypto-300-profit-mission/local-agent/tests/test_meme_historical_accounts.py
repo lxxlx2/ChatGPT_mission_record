@@ -2,6 +2,7 @@
 import copy
 import pytest
 from mission_agent.meme.historical_accounts import observe_token_accounts,HistoricalAccountEvidenceError
+from mission_agent.meme.wallet_pnl_evidence import wallet_movement
 from test_meme_holder_ranks import key,MINT,P
 
 OWNER=key(301);OTHER=key(302);ACCOUNT=key(600);SIG='fixture-transaction'
@@ -32,6 +33,32 @@ def test_pre_and_post_balances_preserve_transaction_owner_and_source_hash():
 
 def test_absent_post_balance_alone_does_not_prove_closure():
     assert observe(tx(post=False))[0]['closure_at_transaction_end']=='NOT_PROVEN'
+
+
+@pytest.mark.parametrize('scope,native,other_flow_group,unresolved', [
+    ('inner', '-8', None, True),
+    ('inner', '0', 2, True),
+    ('inner', '0', 1, False),
+    ('inner', '0', None, False),
+    ('outer', '-8', None, False),
+])
+def test_ambiguous_exchange_gap_requires_target_cpi_and_opposing_wallet_movement(
+    scope, native, other_flow_group, unresolved,
+):
+    value=tx()
+    value['meta']['postTokenBalances'][0]['uiTokenAmount']['amount']='15'
+    flows=[{'mint':MINT,'direction':'IN','scope':scope,'outer_index':2}]
+    if other_flow_group is not None:
+        flows.append({'mint':OTHER,'direction':'OUT','scope':'inner','outer_index':other_flow_group})
+    event={'classification':'PASSIVE_TRANSFER','evidence':{
+        'classification_evidence':{'dex_program_interaction':True,'swap_instruction_evidence':True},
+        'wallet_token_transfer_flows':flows,'fee_adjusted_SOL_delta_lamports':native,
+    }}
+    movement=wallet_movement(value,SIG,100,OWNER,MINT,0,event,{})
+    assert movement['unresolved'] is unresolved
+    assert movement['side'] is movement['quote'] is None
+    legacy=wallet_movement(value,SIG,100,OWNER,MINT,0,event,{},flag_ambiguous_passive=False)
+    assert legacy['unresolved'] is False
 
 
 def test_successful_token_close_with_zero_end_lamports_proves_only_that_transaction_end():

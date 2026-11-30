@@ -28,6 +28,7 @@ from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
 from .token_avatar import report_token_avatar
+from .pump_mayhem import MAYHEM_BUY, MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
 from .wallet_pnl import project_wallet_pnl
 from .wallet_pnl_evidence import owned_accounts, wallet_movement
 from .historical_accounts import (
@@ -64,7 +65,7 @@ SENSITIVE_EXTENSION_WORDS = (
 )
 SPECIAL_ROLES = {
     "LP", "AMM_POOL", "PROTOCOL_VAULT", "ESCROW", "VESTING", "LOCK",
-    "BURN", "CEX", "BRIDGE", "ROUTER", "PUBLIC_INFRA", "PUBLIC_PROGRAM", "MARKET_MAKER",
+    "BURN", "CEX", "BRIDGE", "ROUTER", "PUBLIC_INFRA", "PUBLIC_PROGRAM", "MARKET_MAKER", MAYHEM_VAULT_ROLE,
 }
 DEV_ROLES = {"DEV", "CREATOR", "TREASURY"}
 
@@ -718,7 +719,7 @@ class WalletClusterAnalyzer:
         history_max_pages=1,funding_max_pages=1,independent_rpc=None,read_launch_identity=False,
         adaptive_history_max_pages=1,adaptive_funding_max_pages=1,exhaust_history=False,
         query_scope="full",focus_owner=None,wallet_base=None,opening_base=None,read_launch_flow=False,
-        source_end_holder_page_size=None,collect_wallet_pnl=False,wallet_pnl_version=2,
+        source_end_holder_page_size=None,collect_wallet_pnl=False,wallet_pnl_version=3,
     ):
         if query_scope not in ("full", "overview", "wallet", "opening"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
@@ -921,7 +922,8 @@ class WalletClusterAnalyzer:
             return
         try:
             move = wallet_movement(tx, signature, slot, holder.owner, self.mint,
-                                   self._history_decimals, classified, trade)
+                                   self._history_decimals, classified, trade,
+                                   flag_ambiguous_passive=self._wallet_pnl_version >= 3)
         except HistoricalAccountEvidenceError:
             self._wallet_invalid_movements.add(signature)
             return
@@ -1166,6 +1168,7 @@ class WalletClusterAnalyzer:
         return (token_cfg.get("addresses") or {}).get(address) or (self.registry.get("addresses") or {}).get(address)
 
     def _role(self,address,account_info):
+        if address==MAYHEM_SOL_VAULT:return MAYHEM_VAULT_ROLE,MAYHEM_VAULT_ROLE_SOURCE
         explicit=self._entry(address)
         if explicit:return explicit.get("role","UNRESOLVED"),explicit.get("source","LOCAL_REGISTRY")
         launch=getattr(self,"_launch_roles",{}).get(address)
@@ -1767,6 +1770,7 @@ class WalletClusterAnalyzer:
                     c=resolve_history_classification(
                         c,sig,tx,holder.owner,self.mint,
                         include_native_sells=self._wallet_movements is not None and self._wallet_pnl_version >= 2,
+                        include_program_wallets=self._wallet_movements is not None and self._wallet_pnl_version >= 3,
                     )
                     if c.get('history_resolution'):
                         self._history_classification_resolutions[(holder.owner,sig)]=resolution_record(c,sig,tx,holder.owner,self.mint)
@@ -1821,7 +1825,8 @@ class WalletClusterAnalyzer:
         if (type(slot) is not int or slot <= 0 or tx.get("slot") != slot
                 or tx.get("transaction", {}).get("signatures", [])[:1] != [signature]
                 or not isinstance(meta, dict) or meta.get("err", False) is not None
-                or owner not in _signers(tx)):
+                or (owner not in _signers(tx)
+                    and (owner != MAYHEM_SOL_VAULT or event.get("history_resolution") != MAYHEM_BUY))):
             return
 
         evidence = []
@@ -2168,6 +2173,17 @@ class WalletClusterAnalyzer:
         holders=[Holder(r["token_account"],r["owner"],int(r["raw"]),decimals,r.get("role","UNRESOLVED"),
                         r.get("role_source","BOUND_REPORT"),r.get("account_program"))
                  for r in base.get("holders") or []]
+        for holder in holders:
+            if holder.owner == MAYHEM_SOL_VAULT:
+                holder.role, holder.role_source = MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
+        rankings=evidence["holder_rankings"]
+        ranked_owners=rankings.get("owners") or []
+        for row in ranked_owners:
+            if row["owner"] == MAYHEM_SOL_VAULT and row.get("role") != MAYHEM_VAULT_ROLE:
+                row.update(role=MAYHEM_VAULT_ROLE,role_source=MAYHEM_VAULT_ROLE_SOURCE)
+                if rankings.get("normalization_complete") is True:
+                    ordinary=[int(owner["raw"]) for owner in ranked_owners if owner["role"] not in SPECIAL_ROLES]
+                    rankings["metrics"]["GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"]=self._pct(sum(ordinary[:10]),supply)
         self._top_accounts_requested=coverage.get("top_accounts_requested",len(holders))
         token_profile=evidence["token_profile"]
         self._expected_mint_program=token_profile.get("program_id") if token_profile.get("status")=="OK" else None
@@ -2214,6 +2230,9 @@ class WalletClusterAnalyzer:
         flow,quick_check=self._opening_overview(launch,holder_rankings,pool_roles,supply)
         self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
         report=deepcopy(base)
+        for row in report.get("holders") or []:
+            if row["owner"] == MAYHEM_SOL_VAULT:
+                row.update(role=MAYHEM_VAULT_ROLE,role_source=MAYHEM_VAULT_ROLE_SOURCE)
         for key in ("ca_job_id","collection_checkpoint","completed_at","analysis_completeness"):
             report.pop(key,None)
         coverage=report["coverage"]
@@ -2327,7 +2346,8 @@ class WalletClusterAnalyzer:
                 owner_holder.setdefault(h.owner,h)
                 owner_balance[h.owner]+=h.raw
                 owner_roles[h.owner].add(h.role)
-            history_roles=DEV_ROLES | {"ORDINARY","UNRESOLVED","PROGRAM_OWNED_UNRESOLVED","TOKEN_ACCOUNT_OWNER_UNRESOLVED"}
+            history_roles=DEV_ROLES | {"ORDINARY","UNRESOLVED","PROGRAM_OWNED_UNRESOLVED",
+                                      "TOKEN_ACCOUNT_OWNER_UNRESOLVED",MAYHEM_VAULT_ROLE}
             for owner,raw in owner_balance.items():
                 pct=Decimal(raw)*100/Decimal(supply) if supply else Decimal(0)
                 if pct>=self.material_pct and owner_roles[owner] & history_roles:

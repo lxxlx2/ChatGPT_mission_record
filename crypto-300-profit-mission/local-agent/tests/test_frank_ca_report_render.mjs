@@ -1834,7 +1834,7 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   const panel=h.element('cluster-quick-check');
   const summary={first_buyers:{count:31},snipers:{count:0}};
   const report={
-    ...fixture, holders:Array.from({length:12}), metrics:{KNOWN_EX_LP_TOP10_PCT:'35.8325'},
+    ...fixture, supply_raw:'1000000', holders:[{owner:'7'.repeat(32),raw:'358325',role:'ORDINARY'}],
     coverage:{gaps:[]}, assessment:{chain_permission_status:'PASS'},
     launch_flow:{status:'OK',summary},
   };
@@ -1856,4 +1856,64 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',
     create:{create_instruction_observed:true},buyers:buyers.slice(1)}});
   assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>无数据<\/dd>/);
+});
+
+test('Mayhem vault identification and the adjusted headline share use the same clickable holder projection',async()=>{
+  const h=harness();
+  const vault='BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s';
+  const pool='3'.repeat(32);
+  const wallet='4'.repeat(32);
+  const zero='5'.repeat(32);
+  const row=(owner,raw,role='ORDINARY')=>({owner,raw:String(raw),role});
+  const base={...fixture,supply_raw:'1000',ca_job_id:jobId,query_scope:'overview',decimals:0};
+  const panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
+  const clickTop=()=>h.element('cluster-result').listeners.get('click')({
+    target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+  });
+  const render=report=>h.context.renderClusterReport(report);
+  h.context.renderClusterPreview({mint,query_scope:'overview',preview:{
+    adjusted_top10_pct:'99.8765',quick_check:{top10_ex_pool_program_pct:'98.7654'},
+  }});
+  assert.doesNotMatch(h.element('cluster-preview').innerHTML,/99\.88%|98\.77%/);
+  for (const markedVault of [row(vault,500),row('6'.repeat(32),500,'PUMP_MAYHEM_VAULT')]) {
+    render({...base,holders:[markedVault,row(pool,200,'PROTOCOL_VAULT'),row(wallet,300),row(zero,0)]});
+    assert.match(body.innerHTML,/Mayhem 金库/);
+    assert.ok(body.innerHTML.includes('data-cluster-owner="'+markedVault.owner+'"'));
+    assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>30%<\/dd><small>已读样本 · 排除已识别池 · 排除 Mayhem 金库<\/small>/);
+    await clickTop();
+    assert.equal(h.element('cluster-holder-basis').textContent,'已读样本 · 排除已识别池 · 排除 Mayhem 金库');
+    assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,1);
+    assert.ok(body.innerHTML.includes('data-cluster-owner="'+wallet+'"'));
+    assert.doesNotMatch(body.innerHTML,new RegExp(markedVault.owner));
+    h.element('cluster-holder-all').listeners.get('click')();
+    assert.ok(body.innerHTML.includes('data-cluster-owner="'+markedVault.owner+'"'));
+  }
+
+  const holders=[80,60,40,30,20,10,9,8,7,6,5,5].map((raw,index)=>row('8'.repeat(31)+'123456789ABC'[index],raw));
+  const oldMetric='69.1000';
+  const ranks={status:'COMPLETE_SNAPSHOT',snapshot_slot:100,supply_slot:100,supply_raw:'1000',
+    verified_pool_authorities:[pool],metrics:{GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT:oldMetric},
+    owners:[row(vault,420),row(pool,300,'PROTOCOL_VAULT'),...holders]};
+  render({...base,holder_rankings:ranks});
+  assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>27%<\/dd><small>排除已核实池 · 排除 Mayhem 金库<\/small>/);
+  assert.equal(ranks.metrics.GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT,oldMetric);
+  await clickTop();
+  assert.equal(h.element('cluster-holder-basis').textContent,'排除已核实池 · 排除 Mayhem 金库');
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
+  assert.doesNotMatch(body.innerHTML,new RegExp(vault));
+  assert.ok(body.innerHTML.includes('data-cluster-owner="'+holders[9].owner+'"'));
+  assert.ok(!body.innerHTML.includes('data-cluster-owner="'+holders[10].owner+'"'));
+
+  render({...base,holder_rankings:{...ranks,owners:ranks.owners.slice(0,3)},
+    holders:[row(vault,420),row(pool,300,'PROTOCOL_VAULT'),row(wallet,50)]});
+  assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>5%<\/dd><small>已读样本 · 排除已识别池 · 排除 Mayhem 金库<\/small>/);
+  await clickTop();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,1);
+  assert.ok(body.innerHTML.includes('data-cluster-owner="'+wallet+'"'));
+
+  render({...base,holders:[row(vault,528),row(pool,472,'PROTOCOL_VAULT'),row(zero,0)]});
+  assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>无数据<\/dd>/);
+  await clickTop();
+  assert.match(body.innerHTML,/Mayhem 金库/);
+  assert.ok(body.innerHTML.includes('data-cluster-owner="'+vault+'"'));
 });

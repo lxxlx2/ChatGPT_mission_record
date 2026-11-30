@@ -1,6 +1,7 @@
 """Extract accounting inputs from the existing focused Solana wallet query."""
 from .historical_accounts import observe_token_accounts
 from .holder_ranks import valid_pubkey
+from .pump_mayhem import MAYHEM_BUY, MAYHEM_SELL
 from ..market.sol_usd import WSOL
 
 
@@ -44,7 +45,7 @@ def owned_accounts(result, owner, mint, program, decimals):
 def _single_quote(event, trade, mint, side):
     if (trade.get("route_intermediate_evidence_status") != "NO_INTERMEDIATE_TRANSFER_OBSERVED"
             and event.get("history_resolution") not in {"PUMP_V3_BOUND_NATIVE_BUY", "PUMP_V3_BOUND_NATIVE_SELL",
-                                                         "METEORA_DBC_BOUND_BUY"}):
+                                                         "METEORA_DBC_BOUND_BUY", MAYHEM_BUY, MAYHEM_SELL}):
         return None
     legs = trade.get("quote_legs")
     raw, decimals = _raw(trade.get("quote_amount_raw")), trade.get("quote_decimals")
@@ -58,8 +59,26 @@ def _single_quote(event, trade, mint, side):
     return quote_mint, decimals, raw
 
 
-def wallet_movement(tx, signature, slot, owner, mint, decimals, event, trade):
-    """A signed market classification is separate from its proven payment."""
+def _ambiguous_passive_exchange(event, mint, direction):
+    evidence = event.get("evidence") or {}
+    flags = evidence.get("classification_evidence") or {}
+    if not (flags.get("dex_program_interaction") and flags.get("swap_instruction_evidence")):
+        return False
+    target, quote = ("IN", "OUT") if direction == "BUY" else ("OUT", "IN")
+    flows = evidence.get("wallet_token_transfer_flows") or []
+    target_groups = {row["outer_index"] for row in flows
+                     if row["mint"] == mint and row["direction"] == target and row["scope"] == "inner"}
+    if not target_groups:
+        return False
+    if any(row["mint"] != mint and row["direction"] == quote and row["outer_index"] in target_groups
+           for row in flows):
+        return True
+    native = int(evidence.get("fee_adjusted_SOL_delta_lamports") or 0)
+    return native < 0 if direction == "BUY" else native > 0
+
+
+def wallet_movement(tx, signature, slot, owner, mint, decimals, event, trade, *, flag_ambiguous_passive=True):
+    """Track observed movements while keeping exchange and payment evidence separate."""
     observations = observe_token_accounts(tx, signature, mint, owner, decimals, expected_slot=slot)
     balances = {}
     for row in observations:
@@ -74,10 +93,13 @@ def wallet_movement(tx, signature, slot, owner, mint, decimals, event, trade):
                          and trade.get("mint") == mint and trade.get("direction") == direction
                          and trade.get("token_decimals") == decimals
                          and _raw(trade.get("token_amount_raw")) == abs(delta)) else None
+    unresolved = (direction and not side and
+                  (event.get("classification") != "PASSIVE_TRANSFER" or
+                   (flag_ambiguous_passive and _ambiguous_passive_exchange(event, mint, direction))))
     when = tx.get("blockTime")
     return {
         "signature": signature, "slot": tx["slot"], "block_time": when if type(when) is int and when > 0 else None,
         "balances": list(balances.values()), "side": side,
         "quote": _single_quote(event, trade, mint, side) if side else None,
-        "unresolved": bool(delta and not side and event.get("classification") != "PASSIVE_TRANSFER"),
+        "unresolved": bool(unresolved),
     }
