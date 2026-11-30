@@ -704,6 +704,30 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytes
 
 产品结论为 `PARTIAL`，未触发本机发布。覆盖不足的 429 符合本轮允许条件，钱包真实付款漏识别是未通过项。当前 8766 仍运行 `20bba8c682357cd91d077cdeda407db115b0487c`。隔离浏览器流程回执 SHA-256 `1cd5957f5c4d49cbcca28b3d66aeae028ee0c72613131ae65ef5265d423e046c`，查询范围汇总 `ef25136870af7a8999296b7aff5ef81802a476c603a2dcce259cdae03cf678b7`，付款原件规范化 SHA-256 `4dd8df01b1a7134f00f8522138aad8d81231f93022490570897328a8abdd976e`。
 
+### 2026-11-30 非关联收币账户与 HELIDROP 单次验收
+
+固定产品源码 `ef258918ab7e373db8abf10c2380422e5ec852a1`。Pump 钱包买入允许经原交易证明归属的非 ATA 收币账户。既有账户核对前后 Owner、Mint、Token Program 与精确余额变化。交易内新建账户核对签名钱包创建、种子地址重算、开户款和正确初始化顺序。曲线金库、同指令组的代币到账及直接付款仍须分别吻合。发现冲突的换权或额外代币指令时保留未核实。 [Solana 种子建账与代币账户初始化](https://solana.com/docs/core/programs/builtin-programs) · [代币账户初始化说明](https://solana.com/docs/tokens/basics/create-token-account)
+
+AMD 用 `python3 -B` 加载只读检查点，通过正式钱包分析器依原顺序回放全部四次读取。其中一条交易原件恢复出 `342843638` lamports（`0.342843638 SOL`，`INSTRUCTION_BOUND_PAYMENT`）。开户款与链费独立，未再请求 AMD。覆盖新建和既有非 ATA、错误派生和归属、错误付款及相关协议的 149 项离线测试通过。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q \
+  tests/test_meme_history_context_classification.py tests/test_dbc_history_payment.py \
+  tests/test_frank_ca_scoped_analyzer.py tests/test_meme_source_end_history.py tests/test_meme_holder_ranks.py
+```
+
+使用同一份已存免费行情聚合快照选择未测 CA HELIDROP。Mac Chrome `158.0.8127.38` 在隔离环境只提交一次概览、一次钱包明细和一次完整尽调。执行 `node live.cjs <固定检出> <隔离状态> <SHA>`，随后用 `python3 -B audit.py <固定检出> <SHA>` 与 `python3 -B check_scope.py <固定检出> <验收根>` 保存范围和时长。
+
+| 任务 | Chrome 点击到报告 | 链上 RPC 尝试 | 实际结果 |
+| --- | ---: | ---: | --- |
+| 概览 | 7.336 秒 | 6 | 正常返回，无历史读取。 |
+| 钱包明细 | 2.491 秒 | 3 | 页面展示 `0.001187146 SOL` 钱包净支出和原交易链接。金额按同签名原件复算，一个账户窗口到来源空页。 |
+| 完整尽调 | 137.614 秒 | 145 | 19 个本币账户历史窗口均到来源空页，Pump 开盘证据仍部分覆盖。 |
+
+标准 `getProgramAccounts` 在 **1.735 秒**后最终返回 HTTP 429，Chrome 显示「来源限流，未取得完整持有人排名」。未触发本地页数上限，未以已读范围代替全量排名。HELIDROP 验证现有钱包净支出显示和实际链接，修复的非 ATA 直接付款路径由 AMD 原件回放验证。隔离 Chrome 页面错误为零。验收回执 SHA-256 `4737f56f55f882f8c6c06a518a8bd617a5e7f1b6bf23079c0921752f61c10306`，范围记录 `5b037d0dbc2d41e34d55c907c3a3ac559841cf3ad477da6dc2a4b05673c01b8a`。
+
+本机发布 `INSTALLED_PASS`，实源全量持有人覆盖 `PARTIAL`。发布器 `release.py --source-sha ef258918ab7e373db8abf10c2380422e5ec852a1 --trial <HELIDROP 验收目录>` 完成预检，再加 `--install` 切换原端口 8766。核对监听与运行源码、3 项静态资源、15 份原报告和 16 个原检查点。安装后 Mac Chrome 实际读取 3 笔近期买入、完整历史 34 笔。Scanner 仍为 `27352a1825e0ca0439bbd92523629ec648a99e78`，无积压。截至 15:01（Asia/Bangkok）未观察到自然新买入。发布器 SHA-256 `2206bd20bf8c8c939f76b4dff265ffbd527bf31f6516716913b98da02c9f9265`，安装回执 `fa629413cbe022f4b4d8dfb35790adbeae2f3a87ff6f3839aadceaa2c74b4477`。
+
 ### 2026-11-30 区分来源限流与空页
 
 验收基线 `ce9042371791c51f819abd9641c6b22392723066`；候选源码 `7ca81625e673399281eb4460f962ddc5d0bbcecd`。历史签名窗口或全 Mint 排名读取以已确认的 `HTTP_429` 或 `RPC_RATE_LIMITED` 结束时，报告注明来源限流。来源错误仍保持未完成，保留已核实的签名数和页尾游标；不标成来源空页、不补全排名、不自动增加请求。普通超时及非标准错误仍按现有规则显示，不暴露服务地址或错误正文。
