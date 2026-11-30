@@ -56,6 +56,14 @@ class BusinessHealth(unittest.TestCase):
             return {'ok':True,'state':'OPEN','height':1001,'deadline':900,'zero_output':True}
         health.observe(self.c,folder=self.folder,clock=lambda:5000,call=call)
         self.assertEqual(self.count(),1)
+    def test_funded_idle_alert_once(self):
+        self.f.unlink()
+        cycle.put(self.c,'wallet_free_flop','9')
+        self.assertEqual(self.observe(1000,None),'UNVERIFIED')
+        self.assertEqual(self.observe(4599,None),'UNVERIFIED')
+        self.assertEqual(self.observe(4600,None),'SCORING_IDLE')
+        self.assertEqual(self.observe(9000,None),'SCORING_IDLE')
+        self.assertEqual(self.count(),1)
     def test_superseded_read_is_silent(self):
         def call(*a):
             self.j['state']='REFUNDED';self.save()

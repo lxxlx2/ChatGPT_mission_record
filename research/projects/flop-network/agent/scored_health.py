@@ -70,16 +70,33 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if latest and latest[2]['state']=='PRECHECK_FAILED':
             x=latest[2]
             alert(c,identity,'MINER_PREFLIGHT_FAILED','矿工预检失败；未提交本次付款。原因：'+str(x.get('reason','UNVERIFIED'))[:100])
-            return status('PRECHECK_FAILED')
+            if stamp-latest[0]<2400:return status('PRECHECK_FAILED')
         if latest and latest[2]['state']=='REFUNDED':
-            return status('REFUNDED','退款已由执行器核验；等待后续流程。')
+            if stamp-latest[0]<2400:return status('REFUNDED','退款已由执行器核验；等待后续流程。')
         if latest and latest[2]['state']=='VOUCHER_VERIFIED':
+            put(c,'scored_health_idle_since','')
             return status('VOUCHER_VERIFIED','已确认计分；正常等待下一轮领取时不发停滞告警。')
+        # A funded, enabled agent with no active or verified session must not
+        # silently remain idle forever. Use a persisted onset, not mail buckets.
+        try:funded=float(get(c,'wallet_free_flop','0'))>=0.2
+        except (ValueError,TypeError):funded=False
+        if funded:
+            since=get(c,'scored_health_idle_since')
+            try:since=float(since)
+            except (ValueError,TypeError):since=stamp;put(c,'scored_health_idle_since',stamp)
+            if stamp-since>=3600:
+                alert(c,'idle:'+str(int(since)),'SCORING_IDLE','有测试币余额，但已连续至少1小时未观察到活跃计分会话；最近执行状态：'+state)
+                return status('SCORING_IDLE')
+        else:put(c,'scored_health_idle_since','')
         return status(state)
+    put(c,'scored_health_idle_since','')
     created,f,x,blob=active[0]
     phase=x['state']
     age=max(0,stamp-created)
     progress=x.get('phase_at_epoch',created)
+    if 'phase_at_epoch' not in x and phase in ('OUTPUT_VERIFIED','SDK_RETURNED'):
+        try:progress=max(created,min(stamp,f.stat().st_mtime))
+        except OSError:progress=stamp
     try:phase_age=max(0,stamp-float(progress))
     except (ValueError,TypeError):phase_age=age
     channel=x.get('channel')
