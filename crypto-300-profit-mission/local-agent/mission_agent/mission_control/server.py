@@ -214,7 +214,7 @@ class ClusterJobManager:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meme-cluster")
         self._scope_executors = {
             scope: ThreadPoolExecutor(max_workers=1, thread_name_prefix="meme-ca-" + scope)
-            for scope in ("overview", "wallet")
+            for scope in ("overview", "wallet", "opening")
         } if parallel_ca_scopes else {}
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
@@ -342,13 +342,15 @@ class ClusterJobManager:
             raise ValueError("INVALID_CLUSTER_PRESET")
         query = {} if scope is None else {"query_scope": scope}
         scope = "full" if scope is None else scope
-        if scope not in ("full", "overview", "wallet") or (scope != "full" and preset != "standard"):
+        if scope not in ("full", "overview", "wallet", "opening") or (scope != "full" and preset != "standard"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
-        if scope == "wallet" or base_job_id is not None:
-            if scope == "overview" or (scope == "full" and owner is not None):
+        if scope in {"wallet", "opening"} or base_job_id is not None:
+            if scope == "overview" or (scope != "wallet" and owner is not None):
                 raise ValueError("INVALID_CA_BASE_SCOPE")
             saved = self._saved_job_report_with_digest(base_job_id)
-            allowed = ("overview", "full") if scope == "wallet" else ("overview",)
+            allowed = {"overview", "full", "opening"} if scope == "wallet" else {"overview", "opening"}
+            if scope == "opening":
+                allowed = {"overview"}
             if saved is None or saved[0]["mint"] != mint or saved[0].get("query_scope", "full") not in allowed:
                 raise ValueError("INVALID_CA_WALLET_BASE" if scope == "wallet" else "INVALID_CA_OVERVIEW_BASE")
             base, base_sha = saved
@@ -722,12 +724,13 @@ class ClusterJobManager:
                 narrative_client=source_client("narrative_client", opts.get("collect_narrative")),
                 collect_narrative=opts.get("collect_narrative",False),
                 read_pool_vaults=opts.get("read_pool_vaults",False),
-                audit_holder_binary=opts.get("audit_holder_binary",False),
+                audit_holder_binary=scope != "opening" and opts.get("audit_holder_binary",False),
                 read_launch_identity=opts.get("read_launch_identity",False),
                 progress_callback=lambda stage,details:self._set_progress(job_id,stage,details),
                 **({"query_scope": scope, "focus_owner": query.get("focus_owner"),
                     "wallet_base": base_report if scope == "wallet" else None,
-                    "read_launch_flow": scope == "full"}
+                    "read_launch_flow": scope == "full",
+                    **({"opening_base": base_report} if scope == "opening" else {})}
                    if query else {}),
             ).analyze()
             if query:
@@ -943,7 +946,7 @@ class ClusterJobManager:
     def _market_pool_peer(self, mint, job_id, pool):
         report = self.latest(mint, job_id=job_id)
         if (not report or report.get("ca_job_id") != job_id or report.get("mint") != mint
-                or report.get("query_scope") not in {"overview","full"}):
+                or report.get("query_scope") not in {"overview","full","opening"}):
             return None
         return report_pool(mint,report.get("token_profile") or {},report.get("market") or {},pool)
 

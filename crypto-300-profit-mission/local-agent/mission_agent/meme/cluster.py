@@ -715,19 +715,25 @@ class WalletClusterAnalyzer:
         enumerate_holder_ranks=False,independent_market_client=None,compare_market_sources=None,narrative_client=None,collect_narrative=None,read_pool_vaults=False,audit_holder_binary=False,
         history_max_pages=1,funding_max_pages=1,independent_rpc=None,read_launch_identity=False,
         adaptive_history_max_pages=1,adaptive_funding_max_pages=1,exhaust_history=False,
-        query_scope="full",focus_owner=None,wallet_base=None,read_launch_flow=False,
+        query_scope="full",focus_owner=None,wallet_base=None,opening_base=None,read_launch_flow=False,
         source_end_holder_page_size=None,
     ):
-        if query_scope not in ("full", "overview", "wallet"):
+        if query_scope not in ("full", "overview", "wallet", "opening"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
         if query_scope=="wallet":
             if not valid_pubkey(focus_owner) or not isinstance(wallet_base,dict) or wallet_base.get("mint")!=mint:
                 raise ValueError("WALLET_SCOPE_REQUIRES_BOUND_REPORT")
         elif focus_owner is not None or wallet_base is not None:
             raise ValueError("UNEXPECTED_WALLET_SCOPE_INPUT")
+        if query_scope=="opening":
+            if not isinstance(opening_base,dict) or opening_base.get("mint")!=mint or opening_base.get("query_scope")!="overview":
+                raise ValueError("OPENING_SCOPE_REQUIRES_BOUND_OVERVIEW")
+        elif opening_base is not None:
+            raise ValueError("UNEXPECTED_OPENING_SCOPE_INPUT")
         self.query_scope=query_scope
         self.focus_owner=focus_owner
         self.wallet_base=wallet_base
+        self.opening_base=opening_base
         self.mint=mint;self.rpc=rpc;self.registry=special_registry or {};self.history_per_holder=int(history_per_holder);self.deep_holders=int(deep_holders);self.funding_lookback=int(funding_lookback);self.material_pct=Decimal(material_pct)
         self.audit_holder_binary=audit_holder_binary is True
         self.independent_rpc=independent_rpc
@@ -756,6 +762,7 @@ class WalletClusterAnalyzer:
         )
         self._history_streams={};self._holder_firsts={}
         self._protocol_pool_accounts=set();self._protocol_history_owners=set()
+        self._protocol_history_exclusions=[]
         self._snapshot_slots={}
         self._top_account_context_errors=[]
         self._expected_mint_program=None
@@ -1964,9 +1971,7 @@ class WalletClusterAnalyzer:
         decimals=token_profile.get("decimals") or 0
         return supply,decimals,[],ranks,dict(deferred),dict(deferred),dict(deferred)
 
-    def _holder_snapshot(self,token_profile,market):
-        supply,decimals,holders=self.holders()
-        self._history_decimals=decimals
+    def _checked_holder_ranks(self,token_profile,supply,decimals):
         holder_rankings=self._holder_ranks(token_profile,supply,decimals)
         conflict_slots={row.get("snapshot_slot") for row in self._top_account_context_errors
                         if type(row.get("snapshot_slot")) is int}
@@ -1980,6 +1985,12 @@ class WalletClusterAnalyzer:
             binary.update(status="INCOMPLETE_EVIDENCE",reason="TOP_ACCOUNT_CONTEXT_CONFLICT",
                           full_positive_mass_reconciled=False,owner_top10_pct="UNRESOLVED")
             for row in binary.get("owners") or []:row["supply_pct"]="UNRESOLVED"
+        return holder_rankings
+
+    def _holder_snapshot(self,token_profile,market):
+        supply,decimals,holders=self.holders()
+        self._history_decimals=decimals
+        holder_rankings=self._checked_holder_ranks(token_profile,supply,decimals)
         pool_vaults=self.pool_vault_snapshot(market)
         from .pool_holder_roles import attach_pool_holder_roles
         pool_holder_roles=attach_pool_holder_roles(self.mint,holder_rankings,pool_vaults)
@@ -2038,8 +2049,7 @@ class WalletClusterAnalyzer:
             "basis":"PUMP_BONDING_CURVE_PDA_AND_CANONICAL_MINT_VAULT","pool_slot":slot,
         })
 
-    def _wallet_snapshot(self):
-        base=self.wallet_base
+    def _bound_snapshot(self,base):
         evidence=deepcopy({key:base.get(key) or {} for key in (
             "token_profile","launch_identity","market","narrative","holder_rankings",
             "pool_vaults","pool_holder_roles","special_address_roles",
@@ -2076,7 +2086,8 @@ class WalletClusterAnalyzer:
                         if r.get("owner") and r.get("scope")!="EXACT_VAULT_PERSONAL_HISTORY_ONLY")
         self._progress("LAUNCH_FLOW",parsed=0)
         flow=collect_launch_flow(self.mint,self.rpc,launch=launch,current_balances=balances,supply_raw=supply,
-                                 excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",parsed=parsed))
+                                 excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",parsed=parsed),
+                                 prefetch_page_transactions=self.query_scope!="opening")
         summary=flow.get("summary") or {}
         adjusted=(holder_rankings.get("metrics") or {}).get("GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT")
         quick_check={
@@ -2088,10 +2099,39 @@ class WalletClusterAnalyzer:
         }
         return flow,quick_check
 
+    def _opening_report(self):
+        # Read only a mint-filtered holder snapshot and its verified launch
+        # curve. Existing identity, market and narrative observations stay dated
+        # to the bound overview. No owner history discovery is needed here.
+        base=self.opening_base
+        (profile,launch,_,_,supply,decimals,holders,_,_,pool_roles,_)=self._bound_snapshot(base)
+        self._progress("HOLDERS_READY",top_accounts_resolved=len(holders),supply_raw=str(supply),decimals=decimals)
+        holder_rankings=self._checked_holder_ranks(profile,supply,decimals)
+        flow,quick_check=self._opening_overview(launch,holder_rankings,pool_roles,supply)
+        self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
+        report=deepcopy(base)
+        for key in ("ca_job_id","collection_checkpoint","completed_at","analysis_completeness"):
+            report.pop(key,None)
+        coverage=report["coverage"]
+        gaps=set(coverage.get("gaps") or ())
+        gaps.discard("HOLDER_ENUMERATION_ON_DEMAND")
+        gaps.discard("LAUNCH_FLOW_ON_DEMAND")
+        if holder_rankings.get("status")!="COMPLETE_SNAPSHOT":
+            gaps.add("HOLDER_ENUMERATION_INCOMPLETE")
+        if flow.get("status")!="OK":
+            gaps.add("LAUNCH_FLOW_INCOMPLETE")
+        coverage.update(scope="CA_OPENING_ONLY",snapshot_observed_at=base["observed_at"],gaps=sorted(gaps))
+        report["metrics"].update(holder_rankings.get("metrics") or {})
+        report.update(query_scope="opening",observed_at=time.time(),
+                      launch_flow=flow,quick_check=quick_check,holder_rankings=holder_rankings)
+        return report
+
     def analyze(self):
+        if self.query_scope=="opening":
+            return self._opening_report()
         if self.query_scope=="wallet":
             (token_profile,launch,market,narrative,supply,decimals,holders,holder_rankings,
-             pool_vaults,pool_holder_roles,special_address_roles)=self._wallet_snapshot()
+             pool_vaults,pool_holder_roles,special_address_roles)=self._bound_snapshot(self.wallet_base)
         else:
             token_profile,launch,market,narrative=self._identity_and_narrative()
             if self.query_scope=="overview":
@@ -2691,7 +2731,7 @@ def report_completeness(report:dict)->dict:
         ["Owner account metadata, dated role evidence registry and bounded multi-program pool identities"],
         "Verify pool/vault/CEX/treasury roles with dated program/account/transaction evidence.",
         ["holder_rankings.normalization_complete","holders","pool_holder_roles","special_address_roles"])
-    overview=report.get("query_scope")=="overview"
+    overview=report.get("query_scope") in {"overview","opening"}
     funding_scope=(report.get("coverage") or {}).get("funding_scope")
     scoped_funding=funding_scope in {"SELECTED_WALLET_ONLY", ACQUISITION_FUNDING_SCOPE}
     row("wallet_history","NOT_COLLECTED" if overview else "PARTIAL",

@@ -600,7 +600,7 @@ def holding_status(bought_raw, current_raw):
 
 
 def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply_raw=None,
-                        excluded_owners=(), progress=None):
+                        excluded_owners=(), progress=None, prefetch_page_transactions=True):
     """Read the verified curve's finalized history, then classify its opening.
 
     The source is read to an explicit empty page. The parse stops only once the
@@ -668,7 +668,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
 
     def transactions():
         for page in reversed(pages):
-            if getattr(rpc, "supports_transaction_batches", False):
+            if prefetch_page_transactions and getattr(rpc, "supports_transaction_batches", False):
                 signatures = [row["signature"] for row in reversed(page) if row["err"] is None]
                 rpc.prefetch_transactions(signatures, ttl=TX_TTL)
             yield from reversed(page)

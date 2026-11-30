@@ -75,6 +75,9 @@ async function run() {
     await first.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
     const full=await submit(first,first.locator('#cluster-full-query'),
       {mint:mint_a,query_scope:'full',base_job_id:overviewA.job_id});
+    await first.locator('#cluster-detail-status').getByText(/正在提交完整尽调|完整尽调进行中/).waitFor();
+    assert(await first.locator('#cluster-summary').isVisible());
+    assert(await first.locator('#cluster-full-query').isDisabled());
     const jobPath=id=>'/api/cluster-analysis?job_id='+id;
     const overviewB=await submit(second,second.locator('#cluster-submit'),{mint:mint_b,query_scope:'overview'});
     await second.locator('#cluster-full-query').waitFor({state:'visible'});

@@ -1363,6 +1363,7 @@ function clusterHideReport() {
   $('cluster-wallet-panel').hidden=true;
   clusterVisibleReport=null;
   prepareClusterTrades(null);
+  clusterDetailStatus('');
 }
 
 function clusterRememberMint(mint) {
@@ -1418,12 +1419,23 @@ function clusterRememberReport(report) {
 }
 
 function clusterScopeLabel(scope) {
-  return scope==='overview' ? '摘要' : scope==='wallet' ? '钱包明细' : '完整尽调';
+  return {overview:'摘要',opening:'开盘与持仓',wallet:'钱包明细',full:'完整尽调'}[scope] || '完整尽调';
 }
+
+function clusterDetailStatus(message) {
+  const status=$('cluster-detail-status');
+  if (status) {
+    status.textContent=message;
+    status.hidden=!message;
+  }
+}
+function clusterIsDetailScope(scope) { return scope==='full' || scope==='opening'; }
 
 function clusterRefreshDetailActions() {
   const busy=clusterSubmitting || !!clusterActiveJob;
   $('cluster-full-query').disabled=busy;
+  const opening=$('cluster-opening-query');
+  if (opening) opening.disabled=busy;
   for (const button of $('cluster-result').querySelectorAll?.('[data-cluster-owner]') || []) {
     button.disabled=busy;
   }
@@ -1985,10 +1997,16 @@ function holderRole(h) {
   return '<span class="role-pill unresolved-role">'+esc(label)+'</span>';
 }
 
+function caEvidenceAddress(value, head=8, tail=6) {
+  if (!seriesAddress(value)) return '—';
+  return '<a class="ca-evidence-address" href="https://solscan.io/account/'+
+    encodeURIComponent(value)+'" aria-label="在 Solscan 查看 '+esc(value)+'" target="_blank" rel="noreferrer">'+
+    esc(short(value,head,tail))+'</a>';
+}
+
 function ownerCell(owner) {
-  return '<div class="owner-cell"><code>' + esc(short(owner,8,6)) + '</code>' +
-    copyButton(owner,'复制') +
-    '<a class="link-btn compact" href="https://solscan.io/account/' + encodeURIComponent(owner) + '" target="_blank" rel="noreferrer">查看 ↗</a></div>';
+  if (!seriesAddress(owner)) return '—';
+  return '<span class="owner-cell">'+caEvidenceAddress(owner)+copyButton(owner,'复制')+'</span>';
 }
 
 function renderClusterGroup(group, kind) {
@@ -2065,21 +2083,31 @@ async function loadClusterNarrativeSupplement(report) {
 
 
 function renderLaunchIdentity(report) {
-  const l=report.launch_identity;
-  if (!l || l.version!==1) return '';
-  const p=l.pump||{},m=l.metadata||{};
-  const acct=a=>a?'<code>'+esc(short(a,6,5))+'</code> <a class="link-btn compact" href="https://solscan.io/account/'+encodeURIComponent(a)+'" target="_blank" rel="noreferrer">↗</a>':'未记录';
-  const checkedSlot=Number.isSafeInteger(p.slot) && p.slot>0;
-  const pump=p.status==='VERIFIED_CHAIN_STATE'
-    ? '<p>Pump.fun 发射：bonding curve '+acct(p.bonding_curve)+'（由 Mint 推导的 PDA，链上状态已核对）；'+(p.complete?'曲线完成标记为真，迁移状态尚未核实':'仍在曲线阶段')+'。</p><p>链上创建者字段：'+acct(p.creator)+'（创建者手续费接收地址，不等于实际控制人）。</p>'
-    : p.status==='NOT_PUMP_LAUNCH' && checkedSlot && p.account_present===false && p.reason==='BONDING_CURVE_ACCOUNT_ABSENT'
-      ? '<p>该槽位未找到此 Mint 的 Pump.fun bonding curve 账户。历史发射身份仍待核实。</p>'
-      : p.status==='NOT_PUMP_LAUNCH' && checkedSlot && p.account_present===true && p.reason==='BONDING_CURVE_OWNER_MISMATCH'
-        ? '<p>该槽位的同地址账户属于其他程序。历史发射身份仍待核实。</p>' : '<p>发射台身份读取未完成。</p>';
-  const meta=m.status==='VERIFIED_CHAIN_STATE'
-    ? '<p>链上元数据：'+esc((m.name||'')+' / '+(m.symbol||''))+'；元数据'+(m.is_mutable===false?'不可修改':m.is_mutable===true?'仍可被更新权限修改':'可变性未知')+'；来源 '+esc(m.source==='TOKEN_2022_TOKEN_METADATA_EXTENSION'?'Token-2022 元数据扩展':'Metaplex 元数据账户')+'。</p>'
-    : '<p>链上元数据未读取到。</p>';
-  return '<div class="trust-box"><strong>发射与创建者（链上状态）</strong>'+pump+meta+'</div>';
+  const launch=report.launch_identity;
+  if (launch?.version!==1) return '';
+  const pump=launch.pump || {}, metadata=launch.metadata || {};
+  const row=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
+  const checked=Number.isSafeInteger(pump.slot) && pump.slot>0;
+  let rows;
+  if (pump.status==='VERIFIED_CHAIN_STATE') {
+    rows=row('发射平台','Pump.fun · '+(pump.complete ? '曲线已完成，池迁移未核实' : '曲线进行中'))+
+      row('曲线地址',caEvidenceAddress(pump.bonding_curve,6,5))+
+      row('创建者手续费地址',caEvidenceAddress(pump.creator,6,5));
+  } else if (pump.status==='NOT_PUMP_LAUNCH' && checked && pump.account_present===false && pump.reason==='BONDING_CURVE_ACCOUNT_ABSENT') {
+    rows=row('Pump.fun 曲线','该槽位未找到，历史发射身份仍待核实');
+  } else if (pump.status==='NOT_PUMP_LAUNCH' && checked && pump.account_present===true && pump.reason==='BONDING_CURVE_OWNER_MISMATCH') {
+    rows=row('Pump.fun 曲线','该槽位账户属于其他程序，历史发射身份仍待核实');
+  } else {
+    rows=row('发射平台','发射台身份读取未完成');
+  }
+  if (metadata.status==='VERIFIED_CHAIN_STATE') {
+    const token=[metadata.name,metadata.symbol].filter(Boolean).join(' / ');
+    const source=metadata.source==='TOKEN_2022_TOKEN_METADATA_EXTENSION' ? 'Token-2022 扩展' : 'Metaplex';
+    const mutable=metadata.is_mutable===false?'不可修改':metadata.is_mutable===true?'可更新':'可变性未知';
+    rows+=row('链上元数据',esc([token,source,mutable].filter(Boolean).join(' · ')));
+  }
+  return '<div class="trust-box ca-launch-evidence"><strong>发射与创建者</strong>'+
+    '<dl class="ca-launch-facts">'+rows+'</dl></div>';
 }
 
 function renderPairedHolderBatches(c) {
@@ -2365,17 +2393,6 @@ function renderNarrativeSources(report,links) {
   return cards+(links || related ? '<div class="narrative-links">'+[links,related].filter(Boolean).join(' ')+'</div>' : '');
 }
 
-function renderNarrativeAttempts(report) {
-  const attempts=Array.isArray(report.narrative?.attempts) ? report.narrative.attempts : [];
-  if (!attempts.length) return '';
-  const rows=attempts.map(row=>{
-    const url=clusterPublicEvidenceUrl(row.source_url);
-    const code=/^HTTP_[0-9]{3}$/.test(row.reason || '') ? row.reason.replace('_',' ') : '';
-    return '<li>'+esc(url ? new URL(url).hostname : '来源')+'：'+
-      esc(row.status==='CLAIM_READ' ? '已读取' : code || '未取得内容')+'</li>';
-  }).join('');
-  return '<details open><summary>叙事来源读取记录</summary><ul>'+rows+'</ul></details>';
-}
 
 function renderPoolReserveModel(r) {
   const m=r.effective_reserves,t=r.target || {},q=r.quote || {};
@@ -2605,8 +2622,9 @@ function renderHistoricalAccountEvidence(report) {
     return '<tr><td>'+ownerCell(r.owner || '')+'</td><td>'+ownerCell(r.account || '')+'</td><td>'+esc(r.balance_phase==='pre'?'交易前余额':r.balance_phase==='post'?'交易后余额':'余额阶段未记录')+' '+esc(frankD2Decimal(r.raw,r.decimals))+'</td><td>'+esc(when)+' / slot '+esc(r.slot ?? '未记录')+'</td><td>'+(closed?'该交易结束时关闭':'关闭状态未证明')+'</td><td>'+signature+'</td></tr>';
   }).join('');
   const coverage=plans.map(r=>'<li>'+ownerCell(r.owner || '')+' · '+ownerCell(r.account || '')+'：'+esc(reasons[r.stop_reason] || '未核实补查状态')+'</li>').join('');
-  return '<details class="cluster-historical-accounts" open><summary>历史账户的交易证据与有限补查</summary><p>Owner 和余额只绑定所列交易的前后状态；该交易结束时关闭不能证明当前仍关闭，也不证明该 Owner 终生拥有此账户。新发现只补查一轮，账户限额与原任务硬上限共用。</p>'+retentionText+
-    (rows?'<p>最多显示20条余额证据，完整记录与响应哈希保存在报告中。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>当时 Owner</th><th>账户</th><th>余额阶段</th><th>时间 / slot</th><th>关闭证据</th><th>交易</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>本轮没有可核实的历史账户余额记录；元数据不足不等于从未持有。</p>')+
+  if (!rows && !coverage && !retention) return '<p>本轮没有可核实的历史账户余额记录。</p>';
+  return '<details class="cluster-historical-accounts" open><summary>历史账户证据</summary>'+retentionText+
+    (rows?'<p>列出最多 20 条记录。当时关闭不能证明当前仍关闭。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>当时 Owner</th><th>账户</th><th>余额阶段</th><th>时间 / slot</th><th>关闭证据</th><th>交易</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+
     (coverage?'<ul>'+coverage+'</ul>':'')+'</details>';
 }
 
@@ -2647,10 +2665,10 @@ function renderClusterHistoryWindows(coverage) {
       ' 页 / '+esc(w.signature_count ?? 0)+' 条（每页上限 '+esc(w.page_size ?? '未记录')+'）</td><td>'+esc(when)+'</td><td>'+esc(stop)+
       '</td><td>'+cursor+'</td></tr>';
   }).join('');
+  if (!rows) return '';
   return '<details class="cluster-history-windows" open><summary>历史分页与覆盖窗口</summary>'+
-    '<p>来源空页也不证明完整钱包历史；最早可见记录仍是当前地址窗口内的观察。分页游标供核对，不自动发起续采。</p>'+
-    (rows ? '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>钱包</th><th>查询地址</th><th>采集范围</th><th>页数 / 签名数</th><th>最早可见时间</th><th>停止原因</th><th>分页游标</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
-      : '<p>此报告未记录分页窗口，不能补造历史覆盖证据。</p>')+'</details>';
+    '<p>来源空页也不证明完整钱包历史。</p>'+
+    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>钱包</th><th>查询地址</th><th>采集范围</th><th>页数 / 签名数</th><th>最早可见时间</th><th>停止原因</th><th>分页游标</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
 
 function clusterExactPercent(raw,supply) {
@@ -2941,9 +2959,12 @@ function renderClusterOpeningSummary(quick,flow,identity) {
   const contract={
     PASS:'未见活动权限', RISK:'存在活动风险',
   }[q.chain_permission_status];
-  const cards=metric('前十持仓',top10 ?? sample,top10 ? '排除已核实池' : sample ? '已读样本' : '')+
-    metric('开盘买家',buyers===null ? null : buyers+' 人')+
-    metric('狙击',snipers===null ? null : snipers+' 人')+
+  const globalTop10=hasPct(q.global_top10_pct) ? pctText(q.global_top10_pct) : null;
+  const held=row=>hasPct(row?.current_pct) ? '现持有 '+pctText(row.current_pct) : '';
+  const cards=metric('前十持仓',top10 ?? globalTop10 ?? sample,
+      top10 ? '排除已核实池' : globalTop10 ? '含池' : sample ? '已读样本' : '')+
+    metric('开盘买家',buyers===null ? null : buyers+' 人',held(group.first_buyers))+
+    metric('狙击',snipers===null ? null : snipers+' 人',held(group.snipers))+
     metric('合约检查',contract);
   const devDetail=[
     hasPct(dev?.current_pct) ? '持有 '+pctText(dev.current_pct) : '',
@@ -2969,6 +2990,8 @@ function renderClusterOpening(report) {
     ? report.overview_opening : null;
   const view={...(report.quick_check || prior?.quick_check),
     top10_ex_pool_program_pct:safeTop10,
+    global_top10_pct:r.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(r) && !rankConflict
+      ? r.metrics?.GLOBAL_OWNER_TOP10_PCT : null,
     sample_top10_pct:sampleTop10,
     chain_permission_status:report.assessment?.chain_permission_status,
   };
@@ -3222,7 +3245,10 @@ function renderClusterReport(report) {
   $('cluster-result').hidden = false;
   $('cluster-preview').hidden = true;
   $('cluster-wallet-panel').hidden = true;
-  $('cluster-full-query-controls').hidden=report.query_scope!=='overview' || !/^[0-9a-f]{32}$/.test(report.ca_job_id || '');
+  $('cluster-full-query-controls').hidden=!['overview','opening'].includes(report.query_scope)
+    || !/^[0-9a-f]{32}$/.test(report.ca_job_id || '');
+  $('cluster-opening-query').hidden=report.query_scope!=='overview';
+  clusterDetailStatus('');
   prepareClusterTrades(report);
   renderClusterOpening(report);
   renderHolderRankings(report);
@@ -3408,9 +3434,9 @@ function renderClusterReport(report) {
 
   const rpcFailures=Object.values(coverage.rpc_endpoint_failures || {}).reduce((a,b)=>a+Number(b||0),0);
   const warnings = [];
-  if (coverage.special_normalization_complete !== true) warnings.push('特殊地址身份归一化尚未完成。');
-  if (coverage.eligible_owner_rank_complete !== true) warnings.push('完整持有人排名尚未核实；已解析样本排除池/Vault 后 Top10 仅代表样本，不能视为全局精确值。');
-  if (coverage.snapshot_consistent !== true) warnings.push('原始 Top20 样本与供给尚未核对到同一 slot，该样本的严格集中度保持未确认。');
+  if (coverage.special_normalization_complete !== true) warnings.push('特殊地址分类未核实完整');
+  if (coverage.eligible_owner_rank_complete !== true) warnings.push('完整持有人排名未核实，前十为样本');
+  if (coverage.snapshot_consistent !== true) warnings.push('持仓与供给未核实在同一 slot');
   const gapLabels = {
     NO_RESOLVED_HOLDERS:'没有已解析持有人', SUPPLY_UNAVAILABLE:'代币供给尚未核实',
     TOP_ACCOUNT_RESOLUTION_GAPS:'部分 Top20 账户尚未解析',
@@ -3430,10 +3456,10 @@ function renderClusterReport(report) {
   const gaps = Array.isArray(coverage.gaps) ? coverage.gaps : [];
   const gapMessages = Object.keys(gapLabels).filter(key => gaps.includes(key)).map(key => gapLabels[key]);
   if (gapMessages.length) warnings.push('尚缺证据：' + gapMessages.join('；') + '。');
-  if (unresolvedEdges.length) warnings.push('存在 ' + unresolvedEdges.length + ' 条未确认共同 funder/signer/归集关系，未升级为共同控制。');
-  if (errors.length) warnings.push('历史读取／分类缺口共 ' + errors.length + ' 条观察记录，可能含重复；分类不明不等于 RPC 失败，覆盖率不是 100%。');
-  if (rpcFailures) warnings.push('免费 RPC 共出现 ' + rpcFailures + ' 次失败/限流，系统已尝试自动降速或切换备用节点。');
-  if (market.status!=='OK') warnings.push('市场参考数据不可用：' + (market.reason || 'UNKNOWN') + '。链上 holder 结果仍可独立成立。');
+  if (unresolvedEdges.length) warnings.push(unresolvedEdges.length + ' 条钱包关联待核实');
+  if (errors.length) warnings.push('历史读取或分类缺口 ' + errors.length + ' 条');
+  if (rpcFailures) warnings.push('RPC 失败或限流 ' + rpcFailures + ' 次');
+  if (market.status!=='OK') warnings.push('市场参考数据不可用');
 
   $('cluster-coverage').innerHTML =
     '<div class="coverage-grid">' +
@@ -3453,17 +3479,17 @@ function renderClusterReport(report) {
     renderOwnerAccountHistory(coverage) +
     renderClusterHistoryWindows(coverage) +
     renderLaunchIdentity(report) +
-    renderNarrativeAttempts(report) +
-    '<div class="trust-box">' + (warnings.map(x => '<p>⚠ ' + esc(x) + '</p>').join('') || '<p class="ok-text">当前自动分析未发现覆盖率警告。</p>') + '</div>';
+    (warnings.length ? '<div class="trust-box ca-coverage-notes"><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>' : '');
 
-  $('cluster-control').innerHTML =
-    rel.map(g => renderClusterGroup(g,'relation')).join('') +
-    ctrl.map(g => renderClusterGroup(g,'control')).join('') ||
-    '<div class="empty">当前 bounded evidence 未形成确认关系组或 probable 控制集群</div>';
-
-  $('cluster-execution').innerHTML =
-    exec.map(g => renderClusterGroup(g,'execution')).join('') ||
-    '<div class="empty">当前 bounded evidence 未形成 probable 执行集群</div>';
+  const control=$('cluster-control'), execution=$('cluster-execution');
+  control.innerHTML=rel.map(g=>renderClusterGroup(g,'relation')).join('')+
+    ctrl.map(g=>renderClusterGroup(g,'control')).join('');
+  execution.innerHTML=exec.map(g=>renderClusterGroup(g,'execution')).join('');
+  const controlPanel=control.closest?.('section'), executionPanel=execution.closest?.('section');
+  if (controlPanel) controlPanel.hidden=!control.innerHTML;
+  if (executionPanel) executionPanel.hidden=!execution.innerHTML;
+  const relationships=controlPanel?.parentElement;
+  if (relationships) relationships.hidden=!control.innerHTML && !execution.innerHTML;
 
   const edges = report.edges || [];
   const grouped = {};
@@ -3673,8 +3699,8 @@ function clusterSetJob(jobId,mint,{scope,owner,baseJobId}={}) {
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
   clusterActiveJob = {id:jobId,mint};
-  if (scope==='overview' || scope==='full') clusterActiveJob.scope=scope;
-  if (scope==='full' && baseJobId) clusterActiveJob.baseJobId=baseJobId;
+  if (scope==='overview' || clusterIsDetailScope(scope)) clusterActiveJob.scope=scope;
+  if (clusterIsDetailScope(scope) && baseJobId) clusterActiveJob.baseJobId=baseJobId;
   if (scope==='wallet') Object.assign(clusterActiveJob,{scope,owner,baseJobId});
   clusterRefreshDetailActions();
   $('cluster-continuation').hidden=true;
@@ -3711,6 +3737,7 @@ async function pollClusterJob(jobId, failures=0) {
       throw new Error('CLUSTER_JOB_IDENTITY_MISMATCH');
     }
     if (job.status==='PAUSED' || (job.status==='ERROR' && job.resume_available===true)) {
+      if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询已暂停');
       clusterActiveJob.status='PAUSED';
       clusterActiveJob.resumeAvailable=job.resume_available===true;
       $('cluster-continuation').hidden=!clusterActiveJob.resumeAvailable;
@@ -3734,6 +3761,7 @@ async function pollClusterJob(jobId, failures=0) {
       const loaded=await loadLatestCluster(mint,true,version,jobId);
       if (clusterPollVersion!==version || clusterActiveJob?.id!==jobId) return;
       if (!loaded) {
+        if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('报告读取失败');
         clusterStatus('error',clusterReportLoadError==='IDENTITY'?'已有报告属于另一任务，未展示':
           clusterReportLoadError==='RENDER'?'任务已结束，报告显示失败':'任务已结束，报告读取中断',
           clusterReportLoadError==='IDENTITY'?'最新保存报告的任务编号与本次任务不一致；原任务已保留，不会重新扫描':
@@ -3749,6 +3777,7 @@ async function pollClusterJob(jobId, failures=0) {
       return;
     }
     if (job.status==='ERROR') {
+      if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询失败，请重试');
       renderClusterPreview(job);
       clusterFinishJob();
       $('cluster-submit').disabled=false;
@@ -3761,6 +3790,9 @@ async function pollClusterJob(jobId, failures=0) {
     }
     clusterShowRecovery(false);
     $('cluster-resume-get').textContent='继续读取原任务';
+    if (clusterIsDetailScope(clusterActiveJob.scope)) {
+      clusterDetailStatus(job.status==='QUEUED' ? '排队中…' : clusterScopeLabel(clusterActiveJob.scope)+'进行中…');
+    }
     renderClusterPreview(job);
     clusterStatus('running',job.status==='QUEUED'?'排队中':'查询中',clusterProgressDetail(job));
     clusterPollTimer=setTimeout(()=>pollClusterJob(jobId,0),1200);
@@ -3777,6 +3809,7 @@ async function pollClusterJob(jobId, failures=0) {
       clusterStatus('running','任务状态读取中断，正在恢复',clusterGetErrorReason(e));
       clusterPollTimer=setTimeout(()=>pollClusterJob(jobId,failures+1),ms);
     } else {
+      if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('任务状态暂不可读');
       clusterStatus('error','任务状态暂时无法读取',clusterGetErrorReason(e)+' · 自动重试已停止');
       $('cluster-submit').disabled=false;
       $('cluster-submit').textContent='开始新的分析';
@@ -3892,6 +3925,7 @@ function clusterRestorePending() {
   try {
     const j=JSON.parse(sessionStorage.getItem(CLUSTER_PENDING_KEY)||'null');
     if (!j || !/^[0-9a-f]{32}$/.test(j.id) || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.mint)) return;
+    if (j.scope==='opening' && !/^[0-9a-f]{32}$/.test(j.baseJobId || '')) return;
     if (j.scope==='wallet' && (!/^[0-9a-f]{32}$/.test(j.baseJobId || '') || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.owner || ''))) return;
     clusterSetJob(j.id,j.mint,j);
     $('cluster-mint').value=j.mint;
@@ -3920,7 +3954,10 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
   $('cluster-submit').disabled=true;
   $('cluster-submit').textContent='分析中…';
   if (scope==='overview') clusterHideReport();
-  if (scope==='full') $('cluster-wallet-panel').hidden=true;
+  if (clusterIsDetailScope(scope)) {
+    $('cluster-wallet-panel').hidden=true;
+    clusterDetailStatus('正在提交'+clusterScopeLabel(scope)+'…');
+  }
   if (scope==='wallet') {
     $('cluster-wallet-panel').hidden=false;
     $('cluster-wallet-detail').innerHTML='<p>正在查询钱包 '+ownerCell(owner)+' 的明细…</p>';
@@ -3949,6 +3986,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     $('cluster-submit').disabled=false;
     $('cluster-submit').textContent='开始新的分析';
     if (scope==='wallet') $('cluster-wallet-detail').textContent='未能确认钱包明细任务是否提交。';
+    if (clusterIsDetailScope(scope)) clusterDetailStatus(clusterScopeLabel(scope)+'未确认提交');
     clusterStatus('error','未确认查询是否开始','请先查看已有查询');
     clusterShowRecovery(true);
   } finally {
@@ -3956,12 +3994,16 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
   }
 }
 
-$('cluster-full-query').addEventListener('click',()=>{
+function clusterStartDetail(scope) {
   const report=clusterVisibleReport;
-  if (report?.query_scope==='overview' && report.mint===$('cluster-mint').value.trim()) {
-    return clusterStartQuery({mint:report.mint,scope:'full',baseJobId:report.ca_job_id});
+  const eligible=scope==='opening' ? report?.query_scope==='overview'
+    : ['overview','opening'].includes(report?.query_scope);
+  if (eligible && report.mint===$('cluster-mint').value.trim()) {
+    return clusterStartQuery({mint:report.mint,scope,baseJobId:report.ca_job_id});
   }
-});
+}
+$('cluster-opening-query').addEventListener('click',()=>clusterStartDetail('opening'));
+$('cluster-full-query').addEventListener('click',()=>clusterStartDetail('full'));
 
 $('cluster-result').addEventListener('click',event=>{
   const owner=event.target?.closest?.('button[data-cluster-owner]')?.dataset.clusterOwner;

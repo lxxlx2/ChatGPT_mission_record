@@ -103,6 +103,91 @@ def test_full_request_reads_opening_and_all_existing_holder_evidence(monkeypatch
     assert result["coverage"]["history_scan_mode"] == "SOURCE_END"
 
 
+@pytest.mark.parametrize("rank_status", ["COMPLETE_SNAPSHOT", "UNAVAILABLE"])
+def test_opening_scope_only_reads_bound_launch_and_mint_ranks(monkeypatch, rank_status):
+    from mission_agent.meme import launch_flow
+
+    overview, _ = analyzer(monkeypatch, query_scope="overview", read_launch_identity=True)
+    overview.launch_snapshot = lambda profile: {
+        "pump": {"status": "VERIFIED_CHAIN_STATE", "creator": A, "bonding_curve": T1}
+    }
+    base = overview.analyze()
+    base["ca_job_id"] = "a" * 32
+    base["collection_checkpoint"] = {"resume_count": 3}
+    original = deepcopy(base)
+
+    opening, rpc = analyzer(monkeypatch, query_scope="opening", opening_base=base)
+    opening._holder_ranks = Mock(return_value={
+        "requested": True, "status": rank_status, "owners": [{"owner": A, "raw": "25"}],
+        "metrics": {"GLOBAL_OWNER_TOP10_PCT": "12.50"} if rank_status == "COMPLETE_SNAPSHOT" else {},
+    })
+    for method in ("_identity_and_narrative", "_prepare_owner_account_history", "_scan_owner_history",
+                   "_scan_funding", "pool_vault_snapshot", "special_role_snapshot"):
+        setattr(opening, method, Mock(side_effect=AssertionError(method)))
+
+    collect = Mock(return_value={
+        "status": "OK", "summary": {"first_buyers": {"count": 7}, "snipers": {"count": 2}},
+    })
+    monkeypatch.setattr(launch_flow, "collect_launch_flow", collect)
+    report = opening.analyze()
+
+    assert report["query_scope"] == "opening"
+    assert report["coverage"]["scope"] == "CA_OPENING_ONLY"
+    assert report["coverage"]["snapshot_observed_at"] == base["observed_at"]
+    assert report["coverage"]["history_windows"] == []
+    assert "collection_checkpoint" not in report and "ca_job_id" not in report
+    assert report["coverage"]["gaps"].count("HOLDER_ENUMERATION_INCOMPLETE") == (rank_status == "UNAVAILABLE")
+    assert report["quick_check"]["first_buyers"]["count"] == 7
+    assert report["quick_check"]["snipers"]["count"] == 2
+    assert collect.call_args.kwargs["launch"] == base["launch_identity"]
+    assert collect.call_args.kwargs["prefetch_page_transactions"] is False
+    assert (collect.call_args.kwargs["current_balances"] == {A: 25}) == (rank_status == "COMPLETE_SNAPSHOT")
+    assert report["market"] == base["market"] and report["narrative"] == base["narrative"]
+    assert base == original
+    assert rpc.requests == [] and rpc.history == []
+
+
+def test_opening_scope_requires_exact_completed_overview_and_is_saved_separately(tmp_path, monkeypatch):
+    from mission_agent.mission_control import server
+
+    class FixtureAnalyzer:
+        def __init__(self, mint, **kwargs):
+            self.mint = mint
+            self.kwargs = kwargs
+
+        def analyze(self):
+            scope = self.kwargs["query_scope"]
+            if scope == "opening":
+                base = self.kwargs["opening_base"]
+                assert base["query_scope"] == "overview" and base["mint"] == self.mint
+                assert not self.kwargs["audit_holder_binary"]
+            return {"schema_version": 2, "source": "SOLANA_FINALIZED_JSON_RPC", "mint": self.mint,
+                    "observed_at": 200, "coverage": {}, "holders": [],
+                    "metrics": {}, "assessment": {}, "token_profile": {}, "limitations": []}
+
+    monkeypatch.delenv("MISSION_EVIDENCE_EXPORT_ENABLED", raising=False)
+    monkeypatch.setattr(server, "WalletClusterAnalyzer", FixtureAnalyzer)
+    manager = server.ClusterJobManager(tmp_path, parallel_ca_scopes=True)
+    try:
+        with pytest.raises(ValueError, match="INVALID_CA_OVERVIEW_BASE"):
+            manager.submit(MINT, scope="opening")
+        overview = manager.submit(MINT, scope="overview")["job_id"]
+        manager.jobs[overview]["future"].result(timeout=5)
+        with pytest.raises(ValueError, match="INVALID_CA_OVERVIEW_BASE"):
+            manager.submit(B, scope="opening", base_job_id=overview)
+        with pytest.raises(ValueError, match="INVALID_CA_BASE_SCOPE"):
+            manager.submit(MINT, scope="opening", base_job_id=overview, owner=A)
+        opening = manager.submit(MINT, scope="opening", base_job_id=overview)["job_id"]
+        manager.jobs[opening]["future"].result(timeout=5)
+        assert manager.get(opening)["status"] == "DONE"
+        report = manager.latest(MINT, opening)
+        assert report["query_scope"] == "opening" and report["base_job_id"] == overview
+        assert manager.latest(MINT)["ca_job_id"] == overview
+        assert "opening" in manager._scope_executors
+    finally:
+        manager.shutdown()
+
+
 def test_wallet_scope_reuses_parent_and_scans_only_selected_accounts_to_source_end(monkeypatch):
     base_analyzer, _ = analyzer(monkeypatch, query_scope="full", exhaust_history=True)
     base = base_analyzer.analyze()

@@ -1635,9 +1635,22 @@ test('holder rankings only use same-slot wording for recorded equal slots',()=>{
 test('Pump complete flag does not claim a verified migration',()=>{
   const h=harness();
   const html=h.context.renderLaunchIdentity({launch_identity:{version:1,pump:{status:'VERIFIED_CHAIN_STATE',complete:true}}});
-  assert.match(html,/曲线完成标记为真/);
-  assert.match(html,/迁移状态尚未核实/);
+  assert.match(html,/曲线已完成，池迁移未核实/);
   assert.doesNotMatch(html,/已完成并迁移/);
+});
+
+test('launch evidence keeps account links on their own readable address without arrow buttons',()=>{
+  const h=harness(),curve='1'.repeat(31)+'2', creator='1'.repeat(31)+'3';
+  const report={launch_identity:{version:1,pump:{status:'VERIFIED_CHAIN_STATE',bonding_curve:curve,creator}}};
+  const html=h.context.renderLaunchIdentity(report);
+  assert.match(html,/曲线地址/);
+  assert.match(html,/创建者手续费地址/);
+  assert.ok(html.includes('href="https://solscan.io/account/'+curve+'"'));
+  assert.ok(html.includes('href="https://solscan.io/account/'+creator+'"'));
+  assert.equal((html.match(/class="ca-evidence-address"/g)||[]).length,2);
+  assert.doesNotMatch(html,/↗|link-btn/);
+  report.launch_identity.pump.creator='"><img src=x onerror=alert(1)>';
+  assert.doesNotMatch(h.context.renderLaunchIdentity(report),/<img/);
 });
 
 test('classification gaps show deduplicated contexts without calling observations RPC failures',()=>{

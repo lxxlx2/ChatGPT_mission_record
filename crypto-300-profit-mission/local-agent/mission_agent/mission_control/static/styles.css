@@ -774,7 +774,13 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   border-radius: 7px;
   box-shadow: 0 8px 22px rgb(22 39 43 / 0.12);
 }
-.workspace-history .cluster-popover-content { inset-inline: auto 0; }
+.workspace-history .cluster-popover-content {
+  inset-inline: auto 0;
+  width: min(23rem, calc(100vw - 42px));
+  padding: 5px;
+  border-radius: 9px;
+}
+#cluster-reports { display: grid; gap: 2px; }
 .cluster-history-row {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,auto));
@@ -782,7 +788,8 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   align-items: baseline;
   gap: 2px 8px;
   width: 100%;
-  padding: 8px;
+  padding: 8px 10px;
+  min-height: 42px;
   text-align: center;
   color: var(--ink);
   background: none;
@@ -793,6 +800,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 .cluster-history-row:hover, .cluster-history-row:focus-visible { background: var(--panel2); }
 .cluster-history-row strong {
   grid-column: 1 / -1;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -804,9 +812,16 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-  padding-top: 6px;
+  padding: 5px 3px 2px;
   border-top: 1px solid var(--line);
 }
+#cluster-view .cluster-history-actions .link-btn {
+  min-height: 34px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+}
+#cluster-view .cluster-history-actions .link-btn:hover { background: var(--panel2); }
 #cluster-view :is(.cluster-recovery,.cluster-status) { color: #245659; }
 #cluster-view :is(.cluster-status,.cluster-recovery,.cluster-preview) { background: #f8fbfb; border-color: var(--line); }
 #cluster-view .cluster-status.error { color: var(--red); }
@@ -921,7 +936,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .holder-table :is(th,td) { border-color: var(--line); }
 #cluster-view .holder-table th { color: var(--muted); background: #eff5f5; font-size: 13px; }
 #cluster-quick-check .owner-cell { flex-wrap: wrap; }
-#cluster-quick-check .owner-cell code {
+#cluster-quick-check .owner-cell .ca-evidence-address {
   flex-basis: 100%;
   white-space: nowrap;
   overflow: hidden;
@@ -951,7 +966,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-series-trades .holder-table :is(th,td):nth-child(-n+4),
 #cluster-series-trades .holder-table :is(th,td):last-child { white-space: nowrap; }
 #cluster-series-trades .holder-table :is(th,td):last-child { min-width: 76px; }
-#cluster-series-trades .owner-cell code { white-space: nowrap; }
+#cluster-series-trades .owner-cell .ca-evidence-address { white-space: nowrap; }
 
 @media (max-width:760px) {
   .workspace-header { padding: 0 14px; }
@@ -1005,6 +1020,28 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 
 .ca-notes { min-width: 0; }
 .ca-notes > .panel { margin-bottom: 0; }
+#cluster-view .ca-risk-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.ca-risk-bar .cluster-detail-actions { flex-wrap: wrap; gap: 6px; }
+#cluster-view .ca-risk-bar .link-btn { min-height: 34px; padding: 4px 10px; }
+#cluster-opening-query:not(:disabled) {
+  border-color: #88a9a9;
+  background: #edf7f5;
+  font-weight: 650;
+}
+#cluster-opening-query:not(:disabled):hover { background: #e1f0ed; }
+.ca-query-feedback {
+  margin: 0;
+  padding: 7px 16px;
+  color: var(--ink);
+  background: var(--panel2);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
 .ca-risk-indicators {
   display: grid;
   grid-template-columns: repeat(4,minmax(0,1fr));
@@ -1037,4 +1074,47 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 }
 @media (max-width:900px) {
   #cluster-view .conclusion-grid { grid-template-columns: minmax(0,1fr); }
+}
+
+
+#cluster-view .cluster-detail-body code { color: var(--ink); }
+#cluster-view .owner-cell { display: inline-flex; vertical-align: middle; }
+#cluster-view .ca-evidence-address {
+  color: var(--control-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 650;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+#cluster-view .ca-evidence-address:hover { color: var(--blue); }
+#cluster-view .ca-launch-evidence {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ca-launch-facts { margin: 4px 0 0; }
+.ca-launch-facts > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+.ca-launch-facts dt { color: var(--muted); }
+.ca-launch-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ca-coverage-notes ul { margin: 0; padding-inline-start: 16px; }
+#cluster-view .cluster-grid[hidden],
+#cluster-view .cluster-grid > section[hidden] { display: none; }
+#cluster-view .cluster-grid:has(> section[hidden]) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 420px) {
+  .ca-launch-facts > div {
+    grid-template-columns: 6.8rem minmax(0, 1fr);
+    column-gap: 8px;
+  }
 }

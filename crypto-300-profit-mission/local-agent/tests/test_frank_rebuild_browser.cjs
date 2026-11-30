@@ -19,6 +19,7 @@ const report = mint => ({mint, ca_job_id:jobs[mint], observed_at:t, query_scope:
     source_url:'https://example.test/translation-fixture',response_sha256:'f'.repeat(64),
     excerpt:'This public park opens at nine in the morning.'}]}:undefined,
   token_profile:{status:'OK',is_initialized:true},
+  launch_identity:{version:1,pump:{status:'VERIFIED_CHAIN_STATE',creator:peer,bonding_curve:pool}},
   token_avatar:{mint: a,url:avatarUrl,source:'DEXSCREENER_API'},
   market:{status:'OK',chain:'solana',mint,name:mint===a?'合成样本甲':'合成样本乙',
     main_pair:{pair_address:pool,base_address:mint,quote_address:peer},
@@ -142,6 +143,28 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.waitForFunction(()=>document.querySelector('#cluster-summary .ca-token-avatar img')?.naturalWidth>0);
     assert.equal(await page.locator('#cluster-series-chart').count(),0);
     assert.deepEqual(marketRequests,[]);
+    const launch=page.locator('.ca-launch-evidence');
+    const launchLinks=launch.locator('a.ca-evidence-address');
+    assert.equal(await launchLinks.count(),2);
+    assert.equal(await launch.locator('.link-btn').count(),0);
+    assert.equal(await launchLinks.first().getAttribute('href'),'https://solscan.io/account/'+pool);
+    const linkStyle=await launchLinks.first().evaluate(el=>{
+      const css=getComputedStyle(el);
+      const brightness=rgb=>rgb.match(/[0-9]+/g).slice(0,3)
+        .map((value,i)=>{
+          const channel=Number(value)/255;
+          const linear=channel<=0.04045 ? channel/12.92 : ((channel+0.055)/1.055)**2.4;
+          return linear*[0.2126,0.7152,0.0722][i];
+        }).reduce((sum,value)=>sum+value,0);
+      const text=brightness(css.color);
+      const surface=brightness(getComputedStyle(el.closest('.ca-launch-evidence')).backgroundColor);
+      const contrast=(Math.max(text,surface)+0.05)/(Math.min(text,surface)+0.05);
+      return {contrast,opacity:css.opacity,height:el.getBoundingClientRect().height};
+    });
+    assert.ok(linkStyle.contrast>=4.5);
+    assert.equal(linkStyle.opacity,'1');
+    assert.ok(linkStyle.height<28);
+    assert.equal(await page.locator('#cluster-control').evaluate(el=>el.closest('section').hidden),true);
     const historyLabel=page.locator('.workspace-history > summary');
     await historyLabel.click();
     await page.keyboard.press('Escape');

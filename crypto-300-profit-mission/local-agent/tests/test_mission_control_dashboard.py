@@ -219,7 +219,8 @@ def test_dashboard_static_contains_buys_and_cluster_tabs_and_retains_audit():
     assert 'id="cluster-market"' in html
     assert 'id="cluster-preview"' in html
     assert 'id="cluster-frank"' not in html
-    assert 'id="cluster-narrative"' in html
+    app=(Handler.static_root/"app.js").read_text()
+    assert 'id="cluster-narrative-popover"' in app and 'id="cluster-narrative"' in app
     assert 'id="review-activity-panel"' in html
     assert 'id="review-activity"' in html
     assert 'id="cluster-preset"' not in html

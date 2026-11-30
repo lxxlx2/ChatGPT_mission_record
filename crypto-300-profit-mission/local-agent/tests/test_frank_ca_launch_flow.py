@@ -489,6 +489,25 @@ def test_transient_owner_ambiguous_lifecycle_preserves_coverage_gap(mismatch):
     assert result["dev"]["verified_sell"] is None
 
 
+def test_scoped_opening_reads_no_later_transaction_bodies_or_page_prefetch(monkeypatch):
+    monkeypatch.setattr(launch_flow, "MAX_BUYERS", 2)
+    txs = fixture([("create", 100, "create", DEV, 0), ("a", 101, "buy", "A", 2),
+                   ("b", 102, "buy", "B", 4), ("later", 200, "buy", "C", 3)])
+
+    class BatchReplay(Replay):
+        supports_transaction_batches = True
+
+        def prefetch_transactions(self, *args, **kwargs):
+            pytest.fail("targeted period must not prefetch unrelated transaction bodies")
+
+    rpc = BatchReplay(txs)
+    result = collect_launch_flow(MINT, rpc, launch=LAUNCH, prefetch_page_transactions=False)
+    assert result["status"] == "OK"
+    assert result["summary"]["first_buyers"]["count"] == 2
+    assert result["summary"]["snipers"]["count"] == 2
+    assert rpc.tx_reads == ["create", "a", "b"]
+
+
 def test_raw_malformed_full_page_cannot_be_an_oldest_page():
     page = [{"signature": f"sig-{i}", "slot": 2000 - i, "err": None} for i in range(1000)]
     page[10].pop("signature")
