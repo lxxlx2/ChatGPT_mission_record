@@ -875,3 +875,22 @@ node --test --test-name-pattern='buy USD refresh|CA market refresh preserves|exp
 ```
 
 隔离 Chrome 回执 SHA-256 `b8efb892e72acdc29557c7c4e3e785471f9b9c924045ab6e46eaf30289b81779`。实际本机安装回执 SHA-256 `2c932ec0760febd1dd0c0a7a96dbb394e0aadc7a0e6858ed7911b8f7eca70cbc`。
+
+### 2026-11-30 日常版式与两位有效数字
+
+旧版本 `bd132a4c514b05ed34837f61a26cca65c0d6c09b` 的买入单价测试以三位有效数字为预期，CA 参考价、逐笔成交、K 线明细各用不同的格式。旧版 1200 像素宽时，末个行情指标折到第二排，390 像素宽时填充内容的 K 线起点在 1053 像素。固定修复 `09375dd3537fa18dbf7780bb67134a646fd47017` 统一单价格式，并把币名、CA、市场数字和走势图按阅读层次排列。桌面保留叙事侧栏，窄屏 K 线先于叙事。报告入口保持折叠。布局和格式均写入现行需求及设计。
+
+- **同一组内容的隔离视觉对照。** Mac Chrome 158.0.8127.38 下检查 1440、1200、390、360 像素宽的 CA 空页、带内容的结果页和买入记录。390 像素时图表起点从 1053 移到 550 像素，1200 像素时从 538 移到 357 像素。无整页横向溢出，展开 K 线表可用 Tab 聚焦及方向键滚动，地址正文对比度为 15.45∶1。周期切换和成交方向筛选通过，空分页控件能隐藏。
+- **价格与行为。** 参考价、逐笔成交、K 线坐标、提示和数据表以及买入价都以两位有效数字呈现。样例 `0.008319757381390525` 显示 `0.0083`，极小价显示 `1.2E-8`，总花费显示到美分，继续保存原始精度。仓库已有 Chrome 流程的 320、390 像素下键盘和移动端操作也通过。隔离阶段真实请求和页面错误均为零。
+- **本机回读。** 已安装至现有 `127.0.0.1:8766`。实际提供的 HTML、JS、CSS 摘要与上述 Chrome 验收版本相同。保留 16 份报告及 17 个检查点，Scanner 版本及公共备用关闭状态保持。实际 Chrome 被动回读通过，本机原标签页已打开 CA 查询。
+
+执行命令如下。Python 69 项通过，浏览器专用测试由 Node Chrome 入口运行。Node 单元和集成回归 238 项通过。
+
+```sh
+node --test tests/test_frank_ca_report_render.mjs tests/test_frank_ca_get_resume.mjs
+FRANK_PLAYWRIGHT_MODULE="$LOCAL_PLAYWRIGHT" node tests/test_frank_rebuild_browser.cjs
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -p no:cacheprovider -q \
+  tests/test_mission_control_dashboard.py tests/test_frank_rebuild_buys.py -k 'not browser_default_entry'
+```
+
+Chrome 视觉对照回执 SHA-256 `a7734af6f6940be858d311b99988add37c3c866c8957c262e4ff4a055b8afb78`，本机安装回执 SHA-256 `20ff3afdc3e51525ae292cc600be27d3a3bb78c83ed9a4b8882f0c3512fec560`。
