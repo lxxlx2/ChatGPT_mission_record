@@ -627,3 +627,16 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
   python -B -m scripts.accept_frank_rebuild --source-sha 521fabb276a6fda8a22db03c745ed5556dcdfb88 --chrome --allow-partial
 ```
+
+### 2026-11-30 复用完整尽调中已核实的持有人余额
+
+基线 `f12e1a017e9c19b1d36b5443df15c54904f5d0e3`。池身份发现后，如需单独计算持有人角色，复用同次查询内已核实的余额。证据必须绑定当前 Mint、枚举槽位及响应摘要，并达到本阶段所需槽位。证据缺失、校验失败或槽位不足时，保留一次必要的余额读取。池候选数量、持有人范围、各项显示口径和证据槽位记录保持。来源分页仍按实际页尾推进，来源空页才关闭窗口。
+
+在隔离 Mac 工作树运行以下测试，228 项通过。已有余额证据满足要求时，池发现后没有再次请求余额。池槽位更新且旧证据较早时，只补一次余额；池角色扣减仍要求证据同槽。未发起真实 CA 查询，暂无新版本实源耗时。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q \
+  tests/test_meme_source_end_history.py tests/test_meme_transaction_batch.py \
+  tests/test_meme_special_roles.py tests/test_meme_holder_binary.py tests/test_meme_pool_holder_roles.py \
+  tests/test_frank_ca_scoped_analyzer.py tests/test_mission_control_dashboard.py
+```

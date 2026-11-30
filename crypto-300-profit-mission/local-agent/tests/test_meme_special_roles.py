@@ -169,6 +169,7 @@ def test_multi_pool_budget_exception_is_terminal_and_never_published_as_partial_
 
 def test_all_indexer_candidates_are_checked_in_rpc_batches():
     target,source,_,_,_=inputs();hints=[{'pair_address':key(3000+i),'base_address':target,'quote_address':QUOTE} for i in range(12)]
+    source.pop('raw_balance_check')
     seen=[]
     class Unsupported:
         def call(self,method,params,ttl=0):
@@ -180,7 +181,7 @@ def test_all_indexer_candidates_are_checked_in_rpc_batches():
     assert len(out['pools'])==12 and all(p['reason']=='UNSUPPORTED_POOL_PROGRAM' for p in out['pools'])
 
 
-@pytest.mark.parametrize("holder_slot",[102,103])
+@pytest.mark.parametrize("holder_slot",[101,102,103])
 def test_large_discovery_preserves_all_pools_and_only_uses_same_slot_for_exclusions(holder_slot):
     target,source,_,holder_rpc,pool_rpc=inputs(holder_slot=holder_slot)
     hints=[{'pair_address':POOL,'base_address':target,'quote_address':QUOTE}]
@@ -197,16 +198,19 @@ def test_large_discovery_preserves_all_pools_and_only_uses_same_slot_for_exclusi
             addresses=params[0]
             calls.append(len(addresses))
             if addresses[0]==target:
-                return holder_rpc.call(method,params,ttl=ttl)
+                assert params[1]['minContextSlot']==102
+                return {**holder_rpc.call(method,params,ttl=ttl),'context':{'slot':102}}
             return {'context':{'slot':102},'value':[pool_accounts[address] for address in addresses]}
 
     out=collect_special_roles(target,source,{**market(),'pool_candidates':hints},FixtureRPC())
-    assert calls==[100,5,1+len(source['accounts'])]
+    expected_holder_reads=[1+len(source['accounts'])] if holder_slot==101 else []
+    assert calls==[100,5,*expected_holder_reads]
     assert len(out['pools'])==out['candidate_count']==105
     assert out['audit_path']=='HOLDER_AND_POOL_DISCOVERY_BATCHES'
     assert out['not_selected_pool_hints']==0
-    assert out['rankings']['metrics']['known_ex_lp']['deducted_raw']==('600' if holder_slot==102 else '0')
-    assert all(p['status']==('POOL_IDENTITY_BOUND' if holder_slot==102 else 'DISCOVERED') for p in out['pools'])
+    assert out['balance_check']['snapshot_slot']==max(holder_slot,102)
+    assert out['rankings']['metrics']['known_ex_lp']['deducted_raw']==('600' if holder_slot<=102 else '0')
+    assert all(p['status']==('POOL_IDENTITY_BOUND' if holder_slot<=102 else 'DISCOVERED') for p in out['pools'])
 
 
 def test_failed_discovery_batch_preserves_later_candidates():

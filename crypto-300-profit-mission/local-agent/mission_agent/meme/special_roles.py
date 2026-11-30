@@ -209,12 +209,18 @@ def collect_special_roles(mint,source,market,rpc,registry=None):
         # Pool discovery is optional role evidence, not a prerequisite for
         # dated account attribution. Never treat a missing pool as ordinary.
         lower=max(slot if type(slot) is int and slot>0 else 0,out.get('discovery_slot',0))
-        class HolderRPC:
-            def call(self,method,params,ttl=0):
-                addresses,cfg=params;cfg={**cfg,'minContextSlot':max(cfg.get('minContextSlot',0),lower)}
-                result=rpc.call(method,[addresses,cfg],ttl=ttl)
-                return result
-        check=collect_holder_binary_check(mint,source,HolderRPC())
+        check=source.get('raw_balance_check')
+        # The ordinary holder read can satisfy this fallback at its original
+        # slot. A newer pool read still needs matched holder evidence.
+        if not (verified_holder_mass(check,mint) and hash_ok(sha)
+                and check.get('enumeration_slot')==slot
+                and check.get('enumeration_response_sha256')==sha
+                and check['snapshot_slot']>=lower):
+            class HolderRPC:
+                def call(self,method,params,ttl=0):
+                    addresses,cfg=params;cfg={**cfg,'minContextSlot':max(cfg.get('minContextSlot',0),lower)}
+                    return rpc.call(method,[addresses,cfg],ttl=ttl)
+            check=collect_holder_binary_check(mint,source,HolderRPC())
         holder_slot=check.get('snapshot_slot')
         if type(holder_slot) is int and holder_slot<lower:
             check.update(status='UNAVAILABLE',reason='HOLDER_CONTEXT_BEFORE_DISCOVERY',full_positive_mass_reconciled=False)
