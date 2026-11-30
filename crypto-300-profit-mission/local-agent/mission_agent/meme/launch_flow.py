@@ -21,6 +21,7 @@ TOKEN_PROGRAMS = {
 }
 SYSTEM_PROGRAM = "11111111111111111111111111111111"
 PUMP_V3_ACTIONS = {"buy_v3": "BUY", "buy_exact_quote_in_v3": "BUY", "sell_v3": "SELL"}
+PUMP_V3_TRAILING_BYTES = {"buy_v3": (0,), "buy_exact_quote_in_v3": (0, 1)}
 PUMP_ACTIONS = {
     hashlib.sha256(f"global:{name}".encode()).digest()[:8]: action
     for action, names in {
@@ -229,7 +230,8 @@ def _v3_bound_transfer(ix, action, children, names, token_owners, signers, mint,
     """Bind the declared Pump V3 wallet and token accounts to its immediate CPI."""
     accounts = ix["accounts"]
     data = _instruction_data(ix.get("data"))
-    if (not data or (len(data) != 24 and not (action == "buy_v3" and len(data) == 25 and data[24] == 0))
+    extended = data is not None and len(data) == 25 and data[24] in PUMP_V3_TRAILING_BYTES.get(action, ())
+    if (not data or (len(data) != 24 and not extended)
             or len(accounts) != 17 or accounts[1] != mint or accounts[5] != curve
             or not valid_pubkey(accounts[2]) or accounts[2] == mint or accounts[2] not in names
             or accounts[3] not in TOKEN_PROGRAMS or accounts[4] not in TOKEN_PROGRAMS

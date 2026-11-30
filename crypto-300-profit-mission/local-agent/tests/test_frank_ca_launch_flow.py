@@ -142,7 +142,9 @@ def v3_transaction(name, *, tail=b"", nested=False, create=False):
 
 @pytest.mark.parametrize("name, tail, nested, direction", [
     ("buy_v3", b"", False, "BUY"), ("buy_v3", b"\0", False, "BUY"),
-    ("buy_exact_quote_in_v3", b"", False, "BUY"), ("sell_v3", b"", True, "SELL"),
+    ("buy_exact_quote_in_v3", b"", False, "BUY"),
+    ("buy_exact_quote_in_v3", b"\0", True, "BUY"), ("buy_exact_quote_in_v3", b"\1", True, "BUY"),
+    ("sell_v3", b"", True, "SELL"),
 ])
 def test_pump_v3_attributes_the_exact_signer_and_direct_cpi(name, tail, nested, direction):
     tx, _, _ = v3_transaction(name, tail=tail, nested=nested)
@@ -159,6 +161,13 @@ def test_launch_creation_with_v3_buy_keeps_both_actions():
     assert result["create"]["signature"] == "v3"
     buyer, = result["buyers"]
     assert (buyer["owner"], buyer["first_signature"], buyer["bought_raw"]) == (V3_WALLET, "v3", "50")
+
+
+@pytest.mark.parametrize("tail", [b"\2", b"\0\1"])
+def test_buy_exact_quote_in_v3_rejects_unobserved_extensions(tail):
+    tx, _, _ = v3_transaction("buy_exact_quote_in_v3", tail=tail, nested=True)
+    with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
+        launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE)
 
 
 @pytest.mark.parametrize("mismatch", [
