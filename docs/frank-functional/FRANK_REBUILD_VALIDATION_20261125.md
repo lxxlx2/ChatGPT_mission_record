@@ -854,3 +854,24 @@ FRANK_PLAYWRIGHT_MODULE="$LOCAL_PLAYWRIGHT" node "$CHROME_STAGE/accept.cjs" \
 ```
 
 最后两条命令使用 Mac 私有暂存区的归档与隔离执行器。Scanner 回放脚本 SHA-256 为 `789d1d35c6ed7bc874965ea3c205965de4761336127f85ecf0345ad3899d1dfe`。Scanner 与 Chrome 回执的 SHA-256 分别为 `9be2a7cefa56efefbca897516bf8a1de59f3c74cfac69393f40b4040b82c4478` 和 `ab5bf2e7c0fb1c315e3dde50942b326a9338be578f57729a527fb16b007c2724`。历史发件回执只用于核对当时的发件身份。隔离回放通过，实际新版 Scanner 的自然买入时延及真实收件仍待自然事件。未发送测试邮件，未写入运行账本。
+
+### 2026-11-30 日常查询行情与买入翻页
+
+规划反查以分支 `5b5dd04f66995199714d3735c2589e38730aff23` 为基线。固定并安装 Dashboard `bd132a4c514b05ed34837f61a26cca65c0d6c09b`，一并纳入已验过的美元补证并发保护 `3a5500d0d421a99508917231bfdda4cc42c60525`。现有隔离备份恢复与多候选人验证继续采用原回执。目标服务器的实际安装、续跑和回退待目标机器。已通过的历史买入回放沿用原证据。
+
+| 使用路径 | 本轮证据 |
+| --- | --- |
+| 报价侧 Mint 从概览进完整尽调 | 固定候选的真实任务管理器、检查点和报告保存路径可复现首池无目标币价的场景。修复后标准概览转完整尽调及快速完整尽调均在同一来源预算内选到第二个池，从该池读取目标 Token 的报价字段。Mac Chrome 两个视图均显示同一参考价，图表首读同一池。 |
+| 同池同行情周期的刷新 | Chrome 注入本机读取失败，保持上次图表并显示刷新失败提示。Node 另验证身份错误、换周期及旧响应迟达。 |
+| 买入记录翻页 | Chrome 两页各一条记录，在加载下一页后各自补齐正确的美元单元格。共 4 次拦截 GET。Node 验证变更筛选或离开页面后的旧响应不会回写。 |
+
+针对候选实际运行 **72 项 Python 与 7 项 Node**。Mac Chrome 158.0.8127.38 用固定静态资源和采集器输出查上述三项，无真实来源请求、额外 TCP 监听或页面错误。随后实际 `127.0.0.1:8766` 安装回读通过，使用原端口单监听，保留 15 份报告、16 个检查点，Chrome 被动读到 3 笔近期买入并通过两个主视图切换。运行环境的主 RPC 配置一致，公共备用关闭，Scanner 仍运行 `b56857b349e1da74c732563ba282b4104724933e`。截至 16:44（Asia/Bangkok），无待处理原件和模型积压，无新增自然买入。本轮未发测试邮件。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q -p no:cacheprovider \
+  tests/test_frank_ca_scoped_analyzer.py tests/test_frank_ca_market_series.py \
+  tests/test_meme_market_parity.py tests/test_frank_ca_job_rpc_budget.py
+node --test --test-name-pattern='buy USD refresh|CA market refresh preserves|explicit market panel discards|older candle pages|market refresh explicitly attempts|reversed' tests/test_frank_ca_report_render.mjs
+```
+
+隔离 Chrome 回执 SHA-256 `b8efb892e72acdc29557c7c4e3e785471f9b9c924045ab6e46eaf30289b81779`。实际本机安装回执 SHA-256 `2c932ec0760febd1dd0c0a7a96dbb394e0aadc7a0e6858ed7911b8f7eca70cbc`。
