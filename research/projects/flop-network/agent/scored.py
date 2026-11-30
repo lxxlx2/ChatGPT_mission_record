@@ -34,12 +34,33 @@ def child(script,args,timeout):
             if isinstance(v,dict) and 'ok' in v:return v
         except ValueError:pass
     return {'ok':False,'code':'NO_STRUCTURED_RESULT'}
+def record_verified(c,j,ev):
+    """Preserve earlier unscored evidence, associate scored spend with its grant."""
+    if ev.get('state')!='VOUCHER_VERIFIED' or ev.get('channel')!=j.get('channel') or not isinstance(ev.get('tx'),str) or int(ev['issued_raw'])<=0 or int(ev['spent_raw'])<=0 or int(ev['spent_raw'])>int(j['budget_raw']):
+        raise ValueError('INVALID_SCORED_EVIDENCE')
+    g=json.loads(get(c,j['grant_key'],'null'))
+    if not g or g.get('status')!='CHAIN_FINALIZED' or g.get('address')!=j['wallet'] or g.get('genesis')!=GENESIS or int(ev['block'])<=int(g['block_number']):
+        raise ValueError('SCORED_GRANT_MISMATCH')
+    aid='cycle-'+hashlib.sha256(j['grant_key'].encode()).hexdigest()[:24]
+    old=c.execute('SELECT chain_tx FROM session_attempts WHERE attempt_id=?',(aid,)).fetchone()
+    if old and old[0]!=ev['tx']:aid='scored-'+j['channel'][2:]
+    rec={'grant_key':j['grant_key'],'channel':j['channel'],'tx_hash':ev['tx'],'route':{'endpoint':j['endpoint'],'model':j['model']},'chain_evidence':{**ev,'finalized':True,'genesis':GENESIS,'wallet':j['wallet'],'miner':j['miner'],'grant_key':j['grant_key'],'block_number':ev['block'],'tx_hash':ev['tx']}}
+    c.execute("""INSERT OR IGNORE INTO session_attempts
+       (attempt_id,phase,started_utc,ended_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified,final_spent_flop,chain_tx)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",(aid,'DIRECT_CHAIN_VERIFIED',utc(),utc(),j['wallet'],GENESIS,j['miner'],str(Decimal(j['budget_raw'])/UNIT),json.dumps(rec),str(Decimal(ev['spent_raw'])/UNIT),ev['tx']))
+    c.commit()
+    row=c.execute('SELECT chain_verified,chain_tx FROM session_attempts WHERE attempt_id=?',(aid,)).fetchone()
+    if not row or row[0]!=1 or row[1]!=ev['tx']:raise ValueError('SCORED_LEDGER_CONFLICT')
+    put(c,'last_verified_session_utc',utc())
+    emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\\n交易：'+ev['tx']+'\\n最终区块：'+str(ev['block']))
+
 def run_scored(c,wallet,*,call=child):
     """One verified scored purchase per most recent finalized grant, even if refill pending."""
     def state(s):
         put(c,'scored_status',s)
         return s
-    if get(c,'scored_enabled','false')!='true':return state('SCORED_PILOT_NOT_ENABLED')
+    if get(c,'scored_enabled','false')!='true':
+        put(c,'scored_status','SCORED_PILOT_NOT_ENABLED');return None
     cli=shutil.which('flop')
     if not cli or subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip()!='0.10.5':
         return state('SCORED_CLI_VERSION_REQUIRED')
@@ -61,7 +82,7 @@ def run_scored(c,wallet,*,call=child):
         j=json.loads(p.read_text())
         if j.get('wallet')!=wallet or j.get('genesis')!=GENESIS:return state('SCORED_JOURNAL_IDENTITY_MISMATCH')
         if j.get('state')=='VOUCHER_VERIFIED':done.append(j)
-        elif j.get('state')=='REFUNDED':failed.append(j)
+        elif j.get('state') in ('REFUNDED','PRECHECK_FAILED'):failed.append(j)
         else:active.append((p,j))
     if len(active)>1:return state('SCORED_MULTIPLE_UNKNOWN')
     if active:
@@ -69,15 +90,15 @@ def run_scored(c,wallet,*,call=child):
         ev=call('scored_session.cjs',['inspect',p],90)
         if not ev.get('ok'):return state('SCORED_CHAIN_RECONCILIATION_PENDING')
         put(c,'scored_voucher_raw',ev.get('voucher_raw','UNVERIFIED'))
+        put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
         st=ev.get('state')
         if st in ('REFUNDED','VOUCHER_VERIFIED'):
+
+            if st=='VOUCHER_VERIFIED':record_verified(c,j,ev)
             j.update(state=st,evidence=ev)
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
-            if st=='VOUCHER_VERIFIED':
-                emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验',
-                    '本次 Voucher 原始单位：'+ev['issued_raw']+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
             return state('SCORED_'+st)
-        if st=='OPEN' and ev.get('zero_output') is True and int(ev['height'])>int(ev['deadline'])+16:
+        if st in ('OPEN','PENDING_ACK') and ev.get('zero_output') is True and int(ev['height'])>int(ev['deadline'])+16:
             # Existing single-channel refund tool uses the same wallet journal and
             # bounded nonce recovery; the outer runtime already holds the lock.
             journal=DATA/('recovery-'+j['channel'].lower()+'.json')
@@ -89,11 +110,13 @@ def run_scored(c,wallet,*,call=child):
         put(c,'scored_status','SCORED_GRANT_COMPLETED')
         return None
     failures=[j for j in failed if j.get('grant_key')==grant_key]
-    if len(failures)>=2:return state('SCORED_FAILURE_BUDGET_REACHED')
+    if len(failures)>=2:
+        put(c,'scored_status','SCORED_FAILURE_BUDGET_REACHED');return None
     if failures and time.time()-float(failures[-1]['created'])<600:return state('SCORED_ROUTE_COOLDOWN')
     balance=call('scored_session.cjs',['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
+    put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
     # Do not launch unless every prior manual channel is independently closed.
     # The existing CLI's list was proven to include open escrow despite reserved=0.
     try:
@@ -103,10 +126,18 @@ def run_scored(c,wallet,*,call=child):
     except (OSError,ValueError,KeyError,subprocess.SubprocessError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
     route=ROUTES[len(failures)]
     if int(balance['free_raw'])<int(route['budget_raw'])+200000000000000000:return state('SCORED_BALANCE_LOW')
-    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),prompt=PROMPTS[len(failures)],before_voucher=balance['voucher_raw'])
+    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),prompt=PROMPTS[len(failures)],before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
     p=folder/('attempt-'+str(time.time_ns())+'.json')
     with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:json.dump(j,out)
+
     put(c,'execution_mode','SCORED_SESSION_SUBMITTING')
+    put(c,'scored_submit_started_epoch',str(time.time()))
     result=call('scored_session.cjs',['run',p],2100)
-    # No new payment on a failed or missing output. Independent inspect owns verdict.
+    current=json.loads(p.read_text())
+    # Before SDK_STARTED the script cannot sign or open. A returned explicit
+    # preflight refusal can be classified; process loss stays unknown.
+    if current['state']=='PRECOMMITTED' and result.get('code') in ('PROOF_HTTP','PROOF_IDENTITY_OR_MODEL','ENDPOINT_NOT_REVIEWED','BALANCE_OR_ACTIVATION','NONCE_PENDING','EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED','KEY_PERMISSIONS','SIGNER_MISMATCH'):
+        current.update(state='PRECHECK_FAILED',reason=result['code'])
+        tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
+        return state('SCORED_PRECHECK_FAILED')
     return state('SCORED_RECONCILIATION_PENDING')

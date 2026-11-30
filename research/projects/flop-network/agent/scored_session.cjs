@@ -86,7 +86,7 @@ async function main(){
    if(type==='settled'){
     const z=fields(t.event);
     paid=raw(z.minerpaid.toString());
-    if(paid<=0n||issued<=0n||raw(c.escrow)>raw(j.budget_raw)||issued>raw(c.escrow))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
+    if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||raw(c.escrow)>raw(j.budget_raw)||issued!==raw(c.escrow))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
    }else{
     const amount=raw(t.event.data[1].toString());
     if(amount!==raw(c.escrow)||!ev.some(x=>norm(x.event.section)==='balances'&&norm(x.event.method)==='transfer'&&acct(x.event.data[1])===acct(id.address)&&raw(x.event.data[2].toString())===amount))throw Error('REFUND_TRANSFER_UNVERIFIED');
@@ -95,7 +95,13 @@ async function main(){
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   if(s.height<448897||raw(s.free)<raw(j.budget_raw)+200000000000000000n||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
-  if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString())throw Error('NONCE_PENDING');
+  if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
+  if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+  for(const cid of j.previous_channels){
+   if(!HEX.test(cid))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+   const e=await s.at.query.computeChannel.channels(cid);
+   if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+  }
   if(!/^https:\/\/(?:m7\.138-201-203-184\.sslip\.io|edge-16\.f\.tensormesh\.app)$/.test(j.endpoint))throw Error('ENDPOINT_NOT_REVIEWED');
   const proof=await fetch(j.endpoint+'/session/info-proof',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:crypto.randomBytes(32).toString('hex'),version:2}),signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('PROOF_HTTP');return r.json()});
   if(proof.ready!==true||('0x'+String(proof.genesis_hash).replace(/^0x/,'')).toLowerCase()!==GENESIS||('0x'+String(proof.account_id).replace(/^0x/,'')).toLowerCase()!==acct(j.miner).toLowerCase()||proof.model_identity?.requested_slug!==j.model||!HEX.test('0x'+String(proof.model_identity?.model_hash).replace(/^0x/,'')))throw Error('PROOF_IDENTITY_OR_MODEL');
@@ -111,7 +117,7 @@ async function main(){
    maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',
    onPrepared:async intent=>{const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
    onVerified:async receipt=>{j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}});
-  j.state='SDK_RETURNED';j.reported_tx=hex(result.settleTx||result.settlement?.txHash);save(j);
+  j.state='SDK_RETURNED';j.reported_tx=hex(result.settleTx||result.settlement?.txHash);if(typeof result.reply==='string')j.reply=result.reply.slice(0,16000);save(j);
   out({ok:true,state:j.state,channel:j.channel,reported_tx:j.reported_tx});
  }finally{await api.disconnect()}
 }

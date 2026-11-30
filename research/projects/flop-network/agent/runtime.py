@@ -673,10 +673,13 @@ def live_session_in_progress(conn, *, at=None, lock_path=None):
     # A healthy long-lived direct call can exceed the old 15-minute tick limit.
     # Do not mask a crashed scheduler: require both a fresh journal and held lock.
     if get(conn,'execution_mode') not in ('TESTNET_SESSION_SUBMITTING','SCORED_SESSION_SUBMITTING'):return False
+
     row=conn.execute("SELECT started_utc FROM session_attempts WHERE phase='RESERVED_UNKNOWN_MAY_SUBMIT' ORDER BY started_utc DESC LIMIT 1").fetchone()
-    if not row:return False
     try:
-        started=datetime.fromisoformat(row[0].replace('Z','+00:00'))
+        if get(conn,'execution_mode')=='SCORED_SESSION_SUBMITTING':
+            started=datetime.fromtimestamp(float(get(conn,'scored_submit_started_epoch')),timezone.utc)
+        elif row:started=datetime.fromisoformat(row[0].replace('Z','+00:00'))
+        else:return False
         if started.tzinfo is None:return False
         age=((at or now())-started).total_seconds()
         if not 0<=age<=2160:return False

@@ -91,8 +91,12 @@ async function main(){
   }
   if(await terminal(s))return;
   const c=s.c;
-  if(!has(c.state,'open')||c.transcriptRef!==null||raw(c.lockedComputeConsumed)!==0n)throw Error('NOT_ZERO_OUTPUT_OPEN');
+  const pending=has(c.state,'pendingAck');
+  if((!pending&&!has(c.state,'open'))||c.transcriptRef!==null||raw(c.lockedComputeConsumed)!==0n)throw Error('NOT_ZERO_OUTPUT_OPEN');
   async function expiry(snap){
+   if(has(snap.c.state,'pendingAck')){
+    const n=Number(snap.c.state.pendingAck.ackDeadline);if(!Number.isSafeInteger(n))throw Error('BAD_ACK_DEADLINE');return n;
+   }
    const at=await api.at(await api.rpc.chain.getBlockHash(snap.height));
    let opened=Number(snap.c.openedAt);
    const duration=Number(snap.c.sla.maxDuration);
@@ -127,9 +131,9 @@ async function main(){
   if(acct(pair.address)!==acct(identity.address))throw Error('SIGNER_MISMATCH');
   const latest=await snapshot();
   if(await terminal(latest))return;
-  if(!has(latest.c.state,'open')||latest.c.transcriptRef!==null||raw(latest.c.lockedComputeConsumed)!==0n||latest.height<=end)throw Error('STATE_CHANGED');
+  if(!(pending?has(latest.c.state,'pendingAck'):has(latest.c.state,'open'))||latest.c.transcriptRef!==null||raw(latest.c.lockedComputeConsumed)!==0n||latest.height<=end)throw Error('STATE_CHANGED');
   if(latest.height<=await expiry(latest)+16)throw Error('AUTHORED_EXPIRY_NOT_FINALIZED');
-  const tx=api.tx.computeChannel.timeout(cid);
+  const tx=pending?api.tx.computeChannel.expireForceOpen(cid):api.tx.computeChannel.timeout(cid);
   const finalAt=await api.at(await api.rpc.chain.getBlockHash(latest.height));
   const finalNonce=(await finalAt.query.system.account(identity.address)).nonce.toString();
   const bestNonce=(await api.query.system.account(identity.address)).nonce.toString();
