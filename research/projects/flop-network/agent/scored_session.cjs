@@ -2,6 +2,7 @@
 // SDK force session. onPrepared persists public intent before broadcast.
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {createRequire}=require('node:module');
+const {verifyRefund}=require('./scored_refund.cjs');
 const [cli,mode,filename]=process.argv.slice(2);
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
@@ -71,7 +72,7 @@ async function main(){
    }
    const bh=await api.rpc.chain.getBlockHash(lo), a=await api.at(bh), b=await api.rpc.chain.getBlock(bh);
    const events=await a.query.system.events();
-   const terminal=events.filter(x=>x.phase.isApplyExtrinsic&&norm(x.event.section)==='computechannel'&&['settled','timedoutrefunded','forceopenexpired'].includes(norm(x.event.method))&&JSON.stringify(x.event.data.toJSON()).toLowerCase().includes(j.channel.toLowerCase()));
+   const terminal=events.filter(x=>x.phase.isApplyExtrinsic&&norm(x.event.section)==='computechannel'&&['settled','timedoutrefunded','forceopenexpired'].includes(norm(x.event.method))&&String(x.event.data[0]).toLowerCase()===j.channel.toLowerCase());
    if(terminal.length!==1){out({ok:true,state:'CLOSED_UNVERIFIED',voucher_raw:s.voucher});return}
    const t=terminal[0], ix=t.phase.asApplyExtrinsic.toNumber(), ev=events.filter(x=>x.phase.isApplyExtrinsic&&x.phase.asApplyExtrinsic.toNumber()===ix);
    if(!ev.some(x=>norm(x.event.section)==='system'&&norm(x.event.method)==='extrinsicsuccess'))throw Error('TERMINAL_NOT_SUCCESS');
@@ -89,10 +90,9 @@ async function main(){
     paid=raw(z.minerpaid.toString());
     if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||raw(c.escrow)>raw(j.budget_raw)||issued!==raw(c.escrow))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
    }else{
-    const amount=raw(t.event.data[1].toString());
-    if(amount!==raw(c.escrow)||!ev.some(x=>norm(x.event.section)==='balances'&&norm(x.event.method)==='transfer'&&acct(x.event.data[1])===acct(id.address)&&raw(x.event.data[2].toString())===amount))throw Error('REFUND_TRANSFER_UNVERIFIED');
+    verifyRefund({type,terminal:t.event.data.toJSON(),events:ev.map(x=>({section:x.event.section,method:x.event.method,data:x.event.data.toJSON()})),channel:j.channel,wallet:id.address,miner:j.miner,escrow:c.escrow,budget:j.budget_raw,zeroOutput:c.transcriptRef===null&&raw(c.lockedComputeConsumed)===0n,issued,acct});
    }
-   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0'});return;
+   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   if(s.height<448897||raw(s.free)<raw(j.budget_raw)+200000000000000000n||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
