@@ -86,14 +86,18 @@ def test_resume_replays_durable_prefix_and_refetches_only_lost_volatile_suffix(t
     for s in sigs[:2]:rpc.call('getTransaction',[s,OPTIONS],ttl=TTL)
     cp.finish('ERROR');cp.close();assert len(wires)==1
     cp=JobCheckpoint(tmp_path,job,clock=lambda:1000);cp.begin(binding,budget);rpc=CheckpointRPC(cp,rpc_with(wires));schedule(rpc,sigs)
-    assert [rpc.call('getTransaction',[s,OPTIONS],ttl=TTL)['signature'] for s in sigs]==sigs
-    assert cp.replayed==2 and len(cp.entries)==4 and cp.meta['wire_used']==2 and len(wires)==2
-    assert [r['params'][0] for r in wires[-1]]==sigs[2:];rpc.assert_can_publish();cp.close()
+    assert [rpc.call('getTransaction',[s,OPTIONS],ttl=TTL)['signature'] for s in sigs[:2]]==sigs[:2]
+    assert cp.replayed==2 and len(wires)==1
+    assert [rpc.call('getTransaction',[s,OPTIONS],ttl=TTL)['signature'] for s in sigs[2:]]==sigs[2:]
+    assert len(cp.entries)==4 and cp.meta['wire_used']==3 and len(wires)==3
+    assert [r['params'][0] for r in wires[1:]]==sigs[2:];rpc.assert_can_publish();cp.close()
 
 def test_changed_replay_sequence_and_failed_reservation_cannot_start_batch_wire(tmp_path):
     wires=[];cp,_,_,_=checkpoint(tmp_path);rpc=CheckpointRPC(cp,rpc_with(wires));schedule(rpc,['s1','s2'])
     rpc.call('getTransaction',['s1',OPTIONS],ttl=TTL);cp.index=0
-    with pytest.raises(CheckpointError,match='READ_SEQUENCE_CHANGED'):schedule(rpc,['wrong','s2'])
+    schedule(rpc,['wrong','s2'])
+    with pytest.raises(CheckpointError,match='READ_SEQUENCE_CHANGED'):
+        rpc.call('getTransaction',['wrong',OPTIONS],ttl=TTL)
     assert len(wires)==1;cp.close()
     wires=[];rpc=rpc_with(wires);schedule(rpc,['s1','s2'])
     def denied(endpoint):raise CheckpointError('CA_CHECKPOINT_STORAGE_UNAVAILABLE')

@@ -1,5 +1,6 @@
 """Isolated CA job checkpoint tests. No real transport or production state."""
 from concurrent.futures import Future
+import io
 import json
 import os
 from pathlib import Path
@@ -402,6 +403,99 @@ def test_provider_cooldown_and_failed_attempt_survive_interruption(tmp_path):
     assert clock.waits == [1.5]
     assert rpc.calls == 2 and rpc.endpoint_failures['https://fixture.invalid'] == 1
     second.close()
+
+
+@pytest.mark.parametrize("batching", [False, True])
+def test_holder_prefetch_and_reader_keep_legacy_prefix_and_skip_unread_finalized_failures(tmp_path, monkeypatch, batching):
+    from mission_agent.meme.transaction_batch import OPTIONS
+
+    create_checkpoint(tmp_path, budget={'max_wire_attempts': None, 'max_elapsed_seconds': None})
+    failure = {'InstructionError': [3, {'Custom': 6001}]}
+    slots = {'legacy-failed': 10, 'legacy-success': 9, 'new-failed': 8,
+             'new-success': 7, 'unconfirmed-error': 6, 'failed-tail': 5,
+             'page2-failed': 4, 'page2-success-a': 3, 'page2-success-b': 2, 'page2-tail': 1}
+    rows = {sig: {'slot': slot, 'signature': sig, 'confirmationStatus': 'finalized', 'err': None}
+            for sig, slot in slots.items()}
+    for sig in ('legacy-failed', 'new-failed', 'unconfirmed-error', 'page2-failed', 'page2-tail'):
+        rows[sig]['err'] = failure
+    rows['unconfirmed-error']['confirmationStatus'] = 'confirmed'
+    rows['failed-tail']['err'] = {'InsufficientFundsForRent': {'account_index': 1}}
+    first_page, second_page = list(rows.values())[:6], list(rows.values())[6:]
+    address_opts = {'commitment': 'finalized', 'limit': 10}
+    ttl = 3650*86400
+
+    def tx(signature, error=None):
+        return {'slot': slots[signature], 'blockTime': slots[signature],
+                'transaction': {'signatures': [signature], 'message': {'accountKeys': []}},
+                'meta': {'err': error, 'preBalances': [], 'postBalances': [],
+                         'preTokenBalances': [], 'postTokenBalances': []}}
+
+    legacy = JobCheckpoint(tmp_path, JOB)
+    legacy.begin('fixture-binding')
+    try:
+        legacy.invoke('rpc', 'getSignaturesForAddress', [['account', address_opts]], {'ttl': 300},
+                      lambda: first_page)
+        legacy.invoke('rpc', 'getTransaction', [['legacy-failed', OPTIONS]], {'ttl': ttl},
+                      lambda: tx('legacy-failed', failure))
+        legacy.invoke('rpc', 'getTransaction', [['legacy-success', OPTIONS]], {'ttl': ttl},
+                      lambda: tx('legacy-success'))
+    finally:
+        legacy.close()
+
+    requested = []
+    batches = []
+
+    def transport(request, **_):
+        parsed = json.loads(request.data)
+        batch = isinstance(parsed, list)
+        if batch:
+            batches.append([call['params'][0] for call in parsed])
+        replies = []
+        for call in parsed if batch else [parsed]:
+            method, params = call['method'], call['params']
+            requested.append((method, params))
+            if method == 'getTransaction':
+                assert params[0] in ('new-success', 'unconfirmed-error', 'page2-success-a', 'page2-success-b')
+                result = tx(params[0])
+            else:
+                assert method == 'getSignaturesForAddress'
+                cursor = params[1]['before']
+                assert params == ['account', {**address_opts, 'before': cursor}]
+                result = {'failed-tail': second_page, 'page2-tail': []}[cursor]
+            replies.append({'jsonrpc': '2.0', 'id': call['id'], 'result': result})
+        return io.BytesIO(json.dumps(replies if batch else replies[0]).encode())
+
+    observed = []
+    def classify(signature, _tx, _owner):
+        observed.append(signature)
+        return {'classification': 'ACTIVE_TRADE', 'trade': {'mint': MINT, 'direction': 'BUY'}} if signature=='new-success' else {}
+    monkeypatch.setattr(cluster, 'classify', classify)
+
+    resumed = JobCheckpoint(tmp_path, JOB)
+    resumed.begin('fixture-binding')
+    try:
+        rpc = CheckpointRPC(resumed, cluster.SolanaReadOnlyRPC('https://fixture.invalid/v2/key',
+            fallback_endpoints=[], open_url=transport, min_interval=0,
+            transaction_batches=batching, **resumed.transport_budget()))
+        analyzer = cluster.WalletClusterAnalyzer(MINT, rpc=rpc, exhaust_history=True, source_end_holder_page_size=10)
+        holder = cluster.Holder('account', 'owner', 1, 0, 'ORDINARY', 'fixture')
+        first = analyzer._scan_holder(holder, {'account': 'owner'}, {'owner'})
+        assert first['signature'] == 'new-success'
+        assert observed == ['legacy-failed', 'legacy-success', 'new-success', 'unconfirmed-error',
+                            'page2-success-a', 'page2-success-b']
+        assert [(method, params[0]) for method, params in requested] == [
+            ('getTransaction', 'new-success'), ('getTransaction', 'unconfirmed-error'),
+            ('getSignaturesForAddress', 'account'),
+            ('getTransaction', 'page2-success-a'), ('getTransaction', 'page2-success-b'),
+            ('getSignaturesForAddress', 'account')]
+        assert batches == ([['page2-success-a', 'page2-success-b']] if batching else [])
+        assert resumed.provenance()['replayed_logical_reads'] == 3
+        coverage = analyzer.history_attempts[0]
+        assert coverage['signature_count'] == 10 and coverage['source_failed_signatures'] == 5
+        assert coverage['next_before'] == 'page2-tail' and coverage['stop_reason'] == 'PROVIDER_EMPTY_PAGE'
+        rpc.assert_can_publish()
+    finally:
+        resumed.close()
 
 
 def test_readonly_checkpoint_cannot_start_work_or_create_a_lease(tmp_path):

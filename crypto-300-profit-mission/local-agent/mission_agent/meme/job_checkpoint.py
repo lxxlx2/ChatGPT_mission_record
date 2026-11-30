@@ -458,25 +458,21 @@ class CheckpointRPC:
     def transaction_batch_stats(self):
         return dict(self.checkpoint.meta.get('transaction_batch_transport',{}))
 
-    def prefetch_transactions(self,signatures,*,ttl):
+    def replays_transaction(self,signature,*,ttl):
         from .transaction_batch import OPTIONS
-        remaining=[]
-        for offset,signature in enumerate(signatures):
-            index=self.checkpoint.index+offset
-            if index<len(self.checkpoint.entries):
-                expected={'channel':'rpc','operation':'getTransaction','args':[[signature,OPTIONS]],'kwargs':{'ttl':ttl}}
-                recorded=self.checkpoint.entries[index]['request']
-                if recorded!=expected:
-                    # Prefetch plans an entire page, even after the last launch
-                    # transaction used. Leave the cutoff block to its own call.
-                    if recorded['channel']=='rpc' and recorded['operation']=='getBlock':
-                        return
-                    self.checkpoint.fault='CA_CHECKPOINT_READ_SEQUENCE_CHANGED'
-                    raise CheckpointError(self.checkpoint.fault)
-            else:remaining.append(signature)
-        # Scheduling sends no wire. Each uncaptured read invokes transport from
-        # inside the ordinary checkpoint invocation/reservation/error boundary.
-        if remaining:self.rpc.prefetch_transactions(remaining,ttl=ttl)
+        index=self.checkpoint.index
+        if index>=len(self.checkpoint.entries):
+            return False
+        expected={'channel':'rpc','operation':'getTransaction','args':[[signature,OPTIONS]],'kwargs':{'ttl':ttl}}
+        return self.checkpoint.entries[index]['request']==expected
+
+    def prefetch_transactions(self,signatures,*,ttl):
+        # A plan can include signatures beyond an early cutoff. During replay,
+        # only actual calls consume the saved sequence; plan the next page once
+        # the prefix is exhausted.
+        if self.checkpoint.index<len(self.checkpoint.entries):
+            return
+        self.rpc.prefetch_transactions(signatures,ttl=ttl)
 
     def assert_can_publish(self):
         self.rpc.assert_can_publish()

@@ -560,8 +560,8 @@ def _is_recorded_rate_limit(exc):
     return isinstance(exc, RPCError) and str(exc) in {"HTTP_429", "RPC_RATE_LIMITED"}
 
 
-def _source_failed_funding_signature(row):
-    """Recognize finalized failure forms observed in the funding source."""
+def _source_failed_signature(row):
+    """Recognize finalized rollback in a signature page."""
     slot = row.get("slot")
     error = row.get("err")
     if row.get("confirmationStatus") != "finalized" or type(slot) is not int or slot <= 0:
@@ -1458,6 +1458,14 @@ class WalletClusterAnalyzer:
         # Each transaction-bound ownership context needs its own continuation.
         return (phase,holder.owner,address,before) if self.exhaust_history else (phase,address,before)
 
+    def _should_read_history_transaction(self,row):
+        if not _source_failed_signature(row):
+            return True
+        # Older checkpoints may already contain the failed transaction body.
+        # Replay that exact read to preserve its place in the recorded sequence.
+        replays_transaction=getattr(self.rpc,'replays_transaction',None)
+        return bool(replays_transaction and replays_transaction(row['signature'],ttl=3650*86400))
+
     def _signature_pages(self,holder,address,page_size,max_pages,phase,*,before=None):
         """Read an address window, committing the cursor only after a whole page.
 
@@ -1484,11 +1492,11 @@ class WalletClusterAnalyzer:
                    "initial_before":before,"next_before":before,"page_size":page_size,
                    "page_limit":None if exhaust else max_pages,
                    "pages":0,"page_requests":0,"signature_count":0,"duplicates_skipped":0,
+                   "source_failed_signatures":0,
                    "oldest_slot":None,"newest_slot":None,"oldest_block_time":None,"newest_block_time":None,
                    "signature_slots_complete":True,"provider_pagination_end_observed":False,
                    "history_complete":False,"stop_reason":"RUNNING",
                    "account_origin":"OWNER_FUNDING_WINDOW" if phase=="funding" else "CANONICAL_ATA_CANDIDATE" if phase=="ata_history" else "HISTORICAL_OBSERVED_OWNER" if self._historical_scan_active else "CURRENT_SELECTED_ACCOUNT"}
-            if phase=="funding":state["source_failed_signatures"]=0
             self.history_coverage[key]=state;self.history_attempts.append(state)
             cursor=before;seen={};cursors={before} if before else set()
             if exhaust:self._history_streams[key]=(state,seen,cursors)
@@ -1543,8 +1551,8 @@ class WalletClusterAnalyzer:
                     # Batch only the ordinary transaction reads the consumer will
                     # actually issue. Preserve its order and existing page cursor.
                     signatures=[row['signature'] for row in fresh
-                                if (phase!='holder' or (holder.owner,row['signature']) not in self._classified_holder_transactions)
-                                and (phase!='funding' or not _source_failed_funding_signature(row))]
+                                if not _source_failed_signature(row)
+                                and (phase!='holder' or (holder.owner,row['signature']) not in self._classified_holder_transactions)]
                     if signatures:self.rpc.prefetch_transactions(signatures,ttl=3650*86400)
                 yield from fresh
                 # Seen identities and the continuation are a single page commit.
@@ -1552,8 +1560,7 @@ class WalletClusterAnalyzer:
                 # separately deduplicated per Owner/signature by its consumer.
                 seen.update(pending);state["duplicates_skipped"]+=duplicates
                 state["signature_count"]+=len(fresh)
-                if phase=="funding":
-                    state["source_failed_signatures"]+=sum(_source_failed_funding_signature(row) for row in fresh)
+                state["source_failed_signatures"]+=sum(_source_failed_signature(row) for row in fresh)
                 state["signature_slots_complete"] &= len(known_slots)==len(fresh)
                 for field,values in (("slot",known_slots),("block_time",[row["blockTime"] for row in fresh if type(row.get("blockTime")) is int])):
                     if values:
@@ -1580,6 +1587,7 @@ class WalletClusterAnalyzer:
                   'history_complete':False}
         first=None;closure=None
         for row in self._signature_pages(candidate,address,25,2,'ata_history'):
+            if not self._should_read_history_transaction(row):continue
             sig,slot=row['signature'],row.get('slot')
             try:
                 tx=self.rpc.call("getTransaction",[sig,{"commitment":"finalized","encoding":"jsonParsed","maxSupportedTransactionVersion":1}],ttl=3650*86400)
@@ -1634,6 +1642,7 @@ class WalletClusterAnalyzer:
                 if self._reject_conflicting_transaction_context(self._classified_holder_contexts[cache_key],sig,meta.get("slot"),"holder"):continue
                 first=self._earlier_buy(first,self._classified_holder_transactions[cache_key])
                 continue
+            if not self._should_read_history_transaction(meta):continue
             try:tx=self.rpc.call("getTransaction",[sig,{"commitment":"finalized","encoding":"jsonParsed","maxSupportedTransactionVersion":1}],ttl=3650*86400)
             except RPCJobBudgetExceeded:
                 self.history_coverage[self._history_window_key(holder,holder.token_account,None,'holder')]["stop_reason"]="JOB_BUDGET"
@@ -1780,7 +1789,7 @@ class WalletClusterAnalyzer:
             sig=meta.get("signature")
             # The source already proves rollback. The row still counts toward
             # pagination coverage and may be the cursor for the next page.
-            if not sig or _source_failed_funding_signature(meta):continue
+            if not sig or _source_failed_signature(meta):continue
             try:tx=self.rpc.call("getTransaction",[sig,{"commitment":"finalized","encoding":"jsonParsed","maxSupportedTransactionVersion":1}],ttl=3650*86400)
             except RPCJobBudgetExceeded:
                 self.history_coverage[self._history_window_key(holder,holder.owner,first['signature'],'funding')]["stop_reason"]="JOB_BUDGET"
