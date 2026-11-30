@@ -10,6 +10,8 @@ import time
 import urllib.error
 import urllib.request
 
+MAX_BATCH_RESPONSE_BYTES = 1024 * 1024
+
 OPTIONS = {'commitment': 'finalized', 'encoding': 'jsonParsed', 'maxSupportedTransactionVersion': 1}
 
 
@@ -61,7 +63,14 @@ def _fetch(rpc, signatures):
     rpc._transaction_batch_stats['transaction_subrequests'] += len(signatures)
     rpc._last_wire_succeeded = False; rpc.last_wire_error_code = None
     try:
-        with rpc.open_url(request, timeout=timeout) as response: payload = json.loads(response.read())
+        # Trust the bytes actually read, not Content-Length. Reject the entire
+        # oversized envelope before decoding or populating the prefetch cache.
+        with rpc.open_url(request, timeout=timeout) as response:
+            raw = response.read(MAX_BATCH_RESPONSE_BYTES + 1)
+        rpc._check_job_deadline()
+        if len(raw) > MAX_BATCH_RESPONSE_BYTES:
+            raise ValueError('RPC_BATCH_RESPONSE_LIMIT')
+        payload = json.loads(raw)
         rpc._check_job_deadline()
         if not isinstance(payload, list) or len(payload) != len(body): raise ValueError('RPC_BATCH_ENVELOPE_INVALID')
         indexed = {}

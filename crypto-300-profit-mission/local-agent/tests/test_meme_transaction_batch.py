@@ -63,8 +63,8 @@ def test_invalid_partial_or_null_batch_never_drops_a_transaction_or_leaks_source
     assert 'SECRET' not in str(getattr(rpc,'transaction_batch_stats',{}))
     assert len(wires)>1
 
-def checkpoint(tmp_path):
-    binding={'source':'fixture'};budget={'max_wire_attempts':None,'max_elapsed_seconds':None};job={'job_id':uuid.uuid4().hex,'mint':'Mint','preset':'standard','created_at':1000}
+def checkpoint(tmp_path, max_wire_attempts=None):
+    binding={'source':'fixture'};budget={'max_wire_attempts':max_wire_attempts,'max_elapsed_seconds':None};job={'job_id':uuid.uuid4().hex,'mint':'Mint','preset':'standard','created_at':1000}
     JobCheckpoint.create(tmp_path,job,binding,budget,clock=lambda:1000)
     cp=JobCheckpoint(tmp_path,job['job_id'],clock=lambda:1000);cp.begin(binding,budget)
     return cp,binding,budget,job['job_id']
@@ -256,3 +256,83 @@ def test_holder_with_bounded_mode_or_job_budget_keeps_individual_transport(exhau
     assert rows==['0','1','2','3']
     assert len(wires)==(6 if exhaust else 5)
     assert rpc.transaction_batch_stats['http_batch_attempts']==0
+
+
+@pytest.mark.parametrize('additional_bytes', [0, 1, 8192])
+def test_batch_response_bound_before_decoding_and_durable_fallback(tmp_path, additional_bytes):
+    import io
+    from mission_agent.meme import transaction_batch
+
+    limit = transaction_batch.MAX_BATCH_RESPONSE_BYTES
+    signatures = [f'response-limit-{i}' for i in range(6)]
+    read_sizes, wires, returned_bytes = [], [], []
+    class BoundedResponse(io.BytesIO):
+        # Neither a missing nor an inaccurate advertised size can bypass the read bound.
+        headers = {'Content-Length': '1'}
+        def read(self, size=-1):
+            read_sizes.append(size)
+            result = super().read(size)
+            returned_bytes.append(len(result))
+            return result
+
+    def transport(req, timeout):
+        q = json.loads(req.data)
+        wires.append(q)
+        if isinstance(q, list):
+            rows = [{'jsonrpc': '2.0', 'id': row['id'], 'result': {'signature': row['params'][0]}}
+                    for row in reversed(q)]
+            raw = json.dumps(rows).encode()
+            return BoundedResponse(raw.ljust(limit + additional_bytes, b' '))
+        return Response({'jsonrpc': '2.0', 'id': 1, 'result': {'signature': q['params'][0]}})
+
+    cp, _, _, job = checkpoint(tmp_path)
+    raw = SolanaReadOnlyRPC('https://primary.invalid', fallback_endpoints=[], open_url=transport,
+                            min_interval=0, sleep=lambda _: None)
+    rpc = CheckpointRPC(cp, raw)
+    schedule(rpc, signatures)
+    assert [rpc.call('getTransaction', [s, OPTIONS], ttl=TTL)['signature'] for s in signatures] == signatures
+    if additional_bytes:
+        assert read_sizes == [limit + 1] and returned_bytes == [limit + 1]
+        assert len(wires) == 7 and all(isinstance(q, dict) for q in wires[1:])
+        assert raw.transaction_batch_stats['fallbacks'] == 1
+    else:
+        assert read_sizes == [limit + 1, limit + 1] and returned_bytes == [limit, limit]
+        assert len(wires) == 2 and [len(q) for q in wires] == [4, 2]
+        assert raw.transaction_batch_stats['fallbacks'] == 0
+    assert len(cp.entries) == len(signatures) and cp.meta['wire_used'] == len(wires)
+    cp.assert_can_publish()
+    cp.finish('DONE')
+    cp.close()
+
+    archived = JobCheckpoint(tmp_path, job, readonly=True, clock=lambda: 1000)
+    def forbidden(*args, **kwargs):
+        pytest.fail('CHECKPOINT_MUST_NOT_CONTACT_TRANSPORT')
+    replay = CheckpointRPC(archived, SolanaReadOnlyRPC(
+        'https://primary.invalid', fallback_endpoints=[], open_url=forbidden, min_interval=0))
+    schedule(replay, signatures)
+    assert [replay.call('getTransaction', [s, OPTIONS], ttl=TTL)['signature'] for s in signatures] == signatures
+    replay.assert_can_publish()
+    assert archived.replayed == len(signatures)
+    archived.close()
+
+
+def test_oversized_batch_preserves_first_wire_budget_failure(tmp_path, monkeypatch):
+    import io
+    from mission_agent.meme import transaction_batch
+    monkeypatch.setattr(transaction_batch, 'MAX_BATCH_RESPONSE_BYTES', 128)
+    wires = []
+    def transport(req, timeout):
+        wires.append(json.loads(req.data))
+        return io.BytesIO(b'[' + b' ' * 128)
+
+    cp, _, _, _ = checkpoint(tmp_path, max_wire_attempts=1)
+    raw = SolanaReadOnlyRPC('https://primary.invalid', fallback_endpoints=[], open_url=transport,
+                            min_interval=0, sleep=lambda _: None)
+    rpc = CheckpointRPC(cp, raw)
+    schedule(rpc, ['first', 'second'])
+    with pytest.raises(CheckpointError, match='CA_CHECKPOINT_WIRE_BUDGET_EXHAUSTED'):
+        rpc.call('getTransaction', ['first', OPTIONS], ttl=TTL)
+    assert len(wires) == cp.meta['wire_used'] == 1 and raw.last_wire_error_code == 'RPC_BATCH_RESPONSE_LIMIT'
+    with pytest.raises(CheckpointError, match='CA_CHECKPOINT_WIRE_BUDGET_EXHAUSTED'):
+        rpc.assert_can_publish()
+    cp.close()

@@ -403,7 +403,7 @@ class SolanaReadOnlyRPC:
     def _safe_wire_error_code(error):
         # Keep only fixed transport categories, never response text or URLs.
         code=str(error)
-        if re.fullmatch(r'(?:HTTP_[0-9]{3}|RPC_-?[0-9]+|RPC_RATE_LIMITED|RPC_ENVELOPE_INVALID|RPC_POOL_RESPONSE_LIMIT|RPC_HOLDER_RANK_RESPONSE_LIMIT)',code):return code
+        if re.fullmatch(r'(?:HTTP_[0-9]{3}|RPC_-?[0-9]+|RPC_RATE_LIMITED|RPC_ENVELOPE_INVALID|RPC_BATCH_RESPONSE_LIMIT|RPC_POOL_RESPONSE_LIMIT|RPC_HOLDER_RANK_RESPONSE_LIMIT)',code):return code
         name=type(error).__name__
         if name=='RPCError':return 'RPC_ERROR'
         return name if name in {'URLError','TimeoutError','OSError','ValueError','JSONDecodeError'} else 'SOURCE_UNAVAILABLE'
