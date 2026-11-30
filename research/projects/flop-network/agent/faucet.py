@@ -12,6 +12,7 @@ import subprocess
 import time
 from agent import DATA, utc
 from mail import enqueue
+from liquidity import retry_delay
 
 IDENTITY=DATA/'agent-identity.json'
 GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'
@@ -186,7 +187,8 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     signer=conn.execute("SELECT value FROM kv WHERE key='faucet_signer'").fetchone()
     if signer and re.fullmatch(r'[1-9A-HJ-NP-Za-km-z]{42,55}',signer[0]):
         attempt.setdefault('faucet_signer',signer[0])
-    attempt.update(status='OUTCOME_UNKNOWN_PRECOMMITTED',retry_at=now+RECHECK_SECONDS)
+    count=int(attempt.get('attempt_count',0))+1
+    attempt.update(status='OUTCOME_UNKNOWN_PRECOMMITTED',retry_at=now+retry_delay({},count),attempt_count=count,last_attempt_epoch=now)
     conn.execute('INSERT OR REPLACE INTO kv(key,value) VALUES (?,?)',(key,json.dumps(attempt)))
     conn.commit()
     env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
@@ -238,9 +240,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
             attempt['status']='REFUSED_NO_AUTO_RETRY'
         else:
             attempt['status']='SAME_NONCE_RECONCILIATION_PENDING'
-            delay=response.get('retryAfterSeconds')
-            if type(delay) is int and delay>0:
-                attempt['retry_at']=now+max(RECHECK_SECONDS,delay)
+            attempt['retry_at']=now+retry_delay(response,count)
     except (OSError,subprocess.TimeoutExpired) as exc:
         attempt['status']='SAME_NONCE_RECONCILIATION_PENDING'
         attempt['reason']=type(exc).__name__
@@ -248,6 +248,8 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         env.pop('FLOP_KEY_PASSWORD',None)
         password=''
     conn.execute('UPDATE kv SET value=? WHERE key=?',(json.dumps(attempt),key))
+    for field,name in (('status','faucet_claim_status'),('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('at','faucet_claim_at'),('nonce','faucet_claim_nonce')):
+        conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(name,str(attempt.get(field,'UNVERIFIED'))))
     conn.commit()
     if attempt['status']=='CLI_FINALIZED_REPORTED' and not conn.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',('faucet-finalized-'+hashlib.sha256(key.encode()).hexdigest()[:15],)).fetchone():
         enqueue(conn,'faucet-finalized-'+hashlib.sha256(key.encode()).hexdigest()[:15],

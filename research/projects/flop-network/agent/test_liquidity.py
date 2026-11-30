@@ -1,0 +1,70 @@
+import unittest
+from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose
+
+class LiquidityTests(unittest.TestCase):
+    def test_current_balance_pending_refill(self):
+        free=8962865372539587222;spent=950000000000000000
+        payments=[]
+        while True:
+            b=plan(free,spent,1,True,950000000000000000)
+            if not b:break
+            payments.append(b);free-=b+UNIT//100;spent+=b
+        self.assertEqual(len(payments),2)
+        self.assertGreaterEqual(free,reserve(1,True))
+        self.assertLessEqual(spent,GRANT_CAP)
+        self.assertGreater(spent,5*UNIT)
+    def test_refill_failure_never_depletes(self):
+        for count in (1,2,3,4,20):
+            self.assertEqual(plan(37*UNIT//10,0,count,True,UNIT//2),0)
+            self.assertEqual(reserve(count,True),35*UNIT//10)
+    def test_multiple_refills_relax_floor(self):
+        self.assertEqual(reserve(2,False),35*UNIT//10)
+        self.assertEqual(reserve(3,False),15*UNIT//10)
+        self.assertEqual(reserve(4,False),UNIT//2)
+        free=10*UNIT;spent=0
+        for _ in range(20):
+            b=plan(free,spent,4,False,95*UNIT//100)
+            if not b:break
+            free-=b+UNIT//100;spent+=b
+        self.assertGreater(spent,9*UNIT)
+        self.assertGreaterEqual(free,UNIT//2)
+    def test_amount_and_grant_cap(self):
+        self.assertEqual(plan(100*UNIT,GRANT_CAP,4,False,UNIT),0)
+        self.assertEqual(plan(100*UNIT,0,4,False,UNIT),35*UNIT//10)
+        with self.assertRaises(ValueError):plan(-1,0,1,True,UNIT)
+    def test_receipt_and_retry_priority(self):
+        self.assertTrue(claim_priority({'tx_hash':'0x1'},False,False,0))
+        self.assertFalse(claim_priority({'retry_at':100},True,False,99))
+        self.assertTrue(claim_priority({'retry_at':100},True,False,100))
+        self.assertFalse(claim_priority({'status':'REFUSED_NO_AUTO_RETRY'},True,False,100))
+        self.assertTrue(claim_priority({'status':'CHAIN_FINALIZED'},True,True,100))
+        self.assertFalse(claim_priority({'status':'CHAIN_FINALIZED'},True,False,100))
+    def test_backoff_formats_and_limits(self):
+        self.assertEqual(retry_delay({'retry_after_seconds':7200}),7200)
+        self.assertEqual(retry_delay({'retryAfterSeconds':1},1),900)
+        self.assertEqual(retry_delay({'status':429},1),3600)
+        self.assertEqual(retry_delay({'status':403},1),3600)
+        self.assertEqual(retry_delay({},99),3600)
+    def test_route_success_preference_and_cooldown(self):
+        routes=[{'miner':'a'},{'miner':'b'},{'miner':'c'}]
+        success={'miner':'b','state':'VOUCHER_VERIFIED','created':10}
+        failure={'miner':'b','state':'REFUNDED','created':20}
+        self.assertEqual(choose(routes,[success],100)[0]['miner'],'b')
+        self.assertEqual(choose(routes,[success,failure],100)[0]['miner'],'a')
+        self.assertEqual(choose(routes,[success,failure,{**failure,'miner':'a'}],100),[])
+        self.assertEqual(choose(routes,[success,failure],2000)[0]['miner'],'b')
+        self.assertEqual(choose(routes,[failure]*4,100),[])
+        self.assertTrue(choose(routes,[failure]*4,90000))
+    def test_budget_invariants_grid(self):
+        for g in range(1,6):
+            for risk in (False,True):
+                for f in range(0,31):
+                    for s in range(0,20):
+                        free=f*UNIT//2;spent=s*UNIT//2
+                        b=plan(free,spent,g,risk,95*UNIT//100)
+                        if b:
+                            self.assertGreaterEqual(b,95*UNIT//100)
+                            self.assertLessEqual(b,35*UNIT//10)
+                            self.assertGreaterEqual(free-b,reserve(g,risk)+FEE)
+                            self.assertLessEqual(spent+b,GRANT_CAP)
+if __name__=='__main__':unittest.main()

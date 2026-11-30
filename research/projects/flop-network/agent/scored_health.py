@@ -18,7 +18,7 @@ BLOCKERS={
     'SCORED_NO_VERIFIED_GRANT','SCORED_JOURNAL_IDENTITY_MISMATCH',
     'SCORED_MULTIPLE_UNKNOWN','SCORED_REFUND_RECONCILIATION_REQUIRED',
     'SCORED_FAILURE_BUDGET_REACHED','SCORED_EXTERNAL_CHANNEL_OPEN',
-    'SCORED_BALANCE_LOW',
+    'SCORED_BALANCE_LOW','SCORED_JOURNAL_EVIDENCE_INVALID',
 }
 def alert(c,incident,code,detail):
     key='business-'+code+'-'+hashlib.sha256(incident.encode()).hexdigest()[:24]
@@ -40,6 +40,18 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         put(c,'scored_health_detail',detail)
         put(c,'scored_health_checked_utc',datetime.fromtimestamp(stamp,timezone.utc).isoformat(timespec='seconds'))
         return value
+    # Funding health is independent of successful compute. A long-running
+    # same-nonce claim should not disappear behind the last successful session.
+    claim=get(c,'faucet_claim_status','UNVERIFIED')
+    try:
+        started=datetime.fromisoformat(get(c,'faucet_claim_at','').replace('Z','+00:00'))
+        age=stamp-started.timestamp() if started.tzinfo is not None else 0
+    except (ValueError,TypeError,AttributeError):age=0
+    nonce=get(c,'faucet_claim_nonce','UNVERIFIED')
+    if nonce.isdigit() and claim=='REFUSED_NO_AUTO_RETRY':
+        alert(c,'claim:'+nonce,'FAUCET_REFUSED','领取请求收到需要人工复核的结果；不会自动换 nonce。')
+    elif nonce.isdigit() and claim in ('SAME_NONCE_RECONCILIATION_PENDING','OUTCOME_UNKNOWN_PRECOMMITTED','CLI_FINALIZED_REPORTED') and age>=21600:
+        alert(c,'claim:'+nonce,'FAUCET_REFILL_STALLED','原领取请求已超过6小时未最终核验；保持原 nonce，保留测试币储备。')
     active=[];terminal=[]
     for f in sorted(folder.glob('attempt-*.json')):
         try:
@@ -63,6 +75,9 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         state=get(c,'scored_status','UNVERIFIED')
         latest=max(terminal,key=lambda x:x[0],default=None)
         identity=latest[1].name if latest else 'startup'
+        if state in ('SCORED_RESERVE_HOLD','SCORED_GRANT_SPEND_LIMIT','SCORED_CLAIM_PRIORITY'):
+            put(c,'scored_health_idle_since','')
+            return status(state,'正常资金保护或领取优先；不视为推理停滞。')
         if state in BLOCKERS:
             # Budget exhaustion is intentionally persistent and must not silently roll.
             alert(c,identity,state,'执行器报告阻塞：'+state)

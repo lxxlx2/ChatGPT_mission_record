@@ -95,7 +95,8 @@ async function main(){
    out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
-  if(s.height<448897||raw(s.free)<raw(j.budget_raw)+200000000000000000n||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
+  const minimumRemaining=raw(j.minimum_remaining_raw);
+  if(minimumRemaining<750000000000000000n||raw(j.budget_raw)<=0n||raw(j.budget_raw)>3500000000000000000n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
   if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   for(const cid of j.previous_channels){
@@ -103,7 +104,13 @@ async function main(){
    const e=await s.at.query.computeChannel.channels(cid);
    if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   }
-  if(!/^https:\/\/(?:m7\.138-201-203-184\.sslip\.io|edge-16\.f\.tensormesh\.app)$/.test(j.endpoint))throw Error('ENDPOINT_NOT_REVIEWED');
+  const reviewed=new Map([
+   ['https://m7.138-201-203-184.sslip.io','5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp'],
+   ['https://edge-16.f.tensormesh.app','5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4'],
+   ['https://miner08.95-216-35-23.sslip.io','5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU'],
+   ['https://miner02.95-216-35-23.sslip.io','5CLZPDADxCbkvpVnYRb4yCQ5KX7VbzCeqnGZyHwruzB4YTjF']
+  ]);
+  if(reviewed.get(j.endpoint)!==j.miner||j.model!=='qwen/qwen3-8b'||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
   const proof=await fetch(j.endpoint+'/session/info-proof',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:crypto.randomBytes(32).toString('hex'),version:2}),signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('PROOF_HTTP');return r.json()});
   if(proof.ready!==true||('0x'+String(proof.genesis_hash).replace(/^0x/,'')).toLowerCase()!==GENESIS||('0x'+String(proof.account_id).replace(/^0x/,'')).toLowerCase()!==acct(j.miner).toLowerCase()||proof.model_identity?.requested_slug!==j.model||!HEX.test('0x'+String(proof.model_identity?.model_hash).replace(/^0x/,'')))throw Error('PROOF_IDENTITY_OR_MODEL');
   // SDK performs its own calibration, finalized channel and receipt verification.

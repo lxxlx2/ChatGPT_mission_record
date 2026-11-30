@@ -71,6 +71,7 @@ def render(kv,mail,rows,errors,live):
     scored=kv.get("scored_status")
     mode=kv.get("execution_mode")
     state=mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
+    STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:
         j=active[0]
@@ -78,6 +79,13 @@ def render(kv,mail,rows,errors,live):
     elif active:print("当前会话："+str(len(active))+" 个未核账会话")
     else:print("当前会话：无未核账会话")
     print("已核验计分会话："+str(verified)+" 次")
+    print("本轮已计分消费："+amount(kv.get("scored_grant_spent_raw"))+" FLOP；最低储备："+amount(kv.get("scored_reserve_raw"))+" FLOP")
+    claim=kv.get("faucet_claim_status","未核实")
+    reason=kv.get("faucet_claim_reason","")
+    when=kv.get("faucet_claim_retry_at","")
+    try:when=datetime.fromtimestamp(int(when),BKK).strftime("%m-%d %H:%M:%S")
+    except (ValueError,TypeError,OverflowError):when="未核实"
+    print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；下次重试 "+when if claim!="CHAIN_FINALIZED" else ""))
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))

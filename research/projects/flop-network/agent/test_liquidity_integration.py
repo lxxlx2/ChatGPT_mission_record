@@ -1,0 +1,68 @@
+"""Offline integration of claim priority, serial scoring and reserve policy."""
+import json,sqlite3,tempfile,unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import cycle,scored,runtime,mail,faucet
+W='5DRhi7dvWicmgUPfKpxdV5p4kxXiQUbLUFXtwp4EcAWLtu4D'
+M='5HTMLnhawEEXBdmUc8sswUK3KhFxZ9at7VgWdcJS2oNo3RT8'
+G=cycle.GENESIS
+H='0x'+'a'*64
+class Integration(unittest.TestCase):
+    def setUp(self):
+        self.c=sqlite3.connect(':memory:');self.c.row_factory=sqlite3.Row
+        runtime.ensure_state(self.c);mail.init(self.c)
+        self.key=faucet.base_claim_key(W);self.pending=self.key+'-cycle-1'
+        for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live','rpc_spec_version':'1014042','finalized_height':'480000','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true','faucet_signer':M,'faucet_grant_flop':'1','faucet_refill_flop':'10','faucet_daily_remaining_flop':'100','scored_enabled':'true','cycle_active_claim_key':self.pending}.items():cycle.put(self.c,k,v)
+        cycle.put(self.c,self.key,json.dumps({'status':'CHAIN_FINALIZED','address':W,'genesis':G,'block_number':10,'timestamp_ms':1000000}))
+        cycle.put(self.c,self.pending,json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','address':W,'genesis':G,'nonce':'123','retry_at':1000}))
+    def tearDown(self):self.c.close()
+    def test_due_claim_first(self):
+        with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial',return_value={'status':'SAME_NONCE_BACKOFF'}) as req:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:1000),'WAITING_GRANT_FINALITY')
+            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=True);req.assert_called_once()
+        self.assertEqual(json.loads(cycle.get(self.c,self.pending))['nonce'],'123')
+    def test_backoff_permits_otherwise_safe_inference(self):
+        with patch.object(scored,'run_scored',return_value='SCORED_RECONCILIATION_PENDING') as sr,patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999),'SCORED_RECONCILIATION_PENDING')
+            sr.assert_called_once_with(self.c,W,allow_new=True,faucet_ready=True);req.assert_not_called()
+    def test_active_reconciles_before_due_claim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'scored-sessions';folder.mkdir()
+            p=folder/'attempt-1.json'
+            p.write_text(json.dumps({'wallet':W,'genesis':G,'grant_key':self.key,'state':'CHANNEL_PREPARED','channel':H,'created':1000}))
+            def call(script,args,timeout):
+                self.assertEqual(args[0],'inspect')
+                return {'ok':True,'state':'REFUNDED','voucher_raw':'0'}
+            with patch.object(scored,'DATA',Path(tmp)),patch.object(scored.shutil,'which',return_value='/fake/flop'),patch.object(scored.subprocess,'run',return_value=SimpleNamespace(stdout='0.10.5')):
+                self.assertEqual(scored.run_scored(self.c,W,call=call,allow_new=False,faucet_ready=True),'SCORED_REFUNDED')
+            self.assertEqual(json.loads(p.read_text())['state'],'REFUNDED')
+    def test_prior_success_permits_second_serial_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'scored-sessions';folder.mkdir()
+            route=scored.ROUTES[0]
+            p=folder/'attempt-1.json'
+            p.write_text(json.dumps({**route,'wallet':W,'genesis':G,'grant_key':self.key,'state':'VOUCHER_VERIFIED','channel':H,'created':1000,'budget_raw':'950000000000000000','evidence':{'state':'VOUCHER_VERIFIED','channel':H,'spent_raw':'950000000000000000'}}))
+            def runner(argv,**kwargs):
+                return SimpleNamespace(stdout='0.10.5' if argv[-1]=='--version' else json.dumps({'count':1,'channels':[{'channel_id':H,'state':{'closed':None}}]}))
+            calls=[]
+            def call(script,args,timeout):
+                calls.append(args[0])
+                if args[0]=='balance':return {'ok':True,'free_raw':'8962865372539587222','voucher_raw':'950000000000000000'}
+                self.assertEqual(args[0],'run')
+                x=json.loads(Path(args[1]).read_text())
+                self.assertEqual(x['miner'],route['miner'])
+                self.assertEqual(x['minimum_remaining_raw'],'3750000000000000000')
+                self.assertEqual(x['budget_raw'],'3500000000000000000')
+                x.update(state='CHANNEL_PREPARED',channel='0x'+'b'*64)
+                Path(args[1]).write_text(json.dumps(x))
+                return {'ok':False,'code':'MOCK_PENDING'}
+            with patch.object(scored,'DATA',Path(tmp)),patch.object(scored.shutil,'which',return_value='/fake/flop'),patch.object(scored.subprocess,'run',side_effect=runner):
+                self.assertEqual(scored.run_scored(self.c,W,call=call,allow_new=True,faucet_ready=True),'SCORED_RECONCILIATION_PENDING')
+                self.assertEqual(calls,['balance','run'])
+                def inspect_only(script,args,timeout):
+                    self.assertEqual(args[0],'inspect')
+                    return {'ok':False,'code':'UNKNOWN'}
+                self.assertEqual(scored.run_scored(self.c,W,call=inspect_only,allow_new=True,faucet_ready=True),'SCORED_CHAIN_RECONCILIATION_PENDING')
+            self.assertEqual(len(list(folder.glob('attempt-*.json'))),2)
+if __name__=='__main__':unittest.main()

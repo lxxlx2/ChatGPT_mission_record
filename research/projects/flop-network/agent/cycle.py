@@ -339,7 +339,15 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     scored_mode=get(c,'rpc_spec_version')=='1014042'
     if scored_mode:
         from scored import run_scored
-        result=run_scored(c,wallet)
+        from liquidity import claim_priority
+        eligible=False
+        if grant and grant.get('status')=='CHAIN_FINALIZED':
+            aid='cycle-'+hashlib.sha256(key.encode()).hexdigest()[:24]
+            row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
+            if row:
+                eligible=claim_eligible({**grant,'key':key},json.loads(row[0] or '{}').get('chain_evidence'),clock())
+        priority=claim_priority(grant,ready,eligible,clock())
+        result=run_scored(c,wallet,allow_new=not priority,faucet_ready=ready)
         if result is not None:return status(c,result)
     # A grant's balance is not a receipt. Recheck the same nonce on the existing
     # ledger until a transaction can be independently verified.

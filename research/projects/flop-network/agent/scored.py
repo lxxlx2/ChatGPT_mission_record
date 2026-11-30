@@ -6,16 +6,36 @@ from decimal import Decimal
 from pathlib import Path
 from agent import DATA,utc
 import faucet
+import liquidity
 from cycle import get,put,emit,GENESIS,UNIT
 
+# Fixed reviewed endpoint/identity pairs; per-session proof still mandatory.
+# Operator reports #1884 comments 7283757475 and 7284141588. Prefer our verified route.
 ROUTES=(
-    dict(miner='5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp',endpoint='https://m7.138-201-203-184.sslip.io',model='qwen/qwen3-8b',budget_raw=str(3500000000000000000)),
-    dict(miner='5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4',endpoint='https://edge-16.f.tensormesh.app',model='qwen/qwen3-8b',budget_raw=str(950000000000000000)),
+    dict(miner='5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4',endpoint='https://edge-16.f.tensormesh.app',model='qwen/qwen3-8b',minimum_raw=950000000000000000),
+    dict(miner='5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp',endpoint='https://m7.138-201-203-184.sslip.io',model='qwen/qwen3-8b',minimum_raw=3500000000000000000),
+    dict(miner='5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU',endpoint='https://miner08.95-216-35-23.sslip.io',model='qwen/qwen3-8b',minimum_raw=950000000000000000),
+    dict(miner='5CLZPDADxCbkvpVnYRb4yCQ5KX7VbzCeqnGZyHwruzB4YTjF',endpoint='https://miner02.95-216-35-23.sslip.io',model='qwen/qwen3-8b',minimum_raw=950000000000000000),
 )
-PROMPTS=(
-    'For a decentralized inference client using one Substrate wallet, list practical checks to prevent duplicate payments after an RPC timeout. Give a concise engineering checklist.',
-    'Explain how to distinguish a failed inference refund from a successful paid settlement using finalized blockchain events. Include three test cases.',
+TASKS=(
+    'Review the current inference and refill reliability evidence. Identify the next three engineering checks and prioritize them.',
+    'Produce a concise incident triage checklist for the observed refund and unconfirmed claim states. Distinguish evidence from hypotheses.',
+    'Audit the current reserve and expenditure constraints. Explain which invariant should prevent an unsafe next payment.',
+    'Propose concrete verification cases for finalized settlement, duplicate claim handling and an interrupted client, based on the current measurements.',
+    'Summarize the agent operational state for the next handoff. List only the remaining actionable blockers.',
+    'Review the latest change in settled spending and recommend what chain evidence should be retained for audit.',
+    'Assess the observed miner failure frequency and recommend a conservative availability and latency check.',
+    'Explain which current observed values establish successful compute, and which still require independent confirmation.',
+    'Draft a compact end-of-cycle reliability report including known successes, failures and next verification.',
+    'Check the distinction between local ledger state and finalized chain data and identify a missing reconciliation test.',
 )
+def research_prompt(c,task,free,spent,grants,failures):
+    # Only bounded public testnet operational measurements; no credentials, address,
+    # local paths, email text, prior model output, or private user content.
+    claim=get(c,'faucet_claim_status','UNVERIFIED')
+    if claim not in ('CHAIN_FINALIZED','SAME_NONCE_RECONCILIATION_PENDING','REFUSED_NO_AUTO_RETRY','CLI_FINALIZED_REPORTED','OUTCOME_UNKNOWN_PRECOMMITTED','NOT_ATTEMPTED_OR_NOT_RECORDED'):claim='UNVERIFIED'
+    data=dict(finalized_free_raw=str(free),verified_scored_spent_raw=str(spent),verified_grants=grants,observed_failed_attempts=failures,claim_status=claim)
+    return TASKS[task]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note; do not invent missing evidence.'
 def child(script,args,timeout):
     cli=shutil.which('flop');node=shutil.which('node')
     if not cli or not node:raise ValueError('CLI_MISSING')
@@ -52,10 +72,10 @@ def record_verified(c,j,ev):
     row=c.execute('SELECT chain_verified,chain_tx FROM session_attempts WHERE attempt_id=?',(aid,)).fetchone()
     if not row or row[0]!=1 or row[1]!=ev['tx']:raise ValueError('SCORED_LEDGER_CONFLICT')
     put(c,'last_verified_session_utc',utc())
-    emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\\n交易：'+ev['tx']+'\\n最终区块：'+str(ev['block']))
+    emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
 
-def run_scored(c,wallet,*,call=child):
-    """One verified scored purchase per most recent finalized grant, even if refill pending."""
+def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
+    """Reconcile first, then bounded serial research while preserving refill runway."""
     def state(s):
         put(c,'scored_status',s)
         return s
@@ -73,7 +93,9 @@ def run_scored(c,wallet,*,call=child):
         try:g=json.loads(v)
         except ValueError:continue
         if g.get('status')=='CHAIN_FINALIZED' and g.get('address')==wallet and g.get('genesis')==GENESIS:grants.append((int(g['block_number']),k))
-    if not grants:return state('SCORED_NO_VERIFIED_GRANT')
+    if not grants:
+        put(c,'scored_status','SCORED_NO_VERIFIED_GRANT')
+        return None
     grant_key=max(grants)[1]
     folder=DATA/'scored-sessions';folder.mkdir(mode=0o700,exist_ok=True)
     paths=sorted(folder.glob('attempt-*.json'))
@@ -95,7 +117,7 @@ def run_scored(c,wallet,*,call=child):
         if st in ('REFUNDED','VOUCHER_VERIFIED'):
 
             if st=='VOUCHER_VERIFIED':record_verified(c,j,ev)
-            j.update(state=st,evidence=ev)
+            j.update(state=st,evidence=ev,phase_at_epoch=time.time())
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
             return state('SCORED_'+st)
         if st in ('OPEN','PENDING_ACK') and ev.get('zero_output') is True and int(ev['height'])>int(ev['deadline'])+16:
@@ -110,17 +132,42 @@ def run_scored(c,wallet,*,call=child):
             call('recover_channel.cjs',[j['channel'],flag],190)
             return state('SCORED_REFUND_RECHECK_NEXT_TICK')
         return state('SCORED_'+str(st))
-    if any(j.get('grant_key')==grant_key for j in done):
-        put(c,'scored_status','SCORED_GRANT_COMPLETED')
+    # Existing active/unknown sessions always took the reconciliation path above.
+    # The caller may give a due claim or receipt priority over starting a session.
+    if not allow_new:
+        put(c,'scored_status','SCORED_CLAIM_PRIORITY')
         return None
-    failures=[j for j in failed if j.get('grant_key')==grant_key]
-    if len(failures)>=2:
+    successes=[x for x in done if x.get('grant_key')==grant_key]
+    spent=0
+    for x in successes:
+        ev=x.get('evidence',{})
+        if ev.get('state')!='VOUCHER_VERIFIED' or ev.get('channel')!=x.get('channel') or int(ev.get('spent_raw','0'))<=0 or int(ev.get('spent_raw','0'))>int(x['budget_raw']):
+            return state('SCORED_JOURNAL_EVIDENCE_INVALID')
+        spent+=int(ev['spent_raw'])
+    put(c,'scored_grant_spent_raw',spent)
+    risk=key!=grant_key or not faucet_ready
+    floor=liquidity.reserve(len(grants),risk)
+    put(c,'scored_reserve_raw',floor)
+    put(c,'scored_refill_at_risk',str(risk).lower())
+    if spent>=liquidity.GRANT_CAP or len(successes)>=len(TASKS):
+        put(c,'scored_status','SCORED_GRANT_SPEND_LIMIT');return None
+    candidates=liquidity.choose(ROUTES,done+failed,time.time())
+    if not candidates:
         put(c,'scored_status','SCORED_FAILURE_BUDGET_REACHED');return None
-    if failures and time.time()-float(failures[-1]['created'])<600:return state('SCORED_ROUTE_COOLDOWN')
     balance=call('scored_session.cjs',['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
+    free=int(balance['free_raw'])
+    route=None
+    for candidate in candidates:
+        budget=liquidity.plan(free,spent,len(grants),risk,candidate['minimum_raw'])
+        if budget:
+            route={**candidate,'budget_raw':str(budget)}
+            break
+    if route is None:
+        put(c,'scored_status','SCORED_RESERVE_HOLD')
+        return None
     # Do not launch unless every prior manual channel is independently closed.
     # The existing CLI's list was proven to include open escrow despite reserved=0.
     try:
@@ -128,9 +175,7 @@ def run_scored(c,wallet,*,call=child):
         channels=json.loads(p.stdout)
         if channels['count']!=len(channels['channels']) or any('closed' not in x['state'] for x in channels['channels']):return state('SCORED_EXTERNAL_CHANNEL_OPEN')
     except (OSError,ValueError,KeyError,subprocess.SubprocessError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
-    route=ROUTES[len(failures)]
-    if int(balance['free_raw'])<int(route['budget_raw'])+200000000000000000:return state('SCORED_BALANCE_LOW')
-    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),prompt=PROMPTS[len(failures)],before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
+    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+liquidity.FEE),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
     p=folder/('attempt-'+str(time.time_ns())+'.json')
     with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:json.dump(j,out)
 
