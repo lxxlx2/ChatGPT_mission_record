@@ -28,13 +28,20 @@ const money = (v, digits=8) => {
   });
 };
 
-const smallPrice = (value) => {
-  if (value == null || value === '') return '暂无';
-  const x=Number(value);
-  if (!Number.isFinite(x) || x<=0) return '暂无';
-  if (x<0.00001) return x.toExponential(2);
-  return Number(x.toPrecision(4)).toLocaleString('en-US',{maximumFractionDigits:8});
-};
+const priceDigits = {minimumSignificantDigits:2,maximumSignificantDigits:2};
+const priceDecimal = new Intl.NumberFormat('en-US',priceDigits);
+const priceScientific = new Intl.NumberFormat('en-US',{...priceDigits,notation:'scientific'});
+
+function formatUnitPrice(value, {prefix='',missing='暂无',signed=false}={}) {
+  if (typeof value!=='number' &&
+      (typeof value!=='string' || !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value))) return missing;
+  const price=Number(value);
+  if (!Number.isFinite(price) || (!signed && price<=0)) return missing;
+  if (price===0) return prefix+'0';
+  const magnitude=Math.abs(price);
+  const formatter=magnitude<0.000001 || magnitude>=10000000 ? priceScientific : priceDecimal;
+  return prefix+formatter.format(value);
+}
 
 const short = (value, left=6, right=4) =>
   value ? `${value.slice(0,left)}…${value.slice(-right)}` : '暂无';
@@ -667,7 +674,7 @@ function quoteUnavailableText(x, q) {
 
 function frankPriceText(x, m) {
   const value = m.frank_latest_buy_price_usdc ?? x.latest_buy_price_usdc;
-  if (value != null) return `${money(value,8)}`;
+  if (value != null) return formatUnitPrice(value);
   if (x.latest_buy_price_status === 'SOL_EVENT_TIME_USDC_UNAVAILABLE') return '无法计算（缺历史 SOL/USD）';
   if (x.latest_buy_price_status === 'QUOTE_PRICE_UNAVAILABLE') return '无法从原始交易计算';
   return '暂无参考价';
@@ -855,10 +862,7 @@ function tradeAmount(x) {
 }
 
 function fillPrice(x) {
-  const price = Number(x.verified_fill_price_usdc);
-  if (!Number.isFinite(price) || price <= 0) return '成交价不可核实';
-  const digits=Math.max(0,Math.min(18,5-Math.floor(Math.log10(price))));
-  return '$' + smallPrice(price);
+  return formatUnitPrice(x.verified_fill_price_usdc,{prefix:'$',missing:'成交价不可核实'});
 }
 
 function renderTrades(rows) {
@@ -1030,7 +1034,7 @@ function renderFrankIntelligence(snapshot) {
         ${metric('来源已核实的行为', facts.length ? esc(facts.map(intelligenceExplain).join(' / ')) : '无可证明事件')}
         ${metric('无法核实的内容', missing.length ? esc(missing.map(intelligenceExplain).join(' / ')) : '本研究范围内无其他缺口声明')}
         ${metric('Frank 已核实买入参考价', price.buy_price_usdc != null
-          ? esc(price.buy_price_usdc) + ' USDC/token · ' +
+          ? esc(formatUnitPrice(price.buy_price_usdc)) + ' USDC/token · ' +
             esc(frankIntelligenceTimestamp(price.buy_observed_at))
           : '无法核实（交易成本来源不足）')}
         ${metric('与 Frank 已核实买价相比', delta,
@@ -1039,7 +1043,7 @@ function renderFrankIntelligence(snapshot) {
           esc(price.reference_source || price.market_source || '未采集') + ' · ' +
           esc(frankIntelligenceTimestamp(price.reference_observed_at || price.market_observed_at)))}
         ${price.market_price_usd != null ? metric('独立 USD 参考价',
-          esc(price.market_price_usd) + ' USD/token · ' + esc(price.reference_status === 'FRESH_CAPTURE' ? '读取时有效' : '已过期或不可用'),
+          esc(formatUnitPrice(price.market_price_usd)) + ' USD/token · ' + esc(price.reference_status === 'FRESH_CAPTURE' ? '读取时有效' : '已过期或不可用'),
           price.conversion_evidence ? '已使用有出处的USDC美元参考换算，仅比较参考价，不代表成交或收益。' : '美元参考不等同USDC；缺少汇率时不计算买价变化。') : ''}
       </div>
       <p class="frank-watch-footnote">不自动交易；未提供用户交易金额，因此未做路由、滑点或可执行评估。</p>
@@ -1477,14 +1481,10 @@ const buyUsdFormat = new Intl.NumberFormat('zh-CN', {
   style:'currency', currency:'USD', currencyDisplay:'narrowSymbol',
   minimumFractionDigits:2, maximumFractionDigits:2,
 });
-const smallBuyUsdFormat = new Intl.NumberFormat('zh-CN', {
-  notation:'scientific', minimumFractionDigits:2, maximumFractionDigits:2,
-});
-
 function buyUsd(value, unitPrice=false) {
   if (typeof value!=='string' || !/^[0-9]+(?:\.[0-9]+)?$/.test(value) ||
       !Number.isFinite(Number(value)) || Number(value)<=0) return '—';
-  if (unitPrice && Number(value)<0.01) return '$'+smallBuyUsdFormat.format(value);
+  if (unitPrice) return formatUnitPrice(value,{prefix:'$',missing:'—'});
   return buyUsdFormat.format(value);
 }
 
@@ -1858,9 +1858,9 @@ function renderClusterPreview(job) {
   const display=caDisplayIdentity(job.mint,p.launch_identity?.metadata,{mint:job.mint,name:p.name,symbol:p.symbol});
   const launch=p.launch_identity?.pump;
   const marketFacts=[
-    ['参考价',p.price_usd,8],['全稀释估值',p.fdv_usd],['主池流动性',p.liquidity_usd],['24 小时成交额',p.volume_h24_usd],
+    ['参考价',p.price_usd,true],['全稀释估值',p.fdv_usd],['主池流动性',p.liquidity_usd],['24 小时成交额',p.volume_h24_usd],
   ].filter(([,value])=>ready && value!=null && Number.isFinite(Number(value)))
-    .map(([label,value,precision])=>fact(label,esc(usd(value,precision)))).join('');
+    .map(([label,value,unitPrice])=>fact(label,esc(unitPrice ? formatUnitPrice(value,{prefix:'$'}) : usd(value)))).join('');
   node.hidden=false;
   node.innerHTML=
     '<div class="cluster-preview-items">' +
@@ -2437,7 +2437,7 @@ function renderPoolQuoteComparison(r,market) {
   }
   const when=v=>typeof v==='number' && Number.isFinite(v) && v>0 ? new Date(v*1000).toLocaleString('zh-CN') : '未记录';
   return heading+'<p>单位 '+esc(c.quote_address)+' / '+esc(c.mint)+'；同一池子 '+esc(c.pool_address)+'。</p>'+
-    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>协议储备比值</th><th>GeckoTerminal 直接币对报价</th><th>索引减协议</th><th>相对协议差异</th></tr></thead><tbody><tr><td>'+esc(c.model_quote_per_target)+'</td><td>'+esc(c.indexer_quote_per_target)+'</td><td>'+esc(c.difference_indexer_minus_model)+'</td><td>'+esc(c.difference_pct_of_model)+'%</td></tr></tbody></table></div>'+
+    '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>协议储备比值</th><th>GeckoTerminal 直接币对报价</th><th>索引减协议</th><th>相对协议差异</th></tr></thead><tbody><tr><td>'+esc(c.model_quote_per_target)+'</td><td>'+esc(formatUnitPrice(c.indexer_quote_per_target))+'</td><td>'+esc(formatUnitPrice(c.difference_indexer_minus_model,{signed:true}))+'</td><td>'+esc(c.difference_pct_of_model)+'%</td></tr></tbody></table></div>'+
     '<p>链上账户结果 slot '+esc(c.snapshot_slot)+'；结果读取 '+esc(when(c.chain_result_received_at))+' / 索引结果读取 '+esc(when(c.indexer_result_received_at))+'；读取间隔 '+esc(typeof c.retrieval_gap_seconds==='number' && Number.isFinite(c.retrieval_gap_seconds)?c.retrieval_gap_seconds+' 秒':'未记录')+'。</p>'+
     '<p>读取结果可能来自缓存；区块时间、provider as-of 与价格计算口径未核实。相同数值也不能证明同一行情快照，差异不能直接判定来源错误。美元估值和可执行报价未核实。</p></div>';
 }
@@ -2516,7 +2516,9 @@ function renderMarketComparison(market,mint) {
     const row=(c.metrics || {})[id] || {};
     const difference=row.status==='COMPARED' ? row.difference : null;
     const percent=row.status==='COMPARED' && row.difference_pct_of_primary!=='UNRESOLVED' ? row.difference_pct_of_primary : null;
-    return '<tr><td>'+label+'</td><td>'+esc(row.primary ?? '未提供')+'</td><td>'+esc(row.independent ?? '未提供')+'</td><td>'+esc(difference ?? '未核实')+'</td><td>'+esc(percent==null?'未核实':percent+'%')+'</td></tr>';
+    const display=(value,missing,signed=false)=>id==='price_usd'
+      ? formatUnitPrice(value,{missing,signed}) : value ?? missing;
+    return '<tr><td>'+label+'</td><td>'+esc(display(row.primary,'未提供'))+'</td><td>'+esc(display(row.independent,'未提供'))+'</td><td>'+esc(display(difference,'未核实',true))+'</td><td>'+esc(percent==null?'未核实':percent+'%')+'</td></tr>';
   }).join('') : '';
   const timeText=value=>{const n=Number(value);return Number.isFinite(n)&&n>0&&n<4102444800 ? new Date(n*1000).toLocaleString('zh-CN') : '未记录';};
   const reasons={PRIMARY_POOL_IDENTITY_UNVERIFIED:'主来源池子身份未核实，未请求第二来源',POOL_IDENTITY_MISMATCH:'第二来源返回另一池子',TOKEN_MEMBERSHIP_MISMATCH:'第二来源交易对成员不一致',RESPONSE_LIMIT:'第二来源响应超过本轮上限',NETWORK_OR_RESPONSE_INVALID:'第二来源读取或响应异常',IDENTITY_INVALID:'池子或代币地址无效'};
@@ -3109,7 +3111,7 @@ function clusterSeriesReadNotice(section) {
   return message?'<p>'+esc(message)+'</p>':'';
 }
 
-function clusterSeriesChart(chart) {
+function clusterSeriesChart(chart, chartWidth=760) {
   const notice=clusterSeriesReadNotice(chart);
   if (!chart || !['OK','STALE'].includes(chart.status)) return notice+'<p>价格走势暂未取得。</p>';
   const rows=(Array.isArray(chart.rows)?chart.rows:[]).filter(row=>Array.isArray(row)&&row.length===6 &&
@@ -3117,32 +3119,40 @@ function clusterSeriesChart(chart) {
   if (!rows.length) return notice+'<p>此池本窗口未返回 K 线。</p>';
   const high=Math.max(...rows.map(x=>+x[2])),low=Math.min(...rows.map(x=>+x[3]));
   const maxV=Math.max(...rows.map(x=>+x[5]),1e-100), first=+rows[0][0], last=+rows.at(-1)[0];
-  const pos=(at)=>last===first ? 345 : 24+Math.max(0,Math.min(1,(at-first)/(last-first)))*638;
-  const y=(p)=>high===low ? 66 : 124-Math.max(0,Math.min(1,(p-low)/(high-low)))*112;
-  const width=Math.max(2,Math.min(8,500/rows.length));
-  const priceTick = value => value < 0.01
-    ? '$'+value.toExponential(2)
-    : usd(value,2);
+  const plotStart=12, plotEnd=chartWidth-84;
+  const plotHeight=chartWidth>=600 ? 134 : 108;
+  const plotBottom=plotHeight+15, volumeBottom=plotBottom+32, chartHeight=volumeBottom+26;
+  const pos=at=>last===first ? (plotStart+plotEnd)/2 : plotStart+7+(at-first)/(last-first)*(plotEnd-plotStart-14);
+  const y=p=>high===low ? plotBottom-plotHeight/2 : plotBottom-(p-low)/(high-low)*plotHeight;
+  const width=Math.max(1,Math.min(8,(plotEnd-plotStart)/Math.max(rows.length,1)*0.58));
+  const priceTick=value=>formatUnitPrice(value,{prefix:'$'});
   const timeTick = value => new Date(value*1000).toLocaleString('zh-CN',{
     month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,
   });
-  const levels = high===low ? [high] : [high,(high+low)/2,low];
-  const grid = levels.map(price=>'<line class="chart-grid" x1="12" x2="676" y1="'+y(price)+'" y2="'+y(price)+'"/>'+
-    '<text class="chart-axis" x="683" y="'+(y(price)+4)+'">'+esc(priceTick(price))+'</text>').join('');
-  const times = '<text class="chart-axis" x="15" y="177">'+esc(timeTick(first))+'</text>'+
-    (first===last ? '' : '<text class="chart-axis" x="672" y="177" text-anchor="end">'+esc(timeTick(last))+'</text>');
+  const levels=high===low ? [high] : [(high+low)/2,high,low];
+  const labels=new Set();
+  const grid=levels.map(price=>{
+    const tick=priceTick(price), at=y(price);
+    const line='<line class="chart-grid" x1="'+plotStart+'" x2="'+plotEnd+'" y1="'+at+'" y2="'+at+'"/>';
+    if (labels.has(tick)) return line;
+    labels.add(tick);
+    return line+'<text class="chart-axis" x="'+(plotEnd+6)+'" y="'+(at+4)+'">'+esc(tick)+'</text>';
+  }).join('');
+  const times='<text class="chart-axis" x="'+plotStart+'" y="'+(chartHeight-8)+'">'+esc(timeTick(first))+'</text>'+
+    (first===last ? '' : '<text class="chart-axis" x="'+plotEnd+'" y="'+(chartHeight-8)+'" text-anchor="end">'+esc(timeTick(last))+'</text>');
   const bars=rows.map((row)=>{
     const [at,o,h,l,c,v]=row.map(Number),x=pos(at),stroke=c>=o?'#37c593':'#ed7883';
-    const label=clusterMarketFreshness(null,at)+' · 开 '+row[1]+' · 高 '+row[2]+' · 低 '+row[3]+' · 收 '+row[4]+' · 成交额 '+row[5]+' USD';
+    const label=clusterMarketFreshness(null,at)+' · 开 '+formatUnitPrice(row[1])+' · 高 '+formatUnitPrice(row[2])+
+      ' · 低 '+formatUnitPrice(row[3])+' · 收 '+formatUnitPrice(row[4])+' · 成交额 '+row[5]+' USD';
     return '<g><title>'+esc(label)+'</title><line x1="'+x+'" y1="'+y(h)+'" x2="'+x+'" y2="'+y(l)+'" stroke="'+stroke+'"/>'+
       '<rect x="'+(x-width/2)+'" y="'+Math.min(y(o),y(c))+'" width="'+width+'" height="'+Math.max(1,Math.abs(y(o)-y(c)))+'" fill="'+stroke+'"/>'+
-      '<rect x="'+(x-width/2)+'" y="'+(158-v/maxV*22)+'" width="'+width+'" height="'+(v/maxV*22)+'" fill="'+stroke+'" opacity=".55"/></g>';
+      '<rect x="'+(x-width/2)+'" y="'+(volumeBottom-v/maxV*22)+'" width="'+width+'" height="'+(v/maxV*22)+'" fill="'+stroke+'" opacity=".55"/></g>';
   }).join('');
   const values=rows.slice().reverse().map(row=>'<tr><td>'+esc(clusterMarketFreshness(null,row[0]))+'</td>'+
-    row.slice(1).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('');
+    row.slice(1,5).map(v=>'<td>'+esc(formatUnitPrice(v))+'</td>').join('')+'<td>'+esc(row[5])+'</td></tr>').join('');
   return (notice || (chart.status==='STALE' ? '<p>上次更新 '+esc(clusterKnownTime(chart.observed_at))+'</p>' : ''))+
-    '<svg class="cluster-series-svg" viewBox="0 0 760 184" role="img" aria-label="所选池美元价格 K 线及成交额">'+grid+bars+times+'</svg>'+
-    '<details><summary>逐根 K 线数据</summary><div class="holder-table-wrap"><table class="holder-table">'+
+    '<svg class="cluster-series-svg" viewBox="0 0 '+chartWidth+' '+chartHeight+'" role="img" aria-label="所选池美元价格 K 线及成交额">'+grid+bars+times+'</svg>'+
+    '<details><summary>逐根 K 线数据</summary><div class="holder-table-wrap" tabindex="0" role="region" aria-label="K 线数据表"><table class="holder-table">'+
     '<thead><tr><th>时间</th><th>开盘</th><th>最高</th><th>最低</th><th>收盘</th><th>成交额（USD）</th></tr></thead><tbody>'+values+'</tbody></table></div></details>';
 }
 
@@ -3168,26 +3178,49 @@ function renderClusterSeriesTrades() {
   const coverage=section.coverage || {};
   const tx=/^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
   const body=selected.map(r=>'<tr><td>'+esc(clusterMarketFreshness(null,r.at))+'</td><td>'+(r.side==='BUY'?'买入':'卖出')+
-    '</td><td>'+esc(r.quantity)+'</td><td>'+esc(r.price_usd??'未取得')+'</td><td>'+
+    '</td><td>'+esc(r.quantity)+'</td><td>'+esc(formatUnitPrice(r.price_usd,{missing:'未取得'}))+'</td><td>'+
     (seriesAddress(r.wallet)?ownerCell(r.wallet):'未知')+'</td><td>'+
     (tx.test(r.signature)?'<a href="https://solscan.io/tx/'+encodeURIComponent(r.signature)+'" target="_blank" rel="noreferrer">原交易 ↗</a>':'未核实')+'</td></tr>').join('');
   const first=clusterKnownTime(coverage.earliest), last=clusterKnownTime(coverage.latest);
   const window=first && last ? first+' 至 '+last : '';
   $('cluster-series-trades').innerHTML=notice+(window || (!notice && section.status==='STALE') ?
     '<p>'+esc([!notice && section.status==='STALE' ? '上次更新 '+clusterKnownTime(section.observed_at) : '',window].filter(Boolean).join('　'))+'</p>' : '')+
-    (body?'<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>目标币数量</th><th>USD 单价</th><th>发起地址</th><th>交易</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>当前范围没有可展示的成交。</p>');
+    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>目标币数量</th><th>USD 单价</th><th>发起地址</th><th>交易</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>当前范围没有可展示的成交。</p>');
   $('cluster-series-actors').innerHTML=entries.length ?
     '<details><summary>本池近期交易者</summary><ul>'+
     entries.map(([who,[buy,sell]])=>'<li>'+ownerCell(who)+'　买 '+buy+'　卖 '+sell+'</li>').join('')+'</ul></details>' : '';
 }
 
+function caChartWidth() {
+  const chart=$('cluster-series-chart');
+  if (!chart.clientWidth || typeof getComputedStyle!=='function') return 760;
+  const style=getComputedStyle(chart);
+  return Math.max(220,Math.round(chart.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)));
+}
+
+let renderedCaChartWidth=0;
+function paintClusterChart() {
+  const page=clusterChartPages[clusterChartPage];
+  const chart=$('cluster-series-chart'), open=chart.querySelector('details')?.open;
+  renderedCaChartWidth=caChartWidth();
+  chart.innerHTML=clusterSeriesChart(page,renderedCaChartWidth);
+  if (open && chart.querySelector('details')) chart.querySelector('details').open=true;
+}
+
 function renderClusterChartPage() {
   const page=clusterChartPages[clusterChartPage];
   const older=clusterChartPages[clusterChartPage+1] || page?.coverage?.next_before;
-  $('cluster-series-chart').innerHTML=clusterSeriesChart(page);
+  paintClusterChart();
   $('cluster-series-pagination').hidden=!page?.rows?.length || (!older && clusterChartPage===0);
   $('cluster-series-newer').disabled=clusterChartPage===0;
   $('cluster-series-older').disabled=!older;
+}
+
+if (typeof ResizeObserver==='function' && $('cluster-series-chart')) {
+  new ResizeObserver(()=>{
+    if (clusterCurrentView==='cluster' && clusterChartPages[clusterChartPage]?.rows?.length &&
+        renderedCaChartWidth!==caChartWidth()) paintClusterChart();
+  }).observe($('cluster-series-chart'));
 }
 
 async function loadClusterSeries(older=false,refresh=false) {
@@ -3341,7 +3374,7 @@ function renderClusterReport(report) {
   $('cluster-summary').innerHTML = [
     ['代币', '<span>' + esc(tokenName) + '</span>' + (tokenSymbol ? '<span class="subvalue">' + esc(tokenSymbol) + '</span>' : '')],
     ['CA', '<code class="summary-ca">' + esc(mint) + '</code>' + copyButton(mint,'复制 CA')],
-    ['参考价', positive(price) ? esc('$'+smallPrice(price)) : '<span class="unresolved">不可用</span>'],
+    ['参考价', positive(price) ? esc(formatUnitPrice(price,{prefix:'$'})) : '<span class="unresolved">不可用</span>'],
     ['全稀释估值（FDV）', esc(usd(marketBound ? (market.fdv_usd ?? mainPair.fdv_usd) : null))],
     ['流动性', esc(usd(liquidity))],
     ['24 小时成交额',esc(usd(marketBound ? mainPair.volume?.h24 : null))],
@@ -3384,7 +3417,7 @@ function renderClusterReport(report) {
   let marketConclusion = '当前市场数据未取到。';
   if (marketBound && positive(price)) {
     const h24 = (mainPair.volume || {}).h24;
-    marketConclusion = '参考价 $' + smallPrice(market.price_usd) +
+    marketConclusion = '参考价 ' + formatUnitPrice(market.price_usd,{prefix:'$'}) +
       ' · 全稀释估值 ' + usd(market.fdv_usd) +
       ' · 主池流动性 ' + usd(mainPair.liquidity_usd) +
       ' · 24h 成交 ' + usd(h24) + '。';
@@ -3428,7 +3461,7 @@ function renderClusterReport(report) {
     : '';
 
   $('cluster-market').innerHTML = (marketBound ?
-    fact('查询时参考价','<span>' + (market.status==='OK' && market.price_usd != null ? '$'+smallPrice(market.price_usd) : '<span class="unresolved">不可用</span>') + '</span>','DexScreener 参考价') +
+    fact('查询时参考价','<span>' + (positive(price) ? formatUnitPrice(price,{prefix:'$'}) : '<span class="unresolved">不可用</span>') + '</span>','DexScreener 参考价') +
     fact('全稀释估值（FDV）','<span>' + usd(market.fdv_usd) + '</span>') +
     fact('主池流动性','<span>' + (market.status==='OK' ? usd(mainPair.liquidity_usd) : '暂无') + '</span>') +
     fact('24h 成交额','<span>' + (market.status==='OK' ? usd((mainPair.volume || {}).h24) : '暂无') + '</span>') +
@@ -3436,7 +3469,7 @@ function renderClusterReport(report) {
     fact('1h 买 / 卖','<span>' + esc((h1tx.buys ?? '—') + ' / ' + (h1tx.sells ?? '—')) + '</span>') +
     fact('价格变化','<span>1h ' + esc(pctText((mainPair.price_change || {}).h1)) + ' · 24h ' + esc(pctText((mainPair.price_change || {}).h24)) + '</span>') +
     fact('主池 / DEX','<span>' + esc((mainPair.dex_id || '未确认') + ' · ' + short(mainPair.pair_address || '',7,5)) + '</span>',pairLink + ' ' + marketUrl) + renderMarketComparison(market,mint) :
-    reverse ? fact('目标 CA 的参考价','<span>'+esc(positive(price)?'$'+smallPrice(price):'暂无')+'</span>', '独立索引提供的目标币美元字段') :
+    reverse ? fact('目标 CA 的参考价','<span>'+esc(formatUnitPrice(price,{prefix:'$'}))+'</span>', '独立索引提供的目标币美元字段') :
     '<p>未取得可绑定本代币与交易池的市场报价。</p>') + renderPoolVaults(report);
 
   const primary = [

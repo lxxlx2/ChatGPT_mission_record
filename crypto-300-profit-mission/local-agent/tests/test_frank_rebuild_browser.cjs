@@ -106,7 +106,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
 
     await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
     await waitText('#frank-buy-rows','$120.13');
-    await waitText('#frank-buy-rows','$1.23E-7');
+    await waitText('#frank-buy-rows','$1.2E-7');
     const buyText=await page.locator('#buys-view').innerText();
     assert.match(buyText,/已核实样例/);
     assert.doesNotMatch(buyText,/仅展示|证据齐全|枚数|USDC|SOL\b|滑点|路由|来源信号/);
@@ -117,8 +117,8 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const replenished=page.getByRole('row',{name:/补齐价格样例/});
     const twin=page.getByRole('row',{name:/同笔另一交易行/});
     await waitText('#frank-buy-rows','≈$48.25');
-    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.83']);
-    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.50','≈$19.30']);
+    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.8']);
+    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.50','≈$19']);
     assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
     assert.deepEqual(buyRefreshHeaders,['1','1']);
     assert.deepEqual(apiRequests,['/api/frank-buys','/api/frank-buys']);
@@ -137,7 +137,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       assert.equal(await page.locator('#cluster-mint').inputValue(),mint);
     };
     await choose(a);
-    await waitText('#cluster-series-chart td','7',true);
+    await waitText('#cluster-series-chart td','7.0',true);
     await waitText('#cluster-series-trades td','42',true);
     const translate=page.getByRole('button',{name:'在本机翻译'});
     const original=page.locator('#cluster-story a[href="https://example.test/translation-fixture"]');
@@ -154,13 +154,13 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.equal(await page.locator('#cluster-story-translation-label').isVisible(),true);
     assert.equal(await original.isVisible(),true);
     await page.locator('#cluster-series-older').click();
-    await waitText('#cluster-series-chart td','3',true);
+    await waitText('#cluster-series-chart td','3.0',true);
     await waitText('#cluster-series-trades td','42',true);
     await page.locator('#cluster-series-older').click();
     await waitText('#cluster-series-status','来源未返回更早');
     assert(await page.locator('#cluster-series-older').isDisabled());
     await page.locator('#cluster-series-newer').click();
-    await waitText('#cluster-series-chart td','7',true);
+    await waitText('#cluster-series-chart td','7.0',true);
     await page.locator('#cluster-series-period').selectOption('1h');
     await page.waitForFunction(()=>document.querySelector('#cluster-series-chart svg'));
     await page.locator('#cluster-series-pool').selectOption(alternate);

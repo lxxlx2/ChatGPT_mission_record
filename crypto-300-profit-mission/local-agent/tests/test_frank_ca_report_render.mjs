@@ -26,7 +26,7 @@ function harness(options = {}) {
       id,hidden:true,disabled:false,value:'',textContent:'',innerHTML:'',className:'',classList:classes,
       style:{},dataset:{},listeners:new Map(),
       addEventListener(name,callback){this.listeners.set(name,callback)},
-      querySelectorAll:()=>[],appendChild(){},remove(){},focus(){},select(){},
+      querySelector:()=>null,querySelectorAll:()=>[],appendChild(){},remove(){},focus(){},select(){},
       replaceChildren(){this.innerHTML='';this.childElementCount=0},
       insertAdjacentHTML(_,html){this.innerHTML+=html;this.childElementCount+=(html.match(/<tr role="row">/g)||[]).length},
     });
@@ -1875,7 +1875,7 @@ test('Frank default buys opt in to historical USD evidence without loading marke
   }});
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(h.element('frank-buy-rows').innerHTML,/\$12\.35/);
-  assert.match(h.element('frank-buy-rows').innerHTML,/\$1\.23E-8/);
+  assert.match(h.element('frank-buy-rows').innerHTML,/\$1\.2E-8/);
   assert.equal((h.element('frank-buy-rows').innerHTML.match(/data-buy-usd>—<\/span>/g)||[]).length,2);
   assert.doesNotMatch(h.element('frank-buy-rows').innerHTML,/USDC|42 枚|仅展示/);
   assert.match(h.element('frank-buy-rows').innerHTML,/&lt;b&gt;样例&lt;\/b&gt;/);
@@ -1925,11 +1925,11 @@ test('buy USD refresh stays active for both pages after loading older buys',asyn
   assert.equal(timers.length,2);
   await timers.shift()();
   assert.match(firstRow.cells[0].innerHTML,/≈\$55\.00/);
-  assert.match(firstRow.cells[1].innerHTML,/≈\$5\.50/);
+  assert.match(firstRow.cells[1].innerHTML,/≈\$5\.5</);
   assert.equal(secondRow.cells[0].innerHTML,'');
   await timers.shift()();
   assert.match(secondRow.cells[0].innerHTML,/≈\$28\.00/);
-  assert.match(secondRow.cells[1].innerHTML,/≈\$1\.40/);
+  assert.match(secondRow.cells[1].innerHTML,/≈\$1\.4</);
   assert.deepEqual(queries,[
     '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
     '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
@@ -2037,6 +2037,54 @@ test('Frank USD same-second market conversions are visibly approximate and not e
   assert.doesNotMatch(h.context.frankBuyRow({...row,estimated_spent_usd:'<script>'}),/<script>/);
 });
 
+test('CA and buy unit prices round to two significant digits end to end',async()=>{
+  const h=harness(),pool='11111111111111111111111111111112',peer='11111111111111111111111111111113';
+  const at=1792683600;
+  const reference='0.008319757381390525';
+  const tiny='0.000000012345';
+  const large='1245.6379321';
+  const volume='123.456789';
+  h.element('cluster-mint').value=mint;
+  h.context.renderClusterPreview({mint,query_scope:'overview',status:'RUNNING',preview:{
+    token_status:'OK',market_bound:true,price_usd:reference,
+  }});
+  assert.match(h.element('cluster-preview').innerHTML,/\$0\.0083</);
+
+  const row=h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:large,spent_usd:'19.315'});
+  assert.match(row,/data-buy-usd>\$19\.32</);
+  assert.match(row,/data-buy-usd>\$1,200</);
+  assert.doesNotMatch(row,/1245\.6379321/);
+  assert.match(h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:'1.349999999999999999'}),/data-buy-usd>\$1\.3</);
+  assert.match(h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:'1.350000000000000001'}),/data-buy-usd>\$1\.4</);
+
+  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
+    token_profile:{status:'OK',is_initialized:true},
+    market:{status:'OK',chain:'solana',mint,price_usd:reference,
+      main_pair:{pair_address:pool,base_address:mint,quote_address:peer}}};
+  h.context.renderClusterReport(report);
+  const visible=['cluster-summary','cluster-conclusion','cluster-market'].map(id=>h.element(id).innerHTML).join('');
+  assert.match(visible,/\$0\.0083</);
+  assert.doesNotMatch(visible,/0\.008319757381390525/);
+
+  const payload={mint,job_id:jobId,pool,period:'5m',source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
+    chart:{status:'OK',rows:[[at,reference,'0.00836666666','0.00811111111','0.00822222222',volume]]},
+    trades:{status:'OK',rows:[
+      {wallet:peer,side:'BUY',quantity:'8300.12345678',price_usd:tiny,at,signature:'1'.repeat(64)},
+      {wallet:peer,side:'SELL',quantity:volume,price_usd:reference,at,signature:'2'.repeat(64)},
+    ]}};
+  const original=JSON.stringify(payload);
+  h.setResponse(async()=>({ok:true,json:async()=>payload}));
+  await h.context.loadClusterSeries();
+  const chart=h.element('cluster-series-chart').innerHTML,trades=h.element('cluster-series-trades').innerHTML;
+  assert.match(chart,/开 0\.0083 · 高 0\.0084 · 低 0\.0081 · 收 0\.0082/);
+  assert.match(chart,/<td>0\.0083<\/td><td>0\.0084<\/td><td>0\.0081<\/td><td>0\.0082<\/td><td>123\.456789<\/td>/);
+  assert.match(chart,/<text[^>]*>\$0\.0084<\/text>/);
+  assert.match(trades,/<td>8300\.12345678<\/td><td>1\.2E-8<\/td>/);
+  assert.match(trades,/<td>123\.456789<\/td><td>0\.0083<\/td>/);
+  assert.doesNotMatch(chart+trades,/0\.008319757381390525|0\.000000012345/);
+  assert.equal(JSON.stringify(payload),original);
+});
+
 test('Chinese CA summary deduplicates chain name and withholds a mismatched market',()=>{
   const h=harness(), report=storyReport();
   report.launch_identity={metadata:{status:'VERIFIED_CHAIN_STATE',mint,name:'Agency',symbol:'AGENCY'}};
@@ -2110,7 +2158,7 @@ test('CA market refresh preserves the same selection on failure and clears a cha
   await h.context.loadClusterSeries(true);
   const chart=h.element('cluster-series-chart'),trades=h.element('cluster-series-trades');
   const cachedChart=chart.innerHTML,cachedTrades=trades.innerHTML;
-  assert.match(cachedChart,/>3</);
+  assert.match(cachedChart,/>3\.0</);
   assert.match(cachedTrades,/>742</);
 
   const failed=deferred();
@@ -2132,7 +2180,7 @@ test('CA market refresh preserves the same selection on failure and clears a cha
   assert.equal(trades.innerHTML,cachedTrades);
   h.setResponse(async()=>result('8'));
   await h.context.loadClusterSeries(false,true);
-  assert.match(chart.innerHTML,/>8</);
+  assert.match(chart.innerHTML,/>8\.0</);
   assert.match(trades.innerHTML,/>842</);
   assert.equal(h.element('cluster-series-newer').disabled,true);
 
@@ -2146,7 +2194,7 @@ test('CA market refresh preserves the same selection on failure and clears a cha
   await nextPeriod;
   delayed.resolve(result('6'));
   await previousPeriod;
-  assert.match(chart.innerHTML,/>9</);
+  assert.match(chart.innerHTML,/>9\.0</);
   assert.match(trades.innerHTML,/>942</);
   assert.equal(h.element('cluster-series-status').textContent,'');
 });
@@ -2175,18 +2223,18 @@ test('older candle pages preserve trades and navigate back without a second sour
       before===latest?result(before,ancient,'3'):result(before,null,null)});
   });
   await h.context.loadClusterSeries();
-  assert.match(h.element('cluster-series-chart').innerHTML,/>7</);
+  assert.match(h.element('cluster-series-chart').innerHTML,/>7\.0</);
   assert.match(h.element('cluster-series-trades').innerHTML,/>42</);
   await h.context.loadClusterSeries(true);
-  assert.match(h.element('cluster-series-chart').innerHTML,/>3</);
+  assert.match(h.element('cluster-series-chart').innerHTML,/>3\.0</);
   assert.match(h.element('cluster-series-trades').innerHTML,/>42</);
   await h.context.loadClusterSeries(true);
   assert.match(h.element('cluster-series-status').textContent,/来源未返回更早/);
   assert.equal(h.element('cluster-series-older').disabled,true);
   h.element('cluster-series-newer').listeners.get('click')();
-  assert.match(h.element('cluster-series-chart').innerHTML,/>7</);
+  assert.match(h.element('cluster-series-chart').innerHTML,/>7\.0</);
   await h.context.loadClusterSeries(true);
-  assert.match(h.element('cluster-series-chart').innerHTML,/>3</);
+  assert.match(h.element('cluster-series-chart').innerHTML,/>3\.0</);
   assert.equal(h.requests.filter(r=>r.url.includes('/api/cluster-market-series')).length,3);
 });
 

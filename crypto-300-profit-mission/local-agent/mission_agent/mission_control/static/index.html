@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Meme 研究台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=meme-workspace-v1">
+  <link rel="stylesheet" href="/static/styles.css?v=meme-workspace-v2">
 </head>
 <body>
   <header class="topbar workspace-header">
@@ -425,7 +425,7 @@
         </details>
       </section>
 
-      <section id="cluster-status" class="cluster-status" hidden></section>
+      <section id="cluster-status" class="cluster-status" role="status" hidden></section>
       <div id="cluster-recovery" class="cluster-recovery" hidden>
         <button type="button" class="link-btn" id="cluster-resume-get">继续读取原任务</button>
       </div>
@@ -438,12 +438,15 @@
         <div class="cluster-summary" id="cluster-summary"></div>
         <div class="ca-desk">
           <section class="panel" id="cluster-series-panel" hidden>
-            <div class="panel-title"><h2>价格走势</h2></div>
-            <div class="workspace-controls market-controls">
-              <div class="workspace-field market-pool"><label for="cluster-series-pool">交易池</label><select id="cluster-series-pool"></select></div>
-              <div class="workspace-field"><label for="cluster-series-period">周期</label>
-              <select id="cluster-series-period"><option value="5m">5 分钟</option><option value="1h">1 小时</option><option value="1d">1 天</option></select></div>
-              <button type="button" class="link-btn" id="cluster-series-load">刷新行情</button>
+            <div class="series-toolbar">
+              <h2>价格走势</h2>
+              <div class="workspace-controls market-controls">
+                <div class="workspace-field market-pool"><label for="cluster-series-pool">交易池</label><select id="cluster-series-pool"></select></div>
+                <div class="workspace-field"><label for="cluster-series-period">周期</label>
+                  <select id="cluster-series-period"><option value="5m">5 分钟</option><option value="1h">1 小时</option><option value="1d">1 天</option></select>
+                </div>
+                <button type="button" class="link-btn" id="cluster-series-load">刷新行情</button>
+              </div>
             </div>
             <p id="cluster-series-status" role="status"></p>
             <div id="cluster-series-chart"></div>
@@ -451,12 +454,17 @@
               <button type="button" class="link-btn" id="cluster-series-newer" disabled>较新 K 线</button>
               <button type="button" class="link-btn" id="cluster-series-older" disabled>更早 K 线</button>
             </div>
-            <details class="cluster-detail-fold" open>
+            <details class="cluster-detail-fold ca-market-trades" open>
               <summary>近期成交</summary>
               <div class="workspace-controls trade-controls">
-              <label for="cluster-series-side">方向</label>
-              <select id="cluster-series-side"><option value="ALL">全部</option><option value="BUY">买入</option><option value="SELL">卖出</option></select>
-              <label for="cluster-series-wallet">发起地址</label><input id="cluster-series-wallet" type="search" placeholder="输入完整地址">
+                <div class="workspace-field">
+                  <label for="cluster-series-side">方向</label>
+                  <select id="cluster-series-side"><option value="ALL">全部</option><option value="BUY">买入</option><option value="SELL">卖出</option></select>
+                </div>
+                <div class="workspace-field trade-address">
+                  <label for="cluster-series-wallet">发起地址</label>
+                  <input id="cluster-series-wallet" type="search" placeholder="输入完整地址">
+                </div>
               </div>
               <div id="cluster-series-trades"></div>
               <div id="cluster-series-actors"></div>
@@ -547,7 +555,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=meme-workspace-v1"></script>
+  <script src="/static/app.js?v=meme-workspace-v2"></script>
   <script src="/static/frank_research.js?v=source-contract-v1"></script>
   <script src="/static/frank_watch_metadata.js?v=watch-metadata-v1"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>
