@@ -1,0 +1,1 @@
+Run context 2026-11-30 11:01:48 ICT; nearest hourly slot 11:00, shard 3. Explicit scheduled_for absent; inferred from runtime context. Git/Gmail schemas discovered; source checks pending. Not terminal success.
