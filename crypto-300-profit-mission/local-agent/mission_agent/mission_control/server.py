@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness
-from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest, source_fingerprint
+from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest
 from ..meme.market import DexScreenerMarketClient
 from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequestBudget
 from ..meme.provider_pacing import SharedProviderPacing
@@ -138,6 +138,8 @@ def _atomic_write_text(path: Path, text_value: str):
 
 SOLANA_PUBKEY_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 CA_QUERY_FIELDS = ("query_scope", "focus_owner", "base_job_id", "base_report_sha256")
+# Bump when the CA analyzer can no longer replay responses from the previous version.
+CA_CHECKPOINT_REPLAY_VERSION = 1
 
 
 def _ca_primary_identity(endpoint):
@@ -281,14 +283,16 @@ class ClusterJobManager:
             if job_id not in keep and job_id not in active:
                 self.jobs.pop(job_id,None)
 
-    def _checkpoint_binding(self, preset, query=None):
+    def _checkpoint_binding(self, preset, query=None, *, registry=None):
         def client_kind(value):
             return None if value is None else type(value).__module__ + "." + type(value).__qualname__
+        if registry is None:
+            registry = load_registry(self.registry_path)
         return digest(canonical({
-            "source": source_fingerprint(), "preset": preset, "options": CLUSTER_PRESETS[preset],
+            "replay_version": CA_CHECKPOINT_REPLAY_VERSION, "preset": preset, "options": CLUSTER_PRESETS[preset],
             **({"query": query} if query else {}),
             "budget": CLUSTER_RPC_JOB_BUDGETS[preset],
-            "registry": hashlib.sha256(self.registry_path.read_bytes()).hexdigest(),
+            "registry": digest(canonical(registry)),
             "endpoints": digest(canonical([_ca_primary_identity(self.rpc_endpoint)])),
             "clients": [client_kind(getattr(self, name, None)) for name in
                         ("market_client", "independent_market_client", "narrative_client")],
@@ -693,7 +697,8 @@ class ClusterJobManager:
             cache = RpcCache(self.cache_path)
             opts = CLUSTER_PRESETS[preset]
             wire_budget = CLUSTER_RPC_JOB_BUDGETS[preset]
-            binding = self._checkpoint_binding(preset, query) if checkpoint_enabled else None
+            registry = load_registry(self.registry_path)
+            binding = self._checkpoint_binding(preset, query, registry=registry) if checkpoint_enabled else None
             base_report = self._query_base(job) if "base_job_id" in query else None
             active_budget = wire_budget
             if checkpoint_enabled:
@@ -711,7 +716,6 @@ class ClusterJobManager:
             def source_client(name, enabled=True):
                 client = getattr(self, name, None) if enabled else None
                 return CheckpointClient(checkpoint, client, name) if checkpoint is not None and client is not None else client
-            registry = load_registry(self.registry_path)
             report = WalletClusterAnalyzer(
                 mint,
                 rpc=rpc,

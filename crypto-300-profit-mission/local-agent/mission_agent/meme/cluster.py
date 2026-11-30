@@ -2787,7 +2787,9 @@ def report_completeness(report:dict)->dict:
 def load_registry(path:Path|None):
     if path is None:return {"schema_version":1,"addresses":{}}
     data=json.loads(Path(path).read_text())
-    if data.get("schema_version")!=1 or not isinstance(data.get("addresses"),dict) or not isinstance(data.get("tokens",{}),dict):raise ValueError("SPECIAL_REGISTRY_SCHEMA")
+    if (not isinstance(data,dict) or data.get("schema_version")!=1
+            or not isinstance(data.get("addresses"),dict) or not isinstance(data.get("tokens",{}),dict)):
+        raise ValueError("SPECIAL_REGISTRY_SCHEMA")
     return data
 
 

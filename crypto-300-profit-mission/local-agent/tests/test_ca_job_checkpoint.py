@@ -11,7 +11,7 @@ import sys
 import pytest
 
 from mission_agent.mission_control.server import ClusterJobManager
-from mission_agent.meme import cluster
+from mission_agent.meme import cluster, job_checkpoint
 from mission_agent.meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError
 
 
@@ -48,6 +48,60 @@ def test_acknowledged_unfinished_job_survives_manager_recreation_without_rpc(tmp
             restarted.executor.shutdown()
     finally:
         first.executor.shutdown()
+
+
+def test_replay_binding_ignores_unrelated_python_edits_and_registry_formatting(tmp_path, monkeypatch):
+    from mission_agent.mission_control import server
+
+    package = tmp_path / 'package'
+    module = package / 'meme' / 'job_checkpoint.py'
+    module.parent.mkdir(parents=True)
+    module.touch()
+    unrelated = package / 'monster.py'
+    unrelated.write_text('value = 1\n')
+    monkeypatch.setattr(job_checkpoint, '__file__', str(module))
+    original_source = job_checkpoint.source_fingerprint()
+
+    manager = ClusterJobManager(tmp_path)
+    manager.registry_path = tmp_path / 'registry.json'
+    registry = {'schema_version': 1, 'addresses': {MINT: {'role': 'ORDINARY'}}}
+    manager.registry_path.write_text(json.dumps(registry, indent=2))
+    job = {'job_id': JOB, 'mint': MINT, 'preset': 'standard', 'created_at': 1}
+    budget = server.CLUSTER_RPC_JOB_BUDGETS['standard']
+    binding = manager._checkpoint_binding('standard')
+    JobCheckpoint.create(manager.checkpoint_root, job, binding, budget)
+    try:
+        checkpoint = JobCheckpoint(manager.checkpoint_root, JOB)
+        try:
+            checkpoint.begin(binding, budget)
+            checkpoint.invoke('rpc', 'getTokenSupply', [[MINT]], {}, lambda: {'amount': 12})
+        finally:
+            checkpoint.close()
+
+        unrelated.write_text('value = 2\n')
+        assert original_source != job_checkpoint.source_fingerprint()
+        manager.registry_path.write_text(json.dumps(registry, sort_keys=True, separators=(',', ':')))
+        assert manager.get(JOB)['resume_available']
+        checkpoint = JobCheckpoint(manager.checkpoint_root, JOB)
+        try:
+            checkpoint.begin(manager._checkpoint_binding('standard'), budget)
+            result = checkpoint.invoke('rpc', 'getTokenSupply', [[MINT]], {},
+                                       lambda: pytest.fail('NO_SOURCE_READ'))
+            assert result == {'amount': 12}
+            checkpoint.assert_can_publish()
+        finally:
+            checkpoint.close()
+
+        registry['addresses'][MINT]['role'] = 'CEX'
+        manager.registry_path.write_text(json.dumps(registry))
+        assert manager.get(JOB)['resume_unavailable_reason'] == 'CA_CHECKPOINT_SOURCE_OR_CONFIG_CHANGED'
+
+        registry['addresses'][MINT]['role'] = 'ORDINARY'
+        manager.registry_path.write_text(json.dumps(registry))
+        monkeypatch.setattr(server, 'CA_CHECKPOINT_REPLAY_VERSION', server.CA_CHECKPOINT_REPLAY_VERSION + 1)
+        assert manager.get(JOB)['resume_unavailable_reason'] == 'CA_CHECKPOINT_SOURCE_OR_CONFIG_CHANGED'
+    finally:
+        manager.shutdown()
 
 
 JOB = 'a' * 32
