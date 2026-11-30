@@ -242,6 +242,16 @@ def ipfs_candidates(uri):
     return [g.format(cid=cid.lower() if g.startswith('https://{cid}') else cid,path=path).rstrip('/') or g for g in IPFS_GATEWAYS]
 
 
+def metadata_image_url(image, metadata_url, *, preferred_gateway=None):
+    valid = token_image_url(image)
+    if valid and (not preferred_gateway or urlsplit(valid).hostname == "cdn.dexscreener.com"):
+        return valid
+    gateway = preferred_gateway or urlsplit(metadata_url).hostname
+    allowed = [url for url in ipfs_candidates(image) if token_image_url(url)]
+    allowed.sort(key=lambda url: urlsplit(url).hostname != gateway)
+    return next(iter(allowed), None)
+
+
 def _short(value,n):return ' '.join(str(value or '').split())[:n]
 
 
@@ -356,15 +366,9 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
     creator_post=None
     page_links=market.get('narrative_post_links') if isinstance(market,dict) else None
     if isinstance(meta,dict):
-        image = meta.get('image')
         # Reuse the URI already bound to this Mint and the existing image
         # gateways. Never probe additional gateways to find a decorative icon.
-        if not token_image_url(image):
-            gateway_host = urlsplit(meta_read['url']).hostname
-            allowed = [url for url in ipfs_candidates(image) if token_image_url(url)]
-            if gateway_host:
-                allowed.sort(key=lambda url: urlsplit(url).hostname != gateway_host)
-            image = next(iter(allowed), None)
+        image = metadata_image_url(meta.get('image'), meta_read['url'])
         if image:
             out['token_avatar'] = {'mint': mint, 'url': image, 'source': 'CHAIN_METADATA_URI'}
         links={}

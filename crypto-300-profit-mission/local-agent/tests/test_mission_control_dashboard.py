@@ -214,13 +214,13 @@ def test_dashboard_static_contains_buys_and_cluster_tabs_and_retains_audit():
     assert 'data-view="cluster"' in html
     assert 'id="cluster-form"' in html
     assert 'id="cluster-result"' in html
-    assert 'id="cluster-conclusion"' in html
+    assert 'id="cluster-quick-check"' in html and 'id="cluster-holder-panel"' in html
     assert 'id="cluster-token-profile"' in html
     assert 'id="cluster-market"' in html
     assert 'id="cluster-preview"' in html
     assert 'id="cluster-frank"' not in html
     app=(Handler.static_root/"app.js").read_text()
-    assert 'id="cluster-narrative-popover"' in app and 'id="cluster-narrative"' in app
+    assert 'id="cluster-narrative-popover"' in html and 'id="cluster-narrative"' in html
     assert 'id="review-activity-panel"' in html
     assert 'id="review-activity"' in html
     assert 'id="cluster-preset"' not in html
@@ -329,7 +329,7 @@ def test_cluster_manager_has_multiple_free_rpc_endpoints_by_default(tmp_path,mon
 def test_cluster_dashboard_does_not_fabricate_narrative_conclusion():
     from mission_agent.mission_control.server import Handler
     js=(Handler.static_root/"app.js").read_text()
-    assert "链上 / 市场结构结论" in js
+    assert "clusterNarrativeHeadline" in js
     assert "完整投资结论" not in js
     assert "CHAIN_LINKED_POST_AUTHOR_EXPLICIT_EXACT_MINT_CLAIM" in js
     assert "未做全网检索" not in js
@@ -526,13 +526,13 @@ def test_assessment_history_ignores_accounting_only_extension_change(tmp_path):
     assert accounting_only["assessment_history_context"]["current_extension_audit_details"][0]["config"]["withheldAmount"]=="1"
 
 
-def test_dashboard_frontend_shows_progress_and_conclusion_history():
+def test_dashboard_frontend_shows_progress_and_observation_time():
     from mission_agent.mission_control.server import Handler
     js=(Handler.static_root/"app.js").read_text()
     assert "clusterProgressDetail" in js
     assert "ADAPTIVE_DEEPEN" in js
-    assert "结论变化" in js
-    assert "assessment_history" in js
+    assert "cluster-report-observed" in js
+    assert "source_epoch_started_at" in js
 
 
 def test_frank_mint_snapshot_never_returns_other_person_same_mint(tmp_path):

@@ -179,7 +179,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.equal(await page.getByRole('button',{name:'在本机翻译'}).count(),0);
     assert.equal(await original.isVisible(),false);
     assert.equal(await story.evaluate(el=>el.open),false);
-    const visibleClosedFolds=await page.locator('#cluster-result details:not(.cluster-popover):visible:not([open])').count();
+    const visibleClosedFolds=await page.locator('#cluster-result details:not(.cluster-popover,.ca-inline-narrative):visible:not([open])').count();
     assert.equal(visibleClosedFolds,0);
     const readSummaryStyle=locator=>locator.evaluate(el=>{
       const css=getComputedStyle(el), arrow=getComputedStyle(el,'::after');
@@ -191,7 +191,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
         height:target.height,opacity:css.opacity,arrowWidth:arrow.width,arrowHeight:arrow.height,
         arrowColor:arrow.borderRightColor,arrowDirection:arrow.transform};
     });
-    for (const locator of [historyLabel,storyLabel,page.locator('#cluster-series-panel > summary')]) {
+    for (const locator of [historyLabel,page.locator('#cluster-series-panel > summary')]) {
       const style=await readSummaryStyle(locator);
       assert.ok(style.height>=36 && style.centerError<=2, JSON.stringify(style));
       assert.equal(style.opacity,'1');
@@ -200,6 +200,11 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       assert.equal(style.arrowHeight,'8px');
       assert.equal(style.arrowColor,style.color);
     }
+    const summaryBounds=await page.locator('#cluster-summary').boundingBox();
+    const riskTop=()=>page.locator('.ca-notes').evaluate(el=>el.getBoundingClientRect().top+scrollY);
+    const riskBefore=await riskTop();
+    const storyBounds=await story.boundingBox();
+    assert.ok(storyBounds.y>=summaryBounds.y+summaryBounds.height);
     const closedArrow=(await readSummaryStyle(storyLabel)).arrowDirection;
     assert.deepEqual(await page.evaluate(()=>translationActivations),[]);
     await storyLabel.click();
@@ -207,6 +212,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await waitText('#cluster-story-translation','公园早上九点开门。',true);
     assert.deepEqual(await page.evaluate(()=>translationActivations),[{source:'en',target:'zh',downloads:false}]);
     assert.equal(await original.isVisible(),true);
+    assert.ok((await riskTop())>riskBefore);
     assert.equal(await story.locator('#cluster-narrative').isVisible(),true);
     await page.keyboard.press('Escape');
     assert.equal(await story.evaluate(el=>el.open),false);
@@ -268,13 +274,13 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.getByRole('button',{name:'CA 查询'}).click();
       await storyLabel.click();
-      const popup=await story.locator('.cluster-popover-content').boundingBox();
+      const popup=await story.locator('.ca-narrative-body').boundingBox();
       assert.ok(popup && popup.x>=0 && popup.x+popup.width<=width, JSON.stringify(popup));
       await page.keyboard.press('Escape');
     }
     assert.deepEqual(forbidden,[]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      unique_ca:2,frank_default:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
+      unique_ca:2,frank_default:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_in_flow:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

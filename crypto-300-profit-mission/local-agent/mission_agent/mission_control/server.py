@@ -1,6 +1,7 @@
 """Localhost-only Mission Meme V1 dashboard server."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from copy import deepcopy
 import ipaddress
 import hashlib
@@ -14,7 +15,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,7 +26,8 @@ from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient
 from ..meme.market import DexScreenerMarketClient
 from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequestBudget
 from ..meme.provider_pacing import SharedProviderPacing
-from ..meme.narrative import PublicNarrativeClient
+from ..meme.narrative import PublicNarrativeClient, ipfs_candidates, metadata_image_url
+from ..meme.public_html import canonical_url, read_public_json
 from .db import open_control_ro
 from .delivery_review import summarize_manual_reviews
 from .frank import FrankReader
@@ -37,7 +39,7 @@ from .wallet_watch import from_sqlite as read_frank_watchlist, annotate_known_at
 from .wallet_inventory import InventoryEvidenceError, reconcile_watchlist
 from .wallet_d2_ingress import D2IngressError, query_d2
 from ..meme.ca_market_series import CAMarketSeries, PERIODS, report_pool
-from ..meme.token_avatar import TOKEN_AVATAR_IMAGE_POLICY, report_token_avatar
+from ..meme.token_avatar import DEX_IMAGE_HOST, TOKEN_AVATAR_IMAGE_POLICY, report_token_avatar, token_image_url
 from ..signals.buy_admission import qualification_path
 from .frank_buys import read_buys
 from .wallet_activity import activity as read_signed_activity
@@ -219,6 +221,9 @@ class ClusterJobManager:
         self.independent_market_client=GeckoTerminalMarketClient(request_budget=gecko_budget)
         self._shared_rpc_pacing = SharedProviderPacing() if parallel_ca_scopes else None
         self.narrative_client=PublicNarrativeClient()
+        self._avatar_cache = OrderedDict()
+        self._avatar_inflight = {}
+        self._avatar_lock = threading.Lock()
         self.jupiter=JupiterQuoteClient(os.environ.get("JUPITER_API_KEY"))
         self.frank=FrankReader(production_root) if production_root is not None else None
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meme-cluster")
@@ -924,6 +929,95 @@ class ClusterJobManager:
     def _saved_job_report(self, job_id: str) -> dict | None:
         saved = self._saved_job_report_with_digest(job_id)
         return saved[0] if saved is not None else None
+
+    @staticmethod
+    def _saved_avatar_metadata(report, mint):
+        launch = report.get("launch_identity")
+        metadata = launch.get("metadata") if isinstance(launch, dict) else None
+        if not isinstance(metadata, dict) or metadata.get("status") != "VERIFIED_CHAIN_STATE" or metadata.get("mint") != mint:
+            return None
+        narrative = report.get("narrative")
+        origin = narrative.get("origin") if isinstance(narrative, dict) else None
+        creator = origin.get("creator_metadata") if isinstance(origin, dict) else None
+        if not isinstance(creator, dict):
+            return None
+        url, sha = creator.get("uri"), creator.get("response_sha256")
+        if (not token_image_url(url) or urlparse(url).hostname == DEX_IMAGE_HOST
+                or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha)):
+            return None
+        # The older report records both the chain URI and the exact gateway that was read.
+        try:
+            if url not in {canonical_url(candidate) for candidate in ipfs_candidates(metadata.get("uri"))}:
+                return None
+        except ValueError:
+            return None
+        reads = origin.get("reads")
+        if not isinstance(reads, list) or not any(
+            isinstance(read, dict) and read.get("kind") == "CREATOR_METADATA_JSON"
+            and read.get("status") == "OK" and read.get("requested") is True
+            and read.get("url") == url and read.get("response_sha256") == sha
+            for read in reads
+        ):
+            return None
+        return url, sha
+
+    def _recover_avatar(self, url, sha):
+        key = (url, sha)
+        with self._avatar_lock:
+            cached = self._avatar_cache.get(key)
+            if cached is not None and time.monotonic() < cached[0]:
+                self._avatar_cache.move_to_end(key)
+                return cached[1]
+            pending = self._avatar_inflight.get(key)
+            if pending is None:
+                if len(self._avatar_inflight) >= 8:
+                    return None
+                self._avatar_inflight[key] = Future()
+        if pending is not None:
+            try:
+                return pending.result(timeout=16)
+            except TimeoutError:
+                return None
+        image = None
+        try:
+            read = read_public_json(url)
+            if isinstance(read, dict) and read.get("status") == "OK" and read.get("response_sha256") == sha:
+                document = read.get("json")
+                if isinstance(document, dict):
+                    image = metadata_image_url(document.get("image"), url, preferred_gateway="ipfs.filebase.io")
+            return image
+        except (OSError, ValueError, TypeError, RecursionError):
+            return None
+        finally:
+            with self._avatar_lock:
+                self._avatar_cache[key] = (time.monotonic() + (3600 if image else 30), image)
+                self._avatar_cache.move_to_end(key)
+                if len(self._avatar_cache) > 128:
+                    self._avatar_cache.popitem(last=False)
+                self._avatar_inflight.pop(key).set_result(image)
+
+    def token_avatar(self, mint: str, job_id: str) -> dict | None:
+        mint = self.validate_mint(mint)
+        if not self._valid_job_id(job_id):
+            raise ValueError("INVALID_CA_JOB_ID")
+        report = self._saved_job_report(job_id)
+        if report is None or report["mint"] != mint:
+            return None
+        result = {"mint": mint, "job_id": job_id, "token_avatar": None}
+        profile = report["token_profile"]
+        if profile.get("status") != "OK" or profile.get("is_initialized") is not True:
+            return result
+        saved = report.get("token_avatar")
+        if (isinstance(saved, dict) and saved.get("mint") == mint
+                and saved.get("source") in ("DEXSCREENER_API", "CHAIN_METADATA_URI")
+                and token_image_url(saved.get("url"))):
+            result["token_avatar"] = {"mint": mint, "url": saved["url"], "source": saved["source"]}
+        else:
+            metadata = self._saved_avatar_metadata(report, mint)
+            image = self._recover_avatar(*metadata) if metadata else None
+            if image:
+                result["token_avatar"] = {"mint": mint, "url": image, "source": "CHAIN_METADATA_URI"}
+        return result
 
     def narrative_supplement(self, mint: str, job_id: str) -> dict | None:
         mint = self.validate_mint(mint)
@@ -1919,6 +2013,17 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.state.cluster_jobs.narrative_supplement(query['mint'][0], query['job_id'][0])
             except ValueError:
                 return self._json({"error": "INVALID_NARRATIVE_SUPPLEMENT_QUERY"}, 400)
+            return self._json(result if result is not None else {"error": "CA_REPORT_NOT_FOUND"}, 200 if result is not None else 404)
+        if path == "/api/cluster-token-avatar":
+            if not self._research_origin():
+                return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=2)
+                if set(query) != {"mint", "job_id"} or any(len(values) != 1 for values in query.values()):
+                    raise ValueError("INVALID_TOKEN_AVATAR_QUERY")
+                result = self.state.cluster_jobs.token_avatar(query["mint"][0], query["job_id"][0])
+            except ValueError:
+                return self._json({"error": "INVALID_TOKEN_AVATAR_QUERY"}, 400)
             return self._json(result if result is not None else {"error": "CA_REPORT_NOT_FOUND"}, 200 if result is not None else 404)
         if path == "/api/cluster-latest":
             try:

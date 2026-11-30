@@ -1946,7 +1946,7 @@ function renderClusterPreview(job) {
   node.hidden=false;
   node.innerHTML=
     '<div class="cluster-preview-items">' +
-    fact('代币',caTokenAvatar(job.mint,p.token_status==='OK' && p.token_avatar)+esc([display.name,display.symbol].filter(Boolean).join(' / ')),
+    fact('代币',caTokenAvatar(job.mint,p.token_status==='OK' && p.token_avatar,display.symbol || display.name)+esc([display.name,display.symbol].filter(Boolean).join(' / ')),
       '<code>'+esc(job.mint || '')+'</code>') +
     marketFacts +
     (launch?.status==='VERIFIED_CHAIN_STATE' ? fact('发行','Pump.fun') : '') +
@@ -2357,32 +2357,79 @@ function holderRankSupplyBasis(r) {
 
 const clusterHolderPageSize=25;
 let clusterHolderPage=0;
+let clusterShowTopHolders=false;
+
+function clusterRankedOwners(report) {
+  const ranks=report.holder_rankings;
+  return ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)!==null &&
+    !independentSlotConflict(report,ranks.snapshot_slot) && Array.isArray(ranks.owners) && ranks.owners.length
+    ? ranks.owners : null;
+}
+
+function clusterTopHolders(report) {
+  const ranked=clusterRankedOwners(report);
+  const ranks=report.holder_rankings || {};
+  if (ranked) {
+    const excluded=ranks.verified_pool_authorities;
+    const hasPoolAdjusted=typeof ranks.metrics?.GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT==='string' &&
+      /^\d+(?:\.\d+)?$/.test(ranks.metrics.GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT) &&
+      Array.isArray(excluded) && excluded.length;
+    const owners=hasPoolAdjusted ? new Set(excluded) : null;
+    const rows=owners ? ranked.filter(row=>!owners.has(row.owner)) : ranked;
+    return {rows:rows.slice(0,10),basis:owners ? '排除已核实池' : '含池'};
+  }
+  const ranksSlot=report.holder_rankings?.snapshot_slot;
+  if (independentSlotConflict(report,ranksSlot) || report.coverage?.gaps?.some?.(gap=>
+    ['TOP_ACCOUNT_CONTEXT_CONFLICT','POOL_HOLDER_SAME_SLOT_CONTRADICTION','SUPPLY_UNAVAILABLE'].includes(gap))) return null;
+  const supply=String(report.supply_raw || '');
+  if (!/^[1-9][0-9]{0,39}$/.test(supply) || !Array.isArray(report.holders)) return null;
+  const poolRoles=new Set(['LP','AMM_POOL','PROTOCOL_VAULT']);
+  const grouped=new Map();
+  for (const row of report.holders) {
+    if (!seriesAddress(row.owner) || poolRoles.has(row.role)) continue;
+    const raw=String(row.raw ?? '');
+    if (!/^[0-9]{1,40}$/.test(raw)) return null;
+    grouped.set(row.owner,(grouped.get(row.owner) || 0n)+BigInt(raw));
+  }
+  const unit=BigInt(supply);
+  const rows=[...grouped].sort((a,b)=>a[1]===b[1] ? a[0].localeCompare(b[0]) : a[1]>b[1] ? -1 : 1)
+    .slice(0,10).map(([owner,raw])=>{
+      const share=(raw*1000000n+unit/2n)/unit;
+      return {owner,raw:String(raw),supply_pct:String(share/10000n)+'.'+String(share%10000n).padStart(4,'0')};
+    });
+  return rows.length ? {rows,basis:'已读样本 · 排除已识别池'} : null;
+}
 
 function renderClusterHolders(report) {
   const body=$('cluster-holders');
   const title=$('cluster-holder-title');
   const ranks=report.holder_rankings;
-  const ranked=ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)!==null &&
-    !independentSlotConflict(report,ranks.snapshot_slot) && Array.isArray(ranks.owners) && ranks.owners.length>0;
+  const ranked=clusterRankedOwners(report);
   const sample=Array.isArray(report.holders) ? report.holders : [];
   const byOwner=new Map();
   for (const row of sample) {
     if (!byOwner.has(row.owner)) byOwner.set(row.owner,row);
   }
-  const holders=ranked ? ranks.owners : sample;
+  const top=clusterShowTopHolders ? clusterTopHolders(report) : null;
+  const holders=top?.rows || ranked || sample;
+  const tools=$('cluster-holder-tools');
+  if (tools) {
+    tools.hidden=!top;
+    $('cluster-holder-basis').textContent=top?.basis || '';
+  }
   const offset=clusterHolderPage*clusterHolderPageSize;
   const last=Math.min(offset+clusterHolderPageSize,holders.length);
-  if (title) title.textContent=ranked ? '持有人' :
+  if (title) title.textContent=top ? '前十持仓' : ranked ? '持有人' :
     ranks?.source_error==='RATE_LIMITED' ? '持有人样本 · 来源限流' : '持有人样本';
   body.innerHTML=holders.slice(offset,last).map((row,index)=>{
-    const evidence=ranked ? byOwner.get(row.owner) : row;
+    const evidence=ranked || top ? byOwner.get(row.owner) : row;
     const acquisition=evidence?.first_acquisition && evidence.first_acquisition.status!=='NOT_SCANNED'
       ? acquisitionCell(evidence) : '—';
-    return '<tr><td>'+esc(ranked ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
-      ownerCell(row.owner)+'</td><td>'+clusterMetricValue(row.supply_pct)+'</td><td>'+
-      holderRole(row)+'</td><td>'+acquisition+'</td><td>'+
+    return '<tr><td>'+esc(ranked || top ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
+      ownerCell(row.owner)+'</td><td>'+esc(row.raw!=null ? formatTokenQuantity(row.raw,report.decimals) : '—')+'</td><td>'+clusterMetricValue(row.supply_pct)+'</td><td>'+
+      holderRole(row.role ? row : evidence || row)+'</td><td>'+acquisition+'</td><td>'+
       clusterWalletButton(report,row.owner)+'</td></tr>';
-  }).join('') || '<tr><td colspan="6" class="empty">暂无持有人数据</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="empty">暂无持有人数据</td></tr>';
   const pages=$('cluster-holder-pages');
   if (pages) {
     pages.hidden=holders.length<=clusterHolderPageSize;
@@ -2393,7 +2440,7 @@ function renderClusterHolders(report) {
   clusterRefreshDetailActions();
 }
 
-function renderClusterOpeningSummary(quick,flow,identity) {
+function renderClusterOpeningSummary(quick,flow,identity,holderAction='') {
   const q=quick || {};
   const dev=q.dev;
   const pump=identity?.pump;
@@ -2411,8 +2458,8 @@ function renderClusterOpeningSummary(quick,flow,identity) {
     }
   }
   const sampledSnipers=[...samples.values()].filter(row=>row.sniper===true).length;
-  const metric=(label,value,note='')=>'<div class="ca-risk-indicator"><dt>'+esc(label)+'</dt><dd>'+
-    esc(value ?? '无数据')+'</dd>'+(note?'<small>'+esc(note)+'</small>':'')+'</div>';
+  const metric=(label,value,note='',action='')=>'<div class="ca-risk-indicator"><dt>'+esc(label)+'</dt><dd>'+
+    esc(value ?? '无数据')+'</dd>'+(note?'<small>'+esc(note)+'</small>':'')+action+'</div>';
   const top10=hasPct(q.top10_ex_pool_program_pct) ? pctText(q.top10_ex_pool_program_pct) : null;
   const sample=hasPct(q.sample_top10_pct) ? pctText(q.sample_top10_pct) : null;
   const buyers=count(group.first_buyers), snipers=count(group.snipers), bundles=count(group.bundles);
@@ -2422,7 +2469,7 @@ function renderClusterOpeningSummary(quick,flow,identity) {
   const globalTop10=hasPct(q.global_top10_pct) ? pctText(q.global_top10_pct) : null;
   const held=row=>hasPct(row?.current_pct) ? '现持有 '+pctText(row.current_pct) : '';
   const cards=metric('前十持仓',top10 ?? globalTop10 ?? sample,
-      top10 ? '排除已核实池' : globalTop10 ? '含池' : sample ? '已读样本' : '')+
+      top10 ? '排除已核实池' : globalTop10 ? '含池' : sample ? '已读样本' : '',holderAction)+
     metric('开盘买家',buyers!==null ? buyers+' 人' : samples.size ? samples.size+' 人' : null,
       buyers!==null ? held(group.first_buyers) : samples.size ? '已核实样本' : '')+
     metric('狙击',snipers!==null ? snipers+' 人' : sampledSnipers ? sampledSnipers+' 人' : null,
@@ -2460,7 +2507,9 @@ function renderClusterOpening(report) {
   const flow=report.launch_flow || prior?.launch_flow;
   const priorTime=prior ? clusterKnownTime(prior.observed_at) : '';
   const priorNote=priorTime ? '<p class="cluster-quick-note">开盘快照 '+esc(priorTime)+'</p>' : '';
-  $('cluster-quick-check').innerHTML=priorNote+renderClusterOpeningSummary(view,flow,report.launch_identity);
+  const hasHolders=Boolean(clusterRankedOwners(report) || report.holders?.length);
+  const holderAction=hasHolders ? '<button class="ca-holder-shortcut" type="button" data-cluster-top-holders>查看持仓明细</button>' : '';
+  $('cluster-quick-check').innerHTML=priorNote+renderClusterOpeningSummary(view,flow,report.launch_identity,holderAction);
   const rows=Array.isArray(flow?.buyers) ? flow.buyers : [];
   $('cluster-launch-buyers-details').hidden=!flow || flow.status==='NOT_REQUESTED';
   const panel=$('cluster-quick-check').closest?.('section');
@@ -2696,11 +2745,50 @@ function caDisplayIdentity(mint, metadata, market) {
   return {name:name || symbol || '名称未核实',symbol:name && symbol && name.toLowerCase()!==symbol.toLowerCase() ? symbol : ''};
 }
 
-function caTokenAvatar(mint,avatar) {
-  const url=avatar?.mint===mint && ['DEXSCREENER_API','CHAIN_METADATA_URI'].includes(avatar.source)
+function caTokenAvatarUrl(mint,avatar) {
+  return avatar?.mint===mint && ['DEXSCREENER_API','CHAIN_METADATA_URI'].includes(avatar.source)
     ? clusterPublicEvidenceUrl(avatar.url) : '';
-  return '<span class="ca-token-avatar" aria-hidden="true">'+(url
+}
+
+function caTokenAvatar(mint,avatar,label='') {
+  const url=caTokenAvatarUrl(mint,avatar);
+  const initials=Array.from(label.trim()).slice(0,2).join('').toUpperCase() || 'CA';
+  return '<span class="ca-token-avatar" aria-hidden="true"><span class="ca-avatar-initials">'+
+    esc(initials)+'</span>'+(url
     ? '<img src="'+esc(url)+'" alt="" width="38" height="38" referrerpolicy="no-referrer">' : '')+'</span>';
+}
+
+async function hydrateSavedTokenAvatar(report,avatar) {
+  const node=$('cluster-summary')?.querySelector?.('.ca-token-avatar');
+  if (!node) return;
+  const supplied=node.querySelector('img');
+  if (supplied) {
+    supplied.addEventListener('error',()=>supplied.remove(),{once:true});
+    if (supplied.complete && supplied.naturalWidth===0) supplied.remove();
+    return;
+  }
+  const metadata=report.launch_identity?.metadata;
+  const knownReads=report.narrative?.origin?.reads;
+  if (avatar || metadata?.status!=='VERIFIED_CHAIN_STATE' || metadata.mint!==report.mint ||
+      !/^[0-9a-f]{32}$/.test(report.ca_job_id || '') ||
+      !Array.isArray(knownReads) || !knownReads.some(row=>row?.kind==='CREATOR_METADATA_JSON' && row.status==='OK')) return;
+  try {
+    const query=new URLSearchParams({mint:report.mint,job_id:report.ca_job_id});
+    const response=await fetch('/api/cluster-token-avatar?'+query,{
+      cache:'no-store',headers:{'X-Frank-Research-Read':'1'},
+    });
+    if (!response.ok) return;
+    const result=await response.json();
+    if (clusterVisibleReport!==report || result?.mint!==report.mint || result?.job_id!==report.ca_job_id ||
+        !node.isConnected) return;
+    const url=caTokenAvatarUrl(report.mint,result.token_avatar);
+    if (!url) return;
+    const img=document.createElement('img');
+    img.alt='';img.width=38;img.height=38;img.referrerPolicy='no-referrer';
+    img.addEventListener('error',()=>img.remove(),{once:true});
+    img.src=url;
+    node.append(img);
+  } catch (_) { /* Keep the symbol visible when an image is unavailable. */ }
 }
 
 function renderClusterReport(report) {
@@ -2722,6 +2810,7 @@ function renderClusterReport(report) {
   prepareClusterTrades(report);
   renderClusterOpening(report);
   clusterHolderPage=0;
+  clusterShowTopHolders=false;
   renderClusterHolders(report);
   const mint = report.mint || '';
   const ctrl = report.probable_control_clusters || [];
@@ -2748,35 +2837,32 @@ function renderClusterReport(report) {
   const tx=marketBound ? mainPair.txns?.h24 : null;
   const tradeCounts=Number.isSafeInteger(tx?.buys) && tx.buys>=0 && Number.isSafeInteger(tx?.sells) && tx.sells>=0
     ? '<small class="ca-trade-counts">买 '+esc(tx.buys)+' · 卖 '+esc(tx.sells)+'</small>' : '';
-  const icon=caTokenAvatar(mint,profile.status==='OK' && profile.is_initialized===true && report.token_avatar);
+  const avatar=profile.status==='OK' && profile.is_initialized===true && report.token_avatar;
+  const icon=caTokenAvatar(mint,avatar,tokenSymbol || tokenName);
 
   let untranslated;
   const story=clusterNarrativeHeadline(report,text=>{untranslated=text;});
-  const narrative='<details class="cluster-popover ca-narrative-popover" id="cluster-narrative-popover">'+
-    '<summary class="ca-narrative-button">叙事</summary>'+
-    '<div class="cluster-popover-content ca-narrative-menu">'+
-    '<div class="cluster-story" id="cluster-story"></div>'+
-    '<div class="cluster-narrative" id="cluster-narrative"></div></div></details>';
   const identity=icon+'<span class="ca-token-name">'+esc(tokenName)+'</span>'+
     (tokenSymbol ? '<span class="subvalue">'+esc(tokenSymbol)+'</span>' : '');
   $('cluster-summary').innerHTML='<div class="cluster-summary-card"><span>代币</span>'+
-    '<div class="ca-token-heading"><strong>'+identity+'</strong>'+narrative+'</div></div>'+[
+    '<div class="ca-token-heading"><strong>'+identity+'</strong></div></div>'+[
     ['CA', '<code class="summary-ca" title="'+esc(mint)+'">' + esc(mint) + '</code>' + copyButton(mint,'复制 CA')],
     ['参考价', esc(formatUnitPrice(price,{prefix:'$',missing:'—'})) + change],
     ['市值', esc(marketBound ? clusterMarketCap(market,mainPair) : '—')],
     ['流动性', esc(marketMoney(liquidity))],
     ['24 小时成交额',esc(marketMoney(marketBound ? mainPair.volume?.h24 : null)),tradeCounts],
   ].map(([k,v,note]) => '<div class="cluster-summary-card"><span>' + k + '</span><strong>' + v + '</strong>'+(note || '')+'</div>').join('');
-  $('cluster-summary').querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
+  void hydrateSavedTokenAvatar(report,avatar);
   $('cluster-story').innerHTML=story;
   const storyPopover=$('cluster-narrative-popover');
+  if (storyPopover) storyPopover.ontoggle=null;
   if (untranslated && storyPopover) {
     const translateOnOpen=()=>{
       if (!storyPopover.open) return;
-      storyPopover.removeEventListener('toggle',translateOnOpen);
+      storyPopover.ontoggle=null;
       void translateClusterStory(report,untranslated);
     };
-    storyPopover.addEventListener('toggle',translateOnOpen);
+    storyPopover.ontoggle=translateOnOpen;
   }
 
   const permissions=[
@@ -3331,7 +3417,26 @@ for (const [id,step] of [['cluster-holder-prev',-1],['cluster-holder-next',1]]) 
   });
 }
 
+$('cluster-holder-all')?.addEventListener('click',()=>{
+  if (!clusterVisibleReport) return;
+  clusterShowTopHolders=false;
+  clusterHolderPage=0;
+  renderClusterHolders(clusterVisibleReport);
+  $('cluster-holder-title')?.focus();
+});
+
 $('cluster-result').addEventListener('click',event=>{
+  if (event.target.closest?.('[data-cluster-top-holders]') && clusterVisibleReport) {
+    clusterShowTopHolders=Boolean(clusterTopHolders(clusterVisibleReport));
+    clusterHolderPage=0;
+    renderClusterHolders(clusterVisibleReport);
+    const panel=$('cluster-holder-panel');
+    if (panel) panel.open=true;
+    const title=$('cluster-holder-title');
+    title?.focus({preventScroll:true});
+    title?.scrollIntoView?.({block:'start'});
+    return;
+  }
   const owner=event.target?.closest?.('button[data-cluster-owner]')?.dataset.clusterOwner;
   const report=clusterVisibleReport;
   if (!owner || !report || report.mint!==$('cluster-mint').value.trim()) return;
@@ -3425,13 +3530,13 @@ function closeClusterPopover(popover,restoreFocus=true) {
 }
 
 document.addEventListener('click',event=>{
-  for (const popover of document.querySelectorAll('#cluster-view .cluster-popover[open]')) {
+  for (const popover of document.querySelectorAll('#cluster-view :is(.cluster-popover,.ca-inline-narrative)[open]')) {
     if (!popover.contains(event.target)) closeClusterPopover(popover,false);
   }
 });
 document.addEventListener('keydown',event=>{
   if (event.key!=='Escape') return;
-  for (const popover of document.querySelectorAll('#cluster-view .cluster-popover[open]')) {
+  for (const popover of document.querySelectorAll('#cluster-view :is(.cluster-popover,.ca-inline-narrative)[open]')) {
     closeClusterPopover(popover,popover.contains(document.activeElement));
   }
 });

@@ -1072,7 +1072,7 @@ test('nonstandard token exchange first-buy amount is explicitly a net boundary o
 });
 
 
-test('a sourced story belongs in the finished report popup and remains independent of exact CA recognition',()=>{
+test('a sourced story belongs in the inline report disclosure and remains independent of exact CA recognition',()=>{
   const h=harness(), report=storyReport();
   report.narrative.origin={version:1,recognition:{status:'NO_VERIFIABLE_CLAIM',mint}};
   h.context.renderClusterPreview({mint,query_scope:'overview',status:'RUNNING',preview:{
@@ -1081,7 +1081,7 @@ test('a sourced story belongs in the finished report popup and remains independe
   const preview=h.element('cluster-preview').innerHTML;
   assert.doesNotMatch(preview,/AI／模型训练、爬虫／智能体|A crawler trains an AI model|CA 认领/);
   h.context.renderClusterReport(report);
-  assert.match(h.element('cluster-summary').innerHTML,/id="cluster-narrative-popover"/);
+  assert.doesNotMatch(h.element('cluster-summary').innerHTML,/cluster-narrative-popover/);
   const view=h.element('cluster-story').innerHTML;
   assert.match(view,/AI／模型训练、爬虫／智能体/);
   assert.doesNotMatch(view,/A crawler trains an AI model/);
@@ -1136,7 +1136,7 @@ test('overview and wallet are explicitly separate jobs and wallet details preser
   h.context.renderClusterReport({...fixture,ca_job_id:jobId,query_scope:'overview'});
   const summary=h.element('cluster-summary').innerHTML;
   const click=h.element('cluster-result').listeners.get('click');
-  await click({target:{closest:()=>({dataset:{clusterOwner:owner}})}});
+  await click({target:{closest:selector=>selector==='button[data-cluster-owner]' ? {dataset:{clusterOwner:owner}} : null}});
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(posts,[{mint,preset:'standard',scope:'wallet',owner,base_job_id:jobId}]);
   assert.equal(h.element('cluster-wallet-panel').hidden,false);
@@ -1667,11 +1667,11 @@ test('narrative opening uses no language controls and does not download a missin
   c.renderClusterReport(report);
   const summary=h.element('cluster-summary').innerHTML, story=h.element('cluster-story').innerHTML;
   const popup=h.element('cluster-narrative-popover');
-  assert.match(summary,/<details[^>]+id="cluster-narrative-popover"><summary[^>]*>叙事<\/summary>/);
+  assert.doesNotMatch(summary,/cluster-narrative-popover/);
   assert.match(story,/https:\/\/project\.example\.org\//);
   assert.doesNotMatch(story,/原文语言|cluster-story-language|在本机翻译|语言包下载/);
   assert.equal(probes,0);
-  const onToggle=popup.listeners.get('toggle');
+  const onToggle=popup.ontoggle;
   popup.open=false;
   onToggle();
   assert.equal(probes,0);
@@ -1680,7 +1680,7 @@ test('narrative opening uses no language controls and does not download a missin
   await tick();
   assert.equal(probes,1);
   assert.equal(creates,0);
-  assert.equal(popup.listeners.has('toggle'),false);
+  assert.equal(popup.ontoggle,null);
   assert.equal(h.requests.length,0);
 });
 
