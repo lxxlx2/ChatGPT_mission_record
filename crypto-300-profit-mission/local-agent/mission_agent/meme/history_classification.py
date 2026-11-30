@@ -14,7 +14,7 @@ from ..signals.classifier import QUOTE_MINTS
 from ..signals.multi_buy_proof import _b58, _balances
 from .dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
 from .historical_accounts import canonical_token_account
-from .holder_ranks import LEGACY_TOKEN_PROGRAM, b58decode32, find_program_address, valid_pubkey
+from .holder_ranks import LEGACY_TOKEN_PROGRAM, _b58 as encode_pubkey, b58decode32, find_program_address, valid_pubkey
 from .launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 
 TOKEN_PROGRAMS = frozenset({'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
@@ -24,6 +24,7 @@ PUMP_NATIVE_BUYS = {
     hashlib.sha256(b'global:buy_v3').digest()[:8]: 'buy_v3',
     hashlib.sha256(b'global:buy_exact_quote_in_v3').digest()[:8]: 'buy_exact_quote_in_v3',
 }
+TOKEN_ACCOUNT_INITIALIZERS = {'initializeAccount', 'initializeAccount2', 'initializeAccount3'}
 
 
 def _uint(value):
@@ -103,6 +104,41 @@ def _passive_owner_receipt(tx, owner, target):
     return all(observed[address] == delta for address, delta in expected.items())
 
 
+def _seeded_receipt_initializer(outer_before, buyer, mint, program, destination, received_lamports, names):
+    """Prove the setup of a new non-associated token account before the buy."""
+    creation = None
+    initializer = None
+    for ix in outer_before:
+        parsed = ix.get('parsed')
+        if not isinstance(parsed, dict) or not isinstance(parsed.get('info'), dict):
+            continue
+        info, kind = parsed['info'], parsed.get('type')
+        invoked = _program_id(ix, names)
+        if invoked == SYSTEM_PROGRAM and info.get('newAccount') == destination:
+            if creation is not None or initializer is not None or kind != 'createAccountWithSeed':
+                return None
+            creation = info
+        elif invoked in TOKEN_PROGRAMS and info.get('account') == destination and kind in TOKEN_ACCOUNT_INITIALIZERS:
+            if creation is None or initializer is not None or invoked != program:
+                return None
+            if (info.get('owner'), info.get('mint')) != (buyer, mint):
+                return None
+            initializer = ix
+    if creation is None or initializer is None:
+        return None
+    lamports, seed = creation.get('lamports'), creation.get('seed')
+    if ((creation.get('source'), creation.get('base'), creation.get('owner')) != (buyer, buyer, program)
+            or type(lamports) is not int or type(received_lamports) is not int
+            or not 0 < lamports < 2**64 or received_lamports != lamports or not isinstance(seed, str)):
+        return None
+    seed_bytes = seed.encode('utf-8')
+    if len(seed_bytes) > 32:
+        return None
+    # System Program create_with_seed hashes the base, seed and owning program.
+    derived = hashlib.sha256(b58decode32(buyer) + seed_bytes + b58decode32(program)).digest()
+    return initializer if encode_pubkey(derived) == destination else None
+
+
 def _pump_native_leg(ix, accounts, children, names, signers, mint, curve, meta):
     if len(accounts) != 17 or not isinstance(children, list):
         return None
@@ -120,7 +156,6 @@ def _pump_native_leg(ix, accounts, children, names, signers, mint, curve, meta):
     if (buyer not in signers or not valid_pubkey(buyer)
             or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM
             or vault != canonical_token_account(curve, mint, program)
-            or destination != canonical_token_account(buyer, mint, program)
             or vault not in names or destination not in names or vault == destination):
         return None
 
@@ -200,7 +235,8 @@ def _pump_native_buy(tx, owner, mint, evidence):
     after = _balances(meta['postTokenBalances'], names)
     expected_vault_deltas = defaultdict(int)
     payments = {}
-    proven_receipts = set()
+    bound_token_instructions = set()
+    nonassociated_destinations = set()
     for index, ix in instructions:
         if _program_id(ix, names) != PUMP_PROGRAM:
             continue
@@ -222,12 +258,25 @@ def _pump_native_buy(tx, owner, mint, evidence):
         pre = before.get(destination)
         if post[:4] != identity or (pre is not None and pre[:4] != identity):
             return None
-        if pre is None and meta['preBalances'][names.index(destination)] != 0:
-            return None
+        destination_index = names.index(destination)
+        if pre is None:
+            pre_lamports = meta['preBalances'][destination_index]
+            if type(pre_lamports) is not int or pre_lamports != 0:
+                return None
         if post[4] - (pre[4] if pre is not None else 0) != amount:
             return None
+        if destination != canonical_token_account(buyer, mint, program):
+            if pre is None:
+                initializer = _seeded_receipt_initializer(
+                    message['instructions'][:index], buyer, mint, program, destination,
+                    meta['postBalances'][destination_index], names,
+                )
+                if initializer is None:
+                    return None
+                bound_token_instructions.add(id(initializer))
+            nonassociated_destinations.add(destination)
         expected_vault_deltas[(vault, program, decimals)] -= amount
-        proven_receipts.add(id(groups[index][transfer_index]))
+        bound_token_instructions.add(id(groups[index][transfer_index]))
         payments[buyer] = {'mint': mint, 'direction': 'BUY', 'token_amount_raw': str(amount), 'token_decimals': decimals,
                            'quote_asset': 'SOL', 'quote_amount_raw': str(lamports), 'quote_decimals': 9,
                            'quote_legs': [{'asset': 'SOL', 'raw_delta': str(-lamports), 'decimals': 9}],
@@ -243,16 +292,17 @@ def _pump_native_buy(tx, owner, mint, evidence):
     identity = (mint, curve, program, decimals)
     if before[vault][:4] != identity or after[vault][:4] != identity or after[vault][4] - before[vault][4] != expected_delta:
         return None
+    protected_accounts = {vault} | nonassociated_destinations
     for _, ix in instructions:
-        if id(ix) in proven_receipts or _program_id(ix, names) not in TOKEN_PROGRAMS:
+        if id(ix) in bound_token_instructions or _program_id(ix, names) not in TOKEN_PROGRAMS:
             continue
         parsed = ix.get('parsed')
         if not isinstance(parsed, dict) or not isinstance(parsed.get('info'), dict):
-            if vault in (ix.get('accounts') or ()):
+            if protected_accounts.intersection(ix.get('accounts') or ()):
                 return None
             continue
         info = parsed['info']
-        if vault in (info.get('source'), info.get('destination'), info.get('account')):
+        if protected_accounts.intersection(info.get(key) for key in ('source', 'destination', 'account')):
             return None
     ref = trade['instruction_evidence']
     flows = [flow for flow in evidence['wallet_token_transfer_flows'] if

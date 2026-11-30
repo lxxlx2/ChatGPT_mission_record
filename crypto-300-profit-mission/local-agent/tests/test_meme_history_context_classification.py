@@ -1,4 +1,5 @@
 import copy
+from hashlib import sha256
 import pytest
 from mission_agent.frank.parser import WSOL
 from mission_agent.meme.cluster import WalletClusterAnalyzer
@@ -241,5 +242,77 @@ def test_pump_multi_buyer_rejects_conflicting_other_legs(shared_pump_buy, confli
         rent['parsed']['info']['newAccount'] = buyer
     elif conflict == 'trailer':
         message['instructions'][1]['data'] = pump_data('07051dc4f5176550', 20, 100, b'\x01')
+    strict = classify('s', tx, owner)
+    assert resolve_history_classification(strict, 's', tx, owner, mint) == strict
+
+
+@pytest.fixture
+def seeded_pump_buy(pump_buy):
+    tx, owner, mint = pump_buy
+    message, meta = tx['transaction']['message'], tx['meta']
+    buy = message['instructions'][0]
+    seed = 'receive-token'
+    derived = _b58(sha256(b58decode32(owner) + seed.encode() + b58decode32(TOKEN)).digest())
+    destination_index = next(i for i, key in enumerate(message['accountKeys']) if key['pubkey'] == buy['accounts'][9])
+    message['accountKeys'][destination_index]['pubkey'] = derived
+    buy['accounts'][9] = derived
+    buy['data'] = pump_data('e1f7501ed5b38488', 123, 45)
+    meta['innerInstructions'][0]['instructions'][0]['parsed']['info']['destination'] = derived
+    meta['innerInstructions'][0]['index'] = 2
+    meta['postBalances'][destination_index] = 500
+    creation = {'programId': buy['accounts'][14], 'parsed': {'type': 'createAccountWithSeed', 'info': {
+        'source': owner, 'base': owner, 'newAccount': derived, 'owner': TOKEN,
+        'lamports': 500, 'seed': seed, 'space': 165,
+    }}}
+    initialization = {'programId': TOKEN, 'parsed': {'type': 'initializeAccount3', 'info': {
+        'account': derived, 'mint': mint, 'owner': owner,
+    }}}
+    message['instructions'][:0] = [creation, initialization]
+    return tx, owner, mint, destination_index
+
+
+@pytest.mark.parametrize('existing', [False, True])
+def test_pump_v3_recognizes_payment_into_a_proven_nonassociated_account(seeded_pump_buy, existing):
+    tx, owner, mint, destination_index = seeded_pump_buy
+    if existing:
+        del tx['transaction']['message']['instructions'][:2]
+        tx['meta']['innerInstructions'][0]['index'] = 0
+        tx['meta']['preBalances'][destination_index] = 500
+        tx['meta']['preTokenBalances'].append({**balance(destination_index, owner, mint, 9), 'programId': TOKEN})
+        tx['meta']['postTokenBalances'][-1]['uiTokenAmount']['amount'] = '59'
+    strict = classify('s', tx, owner)
+    assert strict['classification'] == 'UNKNOWN_NEEDS_REVIEW'
+    result = resolve_history_classification(strict, 's', tx, owner, mint)
+    assert result['history_resolution'] == 'PUMP_V3_BOUND_NATIVE_BUY'
+    assert result['trade']['token_amount_raw'] == '50'
+    assert result['trade']['quote_amount_raw'] == '123'
+
+
+@pytest.mark.parametrize('change', ['seed', 'base', 'added_lamports', 'other_mint', 'wrong_program',
+                                   'initialization_after_buy', 'new_account_without_setup', 'authority_change'])
+def test_pump_v3_does_not_use_unproved_nonassociated_accounts(seeded_pump_buy, change):
+    tx, owner, mint, destination_index = seeded_pump_buy
+    instructions = tx['transaction']['message']['instructions']
+    creation, initialization, buy = instructions[:3]
+    if change == 'seed':
+        creation['parsed']['info']['seed'] = 'different-seed'
+    elif change == 'base':
+        creation['parsed']['info']['base'] = buy['accounts'][7]
+    elif change == 'added_lamports':
+        tx['meta']['postBalances'][destination_index] += 1
+    elif change == 'other_mint':
+        initialization['parsed']['info']['mint'] = WSOL
+    elif change == 'wrong_program':
+        initialization['programId'] = LEGACY_TOKEN_PROGRAM
+    elif change == 'initialization_after_buy':
+        instructions[1:3] = [buy, initialization]
+        tx['meta']['innerInstructions'][0]['index'] = 1
+    elif change == 'new_account_without_setup':
+        del instructions[:2]
+        tx['meta']['innerInstructions'][0]['index'] = 0
+    elif change == 'authority_change':
+        instructions.append({'programId': TOKEN, 'parsed': {'type': 'setAuthority', 'info': {
+            'account': buy['accounts'][9], 'authority': owner, 'newAuthority': buy['accounts'][7],
+        }}})
     strict = classify('s', tx, owner)
     assert resolve_history_classification(strict, 's', tx, owner, mint) == strict
