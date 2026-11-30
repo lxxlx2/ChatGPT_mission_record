@@ -1471,7 +1471,7 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
   }
 }
 
-let frankBuyGeneration=0, frankBuyCursor=null, frankBuyQuery=null;
+let frankBuyLoadId=0, frankBuyFilterGeneration=0, frankBuyCursor=null, frankBuyQuery=null;
 const frankBuyUsdRefreshDelays = [1000, 2500, 5000, 8000];
 const buyUsdFormat = new Intl.NumberFormat('zh-CN', {
   style:'currency', currency:'USD', currencyDisplay:'narrowSymbol',
@@ -1524,9 +1524,9 @@ function frankBuyRequest(query) {
   });
 }
 
-function refreshPendingFrankBuyUsd(query, generation, attempt=0) {
+function refreshPendingFrankBuyUsd(query, filterGeneration, attempt=0) {
   if (attempt>=frankBuyUsdRefreshDelays.length) return;
-  const active=()=>generation===frankBuyGeneration && clusterCurrentView==='buys' && !document.hidden;
+  const active=()=>filterGeneration===frankBuyFilterGeneration && clusterCurrentView==='buys' && !document.hidden;
   setTimeout(async()=>{
     if (!active()) return;
     try {
@@ -1542,7 +1542,7 @@ function refreshPendingFrankBuyUsd(query, generation, attempt=0) {
           if (amount!=='—' && cell.textContent==='—') cell.innerHTML=amount;
         });
       }
-      if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,generation,attempt+1);
+      if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,filterGeneration,attempt+1);
     } catch (_) {
       // The signed buy facts remain visible when the supplement is unavailable.
     }
@@ -1553,7 +1553,8 @@ async function loadFrankBuys(more=false) {
   const status=$('frank-buy-status'), rows=$('frank-buy-rows'), button=$('frank-buy-more');
   const table=$('frank-buy-table');
   if (more && !frankBuyCursor) return;
-  const generation=++frankBuyGeneration;
+  const loadId=++frankBuyLoadId;
+  const filterGeneration=more?frankBuyFilterGeneration:++frankBuyFilterGeneration;
   const oldCursor=frankBuyCursor;
   if (!more) {
     frankBuyCursor=null;
@@ -1578,7 +1579,7 @@ async function loadFrankBuys(more=false) {
   try {
     const response=await frankBuyRequest(query);
     const result=await response.json();
-    if (generation!==frankBuyGeneration) return;
+    if (loadId!==frankBuyLoadId) return;
     if (!response.ok) {
       if (result.error==='INVALID_BUY_QUERY') {
         status.textContent='请输入完整的 Solana CA。';
@@ -1605,9 +1606,9 @@ async function loadFrankBuys(more=false) {
       : result.scanner_coverage === 'CATCHING_UP' || result.scanner_caught_up === false
         ? '采集尚未追平，暂无已核实的买入记录。'
         : '暂无已核实的买入记录，采集进度待确认。';
-    if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,generation);
+    if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,filterGeneration);
   } catch (_) {
-    if (generation!==frankBuyGeneration) return;
+    if (loadId!==frankBuyLoadId) return;
     button.hidden=!more;
     status.textContent='加载失败，请重试。';
   }
@@ -1626,6 +1627,7 @@ function setView(name) {
   const view = name === 'cluster' ? 'cluster' : name === 'signals' || !hasBuyView ? 'signals' : 'buys';
   const previousView=clusterCurrentView;
   clusterCurrentView=view;
+  if (previousView==='buys' && view!=='buys') frankBuyLoadId++;
   if (view!=='cluster') {
     clusterClearNarrativeSupplement(true);
     if (previousView==='cluster' && $('cluster-series-panel')) prepareClusterSeries(clusterVisibleReport);
@@ -3193,6 +3195,9 @@ async function loadClusterSeries(older=false,refresh=false) {
   if (!clusterSeriesPools(report).includes(pool) || !['5m','1h','1d'].includes(period) ||
       $('cluster-mint').value.trim()!==report.mint || $('cluster-result').hidden || clusterCurrentView!=='cluster') return;
   older=older===true;
+  const matchesSelection=series=>series?.mint===report.mint && series.job_id===report.ca_job_id &&
+    series.pool===pool && series.period===period;
+  const keepVisible=!older && refresh===true && matchesSelection(clusterSeries);
   let before;
   if (older) {
     if (clusterChartPages[clusterChartPage+1]) {
@@ -3202,8 +3207,14 @@ async function loadClusterSeries(older=false,refresh=false) {
     }
     before=clusterChartPages[clusterChartPage]?.coverage?.next_before;
     if (!Number.isSafeInteger(before) || before<=0) return;
+  } else if (keepVisible) {
+    clusterSeriesVersion++;
   } else clearClusterSeries();
   const generation=clusterSeriesVersion;
+  const isCurrent=()=>generation===clusterSeriesVersion && report===clusterVisibleReport &&
+    clusterCurrentView==='cluster' && pool===$('cluster-series-pool').value &&
+    period===$('cluster-series-period').value && $('cluster-mint').value.trim()===report.mint &&
+    !$('cluster-result').hidden;
   const status=$('cluster-series-status'),button=$('cluster-series-load');
   button.disabled=true;
   $('cluster-series-newer').disabled=true;
@@ -3215,11 +3226,9 @@ async function loadClusterSeries(older=false,refresh=false) {
     else if (refresh===true) query.set('refresh','1');
     const response=await fetch('/api/cluster-market-series?'+query,{cache:'no-store',headers:{'X-Frank-Research-Read':'1'}});
     const result=await response.json();
-    if (generation!==clusterSeriesVersion || report!==clusterVisibleReport || clusterCurrentView!=='cluster' ||
-        pool!==$('cluster-series-pool').value || period!==$('cluster-series-period').value ||
-        $('cluster-mint').value.trim()!==report.mint || $('cluster-result').hidden) return;
-    if (!response.ok || result.mint!==report.mint || result.job_id!==report.ca_job_id || result.pool!==pool ||
-        result.period!==period || result.source!=='GECKOTERMINAL_PUBLIC_API' || result.currency!=='USD') throw new Error();
+    if (!isCurrent()) return;
+    if (!response.ok || !matchesSelection(result) ||
+        result.source!=='GECKOTERMINAL_PUBLIC_API' || result.currency!=='USD') throw new Error();
     if (older) {
       const chart=result.chart;
       if (result.before!==before || chart?.coverage?.before!==before ||
@@ -3237,14 +3246,15 @@ async function loadClusterSeries(older=false,refresh=false) {
     } else {
       clusterSeries=result;
       clusterChartPages=result.chart ? [result.chart] : [];
+      clusterChartPage=0;
       renderClusterSeriesTrades();
     }
     status.textContent='';
   } catch (_) {
-    if(generation===clusterSeriesVersion) status.textContent=older
-      ? '暂时读不到更早的 K 线' : '行情暂不可用，可重试';
+    if (isCurrent()) status.textContent=older ? '暂时读不到更早的 K 线' :
+      keepVisible ? '刷新失败，显示上次行情，可重试' : '行情暂不可用，可重试';
   } finally {
-    if(generation===clusterSeriesVersion) {
+    if (isCurrent()) {
       button.disabled=false;
       renderClusterChartPage();
     }

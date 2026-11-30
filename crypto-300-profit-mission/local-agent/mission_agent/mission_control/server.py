@@ -202,8 +202,7 @@ class ClusterJobManager:
         primary_id = hashlib.sha256(self.rpc_endpoint.encode()).hexdigest()
         self.cache_path = self.control_root / f"wallet-cluster-primary-{primary_id}.sqlite"
         self.market_client=DexScreenerMarketClient()
-        # Series and overview share the same provider allowance even while a
-        # full report or a wallet detail is running.
+        # Charts and CA report market reads share the same provider allowance.
         gecko_budget = GeckoTerminalRequestBudget()
         self.ca_market_series=CAMarketSeries(request_budget=gecko_budget)
         self.independent_market_client=GeckoTerminalMarketClient(request_budget=gecko_budget)
@@ -716,7 +715,7 @@ class ClusterJobManager:
                 exhaust_history=opts.get("exhaust_history",False),
                 source_end_holder_page_size=opts.get("source_end_holder_page_size"),
                 market_client=source_client("market_client"),
-                independent_market_client=source_client("independent_market_client", opts.get("compare_market_sources") or scope=="overview"),
+                independent_market_client=source_client("independent_market_client", scope!="wallet"),
                 compare_market_sources=opts.get("compare_market_sources",False),
                 narrative_client=source_client("narrative_client", opts.get("collect_narrative")),
                 collect_narrative=opts.get("collect_narrative",False),

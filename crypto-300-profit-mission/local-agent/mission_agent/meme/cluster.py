@@ -735,7 +735,8 @@ class WalletClusterAnalyzer:
         self.read_pool_vaults=read_pool_vaults is True
         self.market_client=market_client
         self.narrative_client=narrative_client if collect_narrative is not False else None
-        self.independent_market_client=independent_market_client if compare_market_sources is not False else None
+        self.independent_market_client=independent_market_client
+        self.compare_market_sources=compare_market_sources is not False
         self.adaptive_history_per_holder=int(adaptive_history_per_holder) if adaptive_history_per_holder else None
         self.adaptive_funding_lookback=int(adaptive_funding_lookback) if adaptive_funding_lookback else None
         self.progress_callback=progress_callback
@@ -1210,7 +1211,7 @@ class WalletClusterAnalyzer:
             return {"status":"UNAVAILABLE","source":"DEXSCREENER_API","reason":"MARKET_CLIENT_DISABLED"}
         try:
             primary=self.market_client.token_snapshot(self.mint)
-            if self.query_scope=="full" and self.independent_market_client is not None:
+            if self.query_scope=="full" and self.compare_market_sources and self.independent_market_client is not None:
                 return attach_market_comparison(self.mint,primary,self.independent_market_client)
             return primary
         except RPCJobBudgetExceeded:raise
@@ -1909,9 +1910,9 @@ class WalletClusterAnalyzer:
         launch=self.launch_snapshot(token_profile)
         market=({"status":"UNAVAILABLE","reason":"MINT_ACCOUNT_TYPE_UNVERIFIED","chain":"solana","mint":self.mint}
                 if token_profile.get("reason")=="MINT_ACCOUNT_TYPE_UNVERIFIED" else self.market_snapshot())
-        if self.query_scope=="overview" and self.independent_market_client is not None and market.get("reason")=="NO_BASE_TOKEN_PAIR":
+        if self.independent_market_client is not None and market.get("reason")=="NO_BASE_TOKEN_PAIR":
             from .ca_market_series import report_pool
-            # One alternate at most: keep overview latency bounded and honor provider backoff.
+            # One alternate at most: bound the price fallback and honor provider backoff.
             attempted = set()
             for row in market.get("pool_candidates") or []:
                 if not isinstance(row,dict):continue

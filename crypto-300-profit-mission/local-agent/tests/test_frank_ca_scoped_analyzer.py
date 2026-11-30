@@ -321,3 +321,80 @@ def test_overview_uses_next_valid_reverse_pool_with_bounded_reads(monkeypatch, h
         assert market["name"] == candidate(expected)["target_name"]
     assert dict(events)["BASE_READY"]["market"] == market
     assert rpc.requests == [] and rpc.history == []
+
+
+@pytest.mark.parametrize("preset", ["standard", "quick"])
+def test_full_job_retains_verified_quote_side_market(monkeypatch, tmp_path, preset):
+    from mission_agent.mission_control import server
+    from test_meme_holder_ranks import profile
+    from test_meme_market_parity import POOL, QUOTE, Reply, payload
+
+    second_pool = key(703)
+    candidates = [{"pair_address": pool, "base_address": QUOTE, "quote_address": MINT}
+                  for pool in (POOL, second_pool)]
+    market = {
+        "status": "UNAVAILABLE", "reason": "NO_BASE_TOKEN_PAIR", "chain": "solana",
+        "source": "DEXSCREENER_API", "mint": MINT, "pool_candidates": candidates,
+    }
+    requests = []
+
+    def open_pool(request, timeout):
+        pool = request.full_url.rsplit("/", 1)[1]
+        requests.append(pool)
+        assert pool in (POOL, second_pool)
+        response = payload(reverse=True)["data"]
+        response["id"] = "solana_" + pool
+        response["attributes"]["address"] = pool
+        response["attributes"]["quote_token_price_usd"] = None if pool == POOL else "0.007"
+        return Reply({"data": response})
+
+    class MarketAnalyzer(WalletClusterAnalyzer):
+        def token_profile(self):
+            return profile()
+
+        def launch_snapshot(self, profile):
+            return {}
+
+        def narrative_snapshot(self, market):
+            return {}
+
+        def analyze(self):
+            token_profile, _, market, _ = self._identity_and_narrative()
+            # The manager still checkpoints and persists the real market result.
+            return {
+                "schema_version": 2, "source": "SOLANA_FINALIZED_JSON_RPC", "mint": MINT,
+                "observed_at": 200, "market": market, "token_profile": token_profile,
+                "coverage": {}, "holders": [], "metrics": {}, "assessment": {}, "limitations": [],
+            }
+
+    monkeypatch.delenv("MISSION_EVIDENCE_EXPORT_ENABLED", raising=False)
+    monkeypatch.setattr(server, "WalletClusterAnalyzer", MarketAnalyzer)
+    monkeypatch.setattr(server, "markdown", lambda report: "")
+    monkeypatch.setattr(server.SolanaReadOnlyRPC, "call",
+                        Mock(side_effect=AssertionError("market fixture must not request RPC")))
+    manager = server.ClusterJobManager(tmp_path)
+    try:
+        manager.market_client.token_snapshot = Mock(return_value=market)
+        manager.independent_market_client.open_url = open_pool
+
+        def run(scope, **kwargs):
+            job = manager.submit(MINT, scope=scope, **kwargs)
+            job_id = job["job_id"]
+            manager.jobs[job_id]["future"].result(timeout=5)
+            assert manager.get(job_id)["status"] == "DONE"
+            return manager.latest(MINT, job_id=job_id)
+
+        base = run("overview") if preset == "standard" else None
+        options = {"base_job_id": base["ca_job_id"]} if base else {}
+        full = run("full", preset=preset, **options)
+        reverse = full["market"]["reverse_market"]
+        assert (reverse["pool_address"], reverse["mint"], reverse["quote_address"]) == (second_pool, MINT, QUOTE)
+        assert reverse["target_orientation"] == "QUOTE" and reverse["price_usd"] == "0.007"
+        assert requests == [POOL, second_pool] * (2 if base else 1)
+        if base:
+            assert base["market"]["reverse_market"]["pool_address"] == reverse["pool_address"]
+            assert full["base_job_id"] == base["ca_job_id"]
+        else:
+            assert "comparison" not in full["market"]
+    finally:
+        manager.shutdown()

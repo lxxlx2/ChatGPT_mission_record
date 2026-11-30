@@ -59,7 +59,7 @@ function harness(options = {}) {
       // Other startup polling must not hit any real external service
       return await new Promise(()=>{});
     },
-    setInterval:()=>0,clearInterval(){},setTimeout:()=>0,clearTimeout(){},
+    setInterval:()=>0,clearInterval(){},setTimeout:options.setTimeout || (()=>0),clearTimeout(){},
     console:{warn(){},error(){}},
     Date,Math,Number,String,JSON,URL,URLSearchParams,Intl,
   };
@@ -1888,6 +1888,79 @@ test('Frank default buys opt in to historical USD evidence without loading marke
   assert.deepEqual(paths,['/api/frank-buys?days=7','/api/frank-buys?days=7&mint='+mint]);
 });
 
+function buyUsdTestRow(key) {
+  const cells=[{textContent:'—',innerHTML:''},{textContent:'—',innerHTML:''}];
+  return {dataset:{frankBuyKey:key},querySelectorAll:()=>cells,cells};
+}
+
+function buyUsdTestResult(rows,next_cursor=null,usd_pending=false) {
+  return {ok:true,json:async()=>({status:'LOCAL_EVIDENCE_ONLY',rows,next_cursor,usd_pending})};
+}
+
+function buyUsdTestObservation(buy,spent,price) {
+  return {...buy,estimated_spent_usd:spent,estimated_entry_price_usd:price,
+    usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
+}
+
+test('buy USD refresh stays active for both pages after loading older buys',async()=>{
+  const first={mint,signature:mint,at:1792683606,usd_row_key:'a'.repeat(64)};
+  const second={...first,at:first.at-10,usd_row_key:'b'.repeat(64)};
+  const timers=[],queries=[];
+  const responses=[
+    buyUsdTestResult([first],'next',true),
+    buyUsdTestResult([second],null,true),
+    buyUsdTestResult([buyUsdTestObservation(first,'55','5.50')]),
+    buyUsdTestResult([buyUsdTestObservation(second,'28','1.40')]),
+  ];
+  const h=harness({initialView:'#buys',setTimeout(callback,delay){if(delay===1000) timers.push(callback);},responseFor:async url=>{
+    queries.push(url);
+    return responses.shift();
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  await h.context.loadFrankBuys(true);
+  const rows=h.element('frank-buy-rows');
+  const firstRow=buyUsdTestRow(first.usd_row_key),secondRow=buyUsdTestRow(second.usd_row_key);
+  rows.children=[firstRow,secondRow];
+  assert.equal((rows.innerHTML.match(/data-frank-buy-key=/g)||[]).length,2);
+  assert.equal(timers.length,2);
+  await timers.shift()();
+  assert.match(firstRow.cells[0].innerHTML,/≈\$55\.00/);
+  assert.match(firstRow.cells[1].innerHTML,/≈\$5\.50/);
+  assert.equal(secondRow.cells[0].innerHTML,'');
+  await timers.shift()();
+  assert.match(secondRow.cells[0].innerHTML,/≈\$28\.00/);
+  assert.match(secondRow.cells[1].innerHTML,/≈\$1\.40/);
+  assert.deepEqual(queries,[
+    '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
+    '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
+  ]);
+});
+
+test('buy USD refresh drops responses after filter changes and after leaving the buy view',async()=>{
+  const buy={mint,signature:mint,at:1792683606,usd_row_key:'a'.repeat(64)};
+  const timers=[],finish=[];
+  const first=buyUsdTestResult([buy],null,true);
+  const completed=buyUsdTestResult([buyUsdTestObservation(buy,'55','5.50')]);
+  const responses=[first,null,first,null];
+  const h=harness({initialView:'#buys',setTimeout(callback,delay){if(delay===1000) timers.push(callback);},responseFor:async()=>{
+    return responses.shift() || await new Promise(resolve=>finish.push(()=>resolve(completed)));
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  const oldFilter=timers.shift()();
+  h.element('frank-buy-days').value='30';
+  await h.context.loadFrankBuys();
+  const visibleRow=buyUsdTestRow(buy.usd_row_key);
+  h.element('frank-buy-rows').children=[visibleRow];
+  finish.shift()();
+  await oldFilter;
+  assert.deepEqual(visibleRow.cells.map(cell=>cell.innerHTML),['','']);
+  const oldView=timers.shift()();
+  h.context.setView('cluster');
+  finish.shift()();
+  await oldView;
+  assert.deepEqual(visibleRow.cells.map(cell=>cell.innerHTML),['','']);
+});
+
 test('buy history distinguishes a known lag, missing progress, and a caught-up empty result',async()=>{
   const h=harness();
   for (const [coverage,message] of [
@@ -2014,6 +2087,68 @@ test('explicit market panel discards responses after a pool switch and keeps sco
   h.element('cluster-series-side').listeners.get('change')();
   assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/>42</);
   assert.ok(h.requests.every(r=>r.method==='GET'));
+});
+
+test('CA market refresh preserves the same selection on failure and clears a changed selection',async()=>{
+  const h=harness(),pool='11111111111111111111111111111112',peer='11111111111111111111111111111113';
+  const latest=1792683600,older=latest-300;
+  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
+    token_profile:{status:'OK',is_initialized:true},
+    market:{status:'OK',chain:'solana',mint,main_pair:{pair_address:pool,base_address:mint,quote_address:peer}}};
+  function result(price,{period='5m',job_id=jobId,before}={}) {
+    return {ok:true,json:async()=>({mint,job_id,pool,period,before,
+      source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
+      chart:{status:'OK',observed_at:latest,rows:[[before?older:latest,price,price,price,price,'5']],
+        coverage:{before:before||null,next_before:before?older:latest}},
+      trades:{status:'OK',observed_at:latest,rows:[{wallet:peer,side:'BUY',quantity:price+'42',at:latest,signature:'1'.repeat(64)}]},
+    })};
+  }
+  h.element('cluster-mint').value=mint;
+  h.context.renderClusterReport(report);
+  h.setResponse(async url=>url.includes('before=') ? result('3',{before:latest}) : result('7'));
+  await h.context.loadClusterSeries();
+  await h.context.loadClusterSeries(true);
+  const chart=h.element('cluster-series-chart'),trades=h.element('cluster-series-trades');
+  const cachedChart=chart.innerHTML,cachedTrades=trades.innerHTML;
+  assert.match(cachedChart,/>3</);
+  assert.match(cachedTrades,/>742</);
+
+  const failed=deferred();
+  h.setResponse(()=>failed.promise);
+  const refreshing=h.context.loadClusterSeries(false,true);
+  assert.equal(chart.innerHTML,cachedChart);
+  assert.equal(trades.innerHTML,cachedTrades);
+  failed.reject(new Error('fixture unavailable'));
+  await refreshing;
+  assert.match(h.element('cluster-series-status').textContent,/显示上次行情/);
+  assert.equal(chart.innerHTML,cachedChart);
+  assert.equal(trades.innerHTML,cachedTrades);
+  assert.equal(h.element('cluster-series-newer').disabled,false);
+
+  h.setResponse(async()=>result('6',{job_id:'b'.repeat(32)}));
+  await h.context.loadClusterSeries(false,true);
+  assert.match(h.element('cluster-series-status').textContent,/显示上次行情/);
+  assert.equal(chart.innerHTML,cachedChart);
+  assert.equal(trades.innerHTML,cachedTrades);
+  h.setResponse(async()=>result('8'));
+  await h.context.loadClusterSeries(false,true);
+  assert.match(chart.innerHTML,/>8</);
+  assert.match(trades.innerHTML,/>842</);
+  assert.equal(h.element('cluster-series-newer').disabled,true);
+
+  const delayed=deferred();
+  h.setResponse(url=>url.includes('period=5m') ? delayed.promise : Promise.resolve(result('9',{period:'1h'})));
+  const previousPeriod=h.context.loadClusterSeries(false,true);
+  h.element('cluster-series-period').value='1h';
+  const nextPeriod=h.context.loadClusterSeries();
+  assert.equal(chart.innerHTML,'');
+  assert.equal(trades.innerHTML,'');
+  await nextPeriod;
+  delayed.resolve(result('6'));
+  await previousPeriod;
+  assert.match(chart.innerHTML,/>9</);
+  assert.match(trades.innerHTML,/>942</);
+  assert.equal(h.element('cluster-series-status').textContent,'');
 });
 
 test('older candle pages preserve trades and navigate back without a second source call', async () => {
