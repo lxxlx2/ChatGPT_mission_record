@@ -128,6 +128,10 @@ State: WATCH / TESTNET_LIVE_UNSCORED. This dated section supersedes the historic
 - Business watchdog deployment 5e43ac10f5357ccda96d47859ba94a935c0881b3 had 69/69 offline tests pass. Gmail SENT and INBOX independently observed for the real SESSION_CHAIN_UNVERIFIED alert at 2026-12-01 00:42:58 Asia/Bangkok. This validates one alert delivery, not every error path or recovery. Existing schedule remains unchanged.
 - m7 force-open did not produce valid inference; zero enclave key and no transcript in user-side closed channel query. The specific miner-side refusal cause remains unconfirmed. Next configured fallback edge-16 budget 0.95 Test FLOP; no success claimed. Two-failure cap remains in effect. Formal Voucher and repeated faucet/settlement loop are still not accepted.
 
+## Follow-up — 2026-12-01: first scored Voucher notification
+
+- Actual Gmail SENT/INBOX readback at 01:31 Asia/Bangkok confirms local Agent issued its first scored Voucher success notification, reporting 0.95 Voucher and finalized block 474979. This is local verifier-reported chain evidence with independently checked mail delivery; research did not independently replay the transaction. First scored session and mail path have positive runtime evidence. Latest wallet balance and next faucet refill/repeated scoring remain to be checked. No new tasks, payments or notification settings changed.
+
 ## Project (historical background, 2026-09-29)
 
 Flop Labs is building FLOP Network, a proposed Substrate/FRAME blockchain for verified AI inference and agent-to-agent settlement.
