@@ -1,0 +1,1 @@
+2026-11-30 18:03:50 ICT runtime context; inferred nearest slot 18:00, shard 2. Attempt only; no success claimed.
