@@ -13,6 +13,8 @@
 
 候选 `ef45a55fa84cac54f9e39ee430a98081c56355bc` 只加宽标准完整尽调中的本币账户签名页。离线重放 JOHN 同样的 6,670 条签名，签名页观察 590 → 104，且保留 19 个来源空页与 1 个错误边界。概览、单钱包、交易原件读取与现用版本不变。Mac 隔离 Chrome 通过，实源速度未验证；仍为 `PARTIAL` / `NO_GO`。 [候选证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-完整尽调签名分页候选)
 
+**交易原件候选** `521fabb276a6fda8a22db03c745ed5556dcdfb88` 延续上述签名分页，对可选批处理增加 1 MiB 的响应上限，超限逐笔补读，不把缺证当成功。保留四笔；离线对照加到八笔未减少原件子请求。668 项 Python、233 项 Node、3 项隔离 Mac Chrome 通过，未安装。 [交易原件保护验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-交易原件批量读取保护)
+
 ### 自然买入与新币分类
 
 同一 CoinGecko 免费接口在真实新买入后按完整 Mint 查询。现用旧账本队列 0 条，启动和空闲状态分类请求 0。实际买入入列及通知等待自然事件。[当前运行和证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-无密钥分类接入真实买入)

@@ -615,3 +615,15 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 ```
 
 隔离验收摘要 SHA-256：`ab80909f371c42985f4c984f6e37cadef52d370e20837a84783df2e87de409bb`。
+
+### 2026-11-30 交易原件批量读取保护
+
+基线 `f7ff1ea950cd8565e710bcc6740f6e999ce4b7aa`；候选源码 `521fabb276a6fda8a22db03c745ed5556dcdfb88`。完整尽调可选的交易原件批量读取仍为最多四笔。批量响应最多读 1 MiB 加 1 字节检测超限，不信任响应头声明；超限不解析、不缓存、不把任何项目视作成功，保留该次持久化传输计数，同一运行改走原有逐笔读取。逐笔接口及覆盖标准未改。隔离回归验证恰好 1 MiB 的合法批仍被接收、超 1 字节或更多均拒绝、按原顺序补读、检查点可无网络回放、已耗尽持久预算时不得补读或发布，以及批内单项 429 不影响其余合法项目。
+
+- 对 JOHN 旧检查点及对应缓存只读复算：6,670 条有序原件观察对应 3,308 个不同签名。按候选 100 行签名页回放，四笔模式有 828 个模拟批次、6 个逐笔请求、3,306 个原件子请求，紧凑编码最大约 107 KB；1 MiB 保护未触发。八笔只作为对照：432 个模拟批次、6 个逐笔请求、同样 3,306 个原件子请求，最大约 192 KB。两组注入同一批内单项 429 时，均只额外发出一笔模拟补读并保留全部结果。少发 HTTP 批次不代表少读原件或降低配额开销，因此未加宽批量。
+- 固定候选通过 668 项 Python、233 项 Node 和 3 项隔离 Mac Chrome（其中一项是本地测试 HTTP 页面）。交易原件专项 21 项包含在统一测试中。未访问实源或安装，未触碰 8766、Scanner 或 Encice 暂停检查点。真实样本耗时、覆盖和生产发布仍为 `PARTIAL` / `NO_GO`。
+
+```sh
+FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
+  python -B -m scripts.accept_frank_rebuild --source-sha 521fabb276a6fda8a22db03c745ed5556dcdfb88 --chrome --allow-partial
+```
