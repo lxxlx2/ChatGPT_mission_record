@@ -772,3 +772,27 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 ```
 
 本机 `8766` Dashboard 更新通过，单监听，保留 15 份历史报告和 16 个检查点。安装后在 Mac Chrome 从实际 `8766` 读到 3 笔近期买入并切换主要视图。Scanner 继续运行 `b56857b349e1da74c732563ba282b4104724933e`。截至 15:52（Asia/Bangkok），待处理为零，尚无自然新增主动买入。实际入列和符合原规则的邮件核对等待真实事件。未发送测试邮件。发布回执 SHA-256 `5f3ebad4016373cc918645f4dd7b32ac40f990b4d85bbdb04ffe89dde0b32192`。
+
+### 2026-11-30 跨 CA 开盘回放与修复
+
+源码基线 `55f36f2009520f470b88d6380be20624da65af14`，原本机 Dashboard `72c790f8965b3f0fa091a54f52c13dda23ee341c`，本次发布 `230d36ac0bb7236000e93e10d3e45d767ed4f320`。以只读报告和原始检查点回放 11 个其他 CA 的 13 份开盘记录，排除 SA。原始分页输出保留。本轮使用的两份旧截止槽区块原件来自档案，按请求、槽位、任务身份和响应摘要复核。
+
+| CA | 现有基线未解析 → 候选 | 冻结开盘结果 |
+|---|---|---|
+| TITTER | 3 → 0 | 恢复签名付款与第三方收币、程序地址买入及卖出。买家地址 22 → 24。 |
+| XBULL | 3 → 0 | 三笔签名付款发往第三方收币账户。买家地址 7 → 8。 |
+| JENSEN | 1 → 0 | 恢复 PumpSwap 调用 Pump 曲线的原生 SOL 买入。前 70 仍为 70 个地址，新增交易地址第 19，狙击地址 19 → 20。 |
+| HELIDROP | 1 → 0 | 恢复带已核实尾值的 `BuyV3`，前 70 仍为 70 个地址。另有一个地址同槽两笔买入，展示可核实的同槽观察，首笔金额留空。 |
+
+四份候选均为开盘 `OK`。第三方收币路径按已确认的实际付款地址归属。同一调用必须绑定付款、金库和收到代币的账户。嵌套原生 SOL 交易核对实际程序交易地址。PumpSwap 曲线路径还核对父子指令参数、共同账户、付款、代币转账及目标余额变化。 [Pump 指令定义](https://github.com/pump-fun/pump-public-docs/blob/main/idl/pump.json) · [PumpSwap 指令定义](https://github.com/pump-fun/pump-public-docs/blob/main/idl/pump_amm.json)
+
+其余八份可完整回放的档案保持开盘 `OK`。一份旧 Agency 档案保存 60,000 条签名后缺下一页，沿用不完整状态。另一份已保存的 Agency 档案有 162,347 条签名及来源空页，开盘结果保持 `OK`。Chrome `158.0.8127.38` 在离线环境核对四份修复报告的 172 行地址，逐条核对可明确绑定的 171 行金额和原交易链接，页面错误与业务请求均为零。跨 CA 回执 SHA-256 `6639a7288e305399ea170bfb82150df3fc94e8662becbe514a4e5cb964cb187b`，Chrome 回执 SHA-256 `33259dce0d9cb0df7c16b479424105ae732834377276f393b3982e25af380ee8`。
+
+固定源码统一验收 **726 项 Python 与 234 项 Node 通过**，开盘专项 91 项通过。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy python -B \
+  -m scripts.accept_frank_rebuild --source-sha 230d36ac0bb7236000e93e10d3e45d767ed4f320 --allow-partial
+```
+
+本机 `8766` Dashboard 更新通过，仍为原端口单监听。已保留 15 份报告与 16 个检查点。安装后的实际 Chrome 读到 3 笔近期买入，两个主要视图切换通过。Scanner 仍运行 `b56857b349e1da74c732563ba282b4104724933e`，截至 16:01（Asia/Bangkok），正常、无积压，尚无自然新买入。实际入列和按原规则应发邮件的收件检查待真实事件。本轮测试邮件为零。发布回执 SHA-256 `c34d62ff0522f08d6d386971409ad686f678f543331931f5cd33e84854a8bc9b`。
