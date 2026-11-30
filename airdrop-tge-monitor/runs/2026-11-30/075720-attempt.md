@@ -1,0 +1,1 @@
+Started 2026-11-30 07:57:20 ICT; nearest slot 08:00, shard 0; scheduled_for absent. Actual source checks pending.
