@@ -28,6 +28,8 @@ from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
 from .token_avatar import report_token_avatar
+from .wallet_pnl import project_wallet_pnl
+from .wallet_pnl_evidence import owned_accounts, wallet_movement
 from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
     canonical_token_account, bind_seeded_ata_transaction,
@@ -275,7 +277,7 @@ class RpcCache:
 
 
 class SolanaReadOnlyRPC:
-    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getBlock"}
+    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getBlock","getTokenAccountsByOwner"}
     RETRYABLE_HTTP={403,429,500,502,503,504}
 
     def __init__(
@@ -716,7 +718,7 @@ class WalletClusterAnalyzer:
         history_max_pages=1,funding_max_pages=1,independent_rpc=None,read_launch_identity=False,
         adaptive_history_max_pages=1,adaptive_funding_max_pages=1,exhaust_history=False,
         query_scope="full",focus_owner=None,wallet_base=None,opening_base=None,read_launch_flow=False,
-        source_end_holder_page_size=None,
+        source_end_holder_page_size=None,collect_wallet_pnl=False,
     ):
         if query_scope not in ("full", "overview", "wallet", "opening"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
@@ -733,6 +735,9 @@ class WalletClusterAnalyzer:
         self.query_scope=query_scope
         self.focus_owner=focus_owner
         self.wallet_base=wallet_base
+        self._wallet_movements={} if query_scope=="wallet" and collect_wallet_pnl else None
+        self._wallet_balance=None
+        self._wallet_movement_gap=False
         self.opening_base=opening_base
         self.mint=mint;self.rpc=rpc;self.registry=special_registry or {};self.history_per_holder=int(history_per_holder);self.deep_holders=int(deep_holders);self.funding_lookback=int(funding_lookback);self.material_pct=Decimal(material_pct)
         self.audit_holder_binary=audit_holder_binary is True
@@ -878,6 +883,78 @@ class WalletClusterAnalyzer:
                 holder=min(accounts.values(),key=lambda h:(-h.raw,h.token_account))
                 representatives.append((raw,holder))
         return [holder for _,holder in sorted(representatives,key=lambda x:(-x[0],x[1].owner))]
+
+    def _prepare_wallet_pnl_accounts(self, decimals):
+        owner, program = self.focus_owner, self._expected_mint_program
+        accounts = self._owner_history_candidates.get(owner)
+        if self._wallet_movements is None or not accounts or program not in TOKEN_PROGRAMS:
+            return
+        if all((owner, address) in self._protocol_pool_accounts for address in accounts):
+            return
+        try:
+            result = self.rpc.call("getTokenAccountsByOwner",
+                                   [owner, {"mint": self.mint}, {"encoding": "jsonParsed", "commitment": "finalized"}])
+        except RPCJobBudgetExceeded:
+            raise
+        except (RPCError, OSError, ValueError):
+            result = None
+        self._wallet_balance = owned_accounts(result, owner, self.mint, program, decimals)
+        if self._wallet_balance is not None:
+            last_read = getattr(self.rpc, "last_read_finished_at", time.time)
+            self._wallet_balance["observed_at"] = last_read()
+            for address, amount in self._wallet_balance["accounts"].items():
+                if address not in accounts:
+                    accounts[address] = Holder(address, owner, amount, decimals, "UNRESOLVED", "CURRENT_MINT_OWNER_ACCOUNTS", program)
+        canonical = canonical_token_account(owner, self.mint, program)
+        if canonical and canonical not in accounts:
+            accounts[canonical] = Holder(canonical, owner, 0, decimals, "UNRESOLVED", "CANONICAL_ATA_CANDIDATE", program)
+
+    def _record_wallet_movement(self, holder, tx, signature, slot, classified, trade):
+        if self._wallet_movements is None or holder.owner != self.focus_owner:
+            return
+        if type(slot) is not int or slot <= 0:
+            self._wallet_movement_gap = True
+            return
+        if (classified.get("classification") == "FAILED_TX" and tx.get("slot") == slot
+                and tx.get("transaction", {}).get("signatures", [])[:1] == [signature]):
+            return
+        try:
+            move = wallet_movement(tx, signature, slot, holder.owner, self.mint,
+                                   self._history_decimals, classified, trade)
+        except HistoricalAccountEvidenceError:
+            self._wallet_movement_gap = True
+            return
+        if move:
+            self._wallet_movement_gap |= move["unresolved"]
+            self._wallet_movements[signature] = move
+
+    def _wallet_pnl_report(self, market, decimals):
+        movements = list(self._wallet_movements.values())
+        windows = self.history_attempts
+        complete = (self._wallet_balance is not None and bool(windows) and not self._wallet_movement_gap
+                    and all(row["stop_reason"] == "PROVIDER_EMPTY_PAGE" and row["signature_slots_complete"] for row in windows)
+                    and not any(error.get("error") != "CLASSIFICATION_UNRESOLVED" for error in self.tx_errors))
+        latest_trade = max((row["block_time"] or 0 for row in movements), default=0)
+
+        def price(quote_mint):
+            pair = market.get("main_pair") or {}
+            observed = market.get("observed_at")
+            anchor = self._wallet_balance.get("observed_at") or 0
+            if (market.get("status") == "OK" and pair.get("quote_address") == quote_mint
+                    and _positive_number(pair.get("price_native")) and type(observed) in (int, float)
+                    and latest_trade <= observed and 0 <= anchor - observed <= 300):
+                return market
+            if self.market_client is not None:
+                try:
+                    return self.market_client.token_snapshot(self.mint)
+                except RPCJobBudgetExceeded:
+                    raise
+                except (OSError, TypeError, ValueError):
+                    return None
+            return None
+
+        return project_wallet_pnl(self.mint, self.focus_owner, decimals, movements,
+                                  history_complete=complete, balance=self._wallet_balance, market=price)
 
     @staticmethod
     def _earlier_buy(previous,current):
@@ -1679,13 +1756,14 @@ class WalletClusterAnalyzer:
             except Exception as exc:
                 self.tx_errors.append({"signature":sig,"phase":"holder_classify","error":type(exc).__name__})
                 continue
+            trade=next((item for item in transaction_market_trades(c) if item["mint"]==self.mint),{})
+            self._record_wallet_movement(holder,tx,sig,meta.get("slot"),c,trade)
             if c.get("classification")=="UNKNOWN_NEEDS_REVIEW":
                 # Reading a signature is not the same as explaining its economic
                 # effect. An incomplete/ambiguous classification cannot prove
                 # that this account has no earlier market acquisition.
                 self.tx_errors.append({"signature":sig,"phase":"holder_classify","error":"CLASSIFICATION_UNRESOLVED",**self._classification_gap_reason(c)})
                 continue
-            trade=next((item for item in transaction_market_trades(c) if item["mint"]==self.mint),{})
             found=None
             if c.get("classification")=="ACTIVE_TRADE" and trade.get("mint")==self.mint:
                 record={"owner":holder.owner,"signature":sig,"slot":slot,"block_time":bt,"direction":trade.get("direction"),"quote_asset":trade.get("quote_asset"),"quote_amount_raw":trade.get("quote_amount_raw"),"quote_decimals":trade.get("quote_decimals"),"token_amount_raw":trade.get("token_amount_raw"),"token_decimals":trade.get("token_decimals"),"program_ids":(c.get("evidence") or {}).get("program_ids") or [],"signers":_signers(tx)}
@@ -2172,6 +2250,8 @@ class WalletClusterAnalyzer:
         if self.query_scope!="overview":
             self._prepare_owner_account_history(holders,holder_rankings)
             self._exclude_pump_curve_vault_history(launch)
+        if self.query_scope=="wallet":
+            self._prepare_wallet_pnl_accounts(decimals)
         preview_top10_pct=getattr(self,"_raw_top10_snapshot_pct",None)
         self._progress(
             "HOLDERS_READY",top_accounts_resolved=len(holders),
@@ -2661,6 +2741,8 @@ class WalletClusterAnalyzer:
                                      "raw":known_rank.get("raw") if source_complete and known_rank else None,
                                      "supply_pct":known_rank.get("supply_pct") if source_complete and known_rank else None}
             if ata is not None:report["wallet_detail"]["canonical_ata_history"]=ata
+            if self._wallet_movements is not None:
+                report["wallet_detail"]["pnl"]=self._wallet_pnl_report(market,decimals)
         if self._top_account_context_errors:
             report["coverage"]["top_account_context_errors"]=self._top_account_context_errors
         if self._history_classification_resolutions:

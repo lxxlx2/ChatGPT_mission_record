@@ -178,7 +178,7 @@ class JobCheckpoint:
                 'endpoint_last_at': {}, 'endpoint_cooldown_until': {},
                 'bytes_used': 0, 'entry_count': 0, 'head': '', 'last_saved_at': now,
                 'last_source_read_at': None, 'resume_count': 0, 'status': 'QUEUED'}
-        for key in ('query_scope', 'focus_owner', 'base_job_id', 'base_report_sha256'):
+        for key in ('query_scope', 'focus_owner', 'base_job_id', 'base_report_sha256', 'wallet_pnl_version'):
             if key in job:
                 meta[key] = job[key]
         with sqlite3.connect(path) as db:
@@ -453,6 +453,9 @@ class CheckpointRPC:
             finally:
                 self._store_transport()
         return self.checkpoint.invoke('rpc', method, [params], {'ttl': ttl}, read)
+
+    def last_read_finished_at(self):
+        return self.checkpoint.entries[self.checkpoint.index - 1]['finished_at']
 
     @property
     def transaction_batch_stats(self):

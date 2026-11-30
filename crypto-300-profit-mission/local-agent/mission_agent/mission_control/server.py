@@ -139,7 +139,7 @@ def _atomic_write_text(path: Path, text_value: str):
 
 
 SOLANA_PUBKEY_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
-CA_QUERY_FIELDS = ("query_scope", "focus_owner", "base_job_id", "base_report_sha256")
+CA_QUERY_FIELDS = ("query_scope", "focus_owner", "base_job_id", "base_report_sha256", "wallet_pnl_version")
 # Bump when the CA analyzer can no longer replay responses from the previous version.
 CA_CHECKPOINT_REPLAY_VERSION = 1
 
@@ -378,7 +378,7 @@ class ClusterJobManager:
                 holders = base.get("holders") or []
                 if not any(isinstance(row, dict) and row.get("owner") == owner for row in (*holders, *ranked)):
                     raise ValueError("CA_WALLET_NOT_IN_BASE_REPORT")
-                query["focus_owner"] = owner
+                query.update(focus_owner=owner, wallet_pnl_version=1)
         elif owner is not None:
             raise ValueError("UNEXPECTED_CA_WALLET_QUERY_FIELDS")
         with self.lock:
@@ -746,6 +746,7 @@ class ClusterJobManager:
                 progress_callback=lambda stage,details:self._set_progress(job_id,stage,details),
                 **({"query_scope": scope, "focus_owner": query.get("focus_owner"),
                     "wallet_base": base_report if scope == "wallet" else None,
+                    "collect_wallet_pnl": query.get("wallet_pnl_version") == 1,
                     "read_launch_flow": scope == "full",
                     **({"opening_base": base_report} if scope == "opening" else {})}
                    if query else {}),

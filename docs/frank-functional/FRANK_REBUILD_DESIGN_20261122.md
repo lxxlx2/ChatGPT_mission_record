@@ -173,7 +173,7 @@
 
 首屏「前十持仓」可打开钱包、持币量和占比明细，再返回全部已取得的持有人。持有人排在开盘买家之前。样本仍按样本标注。旧报告缺头像时，只补读报告已经核实的链上元数据，按原记录校验后显示图片。图片加载失败时使用币名缩写。
 
-CA 任意钱包目前有持仓、首买与资金明细。钱包成本和已实现及未实现盈亏的现有实现以 Frank 的跟踪账本为范围。GMGN 的交易者盈亏、成本及标签是尚未覆盖的 CA 数据能力，不由持仓比例、余额下降或少量成交推算。 [GMGN 交易者说明](https://docs.gmgn.ai/cn/dai-bi-xiang-qing-yekxian-duo-tu-biao-jiao-yi-huo-dong-jiao-yi-xi-tong#right-column)
+持仓表中的地址直接打开该钱包的本币明细。点开后只读取该钱包的本币账户和相应交易，沿同一游标读取至来源终点。逐笔保留原付款或收款币种及交易链接。同一计价币按 FIFO 计算剩余持仓均价和已实现毛盈亏，网络费不计入毛盈亏。余额能核对且同计价币有参考价格时显示参考未实现盈亏。缺交易、排序、成本、余额或报价证据的字段留空。 [GMGN 交易者说明](https://docs.gmgn.ai/cn/dai-bi-xiang-qing-yekxian-duo-tu-biao-jiao-yi-huo-dong-jiao-yi-xi-tong#right-column)
 
 ### 本机买入页盘点
 

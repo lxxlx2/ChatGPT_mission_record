@@ -2426,10 +2426,9 @@ function renderClusterHolders(report) {
     const acquisition=evidence?.first_acquisition && evidence.first_acquisition.status!=='NOT_SCANNED'
       ? acquisitionCell(evidence) : '—';
     return '<tr><td>'+esc(ranked || top ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
-      ownerCell(row.owner)+'</td><td>'+esc(row.raw!=null ? formatTokenQuantity(row.raw,report.decimals) : '—')+'</td><td>'+clusterMetricValue(row.supply_pct)+'</td><td>'+
-      holderRole(row.role ? row : evidence || row)+'</td><td>'+acquisition+'</td><td>'+
-      clusterWalletButton(report,row.owner)+'</td></tr>';
-  }).join('') || '<tr><td colspan="7" class="empty">暂无持有人数据</td></tr>';
+      clusterHolderAddress(report,row.owner)+'</td><td>'+esc(row.raw!=null ? formatTokenQuantity(row.raw,report.decimals) : '—')+'</td><td>'+clusterMetricValue(row.supply_pct)+'</td><td>'+
+      holderRole(row.role ? row : evidence || row)+'</td><td>'+acquisition+'</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="empty">暂无持有人数据</td></tr>';
   const pages=$('cluster-holder-pages');
   if (pages) {
     pages.hidden=holders.length<=clusterHolderPageSize;
@@ -2524,9 +2523,48 @@ function renderClusterOpening(report) {
   }).join('') || '<tr><td colspan="6" class="empty">'+(flow?.status==='OK' ? '在已验证的开盘窗口未检出买家' : '未取得可核实的开盘买家')+'</td></tr>';
 }
 
-function clusterWalletButton(report,owner) {
-  if (!/^[0-9a-f]{32}$/.test(report.ca_job_id || '') || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner || '')) return '';
-  return '<button class="link-btn compact" type="button" data-cluster-owner="'+esc(owner)+'">查询钱包明细</button>';
+function clusterHolderAddress(report,owner) {
+  if (!/^[0-9a-f]{32}$/.test(report.ca_job_id || '') || !seriesAddress(owner)) return ownerCell(owner);
+  return '<span class="owner-cell"><button class="cluster-holder-address" type="button" data-cluster-owner="'+esc(owner)+
+    '" aria-label="查询钱包明细 '+esc(owner)+'">'+esc(short(owner,8,6))+'</button>'+copyButton(owner,'复制')+'</span>';
+}
+
+function clusterWalletDecimal(raw,decimals) {
+  if (typeof raw!=='string' || !/^\d{1,20}$/.test(raw) ||
+      !Number.isInteger(decimals) || decimals<0 || decimals>255) return null;
+  return raw+'e-'+decimals;
+}
+
+function clusterWalletPnlAmount(value,mint,denomination,signed=false) {
+  if (!seriesAddress(mint) || !/^[A-Z0-9_]{1,16}$/.test(denomination || '')) return '—';
+  const amount=formatMoney(value,{missing:'—',signed});
+  return amount==='—' ? amount : amount+' '+(denomination==='SPL_TOKEN' ? short(mint) : denomination);
+}
+
+function renderClusterWalletPnl(pnl,decimals) {
+  const mark=clusterKnownTime(pnl.mark_observed_at);
+  const metrics=[
+    ['avg_cost','持仓均价',''],
+    ['realized','已实现毛盈亏',''],
+    ['unrealized','参考未实现盈亏',mark],
+  ].map(([key,label,sub])=>{
+    const value=pnl[key];
+    const amount=clusterWalletPnlAmount(value?.value,value?.mint,value?.denomination,key!=='avg_cost');
+    return '<div data-wallet-pnl="'+key+'">'+fact(label,esc(amount),amount==='—' ? '' : esc(sub))+'</div>';
+  }).join('');
+  const rows=pnl.transactions.slice().reverse().map(row=>{
+    if (!row || !['BUY','SELL'].includes(row.side) || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature || '')) return '';
+    const quote=row.quote;
+    const payment=clusterWalletPnlAmount(clusterWalletDecimal(quote?.raw,quote?.decimals),quote?.mint,quote?.denomination);
+    const link=clusterSourceLink('https://solscan.io/tx/'+encodeURIComponent(row.signature),'原交易');
+    const when=clusterKnownTime(row.block_time) || '—';
+    return '<tr><td>'+esc(when)+'</td><td>'+esc(sideLabel[row.side])+'</td><td>'+
+      esc(formatMoney(clusterWalletDecimal(row.token_raw,decimals),{missing:'—'}))+'</td><td>'+esc(payment)+'</td><td>'+link+'</td></tr>';
+  }).join('');
+  const trades=rows ? '<div class="holder-table-wrap cluster-wallet-trades" tabindex="0" role="region" aria-label="本币买卖">'+
+    '<table class="holder-table"><caption>本币买卖</caption><thead><tr><th scope="col">时间</th><th scope="col">方向</th>'+
+    '<th scope="col">币量</th><th scope="col">付款 / 收款</th><th scope="col">交易</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '';
+  return '<div class="cluster-wallet-pnl">'+metrics+'</div>'+trades;
 }
 
 function renderCanonicalAtaHistory(report) {
@@ -2582,9 +2620,18 @@ function renderClusterWalletReport(report) {
     .filter(row=>row?.owner===owner && ['holder','ata_history'].includes(row.phase));
   const historyStatus=windows.some(row=>row.source_error==='RATE_LIMITED') ? '本币交易 · 来源限流'
     : windows.some(row=>row.stop_reason==='SOURCE_UNAVAILABLE') ? '部分本币交易读取失败' : '';
+  const pnl=detail.pnl;
+  const hasPnl=pnl?.version===1 && pnl.owner===owner && pnl.mint===report.mint &&
+    pnl.basis==='GROSS_FIFO_EXCLUDING_NETWORK_FEES' && Array.isArray(pnl.transactions);
+  const balance=hasPnl && pnl.balance;
+  const walletBalance=clusterWalletDecimal(balance?.raw,report.decimals);
+  const balanceTime=walletBalance && clusterKnownTime(balance.observed_at);
   $('cluster-wallet-detail').innerHTML=
-    '<p>钱包 '+ownerCell(owner)+' · CA <code>'+esc(report.mint)+'</code></p>'+
-    '<div class="cluster-preview-items">'+fact('摘要快照余额',esc(formatTokenQuantity(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at)))+
+    '<p class="cluster-wallet-identity">钱包 '+ownerCell(owner)+' · CA <code>'+esc(report.mint)+'</code></p>'+
+    (hasPnl ? renderClusterWalletPnl(pnl,report.decimals) : '')+
+    '<div class="cluster-preview-items">'+(balanceTime
+      ? fact('钱包余额快照',esc(formatMoney(walletBalance)),esc(balanceTime))
+      : fact('摘要快照余额',esc(formatTokenQuantity(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at))))+
     fact('占比',clusterMetricValue(detail.supply_pct))+fact('首次取得',acquisitionCell(detailRow))+
     funding+'</div>'+renderCanonicalAtaHistory(report)+
     (historyStatus ? '<p>'+esc(historyStatus)+'</p>' : '')+
@@ -3363,6 +3410,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
   if (scope==='wallet') {
     $('cluster-wallet-panel').hidden=false;
     $('cluster-wallet-detail').innerHTML='<p>正在查询钱包 '+ownerCell(owner)+' 的明细…</p>';
+    $('cluster-wallet-title')?.focus({preventScroll:true});
     $('cluster-wallet-panel').scrollIntoView?.({block:'nearest'});
   }
   $('cluster-preview').hidden=true;

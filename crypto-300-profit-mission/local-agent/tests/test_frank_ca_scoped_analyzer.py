@@ -483,3 +483,64 @@ def test_full_job_retains_verified_quote_side_market(monkeypatch, tmp_path, pres
             assert "comparison" not in full["market"]
     finally:
         manager.shutdown()
+
+
+def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(monkeypatch):
+    from mission_agent.market.sol_usd import WSOL
+    from mission_agent.meme import cluster
+
+    overview, _ = analyzer(monkeypatch, query_scope="overview")
+    base = overview.analyze()
+    base["market"] = {
+        "status": "OK", "source": "DEXSCREENER_API", "chain": "solana", "mint": MINT,
+        "observed_at": 103, "main_pair": {"base_address": MINT, "quote_address": WSOL, "price_native": "2"},
+    }
+    times = {"buy": 101, "sell": 102}
+    wallet, rpc = analyzer(monkeypatch, query_scope="wallet", focus_owner=A, wallet_base=base,
+                           collect_wallet_pnl=True, exhaust_history=True, windows={T2: ["sell", "buy"]}, times=times)
+    assert all(row["token_account"] != T2 for row in base["holders"])
+    wallet.market_client = Mock()
+    previous_call = rpc.call
+    reads = []
+    rpc.last_read_finished_at = lambda: 104
+
+    def amount(raw):
+        return {"accountIndex": 1, "owner": A, "mint": MINT, "programId": P,
+                "uiTokenAmount": {"amount": str(raw), "decimals": 0}}
+
+    def local_rpc(method, params, *, ttl=0):
+        reads.append((method, params))
+        if method == "getTokenAccountsByOwner":
+            assert params == [A, {"mint": MINT}, {"encoding": "jsonParsed", "commitment": "finalized"}]
+            return {"context": {"slot": 103}, "value": [account(2, 301, 1)]}
+        if method == "getTransaction":
+            sig = params[0]
+            before, after = (0, 2) if sig == "buy" else (2, 1)
+            return {"slot": times[sig], "blockTime": times[sig],
+                    "transaction": {"signatures": [sig], "message": {"accountKeys": [
+                        {"pubkey": A, "signer": True}, {"pubkey": T2, "signer": False}], "instructions": []}},
+                    "meta": {"err": None, "preTokenBalances": [amount(before)], "postTokenBalances": [amount(after)]}}
+        return previous_call(method, params, ttl=ttl)
+
+    def classified(signature, *_):
+        buy = signature == "buy"
+        paid = "2000000000"
+        return {"classification": "ACTIVE_TRADE", "trade": {
+            "mint": MINT, "direction": "BUY" if buy else "SELL", "token_amount_raw": "2" if buy else "1",
+            "token_decimals": 0, "quote_asset": "SOL", "quote_amount_raw": paid, "quote_decimals": 9,
+            "quote_legs": [{"asset": "SOL", "decimals": 9, "raw_delta": "-" + paid if buy else paid}],
+            "route_intermediate_evidence_status": "NO_INTERMEDIATE_TRANSFER_OBSERVED",
+        }}
+
+    rpc.call = local_rpc
+    monkeypatch.setattr(cluster, "classify", classified)
+    result = wallet.analyze()["wallet_detail"]["pnl"]
+    assert [row["side"] for row in result["transactions"]] == ["BUY", "SELL"]
+    assert [result[field]["value"] for field in ("avg_cost", "realized", "unrealized")] == ["1", "1", "1"]
+    assert result["balance"]["raw"] == "1"
+    assert reads[0][0] == "getTokenAccountsByOwner"
+    assert {method for method, _ in reads} == {"getTokenAccountsByOwner", "getSignaturesForAddress", "getTransaction"}
+    assert {params[0] for method, params in reads if method == "getSignaturesForAddress"} == {
+        T1, T2, canonical_token_account(A, MINT, P),
+    }
+    wallet.market_client.token_snapshot.assert_not_called()
