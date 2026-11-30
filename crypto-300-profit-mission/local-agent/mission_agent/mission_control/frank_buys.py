@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import stat
 
 from .archived_wallet_facts import read_archived_classification
@@ -103,8 +104,12 @@ def _read_usd_evidence(path):
     return observations, captures, hashlib.sha256(raw).hexdigest()
 
 
+def _trade_usd_key(item, identity):
+    return tuple(identity[field] for field in _TRADE_IDENTITY) + (_QUOTE_ASSET.get(item["currency"]),)
+
+
 def _buy_usd(item, identity, observations, captures):
-    key = tuple(identity[field] for field in _TRADE_IDENTITY) + (_QUOTE_ASSET.get(item["currency"]),)
+    key = _trade_usd_key(item, identity)
     empty = {"spent_usd": None, "entry_price_usd": None}
     if item["paid"] is None:
         return empty
@@ -131,6 +136,39 @@ def _buy_usd(item, identity, observations, captures):
                 "usd_estimate_basis": "PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND"}
     return {"spent_usd": prices[0], "entry_price_usd": prices[1]}
 
+
+def _add_usd_supplements(source, items, observations, captures, *, refresh):
+    # Only admitted facts on this page can contribute a public asset and second.
+    # Preserve explicit legacy conflicts and leave proven-but-unpriced legs blank.
+    keys = {
+        (item["currency"], identity["block_time"])
+        for item, identity in items
+        if item["paid"] is not None and item["currency"] in _QUOTE_ASSET
+        and (item["currency"], identity["block_time"]) not in captures
+        and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)
+    }
+    if not keys:
+        return False
+    try:
+        if refresh:
+            states = source.lookup_or_queue(keys)
+            rates = {
+                key: state.get("usd_per_quote_unit")
+                for key, state in states.items() if state["status"] == "OBSERVED_SECOND_CONVERSION"
+            }
+            pending = any(states.get(key, {}).get("status") == "PENDING" for key in keys)
+        else:
+            rates = source.cached_rates(keys)
+            pending = False
+    except (OSError, ValueError, sqlite3.Error):
+        return False
+    for key in keys:
+        rate = number(rates.get(key))
+        if rate is not None and Decimal(rate) > 0:
+            captures[key] = Decimal(rate)
+    return pending
+
+
 def _encode(row):
     return base64.urlsafe_b64encode(json.dumps(row, separators=(",", ":")).encode()).decode().rstrip("=")
 
@@ -152,7 +190,7 @@ def _decode(cursor, binding):
 
 def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=None,
               archive_root=None, legacy_archive_root=None, usd_evidence_path=None,
-              category_evidence_path=None, person_scope=None):
+              category_evidence_path=None, person_scope=None, usd_source=None, refresh_usd=False):
     # The normal Dashboard does not pass a person scope. This internal seam
     # accepts a trusted local partition, not a recipient or arbitrary HTTP input.
     if person_scope is not None and not isinstance(person_scope, PersonWalletScope):
@@ -204,7 +242,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             "SELECT t.rowid AS trade_id,t.mint,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body, "
             "CASE WHEN json_valid(t.body) THEN json_extract(t.body,'$.leg_index') END AS leg_index "
             + joined + " AND ".join(where) + " ORDER BY s.block_time DESC,t.rowid DESC", params)
-        rows, next_cursor = [], None
+        items, next_cursor = [], None
         for row in records:
             try:
                 event = json.loads(row["body"])
@@ -225,9 +263,21 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                 item = admit_buy(replay, assets, **identity, allow_unpriced=True)
             if not item:
                 continue
-            if len(rows) == 30:
+            if len(items) == 30:
                 next_cursor = _encode([1, binding, cutoff, rowmax, last["block_time"], last["trade_id"]])
                 break
-            rows.append({**item, **_buy_usd(item, identity, observations, captures)})
+            if usd_source is not None:
+                # The same signature and Mint can yield multiple rows across wallets.
+                # Bind refreshes to the ledger row without publishing its wallet.
+                key = (source, row["trade_id"], tuple(identity[field] for field in _TRADE_IDENTITY))
+                item["usd_row_key"] = hashlib.sha256(repr(key).encode()).hexdigest()
+            items.append((item, identity))
             last = row
-        return {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor}
+    pending = usd_source is not None and _add_usd_supplements(
+        usd_source, items, observations, captures, refresh=refresh_usd,
+    )
+    rows = [{**item, **_buy_usd(item, identity, observations, captures)} for item, identity in items]
+    result = {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor}
+    if pending:
+        result["usd_pending"] = True
+    return result

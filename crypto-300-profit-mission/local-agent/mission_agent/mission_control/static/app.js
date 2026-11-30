@@ -1472,6 +1472,7 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
 }
 
 let frankBuyGeneration=0, frankBuyCursor=null, frankBuyQuery=null;
+const frankBuyUsdRefreshDelays = [1000, 2500, 5000, 8000];
 const buyUsdFormat = new Intl.NumberFormat('zh-CN', {
   style:'currency', currency:'USD', currencyDisplay:'narrowSymbol',
   minimumFractionDigits:2, maximumFractionDigits:2,
@@ -1495,21 +1496,57 @@ function buyUsdCell(item, unitPrice=false) {
     `<span class="buy-usd-estimate" title="按成交同秒的支付币美元市价估算，并非美元实付">≈${esc(estimate)}</span>`;
 }
 
+function frankBuyKey(item) {
+  return typeof item.usd_row_key==='string' && /^[0-9a-f]{64}$/.test(item.usd_row_key) ? item.usd_row_key : null;
+}
+
 function frankBuyRow(item) {
   const mint = String(item.mint || '');
   const label = item.name || (mint.length>13 ? mint.slice(0,6)+'…'+mint.slice(-5) : mint);
   const time = new Date(item.at*1000);
-  return `<tr role="row">
+  const key = frankBuyKey(item);
+  return `<tr role="row"${key?' data-frank-buy-key="'+key+'"':''}>
     <th scope="row" role="rowheader" class="buy-token"><strong>${esc(label)}</strong></th>
     <td role="cell" class="buy-time"><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
-    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span>${buyUsdCell(item)}</td>
-    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span>${buyUsdCell(item,true)}</td>
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span></td>
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span><span data-buy-usd>${buyUsdCell(item,true)}</span></td>
     <td role="cell" class="buy-actions"><div>
       <button class="link-btn" type="button" data-cluster-ca="${esc(mint)}">查 CA</button>
       ${copyButton(mint,'复制 CA')}
       <a class="link-btn" href="https://solscan.io/tx/${encodeURIComponent(item.signature)}" target="_blank" rel="noreferrer">原交易</a>
     </div></td>
   </tr>`;
+}
+
+function frankBuyRequest(query) {
+  return fetch('/api/frank-buys?' + query, {
+    cache:'no-store', headers:{'X-Frank-Research-Read':'1', 'X-Frank-USD-Refresh':'1'},
+  });
+}
+
+function refreshPendingFrankBuyUsd(query, generation, attempt=0) {
+  if (attempt>=frankBuyUsdRefreshDelays.length) return;
+  const active=()=>generation===frankBuyGeneration && clusterCurrentView==='buys' && !document.hidden;
+  setTimeout(async()=>{
+    if (!active()) return;
+    try {
+      const response=await frankBuyRequest(query);
+      if (!response.ok) return;
+      const result=await response.json();
+      if (!active() || result.status!=='LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) return;
+      const incoming=new Map(result.rows.map(item=>[frankBuyKey(item),item]).filter(([key])=>key));
+      for (const row of $('frank-buy-rows').children) {
+        const item=incoming.get(row.dataset.frankBuyKey);
+        if (item) row.querySelectorAll('[data-buy-usd]').forEach((cell,index)=>{
+          const amount=buyUsdCell(item,index===1);
+          if (amount!=='—' && cell.textContent==='—') cell.innerHTML=amount;
+        });
+      }
+      if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,generation,attempt+1);
+    } catch (_) {
+      // The signed buy facts remain visible when the supplement is unavailable.
+    }
+  },frankBuyUsdRefreshDelays[attempt]);
 }
 
 async function loadFrankBuys(more=false) {
@@ -1539,7 +1576,7 @@ async function loadFrankBuys(more=false) {
   button.hidden=true;
   status.textContent='正在加载…';
   try {
-    const response=await fetch('/api/frank-buys?' + query,{cache:'no-store',headers:{'X-Frank-Research-Read':'1'}});
+    const response=await frankBuyRequest(query);
     const result=await response.json();
     if (generation!==frankBuyGeneration) return;
     if (!response.ok) {
@@ -1568,6 +1605,7 @@ async function loadFrankBuys(more=false) {
       : result.scanner_coverage === 'CATCHING_UP' || result.scanner_caught_up === false
         ? '采集尚未追平，暂无已核实的买入记录。'
         : '暂无已核实的买入记录，采集进度待确认。';
+    if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,generation);
   } catch (_) {
     if (generation!==frankBuyGeneration) return;
     button.hidden=!more;

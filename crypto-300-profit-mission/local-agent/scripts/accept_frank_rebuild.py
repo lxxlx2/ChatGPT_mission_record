@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON_TESTS = (
     "tests/test_frank_local_signals.py", "tests/test_frank_v1.py",
     "tests/test_frank_category_capture.py", "tests/test_frank_auto_buy_category.py",
-    "tests/test_frank_configured_rpc.py", "tests/test_frank_historical_usd_tick.py",
+    "tests/test_frank_configured_rpc.py", "tests/test_frank_historical_usd_tick.py", "tests/test_frank_usd_source.py",
     "tests/test_frank_historical_holder_compare.py", "tests/test_meme_market_and_rpc.py",
     "tests/test_frank_rebuild_buys.py", "tests/test_frank_rebuild_delivery.py",
     "tests/test_frank_buy_latency_percentiles.py", "tests/test_frank_staged_person_scope.py",

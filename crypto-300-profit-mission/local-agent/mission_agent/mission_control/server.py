@@ -990,9 +990,10 @@ class ClusterJobManager:
             return None
 
 class DashboardState:
-    def __init__(self, production_root: Path, control_root: Path):
+    def __init__(self, production_root: Path, control_root: Path, *, usd_source=None):
         self.frank = FrankReader(production_root)
         self.control_root = Path(control_root)
+        self.frank_buy_usd_source = usd_source
         self.watch_metadata = WatchMetadataStore(self.control_root)
         self.control_db = self.control_root / "mission-control.sqlite"
         self.notification_audit = FrankNotificationAudit(self.frank.database, self.control_db, self.control_root)
@@ -1279,14 +1280,15 @@ class DashboardState:
                 "notification_authorized": False,
             }
 
-    def frank_buys(self, **query):
+    def frank_buys(self, *, refresh_usd=False, **query):
         qualifications = qualification_path(default=self.control_root / "frank-buy-qualifications.json")
         now = time.time()
         result = read_buys(self.frank.database, qualifications, as_of=int(now),
                            archive_root=self.evidence_manifests.archive_root,
                            legacy_archive_root=self.evidence_manifests.legacy_archive_root,
                            usd_evidence_path=self.control_root / "frank-buy-usd-evidence.json",
-                           category_evidence_path=self.control_root / "frank-buy-category-evidence.json", **query)
+                           category_evidence_path=self.control_root / "frank-buy-category-evidence.json",
+                           usd_source=self.frank_buy_usd_source, refresh_usd=refresh_usd, **query)
         if result["status"] == "LOCAL_EVIDENCE_ONLY" and not result["rows"]:
             result["scanner_coverage"] = self.frank.buy_scan_coverage(now)
         return result
@@ -1737,7 +1739,8 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=3)
                 if set(query) - {"days", "mint", "cursor"} or any(len(v) != 1 for v in query.values()):
                     return self._json({"error": "INVALID_BUY_QUERY"}, 400)
-                return self._json(self.state.frank_buys(**{k: v[0] for k, v in query.items()}))
+                refresh_usd = self.headers.get("X-Frank-USD-Refresh") == "1"
+                return self._json(self.state.frank_buys(refresh_usd=refresh_usd, **{k: v[0] for k, v in query.items()}))
             except ValueError as exc:
                 if str(exc) in {"INVALID_BUY_QUERY", "INVALID_OR_STALE_CURSOR"}:
                     return self._json({"error": str(exc)}, 400)
@@ -1946,6 +1949,8 @@ class IPv6ThreadingHTTPServer(DashboardHTTPServer):
 def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", port: int = 8765):
     if host not in {"127.0.0.1", "localhost", "::1"} or not _host_is_loopback(host, port):
         raise ValueError("MISSION_CONTROL_LOCALHOST_ONLY")
-    Handler.state = DashboardState(production_root, control_root)
+    from .frank_usd_source import FrankUSDSource
+
+    Handler.state = DashboardState(production_root, control_root, usd_source=FrankUSDSource(control_root))
     server_cls = IPv6ThreadingHTTPServer if ":" in host else DashboardHTTPServer
     server_cls((host, port), Handler).serve_forever()

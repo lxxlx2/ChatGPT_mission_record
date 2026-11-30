@@ -38,6 +38,13 @@ const unpriced = {mint:b,name:'无美元价格样例',signature:'2'.repeat(64),a
 const estimated = {mint:a,name:'同秒换算样例',signature:'3'.repeat(64),at:t-15,
   spent_usd:null,entry_price_usd:null,estimated_spent_usd:'0.4935',estimated_entry_price_usd:'0.24675',
   usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
+const pendingUsd = {mint:b,name:'补齐价格样例',signature:'4'.repeat(64),at:t-20,quantity:'10',paid:'1',currency:'SOL',
+  usd_row_key:'a'.repeat(64)};
+const pendingTwin = {...pendingUsd,name:'同笔另一交易行',quantity:'5',paid:'2',usd_row_key:'b'.repeat(64)};
+const replenishedUsd = {...pendingUsd,estimated_spent_usd:'48.25',estimated_entry_price_usd:'4.825',
+  usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
+const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_entry_price_usd:'19.30',
+  usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
 
 (async () => {
   const chrome = await chromium.launch({executablePath: process.env.FRANK_CHROME ||
@@ -45,7 +52,7 @@ const estimated = {mint:a,name:'同秒换算样例',signature:'3'.repeat(64),at:
     args:['--disable-background-networking','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']});
   try {
     const page = await chrome.newPage({viewport:{width:1390,height:930}});
-    const errors=[], forbidden=[], marketRequests=[], apiRequests=[];
+    const errors=[], forbidden=[], marketRequests=[], apiRequests=[], buyRefreshHeaders=[];
     page.on('pageerror', error=>errors.push(String(error)));
     await page.addInitScript(seed=>{
       localStorage.setItem('mission-meme-cluster-reports-v1',JSON.stringify(seed));
@@ -71,7 +78,11 @@ const estimated = {mint:a,name:'同秒换算样例',signature:'3'.repeat(64),at:
       const json=data=>route.fulfill({json:data});
       if (path.startsWith('/api/')) apiRequests.push(path);
       if (path==='/api/frank-buys') {
-        return json({status:'LOCAL_EVIDENCE_ONLY',next_cursor:null,rows:u.searchParams.has('mint')?[]:[buy,unpriced,estimated]});
+        const initial=buyRefreshHeaders.length===0;
+        buyRefreshHeaders.push(req.headers()['x-frank-usd-refresh']);
+        return json({status:'LOCAL_EVIDENCE_ONLY',next_cursor:null,usd_pending:initial,
+          rows:u.searchParams.has('mint')?[]:[buy,unpriced,estimated,
+            ...(initial?[pendingUsd,pendingTwin]:[replenishedTwin,replenishedUsd])]});
       }
       if (path==='/api/cluster-latest') {
         const mint=u.searchParams.get('mint');
@@ -103,7 +114,14 @@ const estimated = {mint:a,name:'同秒换算样例',signature:'3'.repeat(64),at:
     const estimates=page.getByRole('row',{name:/同秒换算样例/}).locator('.buy-usd-estimate');
     assert.deepEqual(await estimates.allTextContents(),['≈$0.49','≈$0.25']);
     assert.match(await estimates.first().getAttribute('title'),/并非美元实付/);
-    assert.deepEqual(apiRequests,['/api/frank-buys']);
+    const replenished=page.getByRole('row',{name:/补齐价格样例/});
+    const twin=page.getByRole('row',{name:/同笔另一交易行/});
+    await waitText('#frank-buy-rows','≈$48.25');
+    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.83']);
+    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.50','≈$19.30']);
+    assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
+    assert.deepEqual(buyRefreshHeaders,['1','1']);
+    assert.deepEqual(apiRequests,['/api/frank-buys','/api/frank-buys']);
     assert.deepEqual(await page.locator('.view-tab').allTextContents(),['买入记录','CA 查询']);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.matches(':focus-visible')),true);

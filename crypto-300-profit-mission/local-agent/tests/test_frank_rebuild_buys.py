@@ -3,10 +3,12 @@ from datetime import datetime, timezone
 import gzip
 import hashlib
 from http.server import HTTPServer
+import io
 import json
 import time
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -402,27 +404,199 @@ def test_dashboard_endpoint_reads_ledger_and_requires_same_origin_header(tmp_pat
     prod, control = tmp_path/"prod", tmp_path/"control"
     prod.mkdir()
     control.mkdir()
-    config(control/"frank-buy-qualifications.json",as_of=int(time.time()))
+    now = int(time.time())
+    config(control/"frank-buy-qualifications.json", as_of=now)
     ledger = Ledger(prod/"forward.sqlite")
-    sig = put(ledger,1,at=int(time.time())-1)
+    sig = put(ledger, 1, at=now-1)
+    usd_key = ("USDC", now-1)
+    queued, cached = [], []
+    rates = {}
+    usd_source = SimpleNamespace(
+        lookup_or_queue=lambda keys: queued.append(set(keys)) or {usd_key: {"status": "PENDING"}},
+        cached_rates=lambda keys: cached.append(set(keys)) or rates,
+    )
+
     class TestHandler(Handler):
-        state = DashboardState(prod,control)
+        state = DashboardState(prod, control, usd_source=usd_source)
     with HTTPServer(("127.0.0.1",0),TestHandler) as server:
         runner = Thread(target=server.serve_forever,daemon=True)
         runner.start()
         endpoint = f"http://127.0.0.1:{server.server_port}/api/frank-buys"
         try:
             with pytest.raises(HTTPError) as error:
-                urlopen(endpoint, timeout=3)
+                urlopen(Request(endpoint, headers={"X-Frank-USD-Refresh": "1"}), timeout=3)
             assert error.value.code == 403
+            assert not cached and not queued
             headers = {"X-Frank-Research-Read": "1"}
             with urlopen(Request(endpoint+"?days=all", headers=headers),timeout=3) as response:
                 result = json.load(response)
             assert [r["signature"] for r in result["rows"]] == [sig]
+            assert cached == [{usd_key}] and not queued and "usd_pending" not in result
+            opt_in = {**headers, "X-Frank-USD-Refresh": "1"}
+            with urlopen(Request(endpoint, headers=opt_in), timeout=3) as response:
+                assert json.load(response)["usd_pending"] is True
+            with pytest.raises(HTTPError) as error:
+                urlopen(Request(endpoint, headers={**opt_in, "Origin": "https://foreign.invalid"}), timeout=3)
+            assert error.value.code == 403 and queued == [{usd_key}]
+            rates[usd_key] = "0.98"
+            with urlopen(Request(endpoint, headers=headers), timeout=3) as response:
+                result = json.load(response)
+            assert queued == [{usd_key}] and "usd_pending" not in result
+            row, = result["rows"]
+            assert row["spent_usd"] is None and row["estimated_spent_usd"] == "0.49"
             with pytest.raises(HTTPError) as error:
                 urlopen(Request(endpoint+"?days=all&days=1",headers=headers),timeout=3)
             assert error.value.code == 400
         finally:
+            server.shutdown()
+            runner.join()
+
+
+def test_usd_supplement_does_not_change_paging_or_submit_ineligible_observations(tmp_path):
+    db, cfg, evidence = (tmp_path / name for name in ("db", "qualifications.json", "usd.json"))
+    config(cfg)
+    ledger = Ledger(db)
+    signatures = [put(ledger, i, at=AS_OF-i) for i in range(1, 32)]
+    put(ledger, 32, at=AS_OF-1, mint=BP)
+    put(ledger, 33, at=AS_OF-1, kind="mismatched")
+    exact = usd_observation(ledger, signatures[0], USDC, spent_usd="2")
+    conflict = usd_observation(ledger, signatures[1], USDC, spent_usd="3")
+    write_usd_evidence(evidence, exact, conflict, conflict)
+    calls = []
+    rates = {}
+    source = SimpleNamespace(
+        lookup_or_queue=lambda keys: calls.append(set(keys)) or {
+            key: {"status": "OBSERVED_SECOND_CONVERSION", "usd_per_quote_unit": rates[key]} if key in rates
+            else {"status": "PENDING"} for key in keys
+        },
+    )
+    options = {"as_of": AS_OF, "days": "all", "usd_evidence_path": evidence,
+               "usd_source": source, "refresh_usd": True}
+    first = read_buys(db, cfg, **options)
+    assert len(first["rows"]) == 30 and first["next_cursor"] and first["usd_pending"]
+    expected_keys = {("USDC", AS_OF-i) for i in range(3, 31)}
+    assert calls == [expected_keys]
+    rates[("USDC", AS_OF-3)] = "0.98"
+    refreshed = read_buys(db, cfg, **options)
+    assert refreshed["next_cursor"] == first["next_cursor"]
+    exact_row, unresolved_row, observed_row = refreshed["rows"][:3]
+    assert exact_row["spent_usd"] == "2"
+    assert "estimated_spent_usd" not in unresolved_row
+    assert observed_row["spent_usd"] is None and observed_row["estimated_spent_usd"] == "0.49"
+    assert observed_row["usd_estimate_basis"] == "PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND"
+    next_page = read_buys(db, cfg, cursor=first["next_cursor"], **options)
+    assert [r["signature"] for r in next_page["rows"]] == [signatures[-1]]
+    assert calls[-1] == {("USDC", AS_OF-31)}
+
+
+def test_usd_row_keys_distinguish_two_wallets_in_one_trade_and_retry_is_idle(tmp_path):
+    db, cfg = tmp_path/"db", tmp_path/"qualification.json"
+    ledger = Ledger(db)
+    config(cfg)
+    signature = _b58((1).to_bytes(64, "big"))
+    second_wallet = _b58(bytes([21])*32)
+    raw = tx()
+    raw["blockTime"] = AS_OF-1
+    raw["transaction"]["message"]["accountKeys"].extend([
+        {"pubkey": key, "signer": key == second_wallet} for key in (second_wallet, "second-ata", "second-quote")
+    ])
+    raw["meta"]["preBalances"].extend([1_000_000, 2_000, 2_000])
+    raw["meta"]["postBalances"].extend([1_000_000, 2_000, 2_000])
+    for phase in ("preTokenBalances", "postTokenBalances"):
+        base, quote = raw["meta"][phase]
+        base["mint"], quote["mint"] = MINT, USDC
+        amounts = ("0", "1000000") if phase == "preTokenBalances" else ("4000000", "0")
+        for row, amount in zip((base, quote), amounts):
+            raw["meta"][phase].append({
+                **row, "accountIndex": row["accountIndex"]+3, "owner": second_wallet,
+                "uiTokenAmount": {**row["uiTokenAmount"], "amount": amount},
+            })
+    for wallet in (WALLET, second_wallet):
+        event = classify(signature, raw, wallet)
+        ledger.put("frank", event, event["evidence"]["raw_transaction_sha256"], "fixture")
+
+    key = ("USDC", AS_OF-1)
+    replies = {key: {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN"}}
+    calls = []
+    source = SimpleNamespace(lookup_or_queue=lambda keys: calls.append(set(keys)) or replies)
+    read = lambda: read_buys(db, cfg, as_of=AS_OF, usd_source=source, refresh_usd=True)
+    first = read()
+    assert len(first["rows"]) == 2 and calls == [{key}]
+    assert "usd_pending" not in first
+    assert {row["signature"] for row in first["rows"]} == {signature}
+    assert {row["mint"] for row in first["rows"]} == {MINT}
+    assert all("wallet" not in row for row in first["rows"])
+    row_keys = {row["paid"]: row["usd_row_key"] for row in first["rows"]}
+    assert len(set(row_keys.values())) == 2
+
+    replies[key] = {"status": "OBSERVED_SECOND_CONVERSION", "usd_per_quote_unit": "0.98"}
+    priced = read()
+    assert {row["paid"]: row["usd_row_key"] for row in priced["rows"]} == row_keys
+    assert {row["paid"]: row["estimated_entry_price_usd"] for row in priced["rows"]} == {
+        "0.5": "0.49", "1": "0.245",
+    }
+
+
+def test_buy_http_supplements_from_approved_quote_source_without_waiting(tmp_path):
+    from mission_agent.mission_control.frank_usd_source import FrankUSDSource
+
+    prod, control = tmp_path/"prod", tmp_path/"control"
+    prod.mkdir()
+    control.mkdir()
+    now = int(time.time())
+    config(control/"frank-buy-qualifications.json", as_of=now)
+    db = prod/"forward.sqlite"
+    ledger = Ledger(db)
+    signature = put(ledger, 1, at=now-1)
+    before = hashlib.sha256(db.read_bytes()).hexdigest()
+    request_started, release = Event(), Event()
+    requested = []
+
+    class Reply(io.BytesIO):
+        status, headers = 200, {}
+
+    def open_fixture(request, *, timeout):
+        requested.append((request.full_url, request.get_method()))
+        request_started.set()
+        assert release.wait(timeout=5)
+        return Reply(base64.b64decode(second_capture("USDC", now-1, "0.98")["raw_base64"]))
+
+    source = FrankUSDSource(control, opener=open_fixture)
+
+    class TestHandler(Handler):
+        state = DashboardState(prod, control, usd_source=source)
+
+    with HTTPServer(("127.0.0.1", 0), TestHandler) as server:
+        runner = Thread(target=server.serve_forever, daemon=True)
+        runner.start()
+        endpoint = f"http://127.0.0.1:{server.server_port}/api/frank-buys"
+        headers = {"X-Frank-Research-Read": "1"}
+
+        def get(*, refresh=False):
+            supplied = {**headers, "X-Frank-USD-Refresh": "1"} if refresh else headers
+            with urlopen(Request(endpoint, headers=supplied), timeout=2) as response:
+                return json.load(response)
+
+        try:
+            pending = get(refresh=True)
+            assert pending["usd_pending"] is True and pending["rows"][0]["spent_usd"] is None
+            assert request_started.wait(timeout=2)
+            assert get()["rows"][0]["spent_usd"] is None
+            assert requested == [(capture_url("USDC", now-1), "GET")]
+            release.set()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline:
+                result = get()
+                if "estimated_spent_usd" in result["rows"][0]:
+                    break
+                time.sleep(0.01)
+            row, = result["rows"]
+            assert row["signature"] == signature and row["estimated_spent_usd"] == "0.49"
+            assert row["spent_usd"] is None and "usd_pending" not in result
+            assert len(requested) == 1 and FrankUSDSource(control).cached_rates([("USDC", now-1)])
+            assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+        finally:
+            release.set()
             server.shutdown()
             runner.join()
 
