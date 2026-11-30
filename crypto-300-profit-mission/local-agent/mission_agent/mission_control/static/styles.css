@@ -619,7 +619,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 .buy-mobile-label { display: none; }
 #frank-buy-more { margin: 12px 18px; }
 
-#cluster-view { min-width: 0; }
+#cluster-view { --panel2: #f4f8f8; min-width: 0; }
 #cluster-view .cluster-search {
   display: flex;
   flex-wrap: wrap;
@@ -647,11 +647,33 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view :is(.cluster-status,.cluster-recovery,.cluster-preview) { background: #f8fbfb; border-color: var(--line); }
 #cluster-view .cluster-status.error { color: var(--red); }
 #cluster-view :is(.cluster-status span,.cluster-preview-head span,.cluster-preview > p) { color: var(--muted); }
-#cluster-view :is(.cluster-summary-card,.fact-card,.cluster-metric,.trust-box,.ca-row) {
+#cluster-view :is(.cluster-summary-card,.fact-card,.cluster-metric,.trust-box,.ca-row,
+  .conclusion-lead,.conclusion-grid > div,.next-checks,.coverage-grid > div,
+  .evidence-counts > div,.cluster-card,.narrative-state,.narrative-link,.role-pill,.confidence) {
   color: var(--ink);
-  background: #f4f8f8;
+  background: var(--panel2);
   border-color: var(--line);
 }
+#cluster-view :is(.conclusion-lead span,.conclusion-grid b,.next-checks span,.coverage-grid span,
+  .evidence-counts span,.cluster-wallet > span,.cluster-evidence-tags span,.cluster-raw-details summary,
+  .fact-card > small,.holder-evidence span,.holder-evidence small,.limitations,.narrative-state p) {
+  color: var(--muted);
+}
+#cluster-view :is(.conclusion-lead strong,.conclusion-grid p,.next-checks b,.holder-evidence b,.narrative-state strong) {
+  color: var(--ink);
+}
+#cluster-view .conclusion-leads { grid-template-columns: minmax(0,1fr); }
+#cluster-view .conclusion-lead { flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+#cluster-view :is(.conclusion-grid p,.conclusion-lead span,.conclusion-grid b,.next-checks,.narrative-link) {
+  font-size: 13px;
+}
+#cluster-view .conclusion-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#cluster-view :is(.cluster-raw-details,.cluster-detail-fold[open] > summary,.cluster-evidence-tags span) {
+  border-color: var(--line);
+}
+#cluster-view :is(.ok-text,.flow-buy,.confidence.confirmed_relation,.copy-btn.copied) { color: var(--green); }
+#cluster-view :is(.warn-text,.unresolved,.unresolved-role,.confidence.probable_control_cluster) { color: var(--yellow); }
+#cluster-view :is(.narrative-link,.confidence.probable_execution_cluster) { color: var(--blue); }
 #cluster-result > .cluster-summary {
   grid-template-columns: repeat(8,minmax(0,1fr));
   gap: 0;
@@ -702,8 +724,13 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .holder-table { min-width: 580px; font-size: 13px; }
 #cluster-view .holder-table :is(th,td) { border-color: var(--line); }
 #cluster-view .holder-table th { color: var(--muted); background: #eff5f5; font-size: 13px; }
-#cluster-view :is(.ok-text,.flow-buy) { color: var(--green); }
-#cluster-view :is(.warn-text,.unresolved) { color: var(--yellow); }
+#cluster-quick-check .owner-cell { flex-wrap: wrap; }
+#cluster-quick-check .owner-cell code {
+  flex-basis: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .series-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -725,7 +752,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-series-chart p, #cluster-series-status { font-size: 13px; color: var(--muted); }
 #cluster-series-status { padding: 0 16px; }
 #cluster-series-status:empty { display: none; }
-#cluster-view .cluster-series-svg { background: #f4f8f8; border-radius: 4px; max-height: none; }
+#cluster-view .cluster-series-svg { background: var(--panel2); border-radius: 4px; max-height: none; }
 #cluster-view .cluster-series-svg .chart-axis { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 #cluster-view .cluster-series-svg .chart-grid { stroke: #cdd9dc; stroke-width: 1; }
 #cluster-view .cluster-series-svg [fill="#37c593"] { fill: #087b73; }
@@ -805,4 +832,5 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .ca-notes .cluster-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 @media (max-width:900px) {
   .ca-desk { grid-template-columns: minmax(0,1fr); }
+  #cluster-view .conclusion-grid { grid-template-columns: minmax(0,1fr); }
 }
