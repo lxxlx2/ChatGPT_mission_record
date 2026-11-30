@@ -9,11 +9,11 @@
 - **CA 查询。** 复用 11 个其他 CA 的 13 份历史开盘记录，TITTER、XBULL、JENSEN 和 HELIDROP 共补足七笔买入及一笔卖出。四个开盘报告均从 `PARTIAL` 转为 `OK`。一份旧 Agency 检查点因缺页保留不完整状态。全量持有人的过去 429 结论沿用原报告。 [跨 CA 回放与发布](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-跨-ca-开盘回放与修复)
 - **交付与迁移**：#257 的统一入口在本次候选上通过 726 项 Python 和 234 项 Node。本次 Chrome 复用已保存原件完成离线验收。隔离备份恢复和多候选人测试保留现有结论。系统迁移的隔离验收已完成，其他服务器尚未安装。[早期命令与实源证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-28-新-ca-实源钱包窗口和-gmail-送达)
 
-### 2026-11-30 完整尽调分页候选（未安装）
+### 2026-11-30 已上线的完整尽调优化
 
-候选 `ef45a55fa84cac54f9e39ee430a98081c56355bc` 只加宽标准完整尽调中的本币账户签名页。离线重放 JOHN 同样的 6,670 条签名，签名页观察 590 → 104，且保留 19 个来源空页与 1 个错误边界。概览、单钱包、交易原件读取与现用版本不变。Mac 隔离 Chrome 通过，实源速度未验证；仍为 `PARTIAL` / `NO_GO`。 [候选证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-完整尽调签名分页候选)
+标准完整尽调的本币账户签名页每次最多读 100 条，按实际页尾继续至来源终点。此改动由 `ef45a55fa84cac54f9e39ee430a98081c56355bc` 进入现行 Dashboard。离线重放 JOHN 的 6,670 条签名，签名页观察从 590 降为 104，保留 19 个来源空页与 1 个错误边界。此比较的实时耗时未测量。 [候选证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-完整尽调签名分页候选)
 
-**交易原件候选** `521fabb276a6fda8a22db03c745ed5556dcdfb88` 延续上述签名分页，对可选批处理增加 1 MiB 的响应上限，超限逐笔补读，不把缺证当成功。保留四笔；离线对照加到八笔未减少原件子请求。668 项 Python、233 项 Node、3 项隔离 Mac Chrome 通过，未安装。 [交易原件保护验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-交易原件批量读取保护)
+**交易原件批量读取保护** 随 `521fabb276a6fda8a22db03c745ed5556dcdfb88` 进入现行 Dashboard。保留每批四笔，响应超过 1 MiB 时改为逐笔读取。离线加到八笔未减少原件子请求。 [交易原件保护验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-交易原件批量读取保护)
 
 ### 自然买入与新币分类
 

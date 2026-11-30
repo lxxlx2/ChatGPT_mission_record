@@ -177,7 +177,6 @@ class ClusterJobManager:
         self.control_root = Path(control_root)
         self.report_root = self.control_root / "cluster-reports"
         self.report_root.mkdir(parents=True, exist_ok=True)
-        self.cache_path = self.control_root / "wallet-cluster-rpc-cache.sqlite"
         self.checkpoint_root = self.report_root / "_checkpoints"
         self.registry_path = Path(__file__).resolve().parents[2] / "config" / "meme_special_addresses.json"
         configured=os.environ.get("SOLANA_RPC_URLS")
@@ -198,6 +197,10 @@ class ClusterJobManager:
             ]
         self.rpc_endpoints=list(dict.fromkeys(self.rpc_endpoints))
         self.rpc_endpoint=self.rpc_endpoints[0]
+        # CA reads use only the primary. Keep prior mixed-provider cache rows out
+        # of fresh CA jobs and preserve them in their original local file.
+        primary_id = hashlib.sha256(self.rpc_endpoint.encode()).hexdigest()
+        self.cache_path = self.control_root / f"wallet-cluster-primary-{primary_id}.sqlite"
         self.market_client=DexScreenerMarketClient()
         # Series and overview share the same provider allowance even while a
         # full report or a wallet detail is running.
@@ -278,7 +281,7 @@ class ClusterJobManager:
             **({"query": query} if query else {}),
             "budget": CLUSTER_RPC_JOB_BUDGETS[preset],
             "registry": hashlib.sha256(self.registry_path.read_bytes()).hexdigest(),
-            "endpoints": hashlib.sha256(canonical(self.rpc_endpoints).encode()).hexdigest(),
+            "endpoints": hashlib.sha256(canonical([self.rpc_endpoint]).encode()).hexdigest(),
             "clients": [client_kind(getattr(self, name, None)) for name in
                         ("market_client", "independent_market_client", "narrative_client")],
         }))
@@ -688,7 +691,7 @@ class ClusterJobManager:
                 active_budget = checkpoint.transport_budget()
             rpc = SolanaReadOnlyRPC(
                 self.rpc_endpoint,
-                fallback_endpoints=self.rpc_endpoints[1:],
+                fallback_endpoints=[],
                 cache=cache,
                 **active_budget,
                 **self._rpc_pacing_kwargs(),

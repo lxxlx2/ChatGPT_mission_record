@@ -223,6 +223,7 @@ PORT="\$(cat "\$PORT_FILE")"
 SOLANA_RPC_URLS="\$(cat "\$RPC_FILE")"
 [ -n "\$SOLANA_RPC_URLS" ] || { echo "ERROR: SOLANA_RPC_URLS_EMPTY" >&2; exit 1; }
 export SOLANA_RPC_URLS
+export SOLANA_RPC_PUBLIC_FALLBACK=0
 mkdir -p "\$CONTROL/logs"
 cd "\$LOCAL_AGENT"
 echo "\$\$" > "\$CONTROL/dashboard.pid"

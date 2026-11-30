@@ -1,5 +1,7 @@
 # Frank 准确性、服务器迁移与候选人扩展
 
+**历史归档。** 本文对应原 W01–W14 分支及当时口径。当前以[重做技术方案](FRANK_REBUILD_DESIGN_20261122.md)和[运行状态](../../crypto-300-profit-mission/meme/STATUS.md)为准。
+
 现有 [PR #253](https://github.com/lxxlx2/ChatGPT_mission_record/pull/253) 继续承载这三项长期要求。基线 HEAD 为 `9a0a3c86f5462e9c0c8a1e36f0fd2668d5b97ec5`。本地 Dashboard 的 W14 安装、Chrome 验收与回退已通过。真实来源总验收仍为 **PARTIAL**。现有 59 项需求继续使用原编号和验收条件。
 
 ## W14 还差什么

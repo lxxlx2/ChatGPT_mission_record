@@ -1,5 +1,7 @@
 # Frank 整体功能技术方案与实施合同 v1
 
+**历史归档。** 本文对应原 W01–W14 分支及当时口径。当前以[重做技术方案](FRANK_REBUILD_DESIGN_20261122.md)和[运行状态](../../crypto-300-profit-mission/meme/STATUS.md)为准。
+
 状态：READY_FOR_IMPLEMENTATION；2026-11-15；用户已授权免费本地研发、隔离实测、完成后本地部署，免独立 review。本方案固定实施范围，不代表功能已经完成或验收通过。
 
 开发分支：`codex/frank-functional-completion-20261115`；唯一功能 PR：[#253](https://github.com/lxxlx2/ChatGPT_mission_record/pull/253)。规划前 HEAD：`f174b7f4ac0bfbf8304e7a60ca42869f5ed4b56c`；产品基线：`ee81a0f44c27eb539c3c874963d311d4e4d5761f`；已验证流水源码：`7bc564b074aa1fe87d809883d0d1364194a92562`。运行身份必须分别记录 Dashboard 与 Scanner，不能用一个 SHA 代表两者。

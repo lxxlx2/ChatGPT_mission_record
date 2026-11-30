@@ -165,12 +165,14 @@ class TestCannotSwallowJobBudget(unittest.TestCase):
             worker.cache_path = root / "cache.sqlite"
             worker.report_root = root / "reports"
             worker.rpc_endpoint = "https://fake.example"
-            worker.rpc_endpoints = ["https://fake.example"]
+            worker.rpc_endpoints = ["https://fake.example", "https://public-backup.invalid"]
             worker.registry_path = root / "registry.json"
             worker.market_client = None
             worker.evidence_enabled = False
+            transports = []
             class FailingRPC:
-                def __init__(self, *args, **kwargs):
+                def __init__(self, endpoint, **kwargs):
+                    transports.append((endpoint, kwargs["fallback_endpoints"]))
                     self.calls = 2
                     self.budget_options = kwargs
                 def assert_can_publish(self):
@@ -186,6 +188,7 @@ class TestCannotSwallowJobBudget(unittest.TestCase):
                 patch.object(server, "load_registry", return_value={}),
             ):
                 worker._run("job")
+            self.assertEqual(transports, [("https://fake.example", [])])
             job = worker.jobs["job"]
             self.assertEqual(job["status"], "ERROR")
             self.assertEqual(job["error"]["type"], "RPC_JOB_BUDGET_EXHAUSTED")

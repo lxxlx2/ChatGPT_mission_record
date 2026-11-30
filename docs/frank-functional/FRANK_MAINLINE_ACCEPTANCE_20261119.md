@@ -1,5 +1,7 @@
 # Frank 主线本地验收
 
+**历史归档。** 本文对应原 W01–W14 分支及当时口径。当前以[重做技术方案](FRANK_REBUILD_DESIGN_20261122.md)和[运行状态](../../crypto-300-profit-mission/meme/STATUS.md)为准。
+
 现有 [PR #253](https://github.com/lxxlx2/ChatGPT_mission_record/pull/253) 对应 `codex/frank-functional-completion-20261115`。安装源码为 `2c84dbb16028d1a9259a3155fdb89ebaa6b85546`。父提交为 `a84a2cf509820cb016afaebd2932e95168238281`。W10–W14 本地功能和隔离验收通过。W09–W14 的真实来源或真实运行覆盖另见下表。生产和交易保持 **NO_GO**。
 
 | 工作包 | 结果依据 | 真实证据范围 |

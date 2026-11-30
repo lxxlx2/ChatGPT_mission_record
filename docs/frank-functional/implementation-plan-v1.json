@@ -1,7 +1,10 @@
 {
   "schema_version": 1,
   "date": "2026-11-15",
-  "state": "READY_FOR_IMPLEMENTATION",
+  "state": "HISTORICAL",
+  "historical_state": "READY_FOR_IMPLEMENTATION",
+  "superseded_by": "FRANK_REBUILD_DESIGN_20261122.md",
+  "current_status": "../../crypto-300-profit-mission/meme/STATUS.md",
   "branch": "codex/frank-functional-completion-20261115",
   "pr": 253,
   "planning_input_sha": "f174b7f4ac0bfbf8304e7a60ca42869f5ed4b56c",
@@ -2329,7 +2332,7 @@
     },
     "reference": "INDEXED_ACTIVITY_ACCEPTANCE_20261115.md"
   },
-  "current_next": "Local mainline delivered. Real independent holder and pool snapshots, real narrative/history performance matrix and activated delivery evidence remain open under their source or authorization gates.",
+  "historical_next_at_w14": "Local mainline delivered. Real independent holder and pool snapshots, real narrative/history performance matrix and activated delivery evidence remain open under their source or authorization gates.",
   "latest_increment": {
     "work_packages": [
       "W10",
