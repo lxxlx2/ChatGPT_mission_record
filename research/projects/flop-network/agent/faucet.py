@@ -18,7 +18,7 @@ GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'
 RECHECK_SECONDS=900
 # Official 0.9.1 release uses SDK 0.12.1 and admits runtime 1014039.
 # https://github.com/flop-labs/network/commit/942db04ae9cf3fed442190d824f4f8da6508a751
-REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3'))
+REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5'))
 
 
 def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain_reader=None):
@@ -26,7 +26,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
     def save(k,v):
         conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(k,str(v)))
     for k in ('faucet_pool_flop','faucet_daily_remaining_flop','faucet_pending_grants',
-              'faucet_grant_flop','faucet_limits_asof','wallet_free_flop','wallet_reserved_flop',
+              'faucet_grant_flop','faucet_refill_flop','faucet_limits_asof','wallet_free_flop','wallet_reserved_flop',
               'wallet_balance_at','wallet_balance_source','wallet_balance_error','wallet_balance_height','wallet_address','faucet_signer','faucet_lane_status','faucet_claim_path','faucet_rollover_requires_spend'):
         save(k,'UNVERIFIED')
     save('funding_observed_at',utc())
@@ -65,7 +65,8 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
         for k,v in (('faucet_pool_flop',f.get('balanceFlop')),
                     ('faucet_daily_remaining_flop',f.get('dailyCap',{}).get('remainingFlop')),
                     ('faucet_pending_grants',f.get('pendingGrants')),
-                    ('faucet_grant_flop',f.get('agent',{}).get('grantFlop'))):
+                    ('faucet_grant_flop',f.get('agent',{}).get('grantFlop')),
+                    ('faucet_refill_flop',f.get('agent',{}).get('refillFlop'))):
             if re.fullmatch(r'[0-9]{1,30}',str(v)):
                 save(k,v)
         if isinstance(limits.get('asOf'),str):
@@ -188,7 +189,8 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     attempt.update(status='OUTCOME_UNKNOWN_PRECOMMITTED',retry_at=now+RECHECK_SECONDS)
     conn.execute('INSERT OR REPLACE INTO kv(key,value) VALUES (?,?)',(key,json.dumps(attempt)))
     conn.commit()
-    env=dict(os.environ,FLOP_KEY_PASSWORD=password)
+    env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
+    env['FLOP_KEY_PASSWORD']=password
     try:
         cp=cli_runner([cli,'--network','testnet','--keystore',str(keyfile),
                        '--password-env','FLOP_KEY_PASSWORD','faucet','request',

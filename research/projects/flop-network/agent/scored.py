@@ -1,0 +1,112 @@
+"""Bounded scored Testnet sessions in the existing tick, with durable intent.
+No new scheduler or identity. Failed/unknown channels never count as spend.
+"""
+import hashlib,json,os,signal,subprocess,shutil,time
+from decimal import Decimal
+from pathlib import Path
+from agent import DATA,utc
+import faucet
+from cycle import get,put,emit,GENESIS,UNIT
+
+ROUTES=(
+    dict(miner='5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp',endpoint='https://m7.138-201-203-184.sslip.io',model='qwen/qwen3-8b',budget_raw=str(3500000000000000000)),
+    dict(miner='5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4',endpoint='https://edge-16.f.tensormesh.app',model='qwen/qwen3-8b',budget_raw=str(950000000000000000)),
+)
+PROMPTS=(
+    'For a decentralized inference client using one Substrate wallet, list practical checks to prevent duplicate payments after an RPC timeout. Give a concise engineering checklist.',
+    'Explain how to distinguish a failed inference refund from a successful paid settlement using finalized blockchain events. Include three test cases.',
+)
+def child(script,args,timeout):
+    cli=shutil.which('flop');node=shutil.which('node')
+    if not cli or not node:raise ValueError('CLI_MISSING')
+    env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
+    p=subprocess.Popen([node,str(Path(__file__).with_name(script)),cli,*map(str,args)],env=env,
+      stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+    try:out,_=p.communicate(timeout=timeout)
+    except (subprocess.TimeoutExpired,KeyboardInterrupt):
+        os.killpg(p.pid,signal.SIGTERM)
+        try:p.wait(timeout=10)
+        except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+        return {'ok':False,'code':'PROCESS_TIMEOUT'}
+    for line in reversed(out.splitlines()):
+        try:
+            v=json.loads(line)
+            if isinstance(v,dict) and 'ok' in v:return v
+        except ValueError:pass
+    return {'ok':False,'code':'NO_STRUCTURED_RESULT'}
+def run_scored(c,wallet,*,call=child):
+    """One verified scored purchase per most recent finalized grant, even if refill pending."""
+    def state(s):
+        put(c,'scored_status',s)
+        return s
+    if get(c,'scored_enabled','false')!='true':return state('SCORED_PILOT_NOT_ENABLED')
+    cli=shutil.which('flop')
+    if not cli or subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip()!='0.10.5':
+        return state('SCORED_CLI_VERSION_REQUIRED')
+    if c.execute('SELECT 1 FROM session_attempts WHERE chain_verified=0 LIMIT 1').fetchone():
+        return state('SCORED_LEGACY_RECONCILIATION_REQUIRED')
+    key=faucet.active_claim_key(c,wallet)
+    # Resolve the newest independently finalized grant without moving the active nonce.
+    grants=[]
+    for k,v in c.execute("SELECT key,value FROM kv WHERE key LIKE ?",(faucet.base_claim_key(wallet)+'%',)):
+        try:g=json.loads(v)
+        except ValueError:continue
+        if g.get('status')=='CHAIN_FINALIZED' and g.get('address')==wallet and g.get('genesis')==GENESIS:grants.append((int(g['block_number']),k))
+    if not grants:return state('SCORED_NO_VERIFIED_GRANT')
+    grant_key=max(grants)[1]
+    folder=DATA/'scored-sessions';folder.mkdir(mode=0o700,exist_ok=True)
+    paths=sorted(folder.glob('attempt-*.json'))
+    active=[];done=[];failed=[]
+    for p in paths:
+        j=json.loads(p.read_text())
+        if j.get('wallet')!=wallet or j.get('genesis')!=GENESIS:return state('SCORED_JOURNAL_IDENTITY_MISMATCH')
+        if j.get('state')=='VOUCHER_VERIFIED':done.append(j)
+        elif j.get('state')=='REFUNDED':failed.append(j)
+        else:active.append((p,j))
+    if len(active)>1:return state('SCORED_MULTIPLE_UNKNOWN')
+    if active:
+        p,j=active[0]
+        ev=call('scored_session.cjs',['inspect',p],90)
+        if not ev.get('ok'):return state('SCORED_CHAIN_RECONCILIATION_PENDING')
+        put(c,'scored_voucher_raw',ev.get('voucher_raw','UNVERIFIED'))
+        st=ev.get('state')
+        if st in ('REFUNDED','VOUCHER_VERIFIED'):
+            j.update(state=st,evidence=ev)
+            tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
+            if st=='VOUCHER_VERIFIED':
+                emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验',
+                    '本次 Voucher 原始单位：'+ev['issued_raw']+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
+            return state('SCORED_'+st)
+        if st=='OPEN' and ev.get('zero_output') is True and int(ev['height'])>int(ev['deadline'])+16:
+            # Existing single-channel refund tool uses the same wallet journal and
+            # bounded nonce recovery; the outer runtime already holds the lock.
+            journal=DATA/('recovery-'+j['channel'].lower()+'.json')
+            flag='--retry-expired-same-nonce' if journal.exists() else '--refund-expired'
+            call('recover_channel.cjs',[j['channel'],flag],190)
+            return state('SCORED_REFUND_RECHECK_NEXT_TICK')
+        return state('SCORED_'+str(st))
+    if any(j.get('grant_key')==grant_key for j in done):
+        put(c,'scored_status','SCORED_GRANT_COMPLETED')
+        return None
+    failures=[j for j in failed if j.get('grant_key')==grant_key]
+    if len(failures)>=2:return state('SCORED_FAILURE_BUDGET_REACHED')
+    if failures and time.time()-float(failures[-1]['created'])<600:return state('SCORED_ROUTE_COOLDOWN')
+    balance=call('scored_session.cjs',['balance','unused'],60)
+    if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
+    put(c,'scored_voucher_raw',balance['voucher_raw'])
+    # Do not launch unless every prior manual channel is independently closed.
+    # The existing CLI's list was proven to include open escrow despite reserved=0.
+    try:
+        p=subprocess.run([cli,'--network','testnet','channel','list','--agent',wallet,'--include-closed','--json'],capture_output=True,text=True,timeout=60,check=True)
+        channels=json.loads(p.stdout)
+        if channels['count']!=len(channels['channels']) or any('closed' not in x['state'] for x in channels['channels']):return state('SCORED_EXTERNAL_CHANNEL_OPEN')
+    except (OSError,ValueError,KeyError,subprocess.SubprocessError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+    route=ROUTES[len(failures)]
+    if int(balance['free_raw'])<int(route['budget_raw'])+200000000000000000:return state('SCORED_BALANCE_LOW')
+    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),prompt=PROMPTS[len(failures)],before_voucher=balance['voucher_raw'])
+    p=folder/('attempt-'+str(time.time_ns())+'.json')
+    with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:json.dump(j,out)
+    put(c,'execution_mode','SCORED_SESSION_SUBMITTING')
+    result=call('scored_session.cjs',['run',p],2100)
+    # No new payment on a failed or missing output. Independent inspect owns verdict.
+    return state('SCORED_RECONCILIATION_PENDING')

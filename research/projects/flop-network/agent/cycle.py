@@ -334,8 +334,13 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
            and get(c,'faucet_lane_status')=='open' and get(c,'faucet_claim_path')=='/v1/testnet/agent-claims'
            and get(c,'faucet_rollover_requires_spend')=='true'
            and ADDRESS.fullmatch(get(c,'faucet_signer','')) is not None
-           and get(c,'faucet_grant_flop')=='10' and integer(get(c,'faucet_daily_remaining_flop')) is not None
+           and (get(c,'faucet_grant_flop')=='10' or get(c,'faucet_refill_flop')=='10') and integer(get(c,'faucet_daily_remaining_flop')) is not None
            and int(get(c,'faucet_daily_remaining_flop'))>=10)
+    scored_mode=get(c,'rpc_spec_version')=='1014042'
+    if scored_mode:
+        from scored import run_scored
+        result=run_scored(c,wallet)
+        if result is not None:return status(c,result)
     # A grant's balance is not a receipt. Recheck the same nonce on the existing
     # ledger until a transaction can be independently verified.
     if not grant or grant.get('status')!='CHAIN_FINALIZED':
@@ -447,6 +452,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',('cycle_number',str(number+1)))
         c.commit()
         return status(c,'ROLLOVER_ELIGIBLE_NEXT_TICK')
+    if scored_mode:return status(c,'SCORED_WAITING_VERIFIED_ROUTE_OR_GRANT')
     try:free=decimal(get(c,'wallet_free_flop','UNVERIFIED'))
     except ValueError:return status(c,'WAITING_WALLET_BALANCE')
     offers=discovery(c,fetch,height,wallet,free,runner=runner)

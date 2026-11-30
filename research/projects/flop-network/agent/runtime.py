@@ -556,6 +556,8 @@ def queue_summary(conn):
         '钱包可用余额（Test FLOP）：'+get(conn,'wallet_free_flop','未核实'),
         '钱包资金状态：'+get(conn,'wallet_funding_state','未核实'),
         '正式计分状态：'+get(conn,'cycle_scoring',get(conn,'scoring_status','未核实')),
+        '链上 Agent Voucher 余额（原始单位）：'+get(conn,'scored_voucher_raw','未核实'),
+        '计分会话状态：'+get(conn,'scored_status','未核实'),
         '自动循环：'+get(conn,'cycle_status','未核实'),
         '矿工/报价发现：'+get(conn,'discovery_status','未核实')+' / '+get(conn,'offer_count','未核实')+' / 合格 '+get(conn,'eligible_offer_count','未核实'),
         '链上核验阻塞：'+get(conn,'cycle_verify_reason','未记录'),
@@ -670,7 +672,7 @@ def tick(*, fetch=_json_response, cli_status=cli_network_status, execution=do_di
 def live_session_in_progress(conn, *, at=None, lock_path=None):
     # A healthy long-lived direct call can exceed the old 15-minute tick limit.
     # Do not mask a crashed scheduler: require both a fresh journal and held lock.
-    if get(conn,'execution_mode')!='TESTNET_SESSION_SUBMITTING':return False
+    if get(conn,'execution_mode') not in ('TESTNET_SESSION_SUBMITTING','SCORED_SESSION_SUBMITTING'):return False
     row=conn.execute("SELECT started_utc FROM session_attempts WHERE phase='RESERVED_UNKNOWN_MAY_SUBMIT' ORDER BY started_utc DESC LIMIT 1").fetchone()
     if not row:return False
     try:
