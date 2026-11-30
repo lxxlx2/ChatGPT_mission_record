@@ -140,6 +140,13 @@ SOLANA_PUBKEY_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 CA_QUERY_FIELDS = ("query_scope", "focus_owner", "base_job_id", "base_report_sha256")
 
 
+def _ca_primary_identity(endpoint):
+    """Separate the direct Alchemy Solana Mainnet source from its path credential."""
+    if re.fullmatch(r"https://solana-mainnet\.g\.alchemy\.com/v2/[A-Za-z0-9_-]+", endpoint):
+        return {"provider": "alchemy", "network": "solana-mainnet"}
+    return endpoint
+
+
 def _ca_query_fields(record):
     return {key: record[key] for key in CA_QUERY_FIELDS if key in record}
 # The manual standard query has no aggregate request/time quota, per the user's
@@ -200,7 +207,8 @@ class ClusterJobManager:
         self.rpc_endpoint=self.rpc_endpoints[0]
         # CA reads use only the primary. Keep prior mixed-provider cache rows out
         # of fresh CA jobs and preserve them in their original local file.
-        primary_id = hashlib.sha256(self.rpc_endpoint.encode()).hexdigest()
+        primary = _ca_primary_identity(self.rpc_endpoint)
+        primary_id = digest(primary if isinstance(primary, str) else canonical(primary))
         self.cache_path = self.control_root / f"wallet-cluster-primary-{primary_id}.sqlite"
         self.market_client=DexScreenerMarketClient()
         # CA trade history and report market reads share the same provider allowance.
@@ -281,7 +289,7 @@ class ClusterJobManager:
             **({"query": query} if query else {}),
             "budget": CLUSTER_RPC_JOB_BUDGETS[preset],
             "registry": hashlib.sha256(self.registry_path.read_bytes()).hexdigest(),
-            "endpoints": hashlib.sha256(canonical([self.rpc_endpoint]).encode()).hexdigest(),
+            "endpoints": digest(canonical([_ca_primary_identity(self.rpc_endpoint)])),
             "clients": [client_kind(getattr(self, name, None)) for name in
                         ("market_client", "independent_market_client", "narrative_client")],
         }))
@@ -1031,7 +1039,8 @@ class DashboardState:
                 self.frank.database, person_id=self.frank.person_id)["rows"]],
             model_positions=lambda: {r["mint"]:r.get("position_state","UNKNOWN") for r in self.frank.candidates()},
             signal_mints=lambda: [r["mint"] for r in self.frank.candidates()],
-            binding=research_digest({"wallet":FRANK_WALLET, "endpoints":endpoints,
+            binding=research_digest({"wallet":FRANK_WALLET,
+                "endpoints":[_ca_primary_identity(endpoint) for endpoint in endpoints],
                 "versions":{name:hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
                     for name in ("wallet_refresh.py","source_evidence.py","market_observations.py","research_data.py")},
                 "market_adapter":hashlib.sha256(Path(__file__).resolve().parents[1].joinpath("meme/market.py").read_bytes()).hexdigest()}),

@@ -18,7 +18,7 @@ import pytest
 from mission_agent.meme.holder_ranks import _b58
 from mission_agent.mission_control import research_data
 from mission_agent.mission_control.research_data import ResearchData
-from mission_agent.mission_control.server import Handler
+from mission_agent.mission_control.server import DashboardState, Handler
 
 
 def key(number):
@@ -179,6 +179,43 @@ def test_new_source_binding_cannot_resume_or_reuse_a_previous_job(make_research)
     with pytest.raises(ValueError, match="^SOURCE_BINDING_CHANGED$"):
         changed.submit("balance", {"idempotency_key": "source-bound"})
     assert changed.executor.pending == []
+
+
+def test_dashboard_research_survives_credential_rotation_on_same_alchemy_solana_source(tmp_path, monkeypatch):
+    old = "https://solana-mainnet.g.alchemy.com/v2/fixture-old"
+    rotated = "https://solana-mainnet.g.alchemy.com/v2/fixture-new"
+    fallback = "https://rpc.example.invalid/v2/fixture"
+    monkeypatch.setenv("SOLANA_RPC_PUBLIC_FALLBACK", "0")
+
+    def open_research(endpoints):
+        monkeypatch.setenv("SOLANA_RPC_URLS", ",".join(endpoints))
+        dashboard = DashboardState(tmp_path / "scanner", tmp_path / "dashboard")
+        dashboard.cluster_jobs.shutdown()
+        research = dashboard.research
+        research.executor.shutdown(wait=True)
+        research.executor = QueueExecutor()
+        research.clock = lambda: 100.0
+        research.model_positions = lambda: {}
+        return research
+
+    before = open_research([old, fallback])
+    saved = finish_balance(before, monkeypatch)
+    pending = before.submit("balance", {"idempotency_key": "new-balance"})
+
+    after = open_research([rotated, fallback])
+    assert after.binding == before.binding
+    assert after.rpc_factory().endpoints == [rotated, fallback]
+    assert after.positions()["snapshot_id"] == saved["result_ref"]
+    assert after.positions()["current_balance_verified"] is True
+    assert after.resume(pending["job_id"])["job_id"] == pending["job_id"]
+
+    for endpoints in (["https://solana-devnet.g.alchemy.com/v2/fixture-new", fallback],
+                      [rotated, "https://other.example.invalid/v2/fixture"],
+                      [fallback, rotated]):
+        changed = open_research(endpoints)
+        assert changed.binding != before.binding
+        with pytest.raises(ValueError, match="^SOURCE_BINDING_CHANGED$"):
+            changed.resume(pending["job_id"])
 
 
 def test_positions_keep_all_75_mints_and_cursor_is_snapshot_bound(make_research, monkeypatch):
