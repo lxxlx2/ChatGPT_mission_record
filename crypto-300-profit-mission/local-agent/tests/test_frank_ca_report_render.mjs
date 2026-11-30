@@ -26,6 +26,7 @@ function harness(options = {}) {
       id,hidden:true,disabled:false,value:'',textContent:'',innerHTML:'',className:'',classList:classes,
       style:{},dataset:{},listeners:new Map(),
       addEventListener(name,callback){this.listeners.set(name,callback)},
+      removeEventListener(name,callback){if(this.listeners.get(name)===callback) this.listeners.delete(name)},
       querySelector:()=>null,querySelectorAll:()=>[],appendChild(){},remove(){},focus(){},select(){},
       replaceChildren(){this.innerHTML='';this.childElementCount=0},
       insertAdjacentHTML(_,html){this.innerHTML+=html;this.childElementCount+=(html.match(/<tr role="row">/g)||[]).length},
@@ -1718,13 +1719,17 @@ test('nonstandard token exchange first-buy amount is explicitly a net boundary o
 });
 
 
-test('the first view shows a sourced story independently of exact CA recognition',()=>{
+test('a sourced story belongs in the finished report popup and remains independent of exact CA recognition',()=>{
   const h=harness(), report=storyReport();
   report.narrative.origin={version:1,recognition:{status:'NO_VERIFIABLE_CLAIM',mint}};
   h.context.renderClusterPreview({mint,query_scope:'overview',status:'RUNNING',preview:{
     narrative:report.narrative, token_status:'OK', market_status:'OK', market_cap_usd:123456,
   }});
-  const view=h.element('cluster-preview').innerHTML;
+  const preview=h.element('cluster-preview').innerHTML;
+  assert.doesNotMatch(preview,/AI／模型训练、爬虫／智能体|A crawler trains an AI model|CA 认领/);
+  h.context.renderClusterReport(report);
+  assert.match(h.element('cluster-summary').innerHTML,/id="cluster-narrative-popover"/);
+  const view=h.element('cluster-story').innerHTML;
   assert.match(view,/AI／模型训练、爬虫／智能体/);
   assert.doesNotMatch(view,/A crawler trains an AI model/);
   assert.match(view,/href="https:\/\/project\.example\.org\/"/);
@@ -2116,24 +2121,30 @@ test('Chinese CA summary deduplicates chain name and withholds a mismatched mark
   assert.match(h.element('cluster-story').innerHTML,/该社区用公开网页训练人工智能模型/);
 });
 
-test('trades load only after opening and discard late responses after a pool switch',async()=>{
+test('trades open without loading and discard late responses after a requested pool switch',async()=>{
   const h=harness(),panel=h.element('cluster-series-panel');
   prepareTradeTest(h);
   assert.equal(panel.hidden,false);
-  assert.equal(panel.open,false);
+  assert.equal(panel.open,true);
+  assert.equal(h.element('cluster-series-load').textContent,'读取成交');
+  const select=h.element('cluster-series-pool');
+  select.value=alternatePool;
+  select.listeners.get('change')();
   assert.equal(h.requests.filter(x=>x.url.includes('/api/cluster-market-')).length,0);
+  select.value=tradePool;
+  select.listeners.get('change')();
   const stale=deferred();
   const rows=amount=>[{wallet:tradePeer,side:'BUY',usd_amount:amount,
     at:1792683600,signature:'1'.repeat(64)}];
   h.setResponse(url=>url.includes('pool='+tradePool) ? stale.promise :
     Promise.resolve(tradesResponse(rows('71'),{pool:alternatePool})));
-  panel.open=true;
-  const pending=h.context.loadClusterTrades();
-  h.element('cluster-series-pool').value=alternatePool;
-  h.element('cluster-series-pool').listeners.get('change')();
+  h.element('cluster-series-load').listeners.get('click')();
+  select.value=alternatePool;
+  select.listeners.get('change')();
   await tick();
   stale.resolve(tradesResponse(rows('42')));
-  await pending;
+  await tick();
+  assert.equal(h.element('cluster-series-load').textContent,'刷新成交');
   assert.match(h.element('cluster-series-trades').innerHTML,/>\$71</);
   assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/>\$42</);
   h.element('cluster-series-side').value='SELL';
@@ -2408,96 +2419,64 @@ test('missing model stays offline and late translation cannot cross from an old 
   assert.equal(h.requests.length,0);
 });
 
-test('first-use local translation does not require a detector, model or network before a click', async()=>{
-  const h=harness(),c=h.context, report={mint};
-  const button=h.element('cluster-story-translate'), language=h.element('cluster-story-language');
-  const block=h.element('cluster-story-translation'), status=h.element('cluster-story-translate-status');
-  block.setAttribute=()=>{};
-  let inClick=false,creates=0,progress,resolve;
-  c.Translator={availability:async()=>assert.fail('explicit activation must not wait for availability'),
-    create:opts=>{
-      assert.equal(inClick,true);
-      creates++;
-      if (creates===1) return Promise.reject(new Error('unsupported pair'));
-      assert.equal(opts.sourceLanguage,'ja');
-      assert.equal(opts.targetLanguage,'zh');
-      opts.monitor({addEventListener(event,callback){assert.equal(event,'downloadprogress');progress=callback;}});
-      return new Promise(r=>{resolve=r;});
-    }};
-  c.localTranslationReport=report;
-  vm.runInContext('clusterVisibleReport=localTranslationReport',c);
-  c.bindClusterStoryTranslation(report,'地域の有志が作った公共プロジェクトです。');
-  const click=()=>{
-    inClick=true;
-    const pending=button.listeners.get('click')();
-    inClick=false;
-    return pending;
-  };
-  assert.equal(h.element('cluster-story-translate-controls').hidden,false);
+test('narrative opening uses no language controls and does not download a missing detector', async()=>{
+  const h=harness(),c=h.context,report=storyReport();
+  let probes=0, creates=0;
+  c.LanguageDetector={availability:async()=>{probes++;return 'downloadable';},create:async()=>{creates++;}};
+  c.Translator={availability:async()=> 'available',create:async()=>{creates++;}};
+  c.renderClusterReport(report);
+  const summary=h.element('cluster-summary').innerHTML, story=h.element('cluster-story').innerHTML;
+  const popup=h.element('cluster-narrative-popover');
+  assert.match(summary,/<details[^>]+id="cluster-narrative-popover"><summary[^>]*>叙事<\/summary>/);
+  assert.match(story,/https:\/\/project\.example\.org\//);
+  assert.doesNotMatch(story,/原文语言|cluster-story-language|在本机翻译|语言包下载/);
+  assert.equal(probes,0);
+  const onToggle=popup.listeners.get('toggle');
+  popup.open=false;
+  onToggle();
+  assert.equal(probes,0);
+  popup.open=true;
+  onToggle();
+  await tick();
+  assert.equal(probes,1);
   assert.equal(creates,0);
-  await click();
-  assert.match(status.textContent,/选择原文语言/);
-  assert.equal(creates,0);
-  language.value='__proto__';
-  await click();
-  assert.equal(creates,0);
-  language.value='ja';
-  await click();
-  assert.match(status.textContent,/未能完成/);
-  assert.equal(button.disabled,false);
-  assert.equal(block.hidden,true);
-  const waiting=click();
-  progress({loaded:0.42});
-  assert.match(status.textContent,/42%/);
-  await click();
-  assert.equal(creates,2);
-  let disposed=false;
-  resolve({translate:async()=> '这是由当地志愿者创建的公共项目。', destroy:()=>{disposed=true;}});
-  await waiting;
-  assert.equal(disposed,true);
-  assert.equal(block.textContent,'这是由当地志愿者创建的公共项目。');
-  assert.equal(h.element('cluster-story-translation-label').hidden,false);
-  assert.match(status.textContent,/已在本机翻译/);
+  assert.equal(popup.listeners.has('toggle'),false);
   assert.equal(h.requests.length,0);
 });
 
-test('Japanese text containing four Han characters still offers translation and links the original',()=>{
+test('Japanese text is detected as a translation candidate and links the original without controls',()=>{
   const h=harness(),c=h.context;
-  c.Translator={create:()=>assert.fail('render must not download')};
   let original;
   const source='地域の有志が作った公共プロジェクトです。';
   const html=c.clusterNarrativeHeadline({mint,narrative:{evidence:[{
     classification:'THIRD_PARTY_CLAIM',source_url:'https://example.test/jp',response_sha256:'b'.repeat(64),excerpt:source,
   }]}},text=>{original=text;});
   assert.equal(original,source);
-  assert.match(html,/在本机翻译/);
   assert.match(html,/https:\/\/example.test\/jp/);
-  assert.doesNotMatch(html,/公共プロジェクト/);
+  assert.doesNotMatch(html,/公共プロジェクト|cluster-story-language|在本机翻译/);
 });
 
-test('a pending first-use translation cannot update a different CA or write stale progress', async()=>{
-  const h=harness(),c=h.context, old={mint}, next={mint:'33333333333333333333333333333333'};
-  const button=h.element('cluster-story-translate'), status=h.element('cluster-story-translate-status');
-  let progress, finish, released=false;
-  c.Translator={create:opts=>{
-    opts.monitor({addEventListener(_event,handler){progress=handler;}});
-    return new Promise(resolve=>{finish=resolve;});
+test('a pending available-only translator is disposed without updating a different CA', async()=>{
+  const h=harness(),c=h.context,old={mint},next={mint:'33333333333333333333333333333333'};
+  let finish, started, translated=false, released=false;
+  const ready=new Promise(resolve=>{started=resolve;});
+  c.LanguageDetector={availability:async()=> 'available',create:async()=>({
+    detect:async()=>[{detectedLanguage:'en',confidence:1}],
+  })};
+  c.Translator={availability:async()=> 'available',create:opts=>{
+    assert.deepEqual({...opts},{sourceLanguage:'en',targetLanguage:'zh'});
+    return new Promise(resolve=>{finish=resolve;started();});
   }};
   c.localTranslationReport=old;
   vm.runInContext('clusterVisibleReport=localTranslationReport',c);
-  c.bindClusterStoryTranslation(old,'Public sample only.');
-  h.element('cluster-story-language').value='en';
-  const waiting=button.listeners.get('click')();
-  assert.equal(button.disabled,true);
+  const pending=c.translateClusterStory(old,'Public sample only.');
+  await ready;
   c.localTranslationReport=next;
   vm.runInContext('clusterVisibleReport=localTranslationReport',c);
-  status.textContent='新报告';
-  progress({loaded:1});
-  finish({translate:()=>assert.fail('stale report must not consume translator'),
-    destroy:()=>{released=true;}});
-  await waiting;
+  finish({translate:()=>{translated=true;}, destroy:()=>{released=true;}});
+  await pending;
   assert.equal(released,true);
-  assert.equal(status.textContent,'新报告');
+  assert.equal(translated,false);
   assert.equal(h.element('cluster-story-translation').hidden,true);
 });
 
@@ -2596,4 +2575,25 @@ test('confirmed throttling is explicit without promoting history or ranking cove
   assert.doesNotMatch(history,/SECRET/);
   assert.match(ranks,/来源限流，未取得完整持有人排名/);
   assert.doesNotMatch(ranks,/99\.8765/);
+});
+
+test('compact CA indicators distinguish a holder sample, verified opening counts and missing data',()=>{
+  const h=harness(), c=h.context;
+  const panel=h.element('cluster-quick-check');
+  const summary={first_buyers:{count:31},snipers:{count:0}};
+  const report={
+    ...fixture, holders:Array.from({length:12}), metrics:{KNOWN_EX_LP_TOP10_PCT:'35.8325'},
+    coverage:{gaps:[]}, assessment:{chain_permission_status:'PASS'},
+    launch_flow:{status:'OK',summary},
+  };
+  c.renderClusterOpening(report);
+  assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>35\.83%<\/dd><small>已读样本<\/small>/);
+  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>31 人<\/dd>/);
+  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>0 人<\/dd>/);
+  assert.match(panel.innerHTML,/<dt>合约检查<\/dt><dd>未见活动权限<\/dd>/);
+  c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',summary},
+    coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}});
+  assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>无数据<\/dd>/);
+  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>无数据<\/dd>/);
+  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>无数据<\/dd>/);
 });

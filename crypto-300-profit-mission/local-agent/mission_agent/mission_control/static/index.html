@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Meme 研究台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=meme-workspace-v3">
+  <link rel="stylesheet" href="/static/styles.css?v=meme-workspace-v4">
 </head>
 <body>
   <header class="topbar workspace-header">
@@ -475,19 +475,11 @@
 
       <section id="cluster-result" class="cluster-result" hidden>
         <div class="cluster-summary" id="cluster-summary"></div>
-        <aside class="ca-notes" aria-label="叙事与风险">
-          <section class="panel cluster-overview-panel">
-            <div class="panel-title"><h2>叙事</h2></div>
-            <div class="cluster-story" id="cluster-story"></div>
-            <details class="cluster-popover ca-source-popover">
-              <summary>相关来源</summary>
-              <div id="cluster-narrative" class="cluster-popover-content cluster-narrative"></div>
-            </details>
-          </section>
+        <aside class="ca-notes" aria-label="筹码与风险">
           <section class="panel">
             <div class="panel-title"><h2>筹码与风险</h2></div>
             <div id="cluster-quick-check"></div>
-            <details id="cluster-launch-buyers-details" class="cluster-detail-fold" hidden>
+            <details id="cluster-launch-buyers-details" class="cluster-detail-fold" open hidden>
               <summary>开盘买家</summary>
               <div class="holder-table-wrap">
                 <table class="holder-table">
@@ -498,7 +490,7 @@
             </details>
           </section>
         </aside>
-        <details id="cluster-series-panel" class="panel cluster-detail-fold ca-market-trades" hidden>
+        <details id="cluster-series-panel" class="panel cluster-detail-fold ca-market-trades" open hidden>
           <summary>近期成交</summary>
           <div class="workspace-controls trade-controls">
             <div class="workspace-field market-pool">
@@ -512,7 +504,7 @@
               <label for="cluster-series-wallet">发起地址</label>
               <input id="cluster-series-wallet" type="search" placeholder="输入完整地址">
             </div>
-            <button type="button" class="link-btn" id="cluster-series-load">刷新成交</button>
+            <button type="button" class="link-btn" id="cluster-series-load">读取成交</button>
           </div>
           <p id="cluster-series-status" role="status"></p>
           <div id="cluster-series-trades"></div>
@@ -520,7 +512,7 @@
         <div id="cluster-full-query-controls" class="cluster-detail-actions" hidden>
           <button type="button" class="link-btn" id="cluster-full-query">完整尽调</button>
         </div>
-        <details class="panel cluster-detail-fold">
+        <details class="panel cluster-detail-fold" open>
           <summary id="cluster-holder-title">持有人</summary>
           <section id="cluster-rankings-panel" hidden>
             <div id="cluster-rankings"></div>
@@ -532,7 +524,7 @@
             </table>
           </div>
         </details>
-        <details class="panel cluster-detail-fold">
+        <details class="panel cluster-detail-fold" open>
           <summary>链上证据</summary>
           <div class="cluster-detail-body">
             <section class="panel"><div class="panel-title"><h2>行情来源和池</h2></div><div id="cluster-market" class="fact-grid"></div></section>
@@ -578,7 +570,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=meme-workspace-v2"></script>
+  <script src="/static/app.js?v=meme-workspace-v4"></script>
   <script src="/static/frank_research.js?v=source-contract-v1"></script>
   <script src="/static/frank_watch_metadata.js?v=watch-metadata-v2"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>

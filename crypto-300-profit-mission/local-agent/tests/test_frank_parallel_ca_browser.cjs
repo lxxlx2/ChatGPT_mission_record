@@ -68,9 +68,10 @@ async function run() {
     const second=await pageFor(mint_b);
     const overviewA=await submit(first,first.locator('#cluster-submit'),{mint:mint_a,query_scope:'overview'});
     await first.locator('#cluster-full-query').waitFor({state:'visible'});
-    assert.equal(await first.locator('#cluster-series-panel').evaluate(el=>el.open),false);
+    assert.equal(await first.locator('#cluster-series-panel').evaluate(el=>el.open),true);
     assert.deepEqual(await read('/__fixture/counts'),{chart:0,trades:0});
-    await first.locator('#cluster-series-panel > summary').click();
+    assert.equal(await first.locator('#cluster-series-load').innerText(),'读取成交');
+    await first.locator('#cluster-series-load').click();
     await first.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
     const full=await submit(first,first.locator('#cluster-full-query'),
       {mint:mint_a,query_scope:'full',base_job_id:overviewA.job_id});
@@ -79,8 +80,10 @@ async function run() {
     await second.locator('#cluster-full-query').waitFor({state:'visible'});
     assert.equal((await read(jobPath(full.job_id))).status,'RUNNING');
     assert.equal((await read(jobPath(overviewB.job_id))).status,'DONE');
-    assert.equal(await second.locator('#cluster-series-panel').evaluate(el=>el.open),false);
-    await second.locator('#cluster-series-panel > summary').click();
+    assert.equal(await second.locator('#cluster-series-panel').evaluate(el=>el.open),true);
+    assert.deepEqual(await read('/__fixture/counts'),{chart:0,trades:1});
+    assert.equal(await second.locator('#cluster-series-load').innerText(),'读取成交');
+    await second.locator('#cluster-series-load').click();
     await second.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
     const countsBefore=await read('/__fixture/counts');
     assert.deepEqual(countsBefore,{chart:0,trades:2});

@@ -55,17 +55,16 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.addInitScript(seed=>{
       localStorage.setItem('mission-meme-cluster-reports-v1',JSON.stringify(seed));
       globalThis.translationActivations=[];
-      globalThis.LanguageDetector=undefined;
+      globalThis.LanguageDetector={
+        availability:async()=> 'available',
+        create:async()=>({detect:async()=>[{detectedLanguage:'en',confidence:1}]}),
+      };
       globalThis.Translator={
-        create:opts=>{
-          translationActivations.push({active:navigator.userActivation.isActive,trusted:globalThis.storyClickTrusted,source:opts.sourceLanguage,target:opts.targetLanguage});
-          opts.monitor({addEventListener:(event,callback)=>{
-            if (event==='downloadprogress') callback({loaded:0.42});
-          }});
-          return new Promise(resolve=>{globalThis.releaseTranslation=()=>resolve({
-            translate:async text=>text==='This public park opens at nine in the morning.'?'公园早上九点开门。':'',
-          });});
-        }
+        availability:async()=> 'available',
+        create:async opts=>{
+          translationActivations.push({source:opts.sourceLanguage,target:opts.targetLanguage,downloads:'monitor' in opts});
+          return {translate:async text=>text==='This public park opens at nine in the morning.'?'公园早上九点开门。':''};
+        },
       };
     },[a,b].map(mint=>({id:jobs[mint],mint,observed_at:t,scope:'overview'})));
     await page.route('**/*', async route => {
@@ -134,7 +133,10 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       await page.locator(`#cluster-reports [data-cluster-report="${jobs[mint]}"]`).click();
       await page.locator('#cluster-series-panel').waitFor({state:'visible',timeout:6000});
       assert.equal(await page.locator('#cluster-mint').inputValue(),mint);
-      assert.equal(await page.locator('#cluster-series-panel').evaluate(el=>el.open),false);
+      assert.equal(await page.locator('#cluster-series-panel').evaluate(el=>el.open),true);
+      assert.equal(await page.locator('#cluster-holder-title').evaluate(el=>el.closest('details').open),true);
+      assert.equal(await page.getByText('链上证据',{exact:true}).evaluate(el=>el.closest('details').open),true);
+      assert.equal(await page.locator('#cluster-series-load').innerText(),'读取成交');
     };
     await choose(a);
     await page.waitForFunction(()=>document.querySelector('#cluster-summary .ca-token-avatar img')?.naturalWidth>0);
@@ -145,29 +147,62 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.workspace-history').evaluate(el=>el.open),false);
     assert.equal(await historyLabel.evaluate(el=>el===document.activeElement),true);
-    const openTrades=()=>page.locator('#cluster-series-panel > summary').click();
-    await openTrades();
-    await waitText('#cluster-series-trades td','$42',true);
-    assert.deepEqual(marketRequests,[{mint:a,pool}]);
-    const translate=page.getByRole('button',{name:'在本机翻译'});
-    const original=page.locator('#cluster-story a[href="https://example.test/translation-fixture"]');
-    assert.equal(await original.isVisible(),true);
+    const loadTrades=()=>page.locator('#cluster-series-load').click();
+    const story=page.locator('#cluster-narrative-popover');
+    const storyLabel=story.locator('summary').first();
+    const original=story.locator('#cluster-story a[href="https://example.test/translation-fixture"]');
+    assert.equal(await page.locator('h2').filter({hasText:/^叙事$/}).count(),0);
+    assert.equal(await page.locator('#cluster-story-language').count(),0);
+    assert.equal(await page.getByRole('button',{name:'在本机翻译'}).count(),0);
+    assert.equal(await original.isVisible(),false);
+    assert.equal(await story.evaluate(el=>el.open),false);
+    const visibleClosedFolds=await page.locator('#cluster-result details:not(.cluster-popover):visible:not([open])').count();
+    assert.equal(visibleClosedFolds,0);
+    const readSummaryStyle=locator=>locator.evaluate(el=>{
+      const css=getComputedStyle(el), arrow=getComputedStyle(el,'::after');
+      const node=[...el.childNodes].find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      const label=range.getBoundingClientRect(), target=el.getBoundingClientRect();
+      return {centerError:Math.abs((label.left+label.right-target.left-target.right)/2),color:css.color,
+        height:target.height,opacity:css.opacity,arrowWidth:arrow.width,arrowHeight:arrow.height,
+        arrowColor:arrow.borderRightColor,arrowDirection:arrow.transform};
+    });
+    for (const locator of [historyLabel,storyLabel,page.locator('#cluster-series-panel > summary')]) {
+      const style=await readSummaryStyle(locator);
+      assert.ok(style.height>=36 && style.centerError<=2, JSON.stringify(style));
+      assert.equal(style.opacity,'1');
+      assert.match(style.color,/^rgb\(/);
+      assert.equal(style.arrowWidth,'8px');
+      assert.equal(style.arrowHeight,'8px');
+      assert.equal(style.arrowColor,style.color);
+    }
+    const closedArrow=(await readSummaryStyle(storyLabel)).arrowDirection;
     assert.deepEqual(await page.evaluate(()=>translationActivations),[]);
-    await translate.evaluate(el=>el.addEventListener('click',event=>{globalThis.storyClickTrusted=event.isTrusted;},{capture:true}));
-    await page.getByLabel('原文语言').selectOption('en');
-    await translate.click();
-    await waitText('#cluster-story-translate-status','42%');
-    assert.equal(await translate.isDisabled(),true);
-    assert.deepEqual(await page.evaluate(()=>translationActivations),[{active:true,trusted:true,source:'en',target:'zh'}]);
-    await page.evaluate(()=>releaseTranslation());
+    await storyLabel.click();
+    assert.notEqual((await readSummaryStyle(storyLabel)).arrowDirection,closedArrow);
     await waitText('#cluster-story-translation','公园早上九点开门。',true);
-    assert.equal(await page.locator('#cluster-story-translation-label').isVisible(),true);
+    assert.deepEqual(await page.evaluate(()=>translationActivations),[{source:'en',target:'zh',downloads:false}]);
     assert.equal(await original.isVisible(),true);
-    const sourceLabel=page.locator('.ca-source-popover > summary');
-    await sourceLabel.click();
-    assert.equal(await page.locator('#cluster-narrative').isVisible(),true);
+    assert.equal(await story.locator('#cluster-narrative').isVisible(),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await story.evaluate(el=>el.open),false);
+    assert.equal(await storyLabel.evaluate(el=>el===document.activeElement),true);
+    await storyLabel.click();
     await page.locator('h1').click();
-    assert.equal(await page.locator('#cluster-narrative').isVisible(),false);
+    assert.equal(await story.evaluate(el=>el.open),false);
+    assert.deepEqual(await page.evaluate(()=>translationActivations),[{source:'en',target:'zh',downloads:false}]);
+    assert.deepEqual(marketRequests,[]);
+    const tradesLabel=page.locator('#cluster-series-panel > summary');
+    await tradesLabel.click();
+    await tradesLabel.click();
+    assert.deepEqual(marketRequests,[]);
+    const directionPicker=page.locator('#cluster-series-side');
+    assert.equal(await directionPicker.evaluate(el=>getComputedStyle(el).textAlignLast),'center');
+    await loadTrades();
+    await waitText('#cluster-series-trades td','$42',true);
+    assert.equal(await page.locator('#cluster-series-load').innerText(),'刷新成交');
+    assert.deepEqual(marketRequests,[{mint:a,pool}]);
     await page.locator('#cluster-series-side').selectOption('SELL');
     await waitText('#cluster-series-trades','当前范围没有可展示的成交');
     await page.locator('#cluster-series-side').selectOption('ALL');
@@ -180,13 +215,25 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert(marketRequests.some(row=>row.pool===alternate && row.mint===a));
     await choose(b);
     assert.equal(await page.locator('#cluster-summary .ca-token-avatar img').count(),0);
+    assert.doesNotMatch(await story.textContent(),/公园早上九点开门/);
+    const risk=page.locator('#cluster-quick-check .ca-risk-indicators');
+    await risk.waitFor({state:'visible'});
+    for (const label of ['前十持仓','开盘买家','狙击','合约检查']) {
+      assert.equal(await risk.getByText(label,{exact:true}).count(),1);
+    }
+    const riskText=await risk.innerText();
+    assert.equal(await risk.getByText('无数据',{exact:true}).count(),4);
+    assert.doesNotMatch(riskText,/(?:^|\D)0(?:%|\s*个|\s*位|\s*人)/);
+    assert.equal(await risk.evaluate(el=>Boolean(
+      el.compareDocumentPosition(document.querySelector('#cluster-series-panel')) & Node.DOCUMENT_POSITION_FOLLOWING
+    )),true);
     assert.equal(marketRequests.length,2);
-    await openTrades();
+    await loadTrades();
     await waitText('#cluster-series-trades td','$71',true);
     assert(!((await page.locator('#cluster-series-trades').textContent()).includes('$42')));
     await choose(a);
     assert.equal(marketRequests.length,3);
-    await openTrades();
+    await loadTrades();
     await waitText('#cluster-series-trades td','$42',true);
     assert.equal(marketRequests.length,4);
     assert.equal(apiRequests.filter(path=>path==='/api/cluster-market-series').length,0);
@@ -197,10 +244,14 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       await waitText('#frank-buy-rows','$120.13');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.getByRole('button',{name:'CA 查询'}).click();
+      await storyLabel.click();
+      const popup=await story.locator('.cluster-popover-content').boundingBox();
+      assert.ok(popup && popup.x>=0 && popup.x+popup.width<=width, JSON.stringify(popup));
+      await page.keyboard.press('Escape');
     }
     assert.deepEqual(forbidden,[]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      unique_ca:2,frank_default:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',local_translation_mock_activation:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
+      unique_ca:2,frank_default:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1950,7 +1950,7 @@ function renderClusterPreview(job) {
     (Number.isSafeInteger(p.holder_count) ? fact('持有人',esc(p.holder_count)) : '') +
     (p.adjusted_top10_pct != null && Number.isFinite(Number(p.adjusted_top10_pct))
       ? fact('排除已核实池后的 Top10',clusterMetricValue(p.adjusted_top10_pct)) : '') +
-    '</div>' + (p.narrative ? '<div class="cluster-story">'+clusterNarrativeHeadline({mint:job.mint,narrative:p.narrative})+'</div>' : '') +
+    '</div>' +
     (p.quick_check ? renderClusterOpeningSummary(p.quick_check,p.launch_flow,p.launch_identity) : '');
   node.querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
 }
@@ -2280,32 +2280,10 @@ function clusterNarrativeHeadline(report, offerLocalTranslation) {
   const story=headline+
     (source ? '<div class="cluster-story-source">'+clusterSourceLink(source.url,source.label)+
       (published ? ' <span>'+esc(published)+'</span>' : '')+'</div>' : '')+
-    (translatable && globalThis.Translator?.create ? clusterStoryTranslationControls() : '')+interaction;
+    interaction;
   return (story ? '<div>'+story+'</div>' : '')+
     '<p class="cluster-story-claim"><strong>CA 认领</strong> <span>'+(confirmed ? '已核实' : '未核实')+'</span>'+
     (confirmed ? ' '+clusterSourceLink(clusterPublicEvidenceUrl(claim.source_url),'认领原帖') : '')+'</p>';
-}
-
-// Explicit source-language choice also works when Chrome's detector is missing.
-const CLUSTER_STORY_LANGUAGES={
-  en:'英语',ja:'日语',ko:'韩语',th:'泰语',es:'西班牙语',fr:'法语',de:'德语',ru:'俄语',
-  ar:'阿拉伯语',bg:'保加利亚语',bn:'孟加拉语',cs:'捷克语',da:'丹麦语',el:'希腊语',
-  fi:'芬兰语',he:'希伯来语',hi:'印地语',hr:'克罗地亚语',hu:'匈牙利语',id:'印度尼西亚语',
-  it:'意大利语',kn:'卡纳达语',lt:'立陶宛语',lv:'拉脱维亚语',mr:'马拉地语',ms:'马来语',
-  nl:'荷兰语',no:'挪威语',pl:'波兰语',pt:'葡萄牙语',ro:'罗马尼亚语',sk:'斯洛伐克语',
-  sl:'斯洛文尼亚语',sv:'瑞典语',ta:'泰米尔语',te:'泰卢固语',tr:'土耳其语',uk:'乌克兰语',
-  vi:'越南语',
-};
-
-function clusterStoryTranslationControls() {
-  const languages=Object.entries(CLUSTER_STORY_LANGUAGES).map(([code,label])=>
-    '<option value="'+code+'">'+label+'</option>').join('');
-  return '<div id="cluster-story-translate-controls" class="cluster-story-source" hidden>'+
-    '<label for="cluster-story-language">原文语言</label> '+
-    '<select id="cluster-story-language"><option value="">请选择</option>'+languages+'</select> '+
-    '<button id="cluster-story-translate" class="link-btn compact" type="button">在本机翻译</button>'+
-    '<p>首次使用可能下载 Chrome 语言包。原文不会发送给翻译服务。</p>'+
-    '<p id="cluster-story-translate-status" role="status"></p></div>';
 }
 
 function writeClusterStoryTranslation(headline, translated) {
@@ -2320,62 +2298,13 @@ function writeClusterStoryTranslation(headline, translated) {
   return true;
 }
 
-function bindClusterStoryTranslation(report, text) {
-  const controls=$('cluster-story-translate-controls'), button=$('cluster-story-translate');
-  const language=$('cluster-story-language'), status=$('cluster-story-translate-status');
-  const headline=$('cluster-story-translation');
-  if (!globalThis.Translator?.create || !controls || !button || !language || !status || !headline) return;
-  // Compare the DOM node as well as the report: the same report may be rendered twice.
-  const active=()=>clusterVisibleReport===report && $('cluster-story-translate')===button;
-  let chosen=false;
-  language.addEventListener('change',()=>{chosen=true;});
-  button.addEventListener('click', async()=>{
-    if (!active() || button.disabled) return;
-    const sourceLanguage=language.value;
-    if (!Object.hasOwn(CLUSTER_STORY_LANGUAGES,sourceLanguage)) {
-      status.textContent='请先选择原文语言。';
-      return;
-    }
-    chosen=true;
-    button.disabled=language.disabled=true;
-    status.textContent='正在准备本机翻译…';
-    let translator;
-    try {
-      // Invoke create directly in the click event, before awaiting anything.
-      translator=await globalThis.Translator.create({sourceLanguage,targetLanguage:'zh',monitor(m){
-        m.addEventListener('downloadprogress',e=>{
-          if (!active() || !button.disabled || !Number.isFinite(e.loaded)) return;
-          const percent=Math.max(0,Math.min(100,Math.floor(e.loaded*100)));
-          status.textContent='Chrome 语言包下载 '+percent+'%';
-        });
-      }});
-      if (!active()) return;
-      status.textContent='正在本机翻译…';
-      const translated=await translator.translate(text);
-      if (!active()) return;
-      status.textContent=writeClusterStoryTranslation(headline,translated) ? '已在本机翻译。' : '未得到中文译文，可查看原文。';
-    } catch (_) {
-      if (active()) status.textContent='此浏览器未能完成本机翻译。可重试或查看原文。';
-    } finally {
-      try { translator?.destroy?.(); } catch (_) {}
-      if (active()) button.disabled=language.disabled=false;
-    }
-  });
-  controls.hidden=false;
-  void translateClusterStory(report,text,{
-    active:()=>active() && !chosen,
-    onLanguage:code=>{if (!language.value && Object.hasOwn(CLUSTER_STORY_LANGUAGES,code)) language.value=code;},
-    onTranslated:()=>{controls.hidden=true;},
-  });
-}
-
-async function translateClusterStory(report, text, context={}) {
+async function translateClusterStory(report, text) {
   const detection=globalThis.LanguageDetector, translation=globalThis.Translator;
-  if (!detection || !translation) return;
-  const active=context.active || (()=>clusterVisibleReport===report);
+  const headline=$('cluster-story-translation');
+  if (!detection || !translation || !headline) return;
+  const active=()=>clusterVisibleReport===report && $('cluster-story-translation')===headline;
   let detector, translator;
   try {
-    // Background translation is restricted to models already available.
     if (await detection.availability()!=='available' || !active()) return;
     detector=await detection.create();
     if (!active()) return;
@@ -2383,17 +2312,14 @@ async function translateClusterStory(report, text, context={}) {
     if (!result || !(result.confidence>=0.8) || typeof result.detectedLanguage!=='string' ||
         !/^[a-zA-Z]{2,3}(?:-[a-zA-Z]{2,8})?$/.test(result.detectedLanguage) ||
         /^zh(?:-|$)/i.test(result.detectedLanguage) || !active()) return;
-    context.onLanguage?.(result.detectedLanguage);
     const options={sourceLanguage:result.detectedLanguage,targetLanguage:'zh'};
     if (await translation.availability(options)!=='available' || !active()) return;
     translator=await translation.create(options);
     if (!active()) return;
     const translated=await translator.translate(text);
-    if (active() && writeClusterStoryTranslation($('cluster-story-translation'),translated)) {
-      context.onTranslated?.();
-    }
+    if (active()) writeClusterStoryTranslation(headline,translated);
   } catch (_) {
-    // Keep the original source link and any previously verified Chinese theme.
+    // Keep the original source and any existing Chinese summary.
   } finally {
     try { detector?.destroy?.(); } catch (_) {}
     try { translator?.destroy?.(); } catch (_) {}
@@ -2448,7 +2374,7 @@ function renderNarrativeAttempts(report) {
     return '<li>'+esc(url ? new URL(url).hostname : '来源')+'：'+
       esc(row.status==='CLAIM_READ' ? '已读取' : code || '未取得内容')+'</li>';
   }).join('');
-  return '<details><summary>叙事来源读取记录</summary><ul>'+rows+'</ul></details>';
+  return '<details open><summary>叙事来源读取记录</summary><ul>'+rows+'</ul></details>';
 }
 
 function renderPoolReserveModel(r) {
@@ -2679,7 +2605,7 @@ function renderHistoricalAccountEvidence(report) {
     return '<tr><td>'+ownerCell(r.owner || '')+'</td><td>'+ownerCell(r.account || '')+'</td><td>'+esc(r.balance_phase==='pre'?'交易前余额':r.balance_phase==='post'?'交易后余额':'余额阶段未记录')+' '+esc(frankD2Decimal(r.raw,r.decimals))+'</td><td>'+esc(when)+' / slot '+esc(r.slot ?? '未记录')+'</td><td>'+(closed?'该交易结束时关闭':'关闭状态未证明')+'</td><td>'+signature+'</td></tr>';
   }).join('');
   const coverage=plans.map(r=>'<li>'+ownerCell(r.owner || '')+' · '+ownerCell(r.account || '')+'：'+esc(reasons[r.stop_reason] || '未核实补查状态')+'</li>').join('');
-  return '<details class="cluster-historical-accounts"><summary>历史账户的交易证据与有限补查</summary><p>Owner 和余额只绑定所列交易的前后状态；该交易结束时关闭不能证明当前仍关闭，也不证明该 Owner 终生拥有此账户。新发现只补查一轮，账户限额与原任务硬上限共用。</p>'+retentionText+
+  return '<details class="cluster-historical-accounts" open><summary>历史账户的交易证据与有限补查</summary><p>Owner 和余额只绑定所列交易的前后状态；该交易结束时关闭不能证明当前仍关闭，也不证明该 Owner 终生拥有此账户。新发现只补查一轮，账户限额与原任务硬上限共用。</p>'+retentionText+
     (rows?'<p>最多显示20条余额证据，完整记录与响应哈希保存在报告中。</p><div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>当时 Owner</th><th>账户</th><th>余额阶段</th><th>时间 / slot</th><th>关闭证据</th><th>交易</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>本轮没有可核实的历史账户余额记录；元数据不足不等于从未持有。</p>')+
     (coverage?'<ul>'+coverage+'</ul>':'')+'</details>';
 }
@@ -2690,7 +2616,7 @@ function renderOwnerAccountHistory(coverage) {
   const sources={VERIFIED_CURRENT_MINT_ACCOUNTS:'本轮当前账户来源已核对',OBSERVED_TOP20_ACCOUNTS:'仅已解析 Top20 样本',SNAPSHOT_OWNER_CONFLICT:'账户快照 Owner 不一致'};
   const reasons={ALL_OBSERVED_SELECTED:'当前观察到的账户均已选择',OWNER_ACCOUNT_LIMIT:'达到单 Owner 账户上限',REPORT_EXTRA_ACCOUNT_LIMIT:'达到本轮额外账户上限'};
   const material=Object.entries(coverage.additional_material_owners||{});
-  return '<details class="cluster-owner-accounts"><summary>Owner 逐账户历史覆盖</summary>'+
+  return '<details class="cluster-owner-accounts" open><summary>Owner 逐账户历史覆盖</summary>'+
     '<p>包括所选当前零余额账户；已关闭账户的完整集合未枚举，历史 Owner 仅覆盖本轮发现证据。选择当前全部账户仍不证明完整经济历史，空页也不证明真实首买。</p>'+
     (material.length?'<p>全量余额识别出 Top20 账户样本之外的 '+esc(material.length)+' 个重要 Owner。'+
       (coverage.funding_scope==='SELECTED_WALLET_ONLY'?'其取得记录单列。':'其取得记录和资金证据单列。')+'</p><ul>'+
@@ -2721,7 +2647,7 @@ function renderClusterHistoryWindows(coverage) {
       ' 页 / '+esc(w.signature_count ?? 0)+' 条（每页上限 '+esc(w.page_size ?? '未记录')+'）</td><td>'+esc(when)+'</td><td>'+esc(stop)+
       '</td><td>'+cursor+'</td></tr>';
   }).join('');
-  return '<details class="cluster-history-windows"><summary>历史分页与覆盖窗口</summary>'+
+  return '<details class="cluster-history-windows" open><summary>历史分页与覆盖窗口</summary>'+
     '<p>来源空页也不证明完整钱包历史；最早可见记录仍是当前地址窗口内的观察。分页游标供核对，不自动发起续采。</p>'+
     (rows ? '<div class="holder-table-wrap"><table class="holder-table"><thead><tr><th>钱包</th><th>查询地址</th><th>采集范围</th><th>页数 / 签名数</th><th>最早可见时间</th><th>停止原因</th><th>分页游标</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<p>此报告未记录分页窗口，不能补造历史覆盖证据。</p>')+'</details>';
@@ -2995,7 +2921,7 @@ function renderClusterCompleteness(report) {
     (report.coverage?.history_scan_mode==='SOURCE_END' ? '<p>'+(selectedFunding?'目标币账户':'')+'历史按来源分页结束采集，不设固定分页数或账户数配额；来源失败、交易分类歧义和无法发现的历史账户仍分别保留缺口。</p>' : '')+
     (report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB' ? '<p>此报告从原任务继续完成，保留原始来源时间；任务完成时间不代表余额或行情已更新到当前。</p>' : '')+
     (!valid ? '<p>此报告没有受支持的完整性记录，保留原始证据，不补造已验收结论。</p>' : '')+
-    '<details><summary>查看来源覆盖</summary><ul>'+gaps.join('')+'</ul></details>';
+    '<details open><summary>查看来源覆盖</summary><ul>'+gaps.join('')+'</ul></details>';
 }
 
 function renderClusterOpeningSummary(quick,flow,identity) {
@@ -3003,32 +2929,47 @@ function renderClusterOpeningSummary(quick,flow,identity) {
   const dev=q.dev;
   const pump=identity?.pump;
   const owner=pump?.status==='VERIFIED_CHAIN_STATE' ? pump.creator : dev?.creator;
-  const hasPct=value=>value!=null && value!=='' && Number.isFinite(Number(value));
+  const hasPct=value=>value!=null && value!=='' && Number.isFinite(Number(value))
+    && Number(value)>=0 && Number(value)<=100;
+  const count=row=>Number.isSafeInteger(row?.count) && row.count>=0 ? row.count : null;
+  const group=flow?.status==='OK' ? flow.summary || q : {};
+  const metric=(label,value,note='')=>'<div class="ca-risk-indicator"><dt>'+esc(label)+'</dt><dd>'+
+    esc(value ?? '无数据')+'</dd>'+(note?'<small>'+esc(note)+'</small>':'')+'</div>';
+  const top10=hasPct(q.top10_ex_pool_program_pct) ? pctText(q.top10_ex_pool_program_pct) : null;
+  const sample=hasPct(q.sample_top10_pct) ? pctText(q.sample_top10_pct) : null;
+  const buyers=count(group.first_buyers), snipers=count(group.snipers), bundles=count(group.bundles);
+  const contract={
+    PASS:'未见活动权限', RISK:'存在活动风险',
+  }[q.chain_permission_status];
+  const cards=metric('前十持仓',top10 ?? sample,top10 ? '排除已核实池' : sample ? '已读样本' : '')+
+    metric('开盘买家',buyers===null ? null : buyers+' 人')+
+    metric('狙击',snipers===null ? null : snipers+' 人')+
+    metric('合约检查',contract);
   const devDetail=[
     hasPct(dev?.current_pct) ? '持有 '+pctText(dev.current_pct) : '',
     dev?.verified_sell ? '有已核实卖出' : '',
   ].filter(Boolean).join('　');
-  const group=(row,label)=>Number.isSafeInteger(row?.count) ? fact(label,esc(row.count)+' 个钱包',esc([
-    hasPct(row.bought_pct) ? '开盘买入 '+pctText(row.bought_pct) : '',
-    hasPct(row.current_pct) ? '当前持有 '+pctText(row.current_pct) : '',
-  ].filter(Boolean).join('　'))) : '';
-  const risk=q.chain_permission_status==='RISK' ? fact('权限','存在活动权限或扩展风险')
-    : q.chain_permission_status==='PASS' ? fact('权限','已查权限无活动风险') : '';
-  const cards=risk+(hasPct(q.top10_ex_pool_program_pct) ?
-    fact('前十持仓',clusterMetricValue(q.top10_ex_pool_program_pct),'排除已核实池') : '')+
-    (seriesAddress(owner) ? fact('创建者',ownerCell(owner),esc(devDetail)) : '')+
-    (flow?.status==='OK' ? group(q.snipers,'开盘狙击者')+group(q.bundles,'疑似捆绑')+group(q.first_buyers,'前 70 买家') : '');
-  return cards ? '<div class="cluster-metrics">'+cards+'</div>' : '';
+  const related=(seriesAddress(owner) ? fact('创建者',ownerCell(owner),esc(devDetail)) : '')+
+    (bundles===null ? '' : fact('疑似捆绑',esc(bundles)+' 个钱包'));
+  return '<dl class="ca-risk-indicators">'+cards+'</dl>'+
+    (related ? '<div class="cluster-metrics ca-risk-related">'+related+'</div>' : '');
 }
 
 function renderClusterOpening(report) {
   const r=report.holder_rankings || {};
-  const safeTop10=holderRankSupplyBasis(r) && !independentSlotConflict(report,r.snapshot_slot) ?
-    r.metrics?.GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT : null;
+  const rankConflict=independentSlotConflict(report,r.snapshot_slot);
+  const safeTop10=r.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(r) && !rankConflict
+    ? r.metrics?.GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT : null;
+  const gaps=Array.isArray(report.coverage?.gaps) ? report.coverage.gaps : [];
+  const sampleBlocked=rankConflict || gaps.some(gap=>
+    ['TOP_ACCOUNT_CONTEXT_CONFLICT','POOL_HOLDER_SAME_SLOT_CONTRADICTION','SUPPLY_UNAVAILABLE'].includes(gap));
+  const sampleTop10=!sampleBlocked && Array.isArray(report.holders) && report.holders.length>=10
+    ? report.metrics?.KNOWN_EX_LP_TOP10_PCT : null;
   const prior=report.query_scope==='full' && report.overview_opening?.ca_job_id===report.base_job_id
     ? report.overview_opening : null;
   const view={...(report.quick_check || prior?.quick_check),
     top10_ex_pool_program_pct:safeTop10,
+    sample_top10_pct:sampleTop10,
     chain_permission_status:report.assessment?.chain_permission_status,
   };
   const flow=report.launch_flow || prior?.launch_flow;
@@ -3080,7 +3021,7 @@ function renderCanonicalAtaHistory(report) {
   const closure=e.observed_close;
   const closed=txBound(closure) ? '<p>slot '+esc(closure.slot)+' 的交易结束时已关闭，不能判断现在是否关闭。 '+
     '<a href="https://solscan.io/tx/'+encodeURIComponent(closure.signature)+'" target="_blank" rel="noreferrer">查看关户交易</a></p>' : '';
-  return '<details class="cluster-detail-fold"><summary>默认代币账户历史补查（ATA）</summary>'+
+  return '<details class="cluster-detail-fold" open><summary>默认代币账户历史补查（ATA）</summary>'+
     '<p>补查地址 '+ownerCell(e.address)+'。推导出地址不证明该账户存在、曾关闭或一直归此钱包。</p>'+
     '<p>核对 '+esc(e.pages)+' 页；可绑定交易 '+esc(e.bound_transactions)+'，未绑定 '+esc(e.unverified_transactions)+
     '，归类未核实 '+esc(e.classification_gaps)+'；'+esc(reasons[e.stop_reason] || '停止原因未核实')+'。</p>'+line+closed+
@@ -3108,7 +3049,7 @@ function renderClusterWalletReport(report) {
     '<div class="cluster-preview-items">'+fact('摘要快照余额',esc(frankD2Decimal(detail.raw,report.decimals)),esc(clusterMarketFreshness(null,detail.balance_observed_at)))+
     fact('占比',clusterMetricValue(detail.supply_pct))+fact('首次取得',acquisitionCell(detailRow))+
     funding+'</div>'+renderCanonicalAtaHistory(report)+
-    '<details class="cluster-detail-fold"><summary>查看该钱包的关系证据与覆盖</summary>'+
+    '<details class="cluster-detail-fold" open><summary>查看该钱包的关系证据与覆盖</summary>'+
     '<p>此明细仅核对选中的 Owner 和这个 CA。</p>'+(rows ? '<ul>'+rows+'</ul>' : '<p>已读范围未取得可展示的关系证据。</p>')+
     renderClusterHistoryWindows(report.coverage || {})+'</details>';
 }
@@ -3139,15 +3080,16 @@ function clearClusterTrades() {
   $('cluster-series-trades').innerHTML='';
   $('cluster-series-status').textContent='';
   $('cluster-series-load').disabled=false;
+  $('cluster-series-load').textContent='读取成交';
 }
 
 function prepareClusterTrades(report) {
   const panel=$('cluster-series-panel');
   if (!panel) return;
   clearClusterTrades();
-  panel.open=false;
   const pools=clusterTradePools(report);
   panel.hidden=!pools.length;
+  panel.open=pools.length>0;
   const market=report?.market;
   const reverse=market?.reason==='NO_BASE_TOKEN_PAIR' ? verifiedReversedMarket(report) : null;
   const main=reverse?.pool_address || market?.main_pair?.pair_address;
@@ -3177,7 +3119,7 @@ function renderClusterTrades() {
       : '—';
     const tx=signature.test(row.signature)
       ? '<a href="https://solscan.io/tx/'+encodeURIComponent(row.signature)+'" target="_blank" rel="noreferrer">原交易 ↗</a>' : '—';
-    const details=row.quantity==null?'':' <details class="trade-proof"><summary>币量</summary><span>'+esc(row.quantity)+'</span></details>';
+    const details=row.quantity==null?'':' <details class="trade-proof" open><summary>币量</summary><span>'+esc(row.quantity)+'</span></details>';
     return '<tr><td>'+esc(clusterMarketFreshness(null,row.at))+'</td><td>'+(row.side==='BUY'?'买入':'卖出')+
       '</td><td>'+esc(formatMoney(row.usd_amount,{prefix:'$',missing:'—'}))+'</td><td>'+
       esc(formatUnitPrice(row.price_usd,{prefix:'$',missing:'—'}))+'</td><td>'+address+'</td><td>'+tx+details+'</td></tr>';
@@ -3214,6 +3156,7 @@ async function loadClusterTrades(refresh=false) {
         result.currency!=='USD' || !Array.isArray(result.trades?.rows) ||
         !['OK','STALE'].includes(result.trades.status)) throw new Error();
     clusterTrades=result;
+    button.textContent='刷新成交';
     status.textContent='';
     renderClusterTrades();
   } catch (_) {
@@ -3228,11 +3171,11 @@ async function loadClusterTrades(refresh=false) {
 }
 
 if ($('cluster-series-panel')) {
-  $('cluster-series-panel').addEventListener('toggle',()=>void loadClusterTrades());
-  $('cluster-series-load').addEventListener('click',()=>void loadClusterTrades(true));
+  $('cluster-series-load').addEventListener('click',()=>void loadClusterTrades(Boolean(clusterTrades)));
   $('cluster-series-pool').addEventListener('change',()=>{
+    const alreadyRequested=Boolean(clusterTrades) || clusterTradeLoading;
     clearClusterTrades();
-    void loadClusterTrades();
+    if (alreadyRequested) void loadClusterTrades();
   });
   $('cluster-series-side').addEventListener('change',renderClusterTrades);
   $('cluster-series-wallet').addEventListener('input',renderClusterTrades);
@@ -3274,15 +3217,12 @@ function caTokenAvatar(mint,avatar) {
 
 function renderClusterReport(report) {
   clusterClearNarrativeSupplement();
-  closeClusterPopover($('cluster-narrative').closest?.('details'),false);
+  closeClusterPopover($('cluster-narrative-popover'),false);
   clusterVisibleReport=report;
   $('cluster-result').hidden = false;
   $('cluster-preview').hidden = true;
   $('cluster-wallet-panel').hidden = true;
   $('cluster-full-query-controls').hidden=report.query_scope!=='overview' || !/^[0-9a-f]{32}$/.test(report.ca_job_id || '');
-  let untranslated;
-  $('cluster-story').innerHTML=clusterNarrativeHeadline(report,text=>{untranslated=text;});
-  if (untranslated) bindClusterStoryTranslation(report,untranslated);
   prepareClusterTrades(report);
   renderClusterOpening(report);
   renderHolderRankings(report);
@@ -3326,8 +3266,17 @@ function renderClusterReport(report) {
   const money=value=>esc(formatMoney(value,{prefix:'$',missing:'—'}));
   const icon=caTokenAvatar(mint,profile.status==='OK' && profile.is_initialized===true && report.token_avatar);
 
-  $('cluster-summary').innerHTML = [
-    ['代币', icon + '<span class="ca-token-name">' + esc(tokenName) + '</span>' + (tokenSymbol ? '<span class="subvalue">' + esc(tokenSymbol) + '</span>' : '')],
+  let untranslated;
+  const story=clusterNarrativeHeadline(report,text=>{untranslated=text;});
+  const narrative='<details class="cluster-popover ca-narrative-popover" id="cluster-narrative-popover">'+
+    '<summary class="ca-narrative-button">叙事</summary>'+
+    '<div class="cluster-popover-content ca-narrative-menu">'+
+    '<div class="cluster-story" id="cluster-story"></div>'+
+    '<div class="cluster-narrative" id="cluster-narrative"></div></div></details>';
+  const identity=icon+'<span class="ca-token-name">'+esc(tokenName)+'</span>'+
+    (tokenSymbol ? '<span class="subvalue">'+esc(tokenSymbol)+'</span>' : '');
+  $('cluster-summary').innerHTML='<div class="cluster-summary-card"><span>代币</span>'+
+    '<div class="ca-token-heading"><strong>'+identity+'</strong>'+narrative+'</div></div>'+[
     ['CA', '<code class="summary-ca" title="'+esc(mint)+'">' + esc(mint) + '</code>' + copyButton(mint,'复制 CA')],
     ['参考价', (positive(price) ? money(price) : '—') + change],
     ['全稀释估值（FDV）', money(marketBound ? (market.fdv_usd ?? mainPair.fdv_usd) : null)],
@@ -3335,6 +3284,16 @@ function renderClusterReport(report) {
     ['24 小时成交额',money(marketBound ? mainPair.volume?.h24 : null),tradeCounts],
   ].map(([k,v,note]) => '<div class="cluster-summary-card"><span>' + k + '</span><strong>' + v + '</strong>'+(note || '')+'</div>').join('');
   $('cluster-summary').querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
+  $('cluster-story').innerHTML=story;
+  const storyPopover=$('cluster-narrative-popover');
+  if (untranslated && storyPopover) {
+    const translateOnOpen=()=>{
+      if (!storyPopover.open) return;
+      storyPopover.removeEventListener('toggle',translateOnOpen);
+      void translateClusterStory(report,untranslated);
+    };
+    storyPopover.addEventListener('toggle',translateOnOpen);
+  }
 
   const activeAuthorities = assessment.active_authorities || [];
   const activeExtensionRisks=assessment.active_extension_risks || [];
@@ -3379,7 +3338,7 @@ function renderClusterReport(report) {
       '<div><b>链上权限</b><p>' + esc(chainConclusion) + '</p></div>' +
       '<div><b>持有人与钱包关系</b><p>' + esc(clusterConclusion) + '</p></div>' +
     '</div>' +
-    '<details class="cluster-assessment-history"><summary>历史判断变化（仅供复核）</summary>' +
+    '<details class="cluster-assessment-history" open><summary>历史判断变化（仅供复核）</summary>' +
     renderAssessmentHistory(report.assessment_history) + '</details>';
 
   const supplyApprox = report.supply_raw == null || report.decimals == null
@@ -3437,7 +3396,7 @@ function renderClusterReport(report) {
     return '<div class="cluster-metric"><span>' + esc(clusterMetricLabel[key] || key) + '</span><strong>' + display + '</strong></div>';
   };
   $('cluster-metrics').innerHTML = primary.map(renderConcentration).join('') +
-    '<details class="cluster-extra-metrics"><summary>查看其余集中度指标</summary><div class="cluster-metrics-extra">' +
+    '<details class="cluster-extra-metrics" open><summary>查看其余集中度指标</summary><div class="cluster-metrics-extra">' +
     extra.map(renderConcentration).join('') + '</div></details>';
 
   $('cluster-holders').innerHTML = (report.holders || []).map(h =>
@@ -3515,7 +3474,7 @@ function renderClusterReport(report) {
         '<div><span>' + esc(clusterEdgeLabel[type] || type) + '</span><strong>' + esc(count) + '</strong></div>'
       ).join('') +
     '</div>' +
-    '<details class="cluster-raw-details"><summary>查看覆盖与限制说明</summary>' +
+    '<details class="cluster-raw-details" open><summary>查看覆盖与限制说明</summary>' +
       '<div class="limitations">' + (report.limitations || []).map(x => '<p>' + esc(x) + '</p>').join('') + '</div>' +
     '</details>';
 
