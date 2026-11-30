@@ -11,8 +11,8 @@ async function main(){
   if(q.genesis!==PIN)throw Error('GENESIS_PIN');
   const req=createRequire(fs.realpathSync(q.cli));
   let lib;try{lib=req('@polkadot/api');}catch{lib=createRequire(req.resolve('@flop-labs/sdk'))('@polkadot/api');}
-  const {ApiPromise,HttpProvider}=lib;
-  const api=await ApiPromise.create({provider:new HttpProvider('https://testnet.flop.network/'),noInitWarn:true});
+  const {ApiPromise,WsProvider}=lib;
+  const api=await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network',false),noInitWarn:true});
   try {
     if((await api.rpc.chain.getBlockHash(0)).toHex()!==PIN)throw Error('GENESIS_MISMATCH');
     const head=await api.rpc.chain.getFinalizedHead();
