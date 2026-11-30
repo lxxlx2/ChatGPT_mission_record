@@ -796,3 +796,28 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 ```
 
 本机 `8766` Dashboard 更新通过，仍为原端口单监听。已保留 15 份报告与 16 个检查点。安装后的实际 Chrome 读到 3 笔近期买入，两个主要视图切换通过。Scanner 仍运行 `b56857b349e1da74c732563ba282b4104724933e`，截至 16:01（Asia/Bangkok），正常、无积压，尚无自然新买入。实际入列和按原规则应发邮件的收件检查待真实事件。本轮测试邮件为零。发布回执 SHA-256 `c34d62ff0522f08d6d386971409ad686f678f543331931f5cd33e84854a8bc9b`。
+
+### 2026-11-30 主 RPC 与买入美元补证
+
+CA 主源与规划校正在 `9371b2142b4f7ec610f510cec72ad0f31f6d6def`。启动包装器显式关闭公共 Solana RPC 备用。CA 工作实例只接收已配置的主端点，检查点提交绑定主端点，新的独立缓存目录不复用旧多源缓存。测试把备用配置注入真实任务入口，再验证 CA 客户端只接收主端点。全量持有人 HTTP 429 对应字段只记录实际覆盖。双来源全量同槽核对为可选研究，旧 W14 规划为历史记录。
+
+当前本机 Dashboard 源码 `1c71810aad9b96955618f9bccec65cc3863e7b73`。买入页在有已核实原币付款且缺既存美元证据时，按付款币种和原交易 UTC 秒合并请求现有 Kraken Spot Post-Trade 接口。有效的同秒市场成交支持花费和买入单价的美元估算。空秒、相邻秒、价格冲突等缺证显示「—」。正常页面读取以外的被动访问只读缓存。 [接口文档](https://docs.kraken.com/api/docs/rest-api/get-post-trade)
+
+下列命令从 `crypto-300-profit-mission/local-agent` 执行。主 RPC 核验为 77 项通过，固定发布源码的补证专项为 56 项通过，统一入口为 744 项 Python、234 项 Node 通过。默认入口的浏览器用例独立于上述 Python 统计。本轮统一入口的未提供实源验收阶段仍为 `PARTIAL`。
+
+```sh
+bash -n scripts/install_mission_meme_launchd.sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q \
+  -p no:cacheprovider tests/test_frank_ca_job_rpc_budget.py tests/test_ca_job_checkpoint.py \
+  tests/test_mission_control_dashboard.py
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest \
+  -p no:cacheprovider -q tests/test_frank_usd_source.py tests/test_frank_historical_usd_tick.py \
+  tests/test_frank_build_usd_evidence.py tests/test_frank_rebuild_buys.py -k 'not browser_default_entry'
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy python -B \
+  -m scripts.accept_frank_rebuild --source-sha 1c71810aad9b96955618f9bccec65cc3863e7b73 --allow-partial
+```
+
+- **隔离 Mac Chrome 158.0.8127.38。** 使用真实 Dashboard HTTP 处理器和模拟 Kraken。四笔买入中，同秒且共用价格键的两笔显示美元估算，来源空秒与相邻秒各留空一笔。模拟来源三次请求、真实来源请求零、页面错误零，隔离账本摘要一致。回执 SHA-256 `3d3cc2f1a10783d74f58da26b29db8095fe490691af27f5a6d438188bbc4eaac`。
+- **本机安装。** 单监听 `127.0.0.1:8766`，读取运行环境确认 `SOLANA_RPC_PUBLIC_FALLBACK=0`。保留 15 份历史报告和 16 个检查点。Mac Chrome 读回实际买入页并切换到 CA 查询再返回。CA 查询页只验证导航，本轮未提交真实 CA 作业。安装回执 SHA-256 `ab4cad6c2a3b19f707987f53590f5887b7c97fce50882600e0352ea076bc9cf0`。
+- **本机实际补价。** Mac Chrome 一次打开最近七天买入页，三笔记录保持一笔既存估算、两笔留空。有付款证据的一笔完成补查，保存并验明一份来源原件，结果为 `NO_TRADE_IN_SECOND`。页面正常结束等待，未用现价补填。回执 SHA-256 `a930c1081a544ec4e9ba9333ad4a7dd74b07a18a1a4f2ab7bd6479f69be277b4`。
+- **自然买入。** Scanner 继续运行 `b56857b349e1da74c732563ba282b4104724933e`。截至 16:19（Asia/Bangkok）只读检查无待处理原件、无模型积压，未观测到新增自然买入。待出现真实买入，再核对入列和按原规则应发的邮件。本轮测试邮件为零。
