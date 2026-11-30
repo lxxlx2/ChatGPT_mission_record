@@ -1,0 +1,1 @@
+Slot inferred from 00:02:14 ICT, nearest 00:00; shard 0. scheduled_for absent. Attempt only; no success claimed.
