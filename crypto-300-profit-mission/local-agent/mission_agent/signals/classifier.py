@@ -2,6 +2,8 @@
 from collections import defaultdict
 import re
 from ..frank.parser import normalize, IncompleteTransaction, WSOL, INFRA_PROGRAMS, DEX_PROGRAMS, _program_id
+from ..hashing import digest
+from ..meme.dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
 from ..meme.holder_ranks import valid_pubkey
 from .policy import USDC
 from .multi_buy_proof import prove_direct_buys
@@ -222,6 +224,30 @@ def classify(signature, tx, wallet):
         g['delta'] += int(f['net_transfer_raw']); g['decimals'] = f['decimals']
     changed = {m:g for m,g in groups.items() if g['delta']}
     authority = e['wallet_is_signer']
+    if authority and DBC_PROGRAM in e['program_ids'] and len(changed) == 2 and WSOL in changed:
+        mint = next(asset for asset in changed if asset != WSOL)
+        target, payment = changed[mint], changed[WSOL]
+        if mint not in QUOTE_MINTS and target['delta'] > 0 and payment['delta'] < 0:
+            trade = prove_dbc_history_buy(signature, tx, wallet, mint)
+            if (trade and (int(trade['token_amount_raw']), trade['token_decimals']) ==
+                    (target['delta'], target['decimals']) and
+                    (int(trade['quote_amount_raw']), trade['quote_decimals']) ==
+                    (-payment['delta'], payment['decimals'])):
+                # Admit this proved instruction without treating other DBC calls as swaps.
+                e.pop('evidence_sha256')
+                e.update(mechanical_classification='ACTIVE_SWAP_LIKE', classification_evidence={
+                    **e['classification_evidence'], 'dex_program_interaction': True,
+                    'swap_instruction_evidence': True, 'opposing_economic_flows': True,
+                })
+                e['evidence_sha256'] = digest(e)
+                trade.update(
+                    quote_asset='SOL',
+                    quote_legs=[{'asset': 'SOL', 'raw_delta': str(payment['delta']), 'decimals': payment['decimals']}],
+                    referenced_pre_raw=str(target['pre']), referenced_post_raw=str(target['post']),
+                    route_intermediate_assets=[], route_intermediate_evidence_status='NO_INTERMEDIATE_TRANSFER_OBSERVED',
+                )
+                base.update(classification='ACTIVE_TRADE', classification_reason='METEORA_DBC_BOUND_BUY', trade=trade)
+                return base
     if label == 'ACTIVE_SWAP_LIKE' and authority:
         message = tx['transaction']['message']
         outer = message['instructions']

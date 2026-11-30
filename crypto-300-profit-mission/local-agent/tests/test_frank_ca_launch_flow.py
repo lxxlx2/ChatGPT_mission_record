@@ -6,8 +6,10 @@ import pytest
 
 from mission_agent.meme import launch_flow
 from mission_agent.meme.cluster import CA_BLOCK_SIGNATURE_OPTIONS, RPCJobBudgetExceeded, SolanaReadOnlyRPC
+from mission_agent.meme.historical_accounts import canonical_token_account
+from mission_agent.meme.holder_ranks import _b58
 from mission_agent.meme.launch_flow import collect_launch_flow
-from mission_agent.meme.launch_identity import PUMP_PROGRAM
+from mission_agent.meme.launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 
 
 MINT = "fixture-mint"
@@ -59,8 +61,9 @@ def transaction(sig, slot, action=None, owner=DEV, amount=100, *, cpi=False, ven
 
 
 class Replay:
-    def __init__(self, txs, pages=None, block=None):
+    def __init__(self, txs, pages=None, block=None, *, curve=CURVE):
         self.txs = txs
+        self.curve = curve
         self.block = block
         self.block_reads = []
         self.pages = iter(pages) if pages is not None else None
@@ -72,7 +75,7 @@ class Replay:
     def call(self, method, params, ttl):
         if method == "getSignaturesForAddress":
             curve, options = params
-            assert curve == CURVE and options["commitment"] == "finalized"
+            assert curve == self.curve and options["commitment"] == "finalized"
             after = options.get("before")
             self.pages_read.append(after)
             if self.pages is not None:
@@ -93,6 +96,103 @@ class Replay:
 def fixture(rows):
     return OrderedDict((sig, transaction(sig, slot, action, owner, amount))
                        for sig, slot, action, owner, amount in rows)
+
+
+V3_MINT, V3_WALLET, V3_USER_TOKEN = (_b58(bytes([i]) * 32) for i in (1, 2, 3))
+V3_CURVE, _ = pump_bonding_curve_address(V3_MINT)
+V3_VAULT = canonical_token_account(V3_CURVE, V3_MINT, TOKEN_PROGRAM)
+V3_QUOTE = "So11111111111111111111111111111111111111112"
+SYSTEM_PROGRAM = "11111111111111111111111111111111"
+
+
+def v3_transaction(name, *, tail=b"", nested=False, create=False):
+    accounts = [_b58(bytes([i]) * 32) for i in range(4, 21)]
+    for index, key in {1: V3_MINT, 2: V3_QUOTE, 3: TOKEN_PROGRAM, 4: TOKEN_PROGRAM, 5: V3_CURVE,
+                       6: V3_VAULT, 8: V3_WALLET, 9: V3_USER_TOKEN, 14: SYSTEM_PROGRAM,
+                       16: PUMP_PROGRAM}.items():
+        accounts[index] = key
+    names = list(dict.fromkeys(accounts))
+    first, second = (200, 35) if name == "buy_exact_quote_in_v3" else (50, 200)
+    data = hashlib.sha256(f"global:{name}".encode()).digest()[:8]
+    data += first.to_bytes(8, "little") + second.to_bytes(8, "little") + tail
+    pump = {"programId": PUMP_PROGRAM, "accounts": accounts, "data": _b58(data), "stackHeight": 2 if nested else 1}
+    source, dest, authority = (V3_USER_TOKEN, V3_VAULT, V3_WALLET) if name == "sell_v3" else (
+        V3_VAULT, V3_USER_TOKEN, V3_CURVE)
+    transfer = {"programId": TOKEN_PROGRAM, "stackHeight": 3 if nested else 2, "parsed": {
+        "type": "transferChecked", "info": {"source": source, "destination": dest, "authority": authority,
+                                            "mint": V3_MINT, "tokenAmount": {"amount": "50", "decimals": 6}},
+    }}
+    instructions = [{"programId": SYSTEM_PROGRAM, "stackHeight": 1}] if nested else [pump]
+    children = [pump, transfer] if nested else [transfer]
+    if create:
+        instructions.insert(0, {"programId": PUMP_PROGRAM, "accounts": [V3_MINT, V3_CURVE],
+                                "data": discriminator("create_v2"), "stackHeight": 1})
+    def balances(vault, user):
+        return [{"accountIndex": names.index(key), "mint": V3_MINT, "owner": owner,
+                 "programId": TOKEN_PROGRAM, "uiTokenAmount": {"decimals": 6, "amount": str(amount)}}
+                for key, owner, amount in ((V3_VAULT, V3_CURVE, vault), (V3_USER_TOKEN, V3_WALLET, user))]
+    after = balances(150, 50) if name == "sell_v3" else balances(50, 150)
+    tx = {"slot": 100, "transaction": {"signatures": ["v3"], "message": {
+        "accountKeys": [{"pubkey": key, "signer": key == V3_WALLET} for key in names],
+        "instructions": instructions,
+    }}, "meta": {"err": None, "innerInstructions": [{"index": int(create), "instructions": children}],
+                 "preTokenBalances": balances(100, 100), "postTokenBalances": after}}
+    return tx, pump, transfer
+
+
+@pytest.mark.parametrize("name, tail, nested, direction", [
+    ("buy_v3", b"", False, "BUY"), ("buy_v3", b"\0", False, "BUY"),
+    ("buy_exact_quote_in_v3", b"", False, "BUY"), ("sell_v3", b"", True, "SELL"),
+])
+def test_pump_v3_attributes_the_exact_signer_and_direct_cpi(name, tail, nested, direction):
+    tx, _, _ = v3_transaction(name, tail=tail, nested=nested)
+    assert launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE) == [
+        (direction, V3_WALLET, 50),
+    ]
+
+
+def test_launch_creation_with_v3_buy_keeps_both_actions():
+    tx, _, _ = v3_transaction("buy_v3", create=True)
+    launch = {"pump": {"status": "VERIFIED_CHAIN_STATE", "bonding_curve": V3_CURVE, "creator": V3_WALLET}}
+    result = collect_launch_flow(V3_MINT, Replay({"v3": tx}, curve=V3_CURVE), launch=launch)
+    assert result["status"] == "OK" and result["transaction_errors"] == 0
+    assert result["create"]["signature"] == "v3"
+    buyer, = result["buyers"]
+    assert (buyer["owner"], buyer["first_signature"], buyer["bought_raw"]) == (V3_WALLET, "v3", "50")
+
+
+@pytest.mark.parametrize("mismatch", [
+    "payload_tail", "account_position", "vault", "wrong_wallet_account", "unsigned",
+    "different_program", "wrong_authority", "wrong_amount", "decimals", "nested_other_cpi", "ambiguous_receipt",
+])
+def test_unproven_v3_leg_does_not_create_buy_evidence(mismatch):
+    tx, pump, transfer = v3_transaction("buy_v3", tail=b"\x01" if mismatch == "payload_tail" else b"")
+    account_keys = tx["transaction"]["message"]["accountKeys"]
+    group = tx["meta"]["innerInstructions"][0]["instructions"]
+    info = transfer["parsed"]["info"]
+    if mismatch == "account_position":
+        pump["accounts"][1], pump["accounts"][5] = pump["accounts"][5], pump["accounts"][1]
+    elif mismatch == "vault":
+        pump["accounts"][6] = pump["accounts"][7]
+    elif mismatch == "wrong_wallet_account":
+        pump["accounts"][9] = pump["accounts"][10]
+    elif mismatch == "unsigned":
+        next(key for key in account_keys if key["pubkey"] == V3_WALLET)["signer"] = False
+    elif mismatch == "different_program":
+        transfer["programId"] = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    elif mismatch == "wrong_authority":
+        info["authority"] = V3_WALLET
+    elif mismatch == "wrong_amount":
+        info["tokenAmount"]["amount"] = "51"
+    elif mismatch == "decimals":
+        info["tokenAmount"]["decimals"] = 7
+    elif mismatch == "nested_other_cpi":
+        group.insert(0, {"programId": SYSTEM_PROGRAM, "stackHeight": 2})
+        transfer["stackHeight"] = 3
+    elif mismatch == "ambiguous_receipt":
+        group.append(transfer.copy())
+    with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
+        launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE)
 
 
 def test_dev_identity_and_verified_sell_are_independent_from_balance_changes():

@@ -46,7 +46,11 @@ def configured_scanner_rpc(path=None):
 
 def source_hash():
     root=Path(__file__).resolve().parents[1];h=hashlib.sha256()
-    files=sorted((root/'mission_agent/signals').glob('*.py'))+[Path(__file__).resolve(),root/'mission_agent/frank/parser.py',root/'mission_agent/frank/rpc.py']
+    files=sorted((root/'mission_agent/signals').glob('*.py'))+[
+        Path(__file__).resolve(),root/'mission_agent/frank/parser.py',root/'mission_agent/frank/rpc.py',
+        root/'mission_agent/meme/dbc_history_payment.py',root/'mission_agent/meme/historical_accounts.py',
+        root/'mission_agent/meme/holder_ranks.py',
+    ]
     for p in files:h.update(p.name.encode());h.update(p.read_bytes())
     return h.hexdigest()
 

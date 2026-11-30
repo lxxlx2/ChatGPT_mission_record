@@ -1,14 +1,25 @@
 from copy import deepcopy
 from hashlib import sha256, sha512
+import json
 import unittest
 
 from mission_agent.frank.parser import DEX_PROGRAMS, WSOL
+from mission_agent.hashing import digest
 from mission_agent.meme.dbc_history_payment import COMPUTE, PROGRAM, SWAP2, SYSTEM, prove_dbc_history_buy
 from mission_agent.meme.historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
 from mission_agent.meme.holder_ranks import (
     LEGACY_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, _b58, b58decode32, find_program_address,
 )
+from mission_agent.mission_control.frank_buys import read_buys
+from mission_agent.signals.buy_admission import BACKPACK_MINT, BuyDeliveryGate
 from mission_agent.signals.classifier import classify
+from mission_agent.signals.engine import Engine
+from mission_agent.signals.evaluator import known_usdc_event
+from mission_agent.signals.policy import load_policy
+from mission_agent.signals.scanner import Scanner
+from mission_agent.signals.store import Ledger
+from test_frank_scanner_source_integrity import FixtureRPC
+from test_frank_v1 import POLICY
 
 
 def address(label):
@@ -23,9 +34,10 @@ def parsed(program, kind, depth, **info):
     return {"programId": program, "stackHeight": depth, "parsed": {"type": kind, "info": info}}
 
 
-def dbc_buy(target_program, *, transient, create_target=False):
-    label = f"{target_program}/{transient}/{create_target}"
-    owner, mint, config = [address(label + key) for key in ("signer", "mint", "config")]
+def dbc_buy(target_program, *, transient, create_target=False, mint=None):
+    label = f"{target_program}/{transient}/{create_target}/{mint}"
+    owner, config = [address(label + key) for key in ("signer", "config")]
+    mint = mint or address(label + "mint")
     authority, event_authority = pda(b"pool_authority"), pda(b"__event_authority")
     base, quote = sorted((mint, WSOL), key=b58decode32, reverse=True)
     pool = pda(b"pool", config, base, quote)
@@ -115,7 +127,14 @@ class MeteoraDbcWalletPaymentTest(unittest.TestCase):
                 self.assertEqual(trade["quote_legs"], [{"asset": WSOL, "raw_delta": "-309431", "decimals": 9}])
                 self.assertEqual(trade["instruction_evidence"]["program"], PROGRAM)
                 self.assertEqual(trade["amount_predicate"], "UNDETERMINED")
-                self.assertEqual(classify(signature, tx, owner)["classification"], "UNKNOWN_NEEDS_REVIEW")
+                event = classify(signature, tx, owner)
+                self.assertEqual(event["classification"], "ACTIVE_TRADE")
+                self.assertEqual(event["classification_reason"], "METEORA_DBC_BOUND_BUY")
+                self.assertEqual(event["trade"]["quote_asset"], "SOL")
+                self.assertEqual(event["trade"]["quote_legs"], [{"asset": "SOL", "raw_delta": "-309431", "decimals": 9}])
+                self.assertFalse(known_usdc_event(event["trade"]))
+                evidence = event["evidence"].copy()
+                self.assertEqual(evidence.pop("evidence_sha256"), digest(evidence))
         self.assertNotIn(PROGRAM, DEX_PROGRAMS)
 
     def test_rejects_unrelated_signature_mint_owner_and_failed_transaction(self):
@@ -123,8 +142,11 @@ class MeteoraDbcWalletPaymentTest(unittest.TestCase):
         self.assertIsNone(prove_dbc_history_buy(_b58(b"z" * 64), tx, owner, mint))
         self.assertIsNone(prove_dbc_history_buy(signature, tx, owner, address("different CA")))
         self.assertIsNone(prove_dbc_history_buy(signature, tx, address("different owner"), mint))
+        self.assertEqual(classify(_b58(b"z" * 64), tx, owner)["classification"], "UNKNOWN_NEEDS_REVIEW")
+        self.assertEqual(classify(signature, tx, address("different owner"))["classification"], "UNKNOWN_NEEDS_REVIEW")
         tx["meta"]["err"] = {"InstructionError": [4, 3]}
         self.assertIsNone(prove_dbc_history_buy(signature, tx, owner, mint))
+        self.assertEqual(classify(signature, tx, owner)["classification"], "FAILED_TX")
 
     def test_rejects_unbound_route_legs_and_balance_mismatches(self):
         failures = ("signer", "config", "vault", "mode", "other_transfer", "payment_amount",
@@ -165,6 +187,49 @@ class MeteoraDbcWalletPaymentTest(unittest.TestCase):
                 elif field == "duplicate_inner":
                     meta["innerInstructions"].append(deepcopy(group))
                 self.assertIsNone(prove_dbc_history_buy(signature, tx, owner, mint))
+                self.assertNotEqual(classify(signature, tx, owner)["classification"], "ACTIVE_TRADE")
+
+
+def test_dbc_buy_uses_existing_durable_scanner_and_qualification(tmp_path):
+    database, assets = tmp_path / "ledger.sqlite", tmp_path / "assets.json"
+    authorized = dbc_buy(TOKEN_2022_PROGRAM, transient=True)
+    excluded = dbc_buy(LEGACY_TOKEN_PROGRAM, transient=True, mint=BACKPACK_MINT)
+    as_of = authorized[1]["blockTime"] + 1
+    assets.write_text(json.dumps({"version": 1, "records": [
+        {"chain": "solana", "mint": mint, "status": "VERIFIED_MEME", "source": "fixture", "observed_at": as_of,
+         "name": "样例币"}
+        for mint in (authorized[3], excluded[3])
+    ]}))
+    ledger = Ledger(database)
+    gate = BuyDeliveryGate(assets, clock=lambda: as_of)
+    checkpoint = {"signature": _b58(bytes(64)), "slot": 1}
+    rpcs = {}
+    for signature, tx, owner, _ in (authorized, excluded):
+        ledger.checkpoint(owner, checkpoint["signature"], checkpoint["slot"])
+        entry = {"signature": signature, "slot": tx["slot"], "blockTime": tx["blockTime"]}
+        rpcs[owner] = FixtureRPC({None: [entry, checkpoint]}, {signature: tx})
+
+    tracked = dict.fromkeys(rpcs, "frank")
+    service = Scanner(ledger, tracked, tmp_path / "raw", rpcs, mode="LIVE")
+    for owner in tracked:
+        assert service.cycle(owner)["new_signatures"] == 1
+    engine = Engine(ledger, load_policy(POLICY), dry_run=False, delivery_gate=gate)
+    assert engine.drain() == 2
+    rows = read_buys(database, assets, as_of=as_of)["rows"]
+    assert [(row["mint"], row["paid"], row["currency"]) for row in rows] == [(authorized[3], "0.000309431", "SOL")]
+    assert ledger.db.execute("SELECT count(*) FROM trades").fetchone()[0] == 2
+    assert ledger.db.execute("SELECT count(*) FROM outbox").fetchone()[0] == 0
+    ledger.db.close()
+
+    restarted = Ledger(database)
+    service = Scanner(restarted, tracked, tmp_path / "raw", rpcs, mode="LIVE")
+    for signature, _, owner, _ in (authorized, excluded):
+        assert service.cycle(owner)["new_signatures"] == 0
+        assert rpcs[owner].raw_reads == [signature]
+    assert Engine(restarted, load_policy(POLICY), dry_run=False, delivery_gate=gate).drain() == 0
+    assert restarted.db.execute("SELECT count(*) FROM trades").fetchone()[0] == 2
+    assert restarted.db.execute("SELECT count(*) FROM outbox").fetchone()[0] == 0
+    restarted.db.close()
 
 
 if __name__ == "__main__":
