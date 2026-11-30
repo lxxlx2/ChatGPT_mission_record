@@ -1,4 +1,19 @@
 # Current monitor execution pointer
+run_context_time: 2026-11-30T07:57:20+07:00
+scheduled_for_inferred: 2026-11-30T08:00:00+07:00
+executed_shard: 0
+run_status: PARTIAL_ONLY
+run_path: airdrop-tge-monitor/runs/2026-11-30/075720-final.md
+projects_attempted: 8/8
+dated_source_receipts: 3/8 historical
+full_issuer_plus_user_rights_verified: 0/8
+notification_sent: false
+verified_complete: false
+code_gate: CODE_NOT_EXECUTED
+last_verified_complete_at: 2026-10-10T07:52:16+07:00
+
+## Previous cache
+# Current monitor execution pointer
 run_context_time: 2026-11-30T07:04:36+07:00
 scheduled_for_inferred: 2026-11-30T07:00:00+07:00
 executed_shard: 3
