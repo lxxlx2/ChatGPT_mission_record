@@ -3,7 +3,7 @@ import pytest
 from mission_agent.frank.parser import WSOL
 from mission_agent.meme.cluster import WalletClusterAnalyzer
 from mission_agent.meme.historical_accounts import canonical_token_account
-from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM, _b58
+from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM, _b58, b58decode32, find_program_address
 from mission_agent.meme.launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 from mission_agent.signals.classifier import classify
 
@@ -128,8 +128,8 @@ def pump_buy():
     return tx, owner, mint
 
 
-def pump_data(discriminator, first, second):
-    return _b58(bytes.fromhex(discriminator) + first.to_bytes(8, 'little') + second.to_bytes(8, 'little'))
+def pump_data(discriminator, first, second, tail=b''):
+    return _b58(bytes.fromhex(discriminator) + first.to_bytes(8, 'little') + second.to_bytes(8, 'little') + tail)
 
 
 @pytest.mark.parametrize('discriminator, first, second', [('07051dc4f5176550', 50, 200), ('e1f7501ed5b38488', 123, 45)])
@@ -183,5 +183,63 @@ def test_pump_v3_requires_successful_same_instruction_payment_and_token_conserva
         buy['data'] = _b58(bytes.fromhex('07051dc4f5176550'))
     elif change == 'conflicting_instruction_budget':
         buy['data'] = pump_data('07051dc4f5176550', 50, 100)
+    strict = classify('s', tx, owner)
+    assert resolve_history_classification(strict, 's', tx, owner, mint) == strict
+
+
+@pytest.fixture
+def shared_pump_buy(pump_buy):
+    tx, owner, mint = pump_buy
+    message, meta = tx['transaction']['message'], tx['meta']
+    buyer = _b58(b'\x29' * 32)
+    destination = canonical_token_account(buyer, mint, TOKEN)
+    accumulator = find_program_address([b'user_volume_accumulator', b58decode32(buyer)], PUMP_PROGRAM)[0]
+    receiver_index = len(message['accountKeys']) + 1
+    for key in (buyer, destination, accumulator):
+        message['accountKeys'].append({'pubkey': key, 'signer': key == buyer})
+    meta['preBalances'].extend([1000, 0, 0])
+    meta['postBalances'].extend([500, 500, 17])
+    meta['postTokenBalances'][0]['uiTokenAmount']['amount'] = '30'
+    meta['postTokenBalances'].append({**balance(receiver_index, buyer, mint, 20), 'programId': TOKEN})
+    second = copy.deepcopy(message['instructions'][0])
+    second['data'] = pump_data('07051dc4f5176550', 20, 100, b'\x00')
+    second['accounts'][8:10] = [buyer, destination]
+    second['accounts'][11] = accumulator
+    message['instructions'].insert(1, second)
+    token, payment = copy.deepcopy(meta['innerInstructions'][0]['instructions'])
+    token['parsed']['info'].update(destination=destination, tokenAmount={'amount': '20', 'decimals': 6})
+    payment['parsed']['info'].update(source=buyer, lamports=61)
+    rent = {'programId': second['accounts'][14], 'stackHeight': 2, 'parsed': {'type': 'createAccount', 'info': {
+        'source': buyer, 'newAccount': accumulator, 'owner': PUMP_PROGRAM, 'lamports': 17}}}
+    meta['innerInstructions'].append({'index': 1, 'instructions': [rent, token, payment]})
+    return tx, owner, buyer, mint
+
+
+def test_pump_multi_buyer_only_reports_the_selected_leg(shared_pump_buy):
+    tx, owner, buyer, mint = shared_pump_buy
+    for wallet, amount, outer, inner in ((owner, '123', 0, 1), (buyer, '61', 1, 2)):
+        strict = classify('s', tx, wallet)
+        resolved = resolve_history_classification(strict, 's', tx, wallet, mint)
+        assert resolved['history_resolution'] == 'PUMP_V3_BOUND_NATIVE_BUY'
+        assert resolved['trade']['quote_amount_raw'] == amount
+        assert resolved['trade']['instruction_evidence']['outer_index'] == outer
+        assert resolved['trade']['instruction_evidence']['payment_inner_index'] == inner
+
+
+@pytest.mark.parametrize('conflict', ('vault_delta', 'other_receipt_owner', 'other_payment_source', 'accumulator', 'trailer'))
+def test_pump_multi_buyer_rejects_conflicting_other_legs(shared_pump_buy, conflict):
+    tx, owner, buyer, mint = shared_pump_buy
+    message, meta = tx['transaction']['message'], tx['meta']
+    rent, _, payment = meta['innerInstructions'][1]['instructions']
+    if conflict == 'vault_delta':
+        meta['postTokenBalances'][0]['uiTokenAmount']['amount'] = '31'
+    elif conflict == 'other_receipt_owner':
+        meta['postTokenBalances'][-1]['owner'] = owner
+    elif conflict == 'other_payment_source':
+        payment['parsed']['info']['source'] = owner
+    elif conflict == 'accumulator':
+        rent['parsed']['info']['newAccount'] = buyer
+    elif conflict == 'trailer':
+        message['instructions'][1]['data'] = pump_data('07051dc4f5176550', 20, 100, b'\x01')
     strict = classify('s', tx, owner)
     assert resolve_history_classification(strict, 's', tx, owner, mint) == strict

@@ -11,10 +11,10 @@ import json
 
 from ..frank.parser import _program_id, DEX_PROGRAMS, AUTH_FIELDS, WSOL
 from ..signals.classifier import QUOTE_MINTS
-from ..signals.multi_buy_proof import _b58
+from ..signals.multi_buy_proof import _b58, _balances
 from .dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
-from .historical_accounts import bind_seeded_ata_transaction, canonical_token_account
-from .holder_ranks import LEGACY_TOKEN_PROGRAM, valid_pubkey
+from .historical_accounts import canonical_token_account
+from .holder_ranks import LEGACY_TOKEN_PROGRAM, b58decode32, find_program_address, valid_pubkey
 from .launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 
 TOKEN_PROGRAMS = frozenset({'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
@@ -103,109 +103,164 @@ def _passive_owner_receipt(tx, owner, target):
     return all(observed[address] == delta for address, delta in expected.items())
 
 
-def _pump_native_buy(tx, signature, owner, mint, evidence):
-    """Bind a directly invoked Pump V3 buy to its exact native payment."""
-    if not valid_pubkey(owner) or not valid_pubkey(mint) or mint == WSOL:
+def _pump_native_leg(ix, accounts, children, names, signers, mint, curve, meta):
+    if len(accounts) != 17 or not isinstance(children, list):
         return None
-    curve, _ = pump_bonding_curve_address(mint)
-    names, instructions = _instructions(tx)
-    message, meta = tx['transaction']['message'], tx['meta']
-    if not any(key['pubkey'] == owner and key['signer'] is True for key in message['accountKeys']):
-        return None
-    matches = []
-    for index, ix in instructions:
-        if not isinstance(ix, dict):
+    try:
+        data = _b58(ix['data'], 24)
+    except ValueError:
+        data = _b58(ix['data'], 25)
+        # The observed BuyV3 encoding appends zero after its two u64 arguments.
+        if data[-1] != 0 or PUMP_NATIVE_BUYS.get(data[:8]) != 'buy_v3':
             return None
-        if _program_id(ix, names) != PUMP_PROGRAM:
-            continue
-        accounts = ix.get('accounts')
-        if not isinstance(accounts, list):
-            return None
-        if mint in accounts or curve in accounts:
-            matches.append((index, ix, accounts))
-    if len(matches) != 1:
-        return None
-    index, ix, accounts = matches[0]
-    if ix is not message['instructions'][index] or len(accounts) != 17:
-        return None
-    data = _b58(ix['data'], 24)
     action = PUMP_NATIVE_BUYS.get(data[:8])
     if not action or accounts[1:3] != [mint, WSOL] or accounts[4:6] != [LEGACY_TOKEN_PROGRAM, curve]:
         return None
     program, vault, buyer, destination = accounts[3], accounts[6], accounts[8], accounts[9]
-    if (buyer != owner or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM
+    if (buyer not in signers or not valid_pubkey(buyer)
+            or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM
             or vault != canonical_token_account(curve, mint, program)
-            or destination != canonical_token_account(owner, mint, program)
+            or destination != canonical_token_account(buyer, mint, program)
             or vault not in names or destination not in names or vault == destination):
         return None
 
-    groups = [group['instructions'] for group in meta['innerInstructions'] if group['index'] == index]
-    if len(groups) != 1:
-        return None
-    flows = [flow for flow in evidence['wallet_token_transfer_flows']
-             if flow['mint'] == mint or flow['outer_index'] == index]
-    if len(flows) != 1:
-        return None
-    flow = flows[0]
-    transfer_index = flow['inner_index']
-    if (flow['outer_index'] != index or type(transfer_index) is not int
-            or not 0 <= transfer_index < len(groups[0]) or flow['direction'] != 'IN'
-            or (flow['mint'], flow['source'], flow['destination']) != (mint, vault, destination)):
-        return None
-    transfer = groups[0][transfer_index]
-    parsed = transfer.get('parsed')
-    if (_program_id(transfer, names) != program or transfer.get('stackHeight') != 2
-            or not isinstance(parsed, dict) or parsed.get('type') != 'transferChecked'
-            or not isinstance(parsed.get('info'), dict) or parsed['info'].get('authority') != curve):
-        return None
-    raw, decimals = flow['raw_amount'], flow['decimals']
-    amount = _uint(raw)
-    if not amount or type(decimals) is not int or not 0 <= decimals <= 255:
-        return None
-    deltas = {(row['account_index'], row['owner'], row['decimals']): int(row['delta'])
-              for row in evidence['token_balance_deltas'] if row['mint'] == mint}
-    if (deltas.get((names.index(vault), curve, decimals)) != -amount
-            or deltas.get((names.index(destination), owner, decimals)) != amount):
-        return None
-    if not bind_seeded_ata_transaction(tx, signature, tx['slot'], owner, mint, program,
-                                       destination, decimals)['positive_owner_delta']:
-        return None
-
-    payments = []
+    payments, receipts = [], []
+    accumulator_created = False
     previous_height = 1
-    for offset, child in enumerate(groups[0]):
+    for offset, child in enumerate(children):
         height = child.get('stackHeight')
         if type(height) is not int or not 2 <= height <= previous_height + 1:
             return None
         previous_height = height
-        if _program_id(child, names) != SYSTEM_PROGRAM:
+        invoked = _program_id(child, names)
+        if invoked not in TOKEN_PROGRAMS and invoked != SYSTEM_PROGRAM:
             continue
         parsed = child.get('parsed')
         if not isinstance(parsed, dict) or not isinstance(parsed.get('info'), dict):
             return None
         info = parsed['info']
-        if info.get('source') != owner:
+        if invoked in TOKEN_PROGRAMS:
+            if info.get('source') != vault and info.get('destination') != destination:
+                continue
+            if (invoked != program or height != 2 or parsed['type'] != 'transferChecked'
+                    or (info.get('source'), info.get('destination'), info.get('authority'), info.get('mint'))
+                    != (vault, destination, curve, mint)):
+                return None
+            amount = _uint(info['tokenAmount']['amount'])
+            decimals = info['tokenAmount']['decimals']
+            if not amount or type(decimals) is not int or not 0 <= decimals <= 255:
+                return None
+            receipts.append((offset, amount, decimals))
+            continue
+        if info.get('source') != buyer and info.get('destination') != curve:
+            continue
+        if parsed['type'] == 'createAccount' and info.get('source') == buyer and height == 2 and not accumulator_created:
+            accumulator = find_program_address([b'user_volume_accumulator', b58decode32(buyer)], PUMP_PROGRAM)[0]
+            if info.get('newAccount') != accumulator or accumulator != accounts[11] or info.get('owner') != PUMP_PROGRAM:
+                return None
+            account_index = names.index(accumulator)
+            rent = info.get('lamports')
+            if (type(rent) is not int or not 0 < rent < 2**64
+                    or meta['preBalances'][account_index] != 0 or meta['postBalances'][account_index] != rent):
+                return None
+            accumulator_created = True
             continue
         lamports = info.get('lamports')
-        if (height != 2 or parsed.get('type') != 'transfer' or info.get('destination') != curve
+        if (height != 2 or parsed['type'] != 'transfer' or info.get('source') != buyer or info.get('destination') != curve
                 or type(lamports) is not int or not 0 < lamports < 2**64):
             return None
         payments.append((offset, lamports))
-    if len(payments) != 1:
+    if len(payments) != 1 or len(receipts) != 1:
         return None
     payment_index, lamports = payments[0]
+    transfer_index, amount, decimals = receipts[0]
     first, second = int.from_bytes(data[8:16], 'little'), int.from_bytes(data[16:24], 'little')
     if action == 'buy_v3' and (first != amount or lamports > second):
         return None
     if action == 'buy_exact_quote_in_v3' and (first != lamports or amount < second):
         return None
-    return {'mint': mint, 'direction': 'BUY', 'token_amount_raw': str(amount), 'token_decimals': decimals,
-            'quote_asset': 'SOL', 'quote_amount_raw': str(lamports), 'quote_decimals': 9,
-            'quote_legs': [{'asset': 'SOL', 'raw_delta': str(-lamports), 'decimals': 9}],
-            'instruction_evidence': {'program_id': PUMP_PROGRAM, 'instruction': action,
-                                     'curve': curve, 'outer_index': index,
-                                     'token_transfer_inner_index': transfer_index,
-                                     'payment_inner_index': payment_index}}
+    return buyer, destination, program, vault, amount, decimals, lamports, action, transfer_index, payment_index
+
+
+def _pump_native_buy(tx, owner, mint, evidence):
+    """Bind one selected wallet's payment and reconcile the shared curve vault."""
+    if not valid_pubkey(owner) or not valid_pubkey(mint) or mint == WSOL or type(tx['slot']) is not int or tx['slot'] <= 0:
+        return None
+    curve, _ = pump_bonding_curve_address(mint)
+    names, instructions = _instructions(tx)
+    message, meta = tx['transaction']['message'], tx['meta']
+    signers = {key['pubkey'] for key in message['accountKeys'] if key['signer'] is True}
+    if owner not in signers:
+        return None
+    groups = {group['index']: group['instructions'] for group in meta['innerInstructions']}
+    if len(groups) != len(meta['innerInstructions']) or any(not isinstance(ix, dict) for _, ix in instructions):
+        return None
+
+    before = _balances(meta['preTokenBalances'], names)
+    after = _balances(meta['postTokenBalances'], names)
+    expected_vault_deltas = defaultdict(int)
+    payments = {}
+    proven_receipts = set()
+    for index, ix in instructions:
+        if _program_id(ix, names) != PUMP_PROGRAM:
+            continue
+        accounts = ix.get('accounts')
+        if not isinstance(accounts, list):
+            return None
+        if mint not in accounts and curve not in accounts:
+            continue
+        if ix is not message['instructions'][index]:
+            return None
+        leg = _pump_native_leg(ix, accounts, groups.get(index), names, signers, mint, curve, meta)
+        if leg is None:
+            return None
+        buyer, destination, program, vault, amount, decimals, lamports, action, transfer_index, payment_index = leg
+        if buyer in payments:
+            return None
+        identity = (mint, buyer, program, decimals)
+        post = after[destination]
+        pre = before.get(destination)
+        if post[:4] != identity or (pre is not None and pre[:4] != identity):
+            return None
+        if pre is None and meta['preBalances'][names.index(destination)] != 0:
+            return None
+        if post[4] - (pre[4] if pre is not None else 0) != amount:
+            return None
+        expected_vault_deltas[(vault, program, decimals)] -= amount
+        proven_receipts.add(id(groups[index][transfer_index]))
+        payments[buyer] = {'mint': mint, 'direction': 'BUY', 'token_amount_raw': str(amount), 'token_decimals': decimals,
+                           'quote_asset': 'SOL', 'quote_amount_raw': str(lamports), 'quote_decimals': 9,
+                           'quote_legs': [{'asset': 'SOL', 'raw_delta': str(-lamports), 'decimals': 9}],
+                           'instruction_evidence': {'program_id': PUMP_PROGRAM, 'instruction': action,
+                                                    'curve': curve, 'outer_index': index,
+                                                    'token_transfer_inner_index': transfer_index,
+                                                    'payment_inner_index': payment_index}}
+
+    trade = payments.get(owner)
+    if trade is None or len(expected_vault_deltas) != 1:
+        return None
+    (vault, program, decimals), expected_delta = next(iter(expected_vault_deltas.items()))
+    identity = (mint, curve, program, decimals)
+    if before[vault][:4] != identity or after[vault][:4] != identity or after[vault][4] - before[vault][4] != expected_delta:
+        return None
+    for _, ix in instructions:
+        if id(ix) in proven_receipts or _program_id(ix, names) not in TOKEN_PROGRAMS:
+            continue
+        parsed = ix.get('parsed')
+        if not isinstance(parsed, dict) or not isinstance(parsed.get('info'), dict):
+            if vault in (ix.get('accounts') or ()):
+                return None
+            continue
+        info = parsed['info']
+        if vault in (info.get('source'), info.get('destination'), info.get('account')):
+            return None
+    ref = trade['instruction_evidence']
+    flows = [flow for flow in evidence['wallet_token_transfer_flows'] if
+             flow['mint'] == mint or flow['outer_index'] == ref['outer_index']]
+    if (len(flows) != 1 or flows[0]['outer_index'] != ref['outer_index']
+            or flows[0]['inner_index'] != ref['token_transfer_inner_index'] or flows[0]['direction'] != 'IN'):
+        return None
+    return trade
 
 
 def resolve_history_classification(result, signature, tx, owner, target):
@@ -232,7 +287,7 @@ def resolve_history_classification(result, signature, tx, owner, target):
                 trade = prove_dbc_history_buy(signature, tx, owner, target)
                 resolution = 'METEORA_DBC_BOUND_BUY'
             else:
-                trade = _pump_native_buy(tx, signature, owner, target, e)
+                trade = _pump_native_buy(tx, owner, target, e)
                 resolution = 'PUMP_V3_BOUND_NATIVE_BUY'
             if trade is not None:
                 return {**result, 'classification': 'ACTIVE_TRADE', 'classification_reason': resolution,

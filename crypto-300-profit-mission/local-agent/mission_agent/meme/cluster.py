@@ -274,7 +274,7 @@ class RpcCache:
 
 
 class SolanaReadOnlyRPC:
-    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getProgramAccountsV2","getBlock"}
+    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getBlock"}
     RETRYABLE_HTTP={403,429,500,502,503,504}
 
     def __init__(
@@ -446,14 +446,14 @@ class SolanaReadOnlyRPC:
                     or type(params[1]["maxSupportedTransactionVersion"]) is not int):
                 raise ValueError("CA_FINALIZED_BLOCK_SIGNATURE_QUERY_INVALID")
         pool_discovery_query=False
-        holder_scan=method=="getProgramAccountsV2"
-        if holder_scan and (not self.supports_paged_holder_scan or not valid_paged_enumeration_query(params)):
-            raise ValueError("HOLDER_ENUMERATION_QUERY_INVALID")
+        holder_scan=False
         if method=="getProgramAccounts":
             from .pool_discovery import valid_pool_discovery_query
             pool_discovery_query=valid_pool_discovery_query(params)
-            if not pool_discovery_query and not valid_enumeration_query(params):raise ValueError("HOLDER_ENUMERATION_QUERY_INVALID")
             holder_scan=not pool_discovery_query
+            if (holder_scan and not valid_enumeration_query(params)
+                    and not (self.supports_paged_holder_scan and valid_paged_enumeration_query(params))):
+                raise ValueError("HOLDER_ENUMERATION_QUERY_INVALID")
         self._check_job_budget()
         now=time.time()
         if ttl and self.cache:

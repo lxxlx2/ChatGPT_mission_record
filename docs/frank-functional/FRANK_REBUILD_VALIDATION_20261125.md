@@ -670,6 +670,24 @@ FRANK_PLAYWRIGHT_MODULE=<已安装的 Playwright 模块> uv run --isolated --off
 
 本机 8766 验收 `INSTALLED_PASS`。按已授权范围，从 `0fb23c230110c49ad4e4968ed616554510a459d4` 切换到 `20bba8c682357cd91d077cdeda407db115b0487c`。先用发布器 `release.py --source-sha 20bba8c682357cd91d077cdeda407db115b0487c --trial <MONDAY 验收目录>` 完成预检，再加 `--install`。核对唯一 8766 监听、服务源码目录和静态文件哈希，安装后的 Chrome 买入页读到 3 条近期记录，全部历史 34 条。原有 15 份完成报告和 16 个检查点校验通过，旧检查点按源码版本保留。Scanner 仍是 `27352a1825e0ca0439bbd92523629ec648a99e78`，无滞后与积压。截至 09:51（Asia/Bangkok）未出现切换后的自然买入。发布器 SHA-256 `f75a007f55c1b327a6bba9bdc5ba94a5800e1c212dfa8979ffe27258152799f2`，安装回执 SHA-256 `26d3ef45a6c1f6c134e15f0529eeda3a9a52177ced5ee356ae538d4283f55444`。
 
+### 2026-11-30 全量持有人 429 与钱包买入付款
+
+- INU、RIGBY、MONDAY 原检查点的持有人枚举分别用时 47.269、47.270、47.282 秒，最终均为 Alchemy HTTP 429。旧单来源传输最多六次，前五个默认退避累计 46.5 秒，吻合记录的时长。旧检查点没有逐尝试响应体或响应头，无法从这些记录确认本账号触发的具体限额。 [Alchemy 吞吐说明](https://www.alchemy.com/docs/reference/throughput)
+- 现有免费账号的 V2 请求此前已记录 HTTP 400 和免费档不可用。本次新 CA JENSEN 上的中间候选 `68a40d9c263e9e19f3b78ae371e50819bdea5b9c` 又收到 HTTP 400，约 0.112 秒。最终路径移除 V2，使用原 `getProgramAccounts`。对没有较长 `Retry-After` 的 429 只短等 1.5 秒重试一次，来源若给更长退避则结束本字段读取并遵守来源冷却。仍在同一来源按显式 `pageKey` 继续，不用部分结果给出精确排名。分页跨槽单列。 [原方法的分页说明](https://www.alchemy.com/docs/solana/accounts-db-infra)
+- 钱包原件缺的是交易证明路径。CA 研究已接入直连 Pump `buy_v3`、`buy_exact_quote_in_v3` 的 SOL 支付，以及直接 Meteora DBC `Swap2` 的 WSOL 支付。每笔绑定签名钱包、所选 Mint、协议指令组、金库和实际付款。原始币种和金额保留，Scanner 分类、通知投递和原交易数据保持。离线从旧检查点走现有钱包分析入口得到 INU 0.81 SOL、RIGBY 0.0001 WSOL 和 MONDAY 0.0232 SOL。指令费用、账户开户款和无关转账未计入。 [Pump V3 指令说明](https://github.com/pump-fun/pump-public-docs/blob/main/docs/instructions/TRADE_V3.md)
+- JENSEN 在 Mac Chrome `158.0.8127.38` 只提交一次概览、钱包、完整尽调，用时 4.918、1.272、112.191 秒，RPC 尝试 6、3、167 次。完整尽调 19 个本币账户窗口均到空页。实源回执的全量排名仍不可用，钱包当时未核实付款，保存了已读原件。原件显示五个签名人同一交易分别直接买入，给这次待修路径提供了独立指令组，未重新访问这枚 CA。
+- 最终选择钱包自己签名的指令组，并逐组绑定五笔到账和共享金库余额差。以保存原件离线验证 JENSEN 支付 `2.999457722 SOL`，没有混入其他四人的付款、独立开户款和链费。旧三枚的付款回放继续通过。隔离 Chrome 加载当前静态资源和 JENSEN 回放输出，展示金额及原交易链接。
+- 本轮整体为 `PARTIAL`。只在固定中间版本运行过上述一次新 CA 实源。最终版纯离线复验，因此没有新的免费全量持有人成功样本。本机 8766 保持已验收的 `20bba8c682357cd91d077cdeda407db115b0487c`。JENSEN 实源回执 SHA-256 `de5422797b01465543c42d2290131afb02cf124ea203505d2ae0ef98bfed41f8`，脱敏查询范围汇总 `5d4465726f20ac46958f39c7bbed2db6e088b34ef3670e5f6b44f1bae3921ab4`。
+
+最终代码定向复验 239 项通过。在 `crypto-300-profit-mission/local-agent` 执行：
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q \
+  tests/test_meme_holder_ranks.py tests/test_meme_source_end_history.py \
+  tests/test_meme_history_context_classification.py tests/test_dbc_history_payment.py \
+  tests/test_meme_special_roles.py tests/test_ca_job_checkpoint.py tests/test_frank_ca_scoped_analyzer.py
+```
+
 ### 2026-11-30 区分来源限流与空页
 
 验收基线 `ce9042371791c51f819abd9641c6b22392723066`；候选源码 `7ca81625e673399281eb4460f962ddc5d0bbcecd`。历史签名窗口或全 Mint 排名读取以已确认的 `HTTP_429` 或 `RPC_RATE_LIMITED` 结束时，报告注明来源限流。来源错误仍保持未完成，保留已核实的签名数和页尾游标；不标成来源空页、不补全排名、不自动增加请求。普通超时及非标准错误仍按现有规则显示，不暴露服务地址或错误正文。

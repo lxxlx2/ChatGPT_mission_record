@@ -412,20 +412,23 @@ def test_paged_holder_source_drains_short_pages_and_rejects_mixed_slots():
             self.second_slot = second_slot
 
         def call(self, method, params, ttl=0):
-            if method != 'getProgramAccountsV2':
+            if method != 'getProgramAccounts':
                 return super().call(method, params, ttl)
             self.requests.append((method, params))
-            assert ranks.valid_paged_enumeration_query(params)
             options = params[1]
             assert options['minContextSlot'] == 100
-            if 'paginationKey' not in options:
+            assert ttl == 0
+            if 'pageKey' not in options:
+                assert ranks.valid_enumeration_query(params)
                 slot, rows, cursor = 100, [account(1,301,700)], 'next-a'
-            elif options['paginationKey'] == 'next-a':
+            elif options['pageKey'] == 'next-a':
+                assert ranks.valid_paged_enumeration_query(params)
                 slot, rows, cursor = self.second_slot, [], 'next-b'
             else:
-                assert options['paginationKey'] == 'next-b'
+                assert ranks.valid_paged_enumeration_query(params)
+                assert options['pageKey'] == 'next-b'
                 slot, rows, cursor = 100, [account(2,302,300)], None
-            return {'context':{'slot':slot},'value':{'accounts':rows,'paginationKey':cursor}}
+            return {'context':{'slot':slot},'value':rows,'pageKey':cursor}
 
     for second_slot in (100, 101):
         rpc = PagedRPC(second_slot)
@@ -433,11 +436,10 @@ def test_paged_holder_source_drains_short_pages_and_rejects_mixed_slots():
             result = ranks.collect_mint_holder_ranks(MINT,P,1000,0,100,rpc,lambda *args:('ORDINARY','fixture'))
             assert result['status'] == 'COMPLETE_SNAPSHOT'
             assert result['account_count'] == 2
-            assert result['cursor_end_observed'] is True
         else:
             with pytest.raises(ranks.HolderRankSourceError,match='HOLDER_ENUMERATION_SLOT_CHANGED'):
                 ranks.read_mint_account_set(MINT,P,0,100,rpc)
-        assert [args[1].get('paginationKey') for method,args in rpc.requests if method=='getProgramAccountsV2'] == [None,'next-a','next-b']
+        assert [args[1].get('pageKey') for method,args in rpc.requests if method=='getProgramAccounts'] == [None,'next-a','next-b']
 
 
 @pytest.mark.parametrize('retry_after,attempts,slept', [(None,2,[1.5]),('30',1,[])])
