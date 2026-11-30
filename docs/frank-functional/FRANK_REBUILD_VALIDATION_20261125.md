@@ -669,3 +669,15 @@ FRANK_PLAYWRIGHT_MODULE=<已安装的 Playwright 模块> uv run --isolated --off
 浏览器／来源原件留在隔离状态。脱敏核验汇总 SHA-256 为 INU `283d993fae660744c6b103ff41e9aefa33a098e5cee71371a9f9a8c8e92498a9`、RIGBY `da0151981476b3c55fe9dd2464eb4e337c604006b00f999ef406d66de0078d84`、MONDAY `06805d1d69f27c5dd9598124fd9086bd182c27ce94cc65711232538211cf23d3`。
 
 本机 8766 验收 `INSTALLED_PASS`。按已授权范围，从 `0fb23c230110c49ad4e4968ed616554510a459d4` 切换到 `20bba8c682357cd91d077cdeda407db115b0487c`。先用发布器 `release.py --source-sha 20bba8c682357cd91d077cdeda407db115b0487c --trial <MONDAY 验收目录>` 完成预检，再加 `--install`。核对唯一 8766 监听、服务源码目录和静态文件哈希，安装后的 Chrome 买入页读到 3 条近期记录，全部历史 34 条。原有 15 份完成报告和 16 个检查点校验通过，旧检查点按源码版本保留。Scanner 仍是 `27352a1825e0ca0439bbd92523629ec648a99e78`，无滞后与积压。截至 09:51（Asia/Bangkok）未出现切换后的自然买入。发布器 SHA-256 `f75a007f55c1b327a6bba9bdc5ba94a5800e1c212dfa8979ffe27258152799f2`，安装回执 SHA-256 `26d3ef45a6c1f6c134e15f0529eeda3a9a52177ced5ee356ae538d4283f55444`。
+
+### 2026-11-30 区分来源限流与空页
+
+验收基线 `ce9042371791c51f819abd9641c6b22392723066`；候选源码 `7ca81625e673399281eb4460f962ddc5d0bbcecd`。历史签名窗口或全 Mint 排名读取以已确认的 `HTTP_429` 或 `RPC_RATE_LIMITED` 结束时，报告注明来源限流。来源错误仍保持未完成，保留已核实的签名数和页尾游标；不标成来源空页、不补全排名、不自动增加请求。普通超时及非标准错误仍按现有规则显示，不暴露服务地址或错误正文。
+
+- 只读核对旧 JOHN 检查点，两条最终错误分别为 `getProgramAccounts` 与 `getSignaturesForAddress` 的 `HTTP_429`。本轮未修改旧报告。合成回归通过原检查点读取路径离线复现同类错误，保留已读前缀与游标。页面渲染回归验证排名未核实、未知错误内容不泄漏。
+- 81 项定向 Python 通过。固定源码：668 项 Python、234 项 Node、3 项隔离 Mac Chrome 通过。Chrome 验证现有产品入口、没有外部写入。未安装、未重启、未发起真实 RPC，统一验收保持 `PARTIAL` / `NO_GO`。此改动不判定账号吞吐或月度配额的具体原因。
+
+```sh
+FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
+  python -B -m scripts.accept_frank_rebuild --source-sha 7ca81625e673399281eb4460f962ddc5d0bbcecd --chrome --allow-partial
+```
