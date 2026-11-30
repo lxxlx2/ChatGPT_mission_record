@@ -821,3 +821,14 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 - **本机安装。** 单监听 `127.0.0.1:8766`，读取运行环境确认 `SOLANA_RPC_PUBLIC_FALLBACK=0`。保留 15 份历史报告和 16 个检查点。Mac Chrome 读回实际买入页并切换到 CA 查询再返回。CA 查询页只验证导航，本轮未提交真实 CA 作业。安装回执 SHA-256 `ab4cad6c2a3b19f707987f53590f5887b7c97fce50882600e0352ea076bc9cf0`。
 - **本机实际补价。** Mac Chrome 一次打开最近七天买入页，三笔记录保持一笔既存估算、两笔留空。有付款证据的一笔完成补查，保存并验明一份来源原件，结果为 `NO_TRADE_IN_SECOND`。页面正常结束等待，未用现价补填。回执 SHA-256 `a930c1081a544ec4e9ba9333ad4a7dd74b07a18a1a4f2ab7bd6479f69be277b4`。
 - **自然买入。** Scanner 继续运行 `b56857b349e1da74c732563ba282b4104724933e`。截至 16:19（Asia/Bangkok）只读检查无待处理原件、无模型积压，未观测到新增自然买入。待出现真实买入，再核对入列和按原规则应发的邮件。本轮测试邮件为零。
+
+### 2026-11-30 买入美元补证并发保护
+
+基线 `560b78c1f9d83cd4b66c90f86b62f950e989b9a2`，固定候选源码 `3a5500d0d421a99508917231bfdda4cc42c60525`。多页或多个页面同时打开时，Dashboard 补证全局最多保留 30 个不同的待处理币种与成交秒，计入已开始的请求。重复观察合用既有任务，超限观察由之后的同页面读取重新排队，当页优先按买入显示顺序处理。未完成或缺证仍留空。不改变买入排序、分页、原币付款、估算规则、Scanner 或通知。
+
+用阻塞的模拟来源复现多页争用：已有请求占满时，反复读取其他页面没有额外传输；释放后再次显式选入，第三个观察才发送，并能读回缓存。另验证过期的失败记录会清理，补证被推迟也不改变分页游标。固定候选的统一验收通过 **746 项 Python、234 项 Node、3 项隔离 Mac Chrome**。只用模拟来源，本次没有请求 Kraken，没有更换本机 8766，也没有实测自然买入送达；发布门槛仍为 `PARTIAL / NO_GO`。
+
+```sh
+FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
+  python -B -m scripts.accept_frank_rebuild --source-sha 3a5500d0d421a99508917231bfdda4cc42c60525 --chrome --allow-partial
+```
