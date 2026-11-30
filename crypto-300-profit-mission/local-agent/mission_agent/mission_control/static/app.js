@@ -2552,8 +2552,18 @@ function renderClusterWalletPnl(pnl,decimals) {
     const amount=clusterWalletPnlAmount(value?.value,value?.mint,value?.denomination,key!=='avg_cost');
     return '<div data-wallet-pnl="'+key+'">'+fact(label,esc(amount),amount==='—' ? '' : esc(sub))+'</div>';
   }).join('');
-  const rows=pnl.transactions.slice().reverse().map(row=>{
-    if (!row || !['BUY','SELL'].includes(row.side) || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature || '')) return '';
+  const transactions=pnl.transactions.filter(row=>
+    row && ['BUY','SELL'].includes(row.side) && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(row.signature || ''));
+  const coverage=pnl.coverage;
+  const assessed=coverage && ['PARTIAL','COMPLETE'].includes(coverage.state);
+  const coverageText=assessed ? ['已识别 '+transactions.length+' 笔买卖'] : [];
+  if (assessed && coverage.state==='PARTIAL') {
+    const {unclassified_target_movements:unclassified,unavailable_transactions:unavailable}=coverage;
+    if (Number.isSafeInteger(unclassified) && unclassified>0) coverageText.push(unclassified+' 笔本币变动未识别');
+    if (Number.isSafeInteger(unavailable) && unavailable>0) coverageText.push(unavailable+' 笔交易原件未取得');
+    if (coverage.incomplete_history===true || coverageText.length===1) coverageText.push('本次交易记录不完整');
+  }
+  const rows=transactions.reverse().map(row=>{
     const quote=row.quote;
     const payment=clusterWalletPnlAmount(clusterWalletDecimal(quote?.raw,quote?.decimals),quote?.mint,quote?.denomination);
     const link=clusterSourceLink('https://solscan.io/tx/'+encodeURIComponent(row.signature),'原交易');
@@ -2564,7 +2574,8 @@ function renderClusterWalletPnl(pnl,decimals) {
   const trades=rows ? '<div class="holder-table-wrap cluster-wallet-trades" tabindex="0" role="region" aria-label="本币买卖">'+
     '<table class="holder-table"><caption>本币买卖</caption><thead><tr><th scope="col">时间</th><th scope="col">方向</th>'+
     '<th scope="col">币量</th><th scope="col">付款 / 收款</th><th scope="col">交易</th></tr></thead><tbody>'+rows+'</tbody></table></div>' : '';
-  return '<div class="cluster-wallet-pnl">'+metrics+'</div>'+trades;
+  return '<div class="cluster-wallet-pnl">'+metrics+'</div>'+
+    (assessed ? '<p class="cluster-wallet-coverage">'+esc(coverageText.join(' · '))+'</p>' : '')+trades;
 }
 
 function renderCanonicalAtaHistory(report) {

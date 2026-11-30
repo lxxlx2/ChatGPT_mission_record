@@ -378,7 +378,7 @@ class ClusterJobManager:
                 holders = base.get("holders") or []
                 if not any(isinstance(row, dict) and row.get("owner") == owner for row in (*holders, *ranked)):
                     raise ValueError("CA_WALLET_NOT_IN_BASE_REPORT")
-                query.update(focus_owner=owner, wallet_pnl_version=1)
+                query.update(focus_owner=owner, wallet_pnl_version=2)
         elif owner is not None:
             raise ValueError("UNEXPECTED_CA_WALLET_QUERY_FIELDS")
         with self.lock:
@@ -746,7 +746,8 @@ class ClusterJobManager:
                 progress_callback=lambda stage,details:self._set_progress(job_id,stage,details),
                 **({"query_scope": scope, "focus_owner": query.get("focus_owner"),
                     "wallet_base": base_report if scope == "wallet" else None,
-                    "collect_wallet_pnl": query.get("wallet_pnl_version") == 1,
+                    "collect_wallet_pnl": query.get("wallet_pnl_version") in {1, 2},
+                    "wallet_pnl_version": query.get("wallet_pnl_version", 1),
                     "read_launch_flow": scope == "full",
                     **({"opening_base": base_report} if scope == "opening" else {})}
                    if query else {}),

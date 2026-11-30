@@ -718,7 +718,7 @@ class WalletClusterAnalyzer:
         history_max_pages=1,funding_max_pages=1,independent_rpc=None,read_launch_identity=False,
         adaptive_history_max_pages=1,adaptive_funding_max_pages=1,exhaust_history=False,
         query_scope="full",focus_owner=None,wallet_base=None,opening_base=None,read_launch_flow=False,
-        source_end_holder_page_size=None,collect_wallet_pnl=False,
+        source_end_holder_page_size=None,collect_wallet_pnl=False,wallet_pnl_version=2,
     ):
         if query_scope not in ("full", "overview", "wallet", "opening"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
@@ -737,7 +737,8 @@ class WalletClusterAnalyzer:
         self.wallet_base=wallet_base
         self._wallet_movements={} if query_scope=="wallet" and collect_wallet_pnl else None
         self._wallet_balance=None
-        self._wallet_movement_gap=False
+        self._wallet_invalid_movements=set()
+        self._wallet_pnl_version=wallet_pnl_version
         self.opening_base=opening_base
         self.mint=mint;self.rpc=rpc;self.registry=special_registry or {};self.history_per_holder=int(history_per_holder);self.deep_holders=int(deep_holders);self.funding_lookback=int(funding_lookback);self.material_pct=Decimal(material_pct)
         self.audit_holder_binary=audit_holder_binary is True
@@ -913,7 +914,7 @@ class WalletClusterAnalyzer:
         if self._wallet_movements is None or holder.owner != self.focus_owner:
             return
         if type(slot) is not int or slot <= 0:
-            self._wallet_movement_gap = True
+            self._wallet_invalid_movements.add(signature)
             return
         if (classified.get("classification") == "FAILED_TX" and tx.get("slot") == slot
                 and tx.get("transaction", {}).get("signatures", [])[:1] == [signature]):
@@ -922,18 +923,24 @@ class WalletClusterAnalyzer:
             move = wallet_movement(tx, signature, slot, holder.owner, self.mint,
                                    self._history_decimals, classified, trade)
         except HistoricalAccountEvidenceError:
-            self._wallet_movement_gap = True
+            self._wallet_invalid_movements.add(signature)
             return
         if move:
-            self._wallet_movement_gap |= move["unresolved"]
             self._wallet_movements[signature] = move
 
     def _wallet_pnl_report(self, market, decimals):
         movements = list(self._wallet_movements.values())
         windows = self.history_attempts
-        complete = (self._wallet_balance is not None and bool(windows) and not self._wallet_movement_gap
-                    and all(row["stop_reason"] == "PROVIDER_EMPTY_PAGE" and row["signature_slots_complete"] for row in windows)
-                    and not any(error.get("error") != "CLASSIFICATION_UNRESOLVED" for error in self.tx_errors))
+        unclassified = sum(move["unresolved"] for move in movements)
+        unreadable = self._wallet_invalid_movements | {
+            error["signature"] for error in self.tx_errors
+            if error.get("signature") and error.get("error") != "CLASSIFICATION_UNRESOLVED"
+        }
+        incomplete_history = (self._wallet_balance is None or not windows
+                              or any(row["stop_reason"] != "PROVIDER_EMPTY_PAGE" or not row["signature_slots_complete"]
+                                     for row in windows)
+                              or any(not error.get("signature") for error in self.tx_errors))
+        complete = not (unclassified or unreadable or incomplete_history)
         latest_trade = max((row["block_time"] or 0 for row in movements), default=0)
 
         def price(quote_mint):
@@ -953,8 +960,15 @@ class WalletClusterAnalyzer:
                     return None
             return None
 
-        return project_wallet_pnl(self.mint, self.focus_owner, decimals, movements,
-                                  history_complete=complete, balance=self._wallet_balance, market=price)
+        pnl = project_wallet_pnl(self.mint, self.focus_owner, decimals, movements,
+                                 history_complete=complete, balance=self._wallet_balance, market=price)
+        pnl["coverage"] = {
+            "state": "COMPLETE" if complete else "PARTIAL",
+            "unclassified_target_movements": unclassified,
+            "unavailable_transactions": len(unreadable),
+            "incomplete_history": incomplete_history,
+        }
+        return pnl
 
     @staticmethod
     def _earlier_buy(previous,current):
@@ -1683,7 +1697,7 @@ class WalletClusterAnalyzer:
             try:
                 c=classify(sig,tx,owner)
                 if self.exhaust_history:
-                    c=resolve_history_classification(c,sig,tx,owner,self.mint)
+                    c=resolve_history_classification(c,sig,tx,owner,self.mint,include_native_sells=False)
             except Exception:
                 evidence['classification_gaps']+=1
                 continue
@@ -1750,7 +1764,10 @@ class WalletClusterAnalyzer:
             try:
                 c=classify(sig,tx,holder.owner)
                 if self.exhaust_history:
-                    c=resolve_history_classification(c,sig,tx,holder.owner,self.mint)
+                    c=resolve_history_classification(
+                        c,sig,tx,holder.owner,self.mint,
+                        include_native_sells=self._wallet_movements is not None and self._wallet_pnl_version >= 2,
+                    )
                     if c.get('history_resolution'):
                         self._history_classification_resolutions[(holder.owner,sig)]=resolution_record(c,sig,tx,holder.owner,self.mint)
             except Exception as exc:

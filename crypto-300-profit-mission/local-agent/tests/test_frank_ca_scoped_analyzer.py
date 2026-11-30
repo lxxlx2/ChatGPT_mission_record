@@ -485,7 +485,8 @@ def test_full_job_retains_verified_quote_side_market(monkeypatch, tmp_path, pres
         manager.shutdown()
 
 
-def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(monkeypatch):
+@pytest.mark.parametrize("gap", [None, "unclassified", "unavailable"])
+def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(monkeypatch, gap):
     from mission_agent.market.sol_usd import WSOL
     from mission_agent.meme import cluster
 
@@ -515,6 +516,8 @@ def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(mon
             return {"context": {"slot": 103}, "value": [account(2, 301, 1)]}
         if method == "getTransaction":
             sig = params[0]
+            if sig == "sell" and gap == "unavailable":
+                return None
             before, after = (0, 2) if sig == "buy" else (2, 1)
             return {"slot": times[sig], "blockTime": times[sig],
                     "transaction": {"signatures": [sig], "message": {"accountKeys": [
@@ -524,6 +527,8 @@ def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(mon
 
     def classified(signature, *_):
         buy = signature == "buy"
+        if not buy and gap == "unclassified":
+            return {"classification": "UNKNOWN_NEEDS_REVIEW", "trade": None}
         paid = "2000000000"
         return {"classification": "ACTIVE_TRADE", "trade": {
             "mint": MINT, "direction": "BUY" if buy else "SELL", "token_amount_raw": "2" if buy else "1",
@@ -535,8 +540,15 @@ def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(mon
     rpc.call = local_rpc
     monkeypatch.setattr(cluster, "classify", classified)
     result = wallet.analyze()["wallet_detail"]["pnl"]
-    assert [row["side"] for row in result["transactions"]] == ["BUY", "SELL"]
-    assert [result[field]["value"] for field in ("avg_cost", "realized", "unrealized")] == ["1", "1", "1"]
+    assert [row["side"] for row in result["transactions"]] == (["BUY"] if gap else ["BUY", "SELL"])
+    assert result["coverage"] == {
+        "state": "PARTIAL" if gap else "COMPLETE",
+        "incomplete_history": False,
+        "unclassified_target_movements": int(gap == "unclassified"),
+        "unavailable_transactions": int(gap == "unavailable"),
+    }
+    amounts = [result[field] for field in ("avg_cost", "realized", "unrealized")]
+    assert amounts == [None] * 3 if gap else [row["value"] for row in amounts] == ["1"] * 3
     assert result["balance"]["raw"] == "1"
     assert reads[0][0] == "getTokenAccountsByOwner"
     assert {method for method, _ in reads} == {"getTokenAccountsByOwner", "getSignaturesForAddress", "getTransaction"}

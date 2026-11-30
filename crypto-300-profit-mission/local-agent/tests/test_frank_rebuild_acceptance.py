@@ -67,6 +67,17 @@ def test_required_wallet_check_cannot_pass_without_buy_expectations(isolated_pha
     assert report["status"] == "PARTIAL"
 
 
+def test_ca_release_can_require_saved_transaction_replay(isolated_phases, capsys, monkeypatch):
+    flags = ["--source-sha", REV, "--allow-partial", "--require-ca-wallet-replay"]
+    assert acceptance.main(flags) == 2
+    assert json.loads(capsys.readouterr().out)["ca_wallet_replay"]["status"] == "BLOCKED"
+    monkeypatch.setattr(acceptance, "replay_wallet_trades", lambda _: {"status": "FAIL"})
+    assert acceptance.main([*flags, "--ca-wallet-replay-manifest", "local.json"]) == 1
+    assert json.loads(capsys.readouterr().out)["ca_wallet_replay"]["status"] == "FAIL"
+    monkeypatch.setattr(acceptance, "replay_wallet_trades", lambda _: {"status": "PASS"})
+    assert acceptance.main([*flags, "--ca-wallet-replay-manifest", "local.json"]) == 0
+
+
 def test_source_drift_stops_machine_acceptance(isolated_phases, capsys, monkeypatch):
     revisions = iter((True, False))
     monkeypatch.setattr(acceptance, "_assert_revision", lambda _: next(revisions))

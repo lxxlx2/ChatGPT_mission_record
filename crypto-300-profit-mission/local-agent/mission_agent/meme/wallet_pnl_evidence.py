@@ -43,7 +43,8 @@ def owned_accounts(result, owner, mint, program, decimals):
 
 def _single_quote(event, trade, mint, side):
     if (trade.get("route_intermediate_evidence_status") != "NO_INTERMEDIATE_TRANSFER_OBSERVED"
-            and event.get("history_resolution") not in {"PUMP_V3_BOUND_NATIVE_BUY", "METEORA_DBC_BOUND_BUY"}):
+            and event.get("history_resolution") not in {"PUMP_V3_BOUND_NATIVE_BUY", "PUMP_V3_BOUND_NATIVE_SELL",
+                                                         "METEORA_DBC_BOUND_BUY"}):
         return None
     legs = trade.get("quote_legs")
     raw, decimals = _raw(trade.get("quote_amount_raw")), trade.get("quote_decimals")

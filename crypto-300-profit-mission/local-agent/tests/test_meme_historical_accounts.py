@@ -196,7 +196,7 @@ def test_focused_standard_ata_pages_through_source_end(monkeypatch):
         assert sig==buy_sig and owner==OWNER
         return {'classification':'ACTIVE_TRADE','trade':{'mint':MINT,'direction':'BUY'}}
     monkeypatch.setattr('mission_agent.meme.cluster.classify',classify)
-    monkeypatch.setattr('mission_agent.meme.cluster.resolve_history_classification',lambda c,*args:c)
+    monkeypatch.setattr('mission_agent.meme.cluster.resolve_history_classification',lambda c,*args,**kwargs:c)
     rpc=RPC()
     a=WalletClusterAnalyzer(MINT,rpc=rpc,exhaust_history=True)
     out=a._scan_canonical_ata_window(OWNER,P)

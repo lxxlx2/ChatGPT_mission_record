@@ -1156,6 +1156,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 }
 .cluster-wallet-pnl .fact-card { height: 100%; box-sizing: border-box; }
 .cluster-wallet-pnl strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cluster-wallet-coverage { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .cluster-wallet-trades {
   margin-block-end: 12px;
   max-height: 320px;

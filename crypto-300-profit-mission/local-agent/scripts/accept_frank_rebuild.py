@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from mission_agent.meme.wallet_trade_replay import replay_wallet_trades
 from mission_agent.signals.reconciliation import ReconciliationError, reconcile_snapshot
 
 
@@ -32,7 +33,8 @@ PYTHON_TESTS = (
     "tests/test_frank_independent_sample_identity.py", "tests/test_meme_pool_vaults.py",
     "tests/test_frank_ca_market_series.py", "tests/test_frank_ca_scoped_analyzer.py",
     "tests/test_frank_ca_launch_flow.py", "tests/test_meme_market_parity.py",
-    "tests/test_dbc_history_payment.py",
+    "tests/test_dbc_history_payment.py", "tests/test_meme_history_context_classification.py",
+    "tests/test_ca_wallet_pnl.py", "tests/test_frank_ca_wallet_trade_replay.py",
     "tests/test_meme_historical_accounts.py", "tests/test_meme_transaction_batch.py",
     "tests/test_mission_control_dashboard.py", "tests/test_meme_ca_trader_ui.py",
     "tests/research/test_frank_dashboard_priority_layout.py",
@@ -164,6 +166,9 @@ def main(argv=None):
                         help="Require a matched window and per-transaction buy evidence")
     parser.add_argument("--max-index-p95-seconds", type=float,
                         help="Apply an explicit SLA to complete timing samples from the supplied window")
+    parser.add_argument("--ca-wallet-replay-manifest", type=Path, help="Annotated saved CA wallet checkpoints")
+    parser.add_argument("--require-ca-wallet-replay", action="store_true",
+                        help="Require a multi-CA match before the scoped offline gate passes")
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--snapshot-sha256")
     parser.add_argument("--reference", type=Path)
@@ -199,6 +204,8 @@ def main(argv=None):
     chrome = (_chrome() if args.chrome
               else {"status": "BLOCKED", "reason": "ISOLATED_CHROME_NOT_RUN"})
     wallet = _wallet(args)
+    ca_replay = (replay_wallet_trades(args.ca_wallet_replay_manifest) if args.ca_wallet_replay_manifest else
+                 {"status": "BLOCKED", "reason": "CA_WALLET_REPLAY_MANIFEST_REQUIRED"})
     buys = wallet.get("buy_admission", {})
     window_matched = (wallet["status"] == buys.get("status") == "MATCHED_WITHIN_SUPPLIED_WINDOW")
     wallet_has_expected_buy = (buys.get("counts") or {}).get("EXPECTED_IN", 0) > 0
@@ -215,8 +222,10 @@ def main(argv=None):
     source_intact = _assert_revision(args.source_sha)
     failures = (not source_intact or any(row["status"] != "PASS" for row in (python, node))
                 or (args.chrome and chrome["status"] != "PASS")
-                or wallet["status"] in {"GAPS", "FAIL"} or sla["status"] == "FAIL")
+                or wallet["status"] in {"GAPS", "FAIL"} or sla["status"] == "FAIL"
+                or ca_replay["status"] == "FAIL")
     required_evidence_missing = ((args.require_wallet_window and not (window_matched and wallet_has_expected_buy))
+                                or (args.require_ca_wallet_replay and ca_replay["status"] != "PASS")
                                 or sla["status"] == "BLOCKED")
     report = {
         "status": "FAIL" if failures else "PARTIAL",
@@ -225,7 +234,7 @@ def main(argv=None):
         "gate_scope": "ISOLATED_FIXTURES_AND_OPTIONAL_OFFLINE_WALLET_WINDOW",
         "deployment": "NO_GO",
         "isolated_python": python, "isolated_node": node, "isolated_chrome": chrome,
-        "supplied_wallet_window": wallet, "wallet_index_sla": sla,
+        "supplied_wallet_window": wallet, "wallet_index_sla": sla, "ca_wallet_replay": ca_replay,
         "live_ca_freshness_and_latency": {"status": "BLOCKED", "reason": "LIVE_MEASUREMENT_REQUIRED"},
         "real_recipient_delivery": {"status": "NOT_VERIFIED"},
         "release": {"status": "NO_GO", "reason": "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"},

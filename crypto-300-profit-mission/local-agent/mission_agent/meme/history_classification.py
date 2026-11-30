@@ -24,6 +24,8 @@ PUMP_NATIVE_BUYS = {
     hashlib.sha256(b'global:buy_v3').digest()[:8]: 'buy_v3',
     hashlib.sha256(b'global:buy_exact_quote_in_v3').digest()[:8]: 'buy_exact_quote_in_v3',
 }
+PUMP_SELL_V3 = hashlib.sha256(b'global:sell_v3').digest()[:8]
+PUMP_TRADE_EVENT = bytes.fromhex('e445a52e51cb9a1d') + hashlib.sha256(b'event:TradeEvent').digest()[:8]
 TOKEN_ACCOUNT_INITIALIZERS = {'initializeAccount', 'initializeAccount2', 'initializeAccount3'}
 
 
@@ -313,7 +315,102 @@ def _pump_native_buy(tx, owner, mint, evidence):
     return trade
 
 
-def resolve_history_classification(result, signature, tx, owner, target):
+def _pump_sell_proceeds(encoded, mint, owner, amount, minimum):
+    # Pump TradeEvent IDL: the deployed event used "sell" where the current
+    # v3 documentation says "sell_v3". Both have the same Borsh field layout.
+    # https://github.com/pump-fun/pump-public-docs/blob/main/idl/pump.json
+    try:
+        data = _b58(encoded, 407)
+    except ValueError:
+        data = _b58(encoded, 410)
+    name_size = int.from_bytes(data[266:270], 'little')
+    tail = 270 + name_size
+    u64 = lambda offset: int.from_bytes(data[offset:offset+8], 'little')
+    if (data[:16] != PUMP_TRADE_EVENT or data[16:48] != b58decode32(mint)
+            or u64(56) != amount or data[64] != 0 or data[65:97] != b58decode32(owner)
+            or data[137:169] != bytes(32) or data[233] not in (0, 1)
+            or (name_size, data[270:tail]) not in ((4, b'sell'), (7, b'sell_v3'))
+            or len(data) != tail + 133 or data[tail] not in (0, 1)
+            or any(u64(tail + offset) for offset in (1, 9, 117, 125))
+            or data[tail+33:tail+37] != bytes(4)
+            or data[tail+37:tail+69] not in (bytes(32), b58decode32(WSOL))):
+        return None
+    gross, fee, creator_fee, buyback_fee = u64(48), u64(177), u64(225), u64(tail+25)
+    proceeds = gross - fee - creator_fee
+    if u64(tail + 69) != gross or buyback_fee > fee or proceeds <= 0 or proceeds < minimum:
+        return None
+    return proceeds
+
+
+def _pump_native_sell(tx, owner, mint, evidence):
+    """Bind the exact sold quantity and quote to one direct Pump SellV3."""
+    if not valid_pubkey(owner) or not valid_pubkey(mint) or mint == WSOL or type(tx['slot']) is not int or tx['slot'] <= 0:
+        return None
+    curve, _ = pump_bonding_curve_address(mint)
+    names, instructions = _instructions(tx)
+    message, meta = tx['transaction']['message'], tx['meta']
+    signers = {key['pubkey'] for key in message['accountKeys'] if key['signer'] is True}
+    if owner not in signers or any(not isinstance(ix, dict) for _, ix in instructions):
+        return None
+    matching = [(index, ix) for index, ix in instructions if _program_id(ix, names) == PUMP_PROGRAM
+                and (mint in (ix.get('accounts') or []) or curve in (ix.get('accounts') or []))]
+    if len(matching) != 1:
+        return None
+    index, ix = matching[0]
+    accounts = ix.get('accounts')
+    if ix is not message['instructions'][index] or not isinstance(accounts, list):
+        return None
+    try:
+        data = _b58(ix.get('data'), 24)
+    except ValueError:
+        return None
+    if data[:8] != PUMP_SELL_V3:
+        return None
+    jito_marker = (len(accounts) == 18 and valid_pubkey(accounts[17]) and accounts[17].startswith('jitodontfront')
+                   and accounts[17] in names and accounts[17] not in signers)
+    if ((len(accounts) != 17 and not jito_marker) or accounts[1:3] != [mint, WSOL]
+            or accounts[3] not in TOKEN_PROGRAMS or accounts[4:6] != [LEGACY_TOKEN_PROGRAM, curve]
+            or accounts[8] != owner or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM):
+        return None
+    program, vault, source, event_authority = (accounts[i] for i in (3, 6, 9, 15))
+    if (vault != canonical_token_account(curve, mint, program) or not valid_pubkey(source)
+            or source in {vault, owner, mint, curve} or event_authority != find_program_address([b'__event_authority'], PUMP_PROGRAM)[0]):
+        return None
+    amount, minimum = int.from_bytes(data[8:16], 'little'), int.from_bytes(data[16:24], 'little')
+    group = [row['instructions'] for row in meta['innerInstructions'] if row['index'] == index]
+    if not amount or len(group) != 1 or len(group[0]) != 2:
+        return None
+    transfer, event = group[0]
+    if (_program_id(transfer, names) != program or transfer.get('stackHeight') != 2
+            or _program_id(event, names) != PUMP_PROGRAM or event.get('stackHeight') != 2
+            or event.get('accounts') != [event_authority]):
+        return None
+    parsed = transfer['parsed']; info = parsed['info']; quantity = info['tokenAmount']
+    decimals = quantity['decimals']
+    if (parsed['type'] != 'transferChecked' or (info.get('source'), info.get('destination'), info.get('authority'), info.get('mint'))
+            != (source, vault, owner, mint) or type(decimals) is not int or not 0 <= decimals <= 255
+            or _uint(quantity['amount']) != amount):
+        return None
+    before, after = (_balances(meta[key], names) for key in ('preTokenBalances', 'postTokenBalances'))
+    for account, holder, delta in ((source, owner, -amount), (vault, curve, amount)):
+        pre, post = before[account], after[account]
+        if pre[:4] != (mint, holder, program, decimals) or post[:4] != pre[:4] or post[4] - pre[4] != delta:
+            return None
+    flows = [flow for flow in evidence['wallet_token_transfer_flows']
+             if flow['mint'] == mint or flow['outer_index'] == index]
+    if (len(flows) != 1 or (flows[0]['outer_index'], flows[0]['inner_index'], flows[0]['direction']) != (index, 0, 'OUT')):
+        return None
+    proceeds = _pump_sell_proceeds(event['data'], mint, owner, amount, minimum)
+    if proceeds is None:
+        return None
+    return {'mint': mint, 'direction': 'SELL', 'token_amount_raw': str(amount), 'token_decimals': decimals,
+            'quote_asset': 'SOL', 'quote_amount_raw': str(proceeds), 'quote_decimals': 9,
+            'quote_legs': [{'asset': 'SOL', 'raw_delta': str(proceeds), 'decimals': 9}],
+            'instruction_evidence': {'program_id': PUMP_PROGRAM, 'instruction': 'sell_v3', 'curve': curve,
+                                     'outer_index': index, 'token_transfer_inner_index': 0, 'proceeds_event_inner_index': 1}}
+
+
+def resolve_history_classification(result, signature, tx, owner, target, *, include_native_sells=True):
     """Refine only a proved CA account-history context; default results stay intact."""
     if result.get('classification') != 'UNKNOWN_NEEDS_REVIEW': return result
     try:
@@ -337,8 +434,11 @@ def resolve_history_classification(result, signature, tx, owner, target):
                 trade = prove_dbc_history_buy(signature, tx, owner, target)
                 resolution = 'METEORA_DBC_BOUND_BUY'
             else:
-                trade = _pump_native_buy(tx, owner, target, e)
-                resolution = 'PUMP_V3_BOUND_NATIVE_BUY'
+                trade = _pump_native_sell(tx, owner, target, e) if include_native_sells else None
+                resolution = 'PUMP_V3_BOUND_NATIVE_SELL'
+                if trade is None:
+                    trade = _pump_native_buy(tx, owner, target, e)
+                    resolution = 'PUMP_V3_BOUND_NATIVE_BUY'
             if trade is not None:
                 return {**result, 'classification': 'ACTIVE_TRADE', 'classification_reason': resolution,
                         'history_resolution': resolution, 'trade': trade}

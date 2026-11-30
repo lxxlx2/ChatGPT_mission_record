@@ -133,6 +133,102 @@ def pump_data(discriminator, first, second, tail=b''):
     return _b58(bytes.fromhex(discriminator) + first.to_bytes(8, 'little') + second.to_bytes(8, 'little') + tail)
 
 
+def pump_sell_event(mint, owner, name, *, token_raw=50, gross=120, fee=10, creator_fee=4, buyback=1):
+    tail = 270 + len(name)
+    event = bytearray(tail + 133)
+    event[:16] = bytes.fromhex('e445a52e51cb9a1dbddb7fd34ee661ee')
+    event[16:48] = b58decode32(mint)
+    event[65:97] = b58decode32(owner)
+    event[266:270] = len(name).to_bytes(4, 'little')
+    event[270:tail] = name
+    for offset, value in ((48, gross), (56, token_raw), (177, fee), (225, creator_fee),
+                          (tail+25, buyback), (tail+69, gross)):
+        event[offset:offset+8] = value.to_bytes(8, 'little')
+    return _b58(bytes(event))
+
+
+@pytest.fixture
+def pump_sell(pump_buy):
+    tx, owner, mint = pump_buy
+    message, meta = tx['transaction']['message'], tx['meta']
+    sell, tip = message['instructions']
+    accounts = sell['accounts']
+    curve, vault, account = (accounts[index] for index in (5, 6, 9))
+    authority = find_program_address([b'__event_authority'], PUMP_PROGRAM)[0]
+    names = [key['pubkey'] for key in message['accountKeys']]
+    message['accountKeys'][names.index(accounts[15])]['pubkey'] = authority
+    accounts[15] = authority
+    sell['data'] = pump_data('1c92de7726c469d5', 50, 100)
+    meta['innerInstructions'][0]['instructions'] = [
+        {'programId': TOKEN, 'stackHeight': 2, 'parsed': {'type': 'transferChecked', 'info': {
+            'source': account, 'destination': vault, 'authority': owner, 'mint': mint,
+            'tokenAmount': {'amount': '50', 'decimals': 6}}}},
+        {'programId': PUMP_PROGRAM, 'stackHeight': 2, 'accounts': [authority],
+         'data': pump_sell_event(mint, owner, b'sell')},
+    ]
+    for key, vault_amount, owner_amount in [('preTokenBalances', 50, 50), ('postTokenBalances', 100, 0)]:
+        meta[key] = [{**balance(names.index(vault), curve, mint, vault_amount), 'programId': TOKEN},
+                     {**balance(names.index(account), owner, mint, owner_amount), 'programId': TOKEN}]
+    meta['preBalances'] = [1000] * len(names)
+    meta['postBalances'] = meta['preBalances'].copy()
+    # The wallet's native delta is lower than proceeds due to the unrelated
+    # top-level tip and the transaction fee. Neither belongs in sale proceeds.
+    meta['postBalances'][names.index(owner)] += 106 - 29 - meta['fee']
+    meta['postBalances'][names.index(curve)] -= 107
+    meta['postBalances'][names.index(accounts[13])] += 1
+    meta['postBalances'][names.index(tip['parsed']['info']['destination'])] += 29
+    return tx, owner, mint
+
+
+@pytest.mark.parametrize('event_name', [b'sell', b'sell_v3'])
+def test_pump_sell_v3_proceeds_are_bound_to_the_sale_event(pump_sell, event_name):
+    from mission_agent.meme.wallet_pnl_evidence import wallet_movement
+    tx, owner, mint = pump_sell
+    tx['meta']['innerInstructions'][0]['instructions'][1]['data'] = pump_sell_event(mint, owner, event_name)
+    original = classify('s', tx, owner)
+    assert original['classification'] == 'UNKNOWN_NEEDS_REVIEW'
+    result = resolve_history_classification(original, 's', tx, owner, mint)
+    assert result['history_resolution'] == 'PUMP_V3_BOUND_NATIVE_SELL'
+    assert result['trade']['direction'] == 'SELL'
+    assert result['trade']['token_amount_raw'] == '50'
+    assert result['trade']['quote_amount_raw'] == '106'
+    move = wallet_movement(tx, 's', tx['slot'], owner, mint, 6, result, result['trade'])
+    assert move['side'] == 'SELL'
+    assert move['quote'] == (WSOL, 9, 106)
+    assert classify('s', tx, owner) == original
+    assert resolve_history_classification(original, 's', tx, owner, mint, include_native_sells=False) == original
+
+
+@pytest.mark.parametrize('conflict', ['event_authority', 'different_owner', 'different_mint', 'not_direct',
+                                     'minimum', 'buyback_above_fee', 'event_quantity', 'vault_quantity', 'missing_event'])
+def test_pump_sell_v3_rejects_unbound_or_inconsistent_sale_evidence(pump_sell, conflict):
+    tx, owner, mint = pump_sell
+    message, meta = tx['transaction']['message'], tx['meta']
+    sale = message['instructions'][0]
+    children = meta['innerInstructions'][0]['instructions']
+    trade_event = children[1]
+    if conflict == 'event_authority':
+        trade_event['accounts'] = [owner]
+    elif conflict == 'different_owner':
+        trade_event['data'] = pump_sell_event(mint, sale['accounts'][6], b'sell')
+    elif conflict == 'different_mint':
+        trade_event['data'] = pump_sell_event(WSOL, owner, b'sell')
+    elif conflict == 'not_direct':
+        trade_event['stackHeight'] = 3
+    elif conflict == 'minimum':
+        sale['data'] = pump_data('1c92de7726c469d5', 50, 107)
+    elif conflict == 'buyback_above_fee':
+        trade_event['data'] = pump_sell_event(mint, owner, b'sell', buyback=11)
+    elif conflict == 'event_quantity':
+        trade_event['data'] = pump_sell_event(mint, owner, b'sell', token_raw=49)
+    elif conflict == 'vault_quantity':
+        meta['postTokenBalances'][0]['uiTokenAmount']['amount'] = '99'
+    else:
+        children.pop()
+    original = classify('s', tx, owner)
+    assert resolve_history_classification(original, 's', tx, owner, mint) == original
+
+
 @pytest.mark.parametrize('discriminator, first, second', [('07051dc4f5176550', 50, 200), ('e1f7501ed5b38488', 123, 45)])
 def test_pump_v3_direct_ca_payment_excludes_top_level_tip(pump_buy, discriminator, first, second):
     tx, owner, mint = pump_buy

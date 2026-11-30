@@ -1190,6 +1190,29 @@ test('funding evidence displays verified payment legs grouped by the selected wa
   assert.match(render(),/未找到可核实的买入/);
 });
 
+test('wallet trade coverage distinguishes assessed zero from missing history, originals, and legacy coverage',()=>{
+  const h=harness(),owner='3'.repeat(32),signature='4'.repeat(64);
+  const report={mint,query_scope:'wallet',focus_owner:owner,decimals:6,wallet_detail:{owner}};
+  const pnl={version:1,basis:'GROSS_FIFO_EXCLUDING_NETWORK_FEES',owner,mint,transactions:[]};
+  const render=coverage=>{
+    report.wallet_detail.pnl={...pnl,coverage};
+    h.context.renderClusterWalletReport(report);
+    return h.element('cluster-wallet-detail').innerHTML;
+  };
+  assert.doesNotMatch(render(undefined),/cluster-wallet-coverage|已识别 0 笔买卖/);
+  assert.match(render({state:'COMPLETE',unclassified_target_movements:0,unavailable_transactions:0,incomplete_history:false}),
+    /class="cluster-wallet-coverage">已识别 0 笔买卖<\/p>/);
+  assert.match(render({state:'PARTIAL',unclassified_target_movements:0,unavailable_transactions:0,incomplete_history:true}),
+    /已识别 0 笔买卖 · 本次交易记录不完整/);
+  const partial=render({state:'PARTIAL',unclassified_target_movements:0,unavailable_transactions:1,incomplete_history:false});
+  assert.match(partial,/已识别 0 笔买卖 · 1 笔交易原件未取得/);
+  assert.doesNotMatch(partial,/cluster-wallet-trades/);
+  pnl.transactions=[{signature,slot:123,side:'BUY',token_raw:'1000000',quote:null}];
+  const identified=render({state:'PARTIAL',unclassified_target_movements:17,unavailable_transactions:2,incomplete_history:true});
+  assert.match(identified,/已识别 1 笔买卖 · 17 笔本币变动未识别 · 2 笔交易原件未取得 · 本次交易记录不完整/);
+  assert.equal((identified.match(/https:\/\/solscan\.io\/tx\//g) || []).length,1);
+});
+
 test('full report opens wallet detail without surfacing an unrelated transfer',()=>{
   const h=harness(),owner='3'.repeat(32),source='4'.repeat(32);
   const holders=[{rank:1,owner,deep_scanned:true,funding:{source,sol:'1.25'}}];
