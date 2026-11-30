@@ -13,7 +13,9 @@ from .archived_wallet_facts import read_archived_classification
 from .wallet_activity import connect
 from .wallet_activity_paging import _source
 from ..meme.market_parity import number
-from ..signals.buy_admission import admit_buy, effective_qualification, exact_mint, needs_archive_replay
+from ..signals.buy_admission import (
+    _units, admit_buy, effective_qualification, exact_mint, needs_archive_replay, signed_swap_evidence,
+)
 from ..signals.classifier import USDT
 from ..signals.historical_usd_tick import observe_usd_tick
 from ..signals.person_scope import PersonWalletScope
@@ -23,6 +25,8 @@ from ..signals.reconciliation import _unique_pairs
 
 _TRADE_IDENTITY = ("wallet", "signature", "slot", "block_time", "raw_hash", "mint")
 _QUOTE_ASSET = {"SOL": "SOL", "USDC": USDC, "USDT": USDT}
+_QUOTE_SYMBOL = {asset: symbol for symbol, asset in _QUOTE_ASSET.items()}
+_SELL_SIDES = {"SELL", "EXIT", "SELL_POSITION_UNRESOLVED"}
 _MAX_USD_EVIDENCE_BYTES = 4 * 1024 * 1024
 
 
@@ -188,14 +192,65 @@ def _decode(cursor, binding):
         raise ValueError("INVALID_OR_STALE_CURSOR") from None
 
 
+def _sale_fact(event, assets, *, mint, wallet, signature, slot, block_time, raw_hash):
+    if not signed_swap_evidence(event, wallet=wallet, signature=signature, slot=slot,
+                                block_time=block_time, raw_hash=raw_hash):
+        return None
+    trade = event.get("trade")
+    if (not isinstance(trade, dict) or event.get("trade_legs") is not None
+            or trade.get("mint") != mint or trade.get("direction") != "SELL"
+            or (quantity := _units(trade.get("token_amount_raw"), trade.get("token_decimals"))) is None):
+        return None
+    raw, decimals = trade.get("quote_amount_raw"), trade.get("quote_decimals")
+    asset = trade.get("quote_asset")
+    currency = _QUOTE_SYMBOL.get(asset) if isinstance(asset, str) else None
+    received = None
+    if (currency and not trade.get("quote_normalization") and isinstance(raw, str)
+            and trade.get("quote_legs") == [{"asset": asset, "raw_delta": raw, "decimals": decimals}]
+            and trade.get("route_intermediate_evidence_status") == "NO_INTERMEDIATE_TRANSFER_OBSERVED"
+            and trade.get("route_amount_semantics") == "DIRECT_OR_SINGLE_TARGET_QUOTE"):
+        received = _units(raw, decimals)
+    return {"mint": mint, "name": assets[mint].name, "signature": signature, "slot": slot,
+            "at": block_time, "quantity": quantity, "received": received,
+            "currency": currency if received else None, "direction": "SELL"}
+
+
+def _trade_fact(event, assets, identity, row, archive_root, legacy_archive_root, *, timeline, allow_replay):
+    is_sale = row["side"] in _SELL_SIDES
+    if is_sale:
+        item = _sale_fact(event, assets, **identity)
+    else:
+        item = admit_buy(event, assets, **identity, allow_unpriced=True, leg_index=row["leg_index"])
+    missing = item is None or (is_sale and item["received"] is None)
+    if missing and allow_replay and archive_root is not None and needs_archive_replay(
+            event, identity, direction="SELL" if is_sale else "BUY"):
+        replay = read_archived_classification(
+            archive_root, {"sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
+                           "at": row["block_time"], "raw_sha256": row["raw_hash"]},
+            legacy_archive_root=legacy_archive_root,
+        )
+        if is_sale:
+            item = _sale_fact(replay, assets, **identity) or item
+        else:
+            # A legacy indexed single-trade record has no proven split-leg identity.
+            item = admit_buy(replay, assets, **identity, allow_unpriced=True)
+    if timeline and item is not None and not is_sale:
+        item["direction"] = "BUY"
+        if row["side"] == "REENTRY":
+            item["reentry"] = True
+    return item
+
+
 def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=None,
               archive_root=None, legacy_archive_root=None, usd_evidence_path=None,
-              category_evidence_path=None, person_scope=None, usd_source=None, refresh_usd=False):
+              category_evidence_path=None, person_scope=None, usd_source=None, refresh_usd=False, timeline=False):
     # The normal Dashboard does not pass a person scope. This internal seam
     # accepts a trusted local partition, not a recipient or arbitrary HTTP input.
     if person_scope is not None and not isinstance(person_scope, PersonWalletScope):
         raise ValueError("INVALID_PERSON_WALLET_SCOPE")
     if days not in ("1", "7", "30", "all") or (mint is not None and not exact_mint(mint)):
+        raise ValueError("INVALID_BUY_QUERY")
+    if timeline and (mint is None or days != "all" or refresh_usd):
         raise ValueError("INVALID_BUY_QUERY")
     observations, captures, evidence_sha = _read_usd_evidence(usd_evidence_path)
     source = _source(database)
@@ -208,6 +263,8 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         except FileNotFoundError:
             return {"status": "QUALIFICATION_UNAVAILABLE", "rows": [], "next_cursor": None}
         inputs = (source, days, mint, sorted(assets.items()), archive_root, legacy_archive_root, evidence_sha)
+        if timeline:
+            inputs += ("single-mint-timeline",)
         if person_scope is not None:
             inputs += (("staged-person", person_scope.person_id, person_scope.wallets),)
         binding = hashlib.sha256(repr(inputs).encode()).hexdigest()
@@ -217,7 +274,8 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         else:
             where = ["s.person_id=?", "s.wallet IN (SELECT value FROM json_each(?))"]
             params = [person_scope.person_id, json.dumps(person_scope.wallets)]
-        where.append("t.side IN ('BUY','ADD','REENTRY')")
+        where.append("t.side IN ('BUY','ADD','REENTRY','SELL','EXIT','SELL_POSITION_UNRESOLVED')" if timeline
+                     else "t.side IN ('BUY','ADD','REENTRY')")
         if cursor is not None:
             cutoff, rowmax, at, rowid = _decode(cursor, binding)
             if cutoff > as_of:
@@ -239,7 +297,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         where.append("t.mint IN (SELECT value FROM json_each(?))")
         params.append(json.dumps([m for m, a in assets.items() if a.status == "VERIFIED_MEME"]))
         records = db.execute(
-            "SELECT t.rowid AS trade_id,t.mint,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body, "
+            "SELECT t.rowid AS trade_id,t.mint,t.side,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body, "
             "CASE WHEN json_valid(t.body) THEN json_extract(t.body,'$.leg_index') END AS leg_index "
             + joined + " AND ".join(where) + " ORDER BY s.block_time DESC,t.rowid DESC", params)
         items, next_cursor = [], None
@@ -251,32 +309,28 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             if person_scope is not None and (not isinstance(event, dict) or event.get("person_id") != person_scope.person_id):
                 continue
             identity = {key: row[key] for key in _TRADE_IDENTITY}
-            item = admit_buy(event, assets, **identity, allow_unpriced=True, leg_index=row['leg_index'])
-            if (item is None and archive_root is not None
-                    and (person_scope is None or person_scope.person_id == "frank")
-                    and needs_archive_replay(event, identity)):
-                replay = read_archived_classification(
-                    archive_root, {"sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
-                                   "at": row["block_time"], "raw_sha256": row["raw_hash"]},
-                    legacy_archive_root=legacy_archive_root,
-                )
-                item = admit_buy(replay, assets, **identity, allow_unpriced=True)
+            item = _trade_fact(
+                event, assets, identity, row, archive_root, legacy_archive_root, timeline=timeline,
+                allow_replay=(person_scope is None or person_scope.person_id == "frank"),
+            )
             if not item:
                 continue
             if len(items) == 30:
                 next_cursor = _encode([1, binding, cutoff, rowmax, last["block_time"], last["trade_id"]])
                 break
-            if usd_source is not None:
+            if usd_source is not None and not timeline:
                 # The same signature and Mint can yield multiple rows across wallets.
                 # Bind refreshes to the ledger row without publishing its wallet.
                 key = (source, row["trade_id"], tuple(identity[field] for field in _TRADE_IDENTITY))
                 item["usd_row_key"] = hashlib.sha256(repr(key).encode()).hexdigest()
             items.append((item, identity))
             last = row
+    buys = [(item, identity) for item, identity in items if item.get("direction") != "SELL"]
     pending = usd_source is not None and _add_usd_supplements(
-        usd_source, items, observations, captures, refresh=refresh_usd,
+        usd_source, buys, observations, captures, refresh=refresh_usd,
     )
-    rows = [{**item, **_buy_usd(item, identity, observations, captures)} for item, identity in items]
+    rows = [item if item.get("direction") == "SELL" else
+            {**item, **_buy_usd(item, identity, observations, captures)} for item, identity in items]
     result = {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor}
     if pending:
         result["usd_pending"] = True

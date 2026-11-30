@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from .cluster import RPCJobBudgetExceeded
 from .holder_ranks import valid_pubkey
 from .public_html import canonical_url,read_public_html,read_public_json,MAX_HTML_BYTES
+from .token_avatar import token_image_url
 
 
 def clip(value,words,chars):return ' '.join(str(value or '').split()[:words])[:chars]
@@ -355,6 +356,17 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
     creator_post=None
     page_links=market.get('narrative_post_links') if isinstance(market,dict) else None
     if isinstance(meta,dict):
+        image = meta.get('image')
+        # Reuse the URI already bound to this Mint and the existing image
+        # gateways. Never probe additional gateways to find a decorative icon.
+        if not token_image_url(image):
+            gateway_host = urlsplit(meta_read['url']).hostname
+            allowed = [url for url in ipfs_candidates(image) if token_image_url(url)]
+            if gateway_host:
+                allowed.sort(key=lambda url: urlsplit(url).hostname != gateway_host)
+            image = next(iter(allowed), None)
+        if image:
+            out['token_avatar'] = {'mint': mint, 'url': image, 'source': 'CHAIN_METADATA_URI'}
         links={}
         for key in ('twitter','website','telegram','createdOn'):
             if key not in meta:continue

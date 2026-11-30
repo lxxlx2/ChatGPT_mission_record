@@ -52,7 +52,9 @@ function makeHarness(results = [], saved = null, opts = {}) {
     renderClusterReport:(row)=>rendered.push(row),
     // Optional sidecar rendering is exercised by the complete-app render suite.
     loadClusterNarrativeSupplement:async()=>{},
-    loadClusterSeries:async()=>{},
+    caDisplayIdentity:()=>({name:'测试代币'}),
+    closeClusterPopover() {},
+    prepareClusterTrades() {},
     clusterProgressDetail:()=> '已查询信息',
     clusterErrorMessage:x=>String(x),
     loadLatestCluster:async()=>true,

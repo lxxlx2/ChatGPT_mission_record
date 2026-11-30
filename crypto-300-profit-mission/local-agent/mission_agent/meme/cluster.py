@@ -27,6 +27,7 @@ from .history_classification import resolve_history_classification, resolution_r
 from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
+from .token_avatar import report_token_avatar
 from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
     canonical_token_account, bind_seeded_ata_transaction,
@@ -1940,7 +1941,8 @@ class WalletClusterAnalyzer:
             except Exception:
                 narrative={"version":1,"status":"UNAVAILABLE","reason":"NARRATIVE_SOURCE_UNAVAILABLE",
                            "official_recognition":"UNVERIFIED","evidence":[]}
-            self._progress("NARRATIVE_READY",narrative=narrative)
+            self._progress("NARRATIVE_READY",narrative=narrative,
+                           token_avatar=report_token_avatar(self.mint,token_profile,market,narrative))
         else:
             narrative=self.narrative_snapshot(market)
             self._progress("BASE_READY",token_profile=token_profile,market=market)
@@ -2515,7 +2517,9 @@ class WalletClusterAnalyzer:
             for key in metrics:
                 if key.endswith("_PCT"):metrics[key]="UNRESOLVED"
             for group in relation_groups+control_groups+execution_groups:group["supply_pct"]="UNRESOLVED"
+        avatar = report_token_avatar(self.mint, token_profile, market, narrative)
         report = {
+            **({"token_avatar":avatar} if avatar else {}),
             "schema_version":2,"mint":self.mint,"source":"SOLANA_FINALIZED_JSON_RPC",
             "rpc_endpoint":safe_rpc_label(getattr(self.rpc,"endpoint","UNKNOWN")),"rpc_endpoints":endpoints,
             "observed_at":time.time(),"supply_raw":str(supply),"decimals":decimals,

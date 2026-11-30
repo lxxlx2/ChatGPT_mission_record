@@ -296,3 +296,103 @@ def test_market_refresh_http_parameter_is_explicit_and_disallowed_for_historical
         assert calls == [((MINT, POOL, PEER, "5m"), {"refresh": True})]
     finally:
         jobs.shutdown()
+
+
+def test_explicit_trade_read_uses_only_trades_endpoint_and_preserves_full_provider_page():
+    calls = []
+
+    def source(req, timeout):
+        calls.append(urlsplit(req.full_url))
+        return io.BytesIO(json.dumps({"data": [
+            event(index, change={"volume_in_usd": "1000.002333"} if index == 0 else
+                  {"volume_in_usd": "-5"} if index == 1 else None)
+            for index in range(300)
+        ]}).encode())
+
+    series = CAMarketSeries(open_url=source, clock=lambda: AS_OF, monotonic=lambda: 0)
+    result = series.read_trades(MINT, POOL, PEER)
+    assert "chart" not in result and "period" not in result
+    assert len(calls) == 1 and calls[0].path.endswith(f"/pools/{POOL}/trades")
+    assert parse_qs(calls[0].query) == {"token": [MINT]}
+    trades = result["trades"]
+    assert trades["status"] == "OK" and len(trades["rows"]) == 300
+    amount_by_id = {row["id"]: row["usd_amount"] for row in trades["rows"]}
+    assert amount_by_id["solana_event_0"] == "1000.002333"
+    assert amount_by_id["solana_event_1"] is None
+    assert amount_by_id["solana_event_2"] is None
+    assert trades["coverage"]["has_more"] is True
+    assert series.read_trades(MINT, POOL, PEER)["trades"]["cache"] == "FRESH"
+    assert len(calls) == 1
+
+
+def test_trade_route_rejects_legacy_period_and_unbound_or_cross_origin_requests(tmp_path):
+    jobs = ClusterJobManager(tmp_path)
+    called = []
+    jobs.ca_market_series = SimpleNamespace(
+        read_trades=lambda *args, **kwargs: called.append((args, kwargs)) or {"pool": args[1]})
+    report = {"mint": MINT, "ca_job_id": JOB, "query_scope": "overview",
+              "token_profile": PROFILE, "market": MARKET}
+    jobs.latest = lambda *args, **kwargs: report
+    handler = Handler.__new__(Handler)
+    handler._allowed_host = lambda: True
+    handler._research_origin = lambda: False
+    handler._json = lambda body, status=200: (body, status)
+    handler.state = SimpleNamespace(cluster_jobs=jobs)
+    path = f"/api/cluster-market-trades?job_id={JOB}&mint={MINT}&pool={POOL}"
+    handler.path = path
+    assert handler.do_GET()[1] == 403
+    handler._research_origin = lambda: True
+    assert handler.do_GET() == ({"job_id": JOB, "pool": POOL}, 200)
+    handler.path = path + "&refresh=1"
+    assert handler.do_GET()[1] == 200
+    assert called == [((MINT, POOL, PEER), {"refresh": False}),
+                      ((MINT, POOL, PEER), {"refresh": True})]
+    for extra in ("&period=5m", "&before=8", "&refresh=false", "&pool=" + OTHER):
+        handler.path = path + extra
+        assert handler.do_GET()[1] == 400
+    handler.path = path.replace(POOL, OTHER)
+    assert handler.do_GET()[1] == 404
+    handler.path = path
+    report["query_scope"] = "wallet"
+    assert handler.do_GET()[1] == 404
+    assert len(called) == 2
+
+
+def test_token_avatar_is_bound_to_verified_mint_and_source_without_extra_reads():
+    from mission_agent.meme.market import DexScreenerMarketClient
+    from mission_agent.meme.narrative import collect_origin
+    from mission_agent.meme.token_avatar import report_token_avatar, token_image_url
+
+    def pair(base, quote, liquidity, url):
+        return {"chainId": "solana", "baseToken": {"address": base}, "quoteToken": {"address": quote},
+                "liquidity": {"usd": liquidity}, "pairAddress": POOL, "info": {"imageUrl": url}}
+
+    foreign = "https://cdn.dexscreener.com/cms/images/theOtherToken"
+    image = "https://cdn.dexscreener.com/cms/images/targetToken?width=96&height=96"
+    client = DexScreenerMarketClient()
+    other_pair = pair(PEER, MINT, 10000, foreign)
+    own_pair = pair(MINT, PEER, 200, image)
+    reverse = client._snapshot_from_payload(MINT, [other_pair], AS_OF, None)
+    market = client._snapshot_from_payload(MINT, [other_pair, own_pair], AS_OF, None)
+    assert "token_avatar" not in reverse
+    assert report_token_avatar(MINT, PROFILE, market) == {
+        "mint": MINT, "url": image, "source": "DEXSCREENER_API"}
+    assert report_token_avatar(OTHER, PROFILE, market) is None
+    assert report_token_avatar(MINT, {}, market) is None
+
+    calls = []
+    cid = "bafkreiae3diu6wznn2vmmojusoq4iam6fdfrql4lswueqbzefocm5qhkmy"
+
+    def already_fetched_source(url):
+        calls.append(url)
+        return {"status": "OK", "json": {"image": f"ipfs://{cid}/token.png"}, "response_sha256": "a"*64}
+
+    metadata = {"status": "VERIFIED_CHAIN_STATE", "mint": MINT, "uri": f"ipfs://{cid}/metadata.json"}
+    origin = collect_origin(MINT, metadata, reverse, fetch_json=already_fetched_source)
+    assert len(calls) == 1 and calls[0].endswith("/metadata.json")
+    assert report_token_avatar(MINT, PROFILE, reverse, {"origin": origin}) == {
+        "mint": MINT, "url": f"https://{cid}.ipfs.4everland.io/token.png", "source": "CHAIN_METADATA_URI"}
+    for invalid in (None, "javascript:alert(1)", "https://127.0.0.1/avatar", "https://private.example/avatar",
+                    "http://cdn.dexscreener.com/cms/images/targetToken",
+                    "https://cdn.dexscreener.com@other.example/cms/images/targetToken"):
+        assert token_image_url(invalid) is None

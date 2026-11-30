@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 import uuid
 
 from .provider_pacing import http_retry_after
+from .token_avatar import token_image_url
 
 BASE="https://api.dexscreener.com"
 LOCAL_MARKET_PACING = "DEXSCREENER_LOCAL_RATE_LIMIT"
@@ -163,11 +164,18 @@ class DexScreenerMarketClient:
         pairs.sort(key=liquidity,reverse=True)
         main=pairs[0]
         base=main.get("baseToken") or {};quote=main.get("quoteToken") or {}
-        info=main.get("info") or {}
+        info=main["info"] if isinstance(main.get("info"),dict) else {}
         known_liquidity=[_num((x.get("liquidity") or {}).get("usd")) for x in pairs]
         valid_liquidity=[Decimal(x) for x in known_liquidity if x is not None and Decimal(x)>=0]
         total_liquidity=sum(valid_liquidity,Decimal(0)) if len(valid_liquidity)==len(pairs) else None
+        # Pair info describes the base token. Quote-side pairs are excluded
+        # before selecting the image, even when their liquidity is higher.
+        images = (token_image_url(pair["info"].get("imageUrl")) for pair in pairs
+                  if isinstance(pair.get("info"), dict))
+        image_url = next((url for url in images if url is not None), None)
+        avatar = {"token_avatar": {"mint": mint, "url": image_url, "source": "DEXSCREENER_API"}} if image_url else {}
         return {
+            **avatar,
             "status":"OK",
             "source":"DEXSCREENER_API",
             "chain":"solana",

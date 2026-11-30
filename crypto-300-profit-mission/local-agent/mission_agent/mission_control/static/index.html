@@ -34,6 +34,7 @@
             <input id="frank-buy-mint" type="search" autocomplete="off" spellcheck="false" placeholder="输入完整地址">
           </div>
           <button type="submit" class="primary-btn">筛选</button>
+          <button type="button" id="frank-buy-open-watch" class="link-btn">收藏与备注</button>
         </form>
         <p id="frank-buy-status" class="buy-status" role="status"></p>
         <table id="frank-buy-table" class="buy-table" aria-label="买入记录" role="table" hidden>
@@ -47,6 +48,46 @@
         </table>
         <button id="frank-buy-more" type="button" class="link-btn" hidden>加载更早买入</button>
       </div>
+      <dialog id="frank-buy-detail" class="buy-detail" aria-labelledby="frank-buy-detail-title">
+        <header class="buy-detail-heading">
+          <h2 id="frank-buy-detail-title"></h2>
+          <button type="button" id="frank-buy-detail-close" class="link-btn" autofocus>关闭</button>
+        </header>
+        <section id="frank-buy-detail-trades">
+          <p id="frank-buy-detail-status" class="buy-status" role="status" hidden></p>
+          <table id="frank-buy-detail-table" class="buy-detail-table" aria-label="同币买卖" hidden>
+            <thead><tr><th scope="col">时间</th><th scope="col">动作</th><th scope="col">原币收付</th><th scope="col">原交易</th></tr></thead>
+            <tbody id="frank-buy-detail-rows"></tbody>
+          </table>
+          <button type="button" id="frank-buy-detail-more" class="link-btn" hidden>加载更早同币记录</button>
+        </section>
+        <section id="frank-buy-watch-panel" class="buy-detail-watch" aria-label="收藏与备注">
+          <h3 id="frank-buy-watch-heading">收藏与备注</h3>
+          <input type="hidden" id="frank-buy-watch-meta-mint">
+          <div id="frank-buy-watch-meta-fields" class="buy-watch-fields" hidden>
+            <p id="frank-buy-watch-meta-selected" class="buy-watch-mint"></p>
+            <label><input type="checkbox" id="frank-buy-watch-meta-pinned" disabled> 收藏</label>
+            <label for="frank-buy-watch-meta-override">观察</label>
+            <select id="frank-buy-watch-meta-override" disabled>
+              <option value="DEFAULT">默认</option>
+              <option value="FOLLOW">关注</option>
+              <option value="HIDE">隐藏</option>
+            </select>
+            <label for="frank-buy-watch-meta-note">备注</label>
+            <textarea id="frank-buy-watch-meta-note" rows="3" maxlength="4000" disabled></textarea>
+            <button type="button" id="frank-buy-watch-meta-save" class="primary-btn" disabled>保存</button>
+            <button type="button" id="frank-buy-watch-meta-load" class="link-btn" hidden>重新读取</button>
+          </div>
+          <div id="frank-buy-watch-meta-list" hidden>
+            <table class="buy-detail-table" aria-label="已保存的收藏与备注" id="frank-buy-watch-meta-table" hidden>
+              <thead><tr><th scope="col">代币 CA</th><th scope="col">收藏</th><th scope="col">备注</th><th scope="col">观察</th><th scope="col">操作</th></tr></thead>
+              <tbody id="frank-buy-watch-meta-rows"></tbody>
+            </table>
+            <button type="button" id="frank-buy-watch-meta-next" class="link-btn" disabled hidden>加载更多收藏与备注</button>
+          </div>
+          <p id="frank-buy-watch-meta-status" class="buy-status" role="status" hidden></p>
+        </section>
+      </dialog>
     </section>
 
     <div id="signals-view" class="view-pane">
@@ -411,16 +452,14 @@
             <button id="cluster-submit" class="primary-btn" type="submit">开始查询</button>
           </div>
         </form>
-        <details class="workspace-history">
+        <details class="cluster-popover workspace-history">
           <summary>历史报告</summary>
-          <div class="workspace-controls">
-            <button type="button" class="link-btn" id="cluster-read-cached">打开此 CA 的历史报告</button>
-            <div class="workspace-field">
-              <label for="cluster-reports">最近报告</label>
-              <select id="cluster-reports"><option value="">暂无历史报告</option></select>
+          <div class="cluster-popover-content">
+            <div id="cluster-reports"></div>
+            <div class="cluster-history-actions">
+              <button type="button" class="link-btn" id="cluster-read-cached">查看此 CA 的历史</button>
+              <button type="button" class="link-btn" id="cluster-clear-reports">清除列表</button>
             </div>
-            <button type="button" class="link-btn" id="cluster-read-report" disabled>打开报告</button>
-            <button type="button" class="link-btn" id="cluster-clear-reports">清除列表</button>
           </div>
         </details>
       </section>
@@ -436,64 +475,48 @@
 
       <section id="cluster-result" class="cluster-result" hidden>
         <div class="cluster-summary" id="cluster-summary"></div>
-        <div class="ca-desk">
-          <section class="panel" id="cluster-series-panel" hidden>
-            <div class="series-toolbar">
-              <h2>价格走势</h2>
-              <div class="workspace-controls market-controls">
-                <div class="workspace-field market-pool"><label for="cluster-series-pool">交易池</label><select id="cluster-series-pool"></select></div>
-                <div class="workspace-field"><label for="cluster-series-period">周期</label>
-                  <select id="cluster-series-period"><option value="5m">5 分钟</option><option value="1h">1 小时</option><option value="1d">1 天</option></select>
-                </div>
-                <button type="button" class="link-btn" id="cluster-series-load">刷新行情</button>
-              </div>
-            </div>
-            <p id="cluster-series-status" role="status"></p>
-            <div id="cluster-series-chart"></div>
-            <div class="frank-watch-controls" id="cluster-series-pagination" hidden>
-              <button type="button" class="link-btn" id="cluster-series-newer" disabled>较新 K 线</button>
-              <button type="button" class="link-btn" id="cluster-series-older" disabled>更早 K 线</button>
-            </div>
-            <details class="cluster-detail-fold ca-market-trades" open>
-              <summary>近期成交</summary>
-              <div class="workspace-controls trade-controls">
-                <div class="workspace-field">
-                  <label for="cluster-series-side">方向</label>
-                  <select id="cluster-series-side"><option value="ALL">全部</option><option value="BUY">买入</option><option value="SELL">卖出</option></select>
-                </div>
-                <div class="workspace-field trade-address">
-                  <label for="cluster-series-wallet">发起地址</label>
-                  <input id="cluster-series-wallet" type="search" placeholder="输入完整地址">
-                </div>
-              </div>
-              <div id="cluster-series-trades"></div>
-              <div id="cluster-series-actors"></div>
+        <aside class="ca-notes" aria-label="叙事与风险">
+          <section class="panel cluster-overview-panel">
+            <div class="panel-title"><h2>叙事</h2></div>
+            <div class="cluster-story" id="cluster-story"></div>
+            <details class="cluster-popover ca-source-popover">
+              <summary>相关来源</summary>
+              <div id="cluster-narrative" class="cluster-popover-content cluster-narrative"></div>
             </details>
           </section>
-          <aside class="ca-notes" aria-label="叙事与风险">
-            <section class="panel cluster-overview-panel">
-              <div class="panel-title"><h2>叙事</h2></div>
-              <div class="cluster-story" id="cluster-story"></div>
-              <details class="cluster-detail-fold">
-                <summary>相关来源</summary>
-                <div id="cluster-narrative" class="cluster-narrative"></div>
-              </details>
-            </section>
-            <section class="panel">
-              <div class="panel-title"><h2>筹码与风险</h2></div>
-              <div id="cluster-quick-check"></div>
-              <details id="cluster-launch-buyers-details" class="cluster-detail-fold" hidden>
-                <summary>开盘买家</summary>
-                <div class="holder-table-wrap">
-                  <table class="holder-table">
-                    <thead><tr><th>顺序</th><th>交易地址</th><th>开盘买入</th><th>当前余额</th><th>余额变化</th><th>首笔证据</th></tr></thead>
-                    <tbody id="cluster-launch-buyers"></tbody>
-                  </table>
-                </div>
-              </details>
-            </section>
-          </aside>
-        </div>
+          <section class="panel">
+            <div class="panel-title"><h2>筹码与风险</h2></div>
+            <div id="cluster-quick-check"></div>
+            <details id="cluster-launch-buyers-details" class="cluster-detail-fold" hidden>
+              <summary>开盘买家</summary>
+              <div class="holder-table-wrap">
+                <table class="holder-table">
+                  <thead><tr><th>顺序</th><th>交易地址</th><th>开盘买入</th><th>当前余额</th><th>余额变化</th><th>首笔证据</th></tr></thead>
+                  <tbody id="cluster-launch-buyers"></tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        </aside>
+        <details id="cluster-series-panel" class="panel cluster-detail-fold ca-market-trades" hidden>
+          <summary>近期成交</summary>
+          <div class="workspace-controls trade-controls">
+            <div class="workspace-field market-pool">
+              <label for="cluster-series-pool">交易池</label><select id="cluster-series-pool"></select>
+            </div>
+            <div class="workspace-field">
+              <label for="cluster-series-side">方向</label>
+              <select id="cluster-series-side"><option value="ALL">全部</option><option value="BUY">买入</option><option value="SELL">卖出</option></select>
+            </div>
+            <div class="workspace-field trade-address">
+              <label for="cluster-series-wallet">发起地址</label>
+              <input id="cluster-series-wallet" type="search" placeholder="输入完整地址">
+            </div>
+            <button type="button" class="link-btn" id="cluster-series-load">刷新成交</button>
+          </div>
+          <p id="cluster-series-status" role="status"></p>
+          <div id="cluster-series-trades"></div>
+        </details>
         <div id="cluster-full-query-controls" class="cluster-detail-actions" hidden>
           <button type="button" class="link-btn" id="cluster-full-query">完整尽调</button>
         </div>
@@ -557,7 +580,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/static/app.js?v=meme-workspace-v2"></script>
   <script src="/static/frank_research.js?v=source-contract-v1"></script>
-  <script src="/static/frank_watch_metadata.js?v=watch-metadata-v1"></script>
+  <script src="/static/frank_watch_metadata.js?v=watch-metadata-v2"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>
   <script src="/static/frank_history_coverage.js?v=1"></script>
   <script src="/static/frank_wallet_cost.js?v=1"></script>

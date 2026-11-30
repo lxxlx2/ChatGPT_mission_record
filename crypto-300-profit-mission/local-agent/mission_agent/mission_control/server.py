@@ -37,6 +37,7 @@ from .wallet_watch import from_sqlite as read_frank_watchlist, annotate_known_at
 from .wallet_inventory import InventoryEvidenceError, reconcile_watchlist
 from .wallet_d2_ingress import D2IngressError, query_d2
 from ..meme.ca_market_series import CAMarketSeries, PERIODS, report_pool
+from ..meme.token_avatar import TOKEN_AVATAR_IMAGE_POLICY, report_token_avatar
 from ..signals.buy_admission import qualification_path
 from .frank_buys import read_buys
 from .wallet_activity import activity as read_signed_activity
@@ -202,7 +203,7 @@ class ClusterJobManager:
         primary_id = hashlib.sha256(self.rpc_endpoint.encode()).hexdigest()
         self.cache_path = self.control_root / f"wallet-cluster-primary-{primary_id}.sqlite"
         self.market_client=DexScreenerMarketClient()
-        # Charts and CA report market reads share the same provider allowance.
+        # CA trade history and report market reads share the same provider allowance.
         gecko_budget = GeckoTerminalRequestBudget()
         self.ca_market_series=CAMarketSeries(request_budget=gecko_budget)
         self.independent_market_client=GeckoTerminalMarketClient(request_budget=gecko_budget)
@@ -440,6 +441,7 @@ class ClusterJobManager:
                             and reverse.get("pool_address")==pair_address)))
                     job["preview"]={
                         "market_bound":market_bound,
+                        "token_avatar":report_token_avatar(job["mint"],profile,market),
                         "stage":"BASE_READY", "observed_at":time.time(),
                         "name":market.get("name") if market.get("mint")==job["mint"] else None, "symbol":market.get("symbol") if market.get("mint")==job["mint"] else None,
                         "market_status":market.get("status"),
@@ -462,7 +464,7 @@ class ClusterJobManager:
                     }
                 elif isinstance(job.get("preview"), dict):
                     preview_fields = {
-                        "NARRATIVE_READY": ("narrative",),
+                        "NARRATIVE_READY": ("narrative","token_avatar"),
                         "HOLDERS_READY": ("raw_top10_resolved_pct", "top_accounts_resolved", "adjusted_top10_pct", "holder_count"),
                         "LAUNCH_FLOW_READY": ("launch_flow", "quick_check"),
                     }
@@ -938,17 +940,29 @@ class ClusterJobManager:
             **_ca_query_fields(report),
         }
 
+    def _market_pool_peer(self, mint, job_id, pool):
+        report = self.latest(mint, job_id=job_id)
+        if (not report or report.get("ca_job_id") != job_id or report.get("mint") != mint
+                or report.get("query_scope") not in {"overview","full"}):
+            return None
+        return report_pool(mint,report.get("token_profile") or {},report.get("market") or {},pool)
+
+    def market_trades(self, mint, job_id, pool, refresh=None):
+        if not self._valid_job_id(job_id) or refresh not in (None, "1"):
+            raise ValueError("INVALID_CA_MARKET_QUERY")
+        peer = self._market_pool_peer(mint,job_id,pool)
+        if not peer:
+            return None
+        return {"job_id":job_id,**self.ca_market_series.read_trades(mint,pool,peer,refresh=refresh=="1")}
+
     def market_series(self, mint, job_id, pool, period, before=None, refresh=None):
         if period not in PERIODS or not self._valid_job_id(job_id):
             raise ValueError("INVALID_CA_MARKET_QUERY")
         if (refresh is not None and (refresh != "1" or before is not None)
                 or before is not None and not re.fullmatch(r"[1-9][0-9]{0,9}", before)):
             raise ValueError("INVALID_CA_MARKET_QUERY")
-        report = self.latest(mint, job_id=job_id)
-        if not report or report.get("ca_job_id") != job_id or report.get("mint") != mint:
-            return None
-        peer=report_pool(mint,report.get("token_profile") or {},report.get("market") or {},pool)
-        if not peer or report.get("query_scope") not in {"overview","full"}:
+        peer = self._market_pool_peer(mint,job_id,pool)
+        if not peer:
             return None
         paging={"before":int(before)} if before is not None else {}
         if refresh == "1":
@@ -1722,6 +1736,8 @@ class Handler(BaseHTTPRequestHandler):
         data = path.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+        if path == self.static_root / "index.html":
+            self.send_header("Content-Security-Policy", TOKEN_AVATAR_IMAGE_POLICY)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -1731,23 +1747,29 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed_host():
             return self.send_error(421, "loopback Host required")
         path = urlparse(self.path).path
-        if path == "/api/frank-buys":
+        if path in {"/api/frank-buys", "/api/frank-buy-timeline"}:
             if not self._research_origin():
                 return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
             try:
+                timeline = path == "/api/frank-buy-timeline"
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=3)
-                if set(query) - {"days", "mint", "cursor"} or any(len(v) != 1 for v in query.values()):
-                    return self._json({"error": "INVALID_BUY_QUERY"}, 400)
+                allowed = {"mint", "cursor"} if timeline else {"days", "mint", "cursor"}
+                if set(query) - allowed or any(len(value) != 1 for value in query.values()):
+                    raise ValueError("INVALID_BUY_QUERY")
+                query = {key: values[0] for key, values in query.items()}
+                if timeline:
+                    if "mint" not in query:
+                        raise ValueError("INVALID_BUY_QUERY")
+                    result = self.state.frank_buys(days="all", timeline=True, **query)
+                    return self._json({**result, "mint": query["mint"]})
                 refresh_usd = self.headers.get("X-Frank-USD-Refresh") == "1"
-                return self._json(self.state.frank_buys(refresh_usd=refresh_usd, **{k: v[0] for k, v in query.items()}))
+                return self._json(self.state.frank_buys(refresh_usd=refresh_usd, **query))
             except ValueError as exc:
                 if str(exc) in {"INVALID_BUY_QUERY", "INVALID_OR_STALE_CURSOR"}:
                     return self._json({"error": str(exc)}, 400)
                 return self._json({"error": "LOCAL_BUY_SOURCE_UNAVAILABLE"}, 503)
             except (OSError, RecursionError, sqlite3.Error):
                 return self._json({"error": "LOCAL_BUY_SOURCE_UNAVAILABLE"}, 503)
-        if path == "/api/frank-notification-audit":
-            return self._notification_audit_get()
         if path in {"/api/frank-watch-metadata", "/api/frank-watch-metadata-events"}:
             return self._watch_get(path)
         if path in {"/api/frank-evidence-manifests", "/api/frank-evidence-activity"}:
@@ -1854,15 +1876,22 @@ class Handler(BaseHTTPRequestHandler):
             job_id = (query.get("job_id") or [""])[0]
             job = self.state.cluster_jobs.get(job_id)
             return self._json(job if job is not None else {"error":"CLUSTER_JOB_NOT_FOUND"}, 200 if job is not None else 404)
-        if path == "/api/cluster-market-series":
+        if path in {"/api/cluster-market-trades","/api/cluster-market-series"}:
             if not self._research_origin():
                 return self._json({"error":"SAME_ORIGIN_READ_REQUIRED"},403)
+            trade_only = path == "/api/cluster-market-trades"
+            required = {"job_id","mint","pool"}
+            optional = {"refresh"}
+            if not trade_only:
+                required.add("period")
+                optional.add("before")
             try:
-                qs=parse_qs(urlparse(self.path).query,keep_blank_values=True,max_num_fields=5)
-                required={"job_id","mint","pool","period"}
-                if not required<=set(qs)<=required|{"before","refresh"} or any(len(v)!=1 for v in qs.values()):
+                qs=parse_qs(urlparse(self.path).query,keep_blank_values=True,max_num_fields=len(required|optional))
+                if not required<=set(qs)<=required|optional or any(len(v)!=1 for v in qs.values()):
                     raise ValueError("INVALID_CA_MARKET_QUERY")
-                result=self.state.cluster_jobs.market_series(**{k:v[0] for k,v in qs.items()})
+                jobs = self.state.cluster_jobs
+                read = jobs.market_trades if trade_only else jobs.market_series
+                result=read(**{k:v[0] for k,v in qs.items()})
             except ValueError:
                 return self._json({"error":"INVALID_CA_MARKET_QUERY"},400)
             return self._json(result if result is not None else {"error":"CA_REPORT_POOL_NOT_FOUND"},200 if result is not None else 404)

@@ -280,6 +280,11 @@ test('full script DONE -> existing report GET -> pending cleared without phantom
 
 const secondJob='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const historyKey='mission-meme-cluster-reports-v1';
+function selectSavedReport(h,id=jobId) {
+  return h.element('cluster-reports').listeners.get('click')({
+    target:{closest:()=>({dataset:{clusterReport:id}})},
+  });
+}
 async function finish(h,id,name='REPORT') {
   h.element('cluster-mint').value=mint;
   h.setResponse(async url=>({ok:true,status:200,json:async()=>
@@ -305,11 +310,10 @@ test('completed A and B survive a new page; selecting A reads exact ID without P
   assert.equal(h.store.has('session:mission-meme-cluster-pending-v1'),false);
   const restored=harness({store:h.store});
   assert.match(restored.element('cluster-reports').innerHTML,new RegExp(jobId));
-  restored.element('cluster-reports').value=jobId;
   restored.setResponse(async url=>({ok:true,status:200,json:async()=>
     url.startsWith('/api/cluster-analysis?') ? {job_id:jobId,mint,status:'DONE'} :
       {...fixture,ca_job_id:jobId,market:{...fixture.market,name:'REPORT_A'}}}));
-  await restored.element('cluster-read-report').listeners.get('click')();
+  await selectSavedReport(restored);
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(restored.element('cluster-summary').innerHTML,/REPORT_A/);
   assert.ok(restored.requests.some(x=>x.url.includes('&job_id='+jobId)));
@@ -348,9 +352,9 @@ test('report shortcuts are bounded, validated and contain no report payload',asy
   for(let i=1;i<=12;i++) await finish(h,i.toString(16).padStart(32,'0'));
   const saved=JSON.parse(h.store.get('local:'+historyKey));
   assert.equal(saved.length,10);
-  assert.deepEqual(Object.keys(saved[0]).sort(),['id','mint','observed_at']);
+  assert.deepEqual(Object.keys(saved[0]).sort(),['id','mint','name','observed_at']);
   const bad=harness({store:new Map([['local:'+historyKey,JSON.stringify([{id:'<script>',mint,observed_at:1}])]])});
-  assert.equal(bad.element('cluster-read-report').disabled,true);
+  assert.equal(bad.element('cluster-clear-reports').disabled,true);
   assert.doesNotMatch(bad.element('cluster-reports').innerHTML,/<script>/);
 });
 
@@ -370,11 +374,10 @@ function deferred() {
 test('reading saved A preserves pending B and resume reads B with its own CA',async()=>{
   const h=harness();await finish(h,jobId,'REPORT_A');setPending(h);
   const pending=h.store.get(pendingKey);
-  h.element('cluster-reports').value=jobId;
   h.setResponse(async url=>({ok:true,status:200,json:async()=>
     url.startsWith('/api/cluster-analysis?') ? {job_id:jobId,mint,status:'DONE'} :
       {...fixture,ca_job_id:jobId,market:{...fixture.market,name:'REPORT_A'}}}));
-  await h.element('cluster-read-report').listeners.get('click')();
+  await selectSavedReport(h);
   assert.match(h.element('cluster-summary').innerHTML,/REPORT_A/);
   assert.equal(h.store.get(pendingKey),pending);
   assert.equal(h.element('cluster-recovery').hidden,false);
@@ -389,15 +392,14 @@ test('reading saved A preserves pending B and resume reads B with its own CA',as
 test('failed saved A lookup leaves pending B recoverable',async()=>{
   const h=harness();await finish(h,jobId);setPending(h);
   const pending=h.store.get(pendingKey);
-  h.element('cluster-reports').value=jobId;
   h.setResponse(async()=>({ok:false,status:404}));
-  await h.element('cluster-read-report').listeners.get('click')();
+  await selectSavedReport(h);
   assert.equal(h.store.get(pendingKey),pending);
   assert.equal(h.element('cluster-recovery').hidden,false);
   assert.equal(h.element('cluster-result').hidden,true);
 });
 
-for (const control of ['cluster-read-cached','cluster-read-report']) {
+for (const control of ['cluster-read-cached','cluster-reports']) {
   test(control+' during POST cannot discard its eventual acknowledged job',async()=>{
     const h=harness();await finish(h,jobId);
     const ack=deferred();
@@ -405,10 +407,9 @@ for (const control of ['cluster-read-cached','cluster-read-report']) {
       {ok:true,status:200,json:async()=>url.startsWith('/api/cluster-analysis?') ?
         {job_id:secondJob,mint:pendingMint,status:'RUNNING',query_scope:'overview'} : {...fixture,ca_job_id:jobId}});
     h.element('cluster-mint').value=pendingMint;h.element('cluster-preset').value='quick';
-    h.element('cluster-reports').value=jobId;
     const submitting=h.element('cluster-form').listeners.get('submit')({preventDefault(){}});
     const requestCount=h.requests.length;
-    await h.element(control).listeners.get('click')();
+    await (control==='cluster-reports' ? selectSavedReport(h) : h.element(control).listeners.get('click')());
     assert.equal(h.requests.length,requestCount,'no history GET while POST receipt is pending');
     ack.resolve({ok:true,status:202,json:async()=>({job_id:secondJob,mint:pendingMint,query_scope:'overview'})});
     await submitting;await new Promise(resolve=>setImmediate(resolve));
@@ -422,9 +423,8 @@ for (const wrong of [{ca_job_id:secondJob},{mint:pendingMint},{ca_job_id:undefin
   test('saved report rejects unverified server identity '+JSON.stringify(wrong),async()=>{
     const h=harness();await finish(h,jobId);setPending(h);
     const pending=h.store.get(pendingKey);
-    h.element('cluster-reports').value=jobId;
     h.setResponse(async()=>({ok:true,status:200,json:async()=>({...fixture,ca_job_id:jobId,...wrong})}));
-    await h.element('cluster-read-report').listeners.get('click')();
+    await selectSavedReport(h);
     assert.equal(h.element('cluster-result').hidden,true);
     assert.equal(h.store.get(pendingKey),pending);
     assert.match(h.element('cluster-status').innerHTML,/核对失败/);
@@ -433,11 +433,10 @@ for (const wrong of [{ca_job_id:secondJob},{mint:pendingMint},{ca_job_id:undefin
 
 test('late saved report cannot overwrite the resumed pending task',async()=>{
   const h=harness();await finish(h,jobId);setPending(h);
-  h.element('cluster-reports').value=jobId;
   const report=deferred();
   h.setResponse(async url=>url.startsWith('/api/cluster-latest?') ? report.promise :
     {ok:true,status:200,json:async()=>({job_id:secondJob,mint:pendingMint,status:'RUNNING'})});
-  const loading=h.element('cluster-read-report').listeners.get('click')();
+  const loading=selectSavedReport(h);
   h.element('cluster-resume-get').listeners.get('click')();
   await new Promise(resolve=>setImmediate(resolve));
   const status=h.element('cluster-status').innerHTML;
@@ -455,7 +454,8 @@ test('failed POST unlocks history controls without automatically resubmitting',a
   h.setResponse(async()=>{throw new TypeError('lost POST response');});
   await h.element('cluster-form').listeners.get('submit')({preventDefault(){}});
   assert.equal(h.element('cluster-read-cached').disabled,false);
-  assert.equal(h.element('cluster-read-report').disabled,false);
+  assert.match(h.element('cluster-reports').innerHTML,/data-cluster-report=/);
+  assert.doesNotMatch(h.element('cluster-reports').innerHTML,/ disabled/);
   assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
   assert.match(h.element('cluster-status').innerHTML,/未确认查询是否开始/);
 });
@@ -464,7 +464,7 @@ test('blocked localStorage reads do not prevent CA controls from initializing',(
   const h=harness({storageReadError:true});
   assert.equal(typeof h.element('cluster-form').listeners.get('submit'),'function');
   assert.equal(typeof h.element('cluster-read-cached').listeners.get('click'),'function');
-  assert.equal(h.element('cluster-read-report').disabled,true);
+  assert.equal(h.element('cluster-clear-reports').disabled,true);
 });
 
 test('a failed optional last-CA write cannot discard an acknowledged POST job',async()=>{
@@ -1432,8 +1432,7 @@ async function supplementHarness(record,action='latest',report=supplementReport(
   } else if(action==='history') await h.context.clusterLoadHistoricalCache();
   else {
     h.store.set('local:'+ 'mission-meme-cluster-reports-v1',JSON.stringify([{id:report.ca_job_id,mint:report.mint,observed_at:report.observed_at}]));
-    h.element('cluster-reports').value=report.ca_job_id;
-    await h.element('cluster-read-report').listeners.get('click')();
+    await selectSavedReport(h,report.ca_job_id);
   }
   await tick();
   return h;
@@ -1809,9 +1808,9 @@ test('funding evidence displays verified payment legs grouped by the selected wa
   };
   let html=render();
   assert.match(html,/本币买入资金/);
-  assert.match(html,/1\.23456789 SOL 钱包净支出/);
-  assert.match(html,/9007199\.254740993 WSOL 可核对支付/);
-  assert.match(html,/2\.500001 USDC 钱包净交换量/);
+  assert.match(html,/1\.23 SOL 钱包净支出/);
+  assert.match(html,/9007199\.25 WSOL 可核对支付/);
+  assert.match(html,/2\.5 USDC 钱包净交换量/);
   assert.match(html,/同一 slot 有多笔候选，首买顺序未核实/);
   assert.equal((html.match(/查看候选买入交易/g)||[]).length,2);
   for (const signature of [first,second]) assert.ok(html.includes('https://solscan.io/tx/'+signature));
@@ -1875,7 +1874,7 @@ test('Frank default buys opt in to historical USD evidence without loading marke
   }});
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(h.element('frank-buy-rows').innerHTML,/\$12\.35/);
-  assert.match(h.element('frank-buy-rows').innerHTML,/\$1\.2E-8/);
+  assert.match(h.element('frank-buy-rows').innerHTML,/\$0\.000000012/);
   assert.equal((h.element('frank-buy-rows').innerHTML.match(/data-buy-usd>—<\/span>/g)||[]).length,2);
   assert.doesNotMatch(h.element('frank-buy-rows').innerHTML,/USDC|42 枚|仅展示/);
   assert.match(h.element('frank-buy-rows').innerHTML,/&lt;b&gt;样例&lt;\/b&gt;/);
@@ -1924,11 +1923,11 @@ test('buy USD refresh stays active for both pages after loading older buys',asyn
   assert.equal((rows.innerHTML.match(/data-frank-buy-key=/g)||[]).length,2);
   assert.equal(timers.length,2);
   await timers.shift()();
-  assert.match(firstRow.cells[0].innerHTML,/≈\$55\.00/);
+  assert.match(firstRow.cells[0].innerHTML,/≈\$55</);
   assert.match(firstRow.cells[1].innerHTML,/≈\$5\.5</);
   assert.equal(secondRow.cells[0].innerHTML,'');
   await timers.shift()();
-  assert.match(secondRow.cells[0].innerHTML,/≈\$28\.00/);
+  assert.match(secondRow.cells[0].innerHTML,/≈\$28</);
   assert.match(secondRow.cells[1].innerHTML,/≈\$1\.4</);
   assert.deepEqual(queries,[
     '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
@@ -2025,6 +2024,23 @@ test('signed activity binds subsequent pages to the submitted filters and resets
   assert.doesNotMatch(h.element('signed-activity-rows').innerHTML,/older/);
 });
 
+test('Frank money keeps every integer digit and rounds only the significant fraction',()=>{
+  const {context}=harness();
+  for (const [value,expected] of [
+    ['1000.002333','$1000.0023'], ['0.0049','$0.0049'], ['19.315','$19.32'],
+    ['0.008319757381390525','$0.0083'], ['0.000000012345','$0.000000012'],
+    [1.2345e-8,'$0.000000012'], ['1.344999999999999999','$1.34'],
+    ['1.345000000000000000','$1.35'], ['9999.9999','$10000'],
+    ['-500.007654','-$500.0077'], ['500.0000','$500'], ['0','$0'], [null,'—'],
+  ]) {
+    assert.equal(context.formatMoney(value,{prefix:'$',signed:true,missing:'—'}),expected);
+  }
+  const row=context.frankBuyRow({mint,signature:mint,at:1792683606,
+    spent_usd:'1000.002333',entry_price_usd:'0.0049'});
+  assert.match(row,/data-buy-usd>\$1000\.0023</);
+  assert.match(row,/data-buy-usd>\$0\.0049</);
+});
+
 test('Frank USD same-second market conversions are visibly approximate and not exact fills',()=>{
   const h=harness(), row={mint,signature:mint,at:1792683606,spent_usd:null,entry_price_usd:null,
     estimated_spent_usd:'0.4935',estimated_entry_price_usd:'0.24675',
@@ -2032,57 +2048,60 @@ test('Frank USD same-second market conversions are visibly approximate and not e
   const rendered=h.context.frankBuyRow(row);
   assert.equal((rendered.match(/并非美元实付/g)||[]).length,2);
   assert.ok(rendered.includes('≈$0.49') && rendered.includes('≈$0.25'));
-  assert.match(h.context.frankBuyRow({...row,spent_usd:'0.30'}),/data-buy-usd>\$0\.30<\/span>/);
+  assert.match(h.context.frankBuyRow({...row,spent_usd:'0.30'}),/data-buy-usd>\$0\.3<\/span>/);
   assert.doesNotMatch(h.context.frankBuyRow({...row,usd_estimate_basis:'UNKNOWN'}),/≈/);
   assert.doesNotMatch(h.context.frankBuyRow({...row,estimated_spent_usd:'<script>'}),/<script>/);
 });
 
-test('CA and buy unit prices round to two significant digits end to end',async()=>{
-  const h=harness(),pool='11111111111111111111111111111112',peer='11111111111111111111111111111113';
-  const at=1792683600;
+const tradePool='11111111111111111111111111111112';
+const tradePeer='11111111111111111111111111111113';
+const alternatePool='11111111111111111111111111111114';
+function tradesReport() {
+  return {...fixture,ca_job_id:jobId,query_scope:'overview',
+    token_profile:{status:'OK',is_initialized:true},
+    market:{status:'OK',chain:'solana',mint,price_usd:'0.008319757381390525',
+      main_pair:{pair_address:tradePool,base_address:mint,quote_address:tradePeer},
+      pool_candidates:[{pair_address:alternatePool,base_address:tradePeer,quote_address:mint}]}};
+}
+function tradesResponse(rows,{pool=tradePool,id=jobId,status='OK'}={}) {
+  return {ok:true,json:async()=>({mint,job_id:id,pool,source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
+    trades:{status,observed_at:1792683600,coverage:{},rows}})};
+}
+function prepareTradeTest(h,report=tradesReport()) {
+  h.element('cluster-mint').value=report.mint;
+  h.context.clusterPresentReport(report);
+}
+test('CA and buy amounts preserve integer and fractional meaning end to end',async()=>{
+  const h=harness(), at=1792683600;
   const reference='0.008319757381390525';
-  const tiny='0.000000012345';
-  const large='1245.6379321';
-  const volume='123.456789';
-  h.element('cluster-mint').value=mint;
   h.context.renderClusterPreview({mint,query_scope:'overview',status:'RUNNING',preview:{
     token_status:'OK',market_bound:true,price_usd:reference,
   }});
   assert.match(h.element('cluster-preview').innerHTML,/\$0\.0083</);
 
-  const row=h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:large,spent_usd:'19.315'});
+  const row=h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:'1245.6379321',spent_usd:'19.315'});
   assert.match(row,/data-buy-usd>\$19\.32</);
-  assert.match(row,/data-buy-usd>\$1,200</);
+  assert.match(row,/data-buy-usd>\$1245\.64</);
   assert.doesNotMatch(row,/1245\.6379321/);
-  assert.match(h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:'1.349999999999999999'}),/data-buy-usd>\$1\.3</);
-  assert.match(h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:'1.350000000000000001'}),/data-buy-usd>\$1\.4</);
+  for (const entry_price_usd of ['1.349999999999999999','1.350000000000000001']) {
+    assert.match(h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd}),/data-buy-usd>\$1\.35</);
+  }
 
-  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
-    token_profile:{status:'OK',is_initialized:true},
-    market:{status:'OK',chain:'solana',mint,price_usd:reference,
-      main_pair:{pair_address:pool,base_address:mint,quote_address:peer}}};
-  h.context.renderClusterReport(report);
+  prepareTradeTest(h);
   const visible=['cluster-summary','cluster-conclusion','cluster-market'].map(id=>h.element(id).innerHTML).join('');
   assert.match(visible,/\$0\.0083</);
   assert.doesNotMatch(visible,/0\.008319757381390525/);
-
-  const payload={mint,job_id:jobId,pool,period:'5m',source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
-    chart:{status:'OK',rows:[[at,reference,'0.00836666666','0.00811111111','0.00822222222',volume]]},
-    trades:{status:'OK',rows:[
-      {wallet:peer,side:'BUY',quantity:'8300.12345678',price_usd:tiny,at,signature:'1'.repeat(64)},
-      {wallet:peer,side:'SELL',quantity:volume,price_usd:reference,at,signature:'2'.repeat(64)},
-    ]}};
-  const original=JSON.stringify(payload);
-  h.setResponse(async()=>({ok:true,json:async()=>payload}));
-  await h.context.loadClusterSeries();
-  const chart=h.element('cluster-series-chart').innerHTML,trades=h.element('cluster-series-trades').innerHTML;
-  assert.match(chart,/开 0\.0083 · 高 0\.0084 · 低 0\.0081 · 收 0\.0082/);
-  assert.match(chart,/<td>0\.0083<\/td><td>0\.0084<\/td><td>0\.0081<\/td><td>0\.0082<\/td><td>123\.456789<\/td>/);
-  assert.match(chart,/<text[^>]*>\$0\.0084<\/text>/);
-  assert.match(trades,/<td>8300\.12345678<\/td><td>1\.2E-8<\/td>/);
-  assert.match(trades,/<td>123\.456789<\/td><td>0\.0083<\/td>/);
-  assert.doesNotMatch(chart+trades,/0\.008319757381390525|0\.000000012345/);
-  assert.equal(JSON.stringify(payload),original);
+  const rows=[{wallet:tradePeer,side:'BUY',quantity:'8300.12345678',price_usd:'0.000000012345',
+    usd_amount:'1000.002333',at,signature:'1'.repeat(64)}];
+  const original=JSON.stringify(rows);
+  h.setResponse(async()=>tradesResponse(rows));
+  h.element('cluster-series-panel').open=true;
+  await h.context.loadClusterTrades();
+  const trades=h.element('cluster-series-trades').innerHTML;
+  assert.match(trades,/<td>\$1000\.0023<\/td><td>\$0\.000000012<\/td>/);
+  assert.match(trades,/币量<\/summary><span>8300\.12345678<\/span>/);
+  assert.doesNotMatch(trades,/0\.000000012345|本池近期交易者/);
+  assert.equal(JSON.stringify(rows),original);
 });
 
 test('Chinese CA summary deduplicates chain name and withholds a mismatched market',()=>{
@@ -2097,205 +2116,93 @@ test('Chinese CA summary deduplicates chain name and withholds a mismatched mark
   assert.match(h.element('cluster-story').innerHTML,/该社区用公开网页训练人工智能模型/);
 });
 
-test('explicit market panel discards responses after a pool switch and keeps scoped close, trades and actors', async()=>{
-  const h=harness(), pool='11111111111111111111111111111112', peer='11111111111111111111111111111113',
-    otherPool='11111111111111111111111111111114';
-  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
-    token_profile:{status:'OK',is_initialized:true},
-    market:{status:'OK',chain:'solana',mint,pool_candidates:[
-      {pair_address:pool,base_address:peer,quote_address:mint},
-      {pair_address:otherPool,base_address:mint,quote_address:peer},
-    ]}};
-  const market=(resolvedPool)=>({mint,job_id:jobId,pool:resolvedPool,period:'5m',source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
-    chart:{status:'OK',observed_at:1792683606,rows:[[1792683600,'1','2','1','1.7','55']]},
-    trades:{status:'OK',coverage:{scope:'FIRST_PAGE_LAST_24H_ONLY'},rows:[
-      {wallet:peer,side:'BUY',quantity:'42',price_usd:'1.7',at:1792683600,signature:'1'.repeat(64)},
-      {wallet:null,side:'SELL',quantity:'7',price_usd:null,at:1792683600,signature:'2'.repeat(64)},
-    ]}});
-  h.element('cluster-mint').value=mint;
-  h.context.renderClusterReport(report);
-  assert.equal(h.element('cluster-series-panel').hidden,false);
-  assert.equal(h.requests.filter(x=>x.url.includes('/api/cluster-market-series')).length,0);
-  h.element('cluster-series-pool').value=pool;
-  h.element('cluster-series-period').value='5m';
-  const old=deferred();
-  h.setResponse(url=>url.includes(pool)?old.promise:Promise.resolve({ok:true,json:async()=>market(otherPool)}));
-  const pending=h.context.loadClusterSeries();
-  h.element('cluster-series-pool').value=otherPool;
+test('trades load only after opening and discard late responses after a pool switch',async()=>{
+  const h=harness(),panel=h.element('cluster-series-panel');
+  prepareTradeTest(h);
+  assert.equal(panel.hidden,false);
+  assert.equal(panel.open,false);
+  assert.equal(h.requests.filter(x=>x.url.includes('/api/cluster-market-')).length,0);
+  const stale=deferred();
+  const rows=amount=>[{wallet:tradePeer,side:'BUY',usd_amount:amount,
+    at:1792683600,signature:'1'.repeat(64)}];
+  h.setResponse(url=>url.includes('pool='+tradePool) ? stale.promise :
+    Promise.resolve(tradesResponse(rows('71'),{pool:alternatePool})));
+  panel.open=true;
+  const pending=h.context.loadClusterTrades();
+  h.element('cluster-series-pool').value=alternatePool;
   h.element('cluster-series-pool').listeners.get('change')();
-  await h.context.loadClusterSeries();
-  old.resolve({ok:true,json:async()=>market(pool)});
+  await tick();
+  stale.resolve(tradesResponse(rows('42')));
   await pending;
-  assert.equal(h.element('cluster-series-pool').value,otherPool);
-  assert.doesNotMatch(h.element('cluster-series-status').textContent,new RegExp(pool));
-  assert.match(h.element('cluster-series-chart').innerHTML,/逐根 K 线数据/);
-  assert.match(h.element('cluster-series-trades').innerHTML,/>42<.*未知/s);
-  assert.match(h.element('cluster-series-actors').innerHTML,/本池近期交易者/);
+  assert.match(h.element('cluster-series-trades').innerHTML,/>\$71</);
+  assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/>\$42</);
   h.element('cluster-series-side').value='SELL';
   h.element('cluster-series-side').listeners.get('change')();
-  assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/>42</);
-  assert.ok(h.requests.every(r=>r.method==='GET'));
+  assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/>\$71</);
+  h.element('cluster-series-side').value='ALL';
+  h.element('cluster-series-wallet').value=alternatePool;
+  h.element('cluster-series-wallet').listeners.get('input')();
+  assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/>\$71</);
+  assert.equal(h.requests.filter(x=>x.url.startsWith('/api/cluster-market-trades?')).length,2);
+  assert.ok(h.requests.every(r=>r.method==='GET' && !/market-series|period=|before=/.test(r.url)));
 });
 
-test('CA market refresh preserves the same selection on failure and clears a changed selection',async()=>{
-  const h=harness(),pool='11111111111111111111111111111112',peer='11111111111111111111111111111113';
-  const latest=1792683600,older=latest-300;
-  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
-    token_profile:{status:'OK',is_initialized:true},
-    market:{status:'OK',chain:'solana',mint,main_pair:{pair_address:pool,base_address:mint,quote_address:peer}}};
-  function result(price,{period='5m',job_id=jobId,before}={}) {
-    return {ok:true,json:async()=>({mint,job_id,pool,period,before,
-      source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
-      chart:{status:'OK',observed_at:latest,rows:[[before?older:latest,price,price,price,price,'5']],
-        coverage:{before:before||null,next_before:before?older:latest}},
-      trades:{status:'OK',observed_at:latest,rows:[{wallet:peer,side:'BUY',quantity:price+'42',at:latest,signature:'1'.repeat(64)}]},
-    })};
-  }
-  h.element('cluster-mint').value=mint;
-  h.context.renderClusterReport(report);
-  h.setResponse(async url=>url.includes('before=') ? result('3',{before:latest}) : result('7'));
-  await h.context.loadClusterSeries();
-  await h.context.loadClusterSeries(true);
-  const chart=h.element('cluster-series-chart'),trades=h.element('cluster-series-trades');
-  const cachedChart=chart.innerHTML,cachedTrades=trades.innerHTML;
-  assert.match(cachedChart,/>3\.0</);
-  assert.match(cachedTrades,/>742</);
-
-  const failed=deferred();
-  h.setResponse(()=>failed.promise);
-  const refreshing=h.context.loadClusterSeries(false,true);
-  assert.equal(chart.innerHTML,cachedChart);
-  assert.equal(trades.innerHTML,cachedTrades);
-  failed.reject(new Error('fixture unavailable'));
-  await refreshing;
-  assert.match(h.element('cluster-series-status').textContent,/显示上次行情/);
-  assert.equal(chart.innerHTML,cachedChart);
-  assert.equal(trades.innerHTML,cachedTrades);
-  assert.equal(h.element('cluster-series-newer').disabled,false);
-
-  h.setResponse(async()=>result('6',{job_id:'b'.repeat(32)}));
-  await h.context.loadClusterSeries(false,true);
-  assert.match(h.element('cluster-series-status').textContent,/显示上次行情/);
-  assert.equal(chart.innerHTML,cachedChart);
-  assert.equal(trades.innerHTML,cachedTrades);
-  h.setResponse(async()=>result('8'));
-  await h.context.loadClusterSeries(false,true);
-  assert.match(chart.innerHTML,/>8\.0</);
-  assert.match(trades.innerHTML,/>842</);
-  assert.equal(h.element('cluster-series-newer').disabled,true);
-
-  const delayed=deferred();
-  h.setResponse(url=>url.includes('period=5m') ? delayed.promise : Promise.resolve(result('9',{period:'1h'})));
-  const previousPeriod=h.context.loadClusterSeries(false,true);
-  h.element('cluster-series-period').value='1h';
-  const nextPeriod=h.context.loadClusterSeries();
-  assert.equal(chart.innerHTML,'');
-  assert.equal(trades.innerHTML,'');
-  await nextPeriod;
-  delayed.resolve(result('6'));
-  await previousPeriod;
-  assert.match(chart.innerHTML,/>9\.0</);
-  assert.match(trades.innerHTML,/>942</);
-  assert.equal(h.element('cluster-series-status').textContent,'');
-});
-
-test('older candle pages preserve trades and navigate back without a second source call', async () => {
-  const h=harness(), pool='11111111111111111111111111111112', peer='11111111111111111111111111111113';
-  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
-    token_profile:{status:'OK',is_initialized:true},
-    market:{status:'OK',chain:'solana',mint,main_pair:{pair_address:pool,base_address:mint,quote_address:peer}}};
-  const latest=1792683600, ancient=latest-300;
-  const result=(before, stamp, price)=>({
-    mint,job_id:jobId,pool,period:'5m',source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
-    ...(before ? {before} : {trades:{status:'OK',coverage:{},rows:[
-      {wallet:peer,side:'BUY',quantity:'42',at:latest,signature:'1'.repeat(64)}
-    ]}}),
-    chart:{status:'OK',observed_at:latest,rows:stamp?[[stamp,price,price,price,price,'5']]:[],
-      coverage:{before:before||null,next_before:stamp||null}}
-  });
-  h.element('cluster-mint').value=mint;
-  h.context.renderClusterReport(report);
-  h.element('cluster-series-pool').value=pool;
-  h.element('cluster-series-period').value='5m';
-  h.setResponse(url=>{
-    const before=Number(new URL(url,'http://localhost').searchParams.get('before'));
-    return Promise.resolve({ok:true,json:async()=>!before?result(null,latest,'7'):
-      before===latest?result(before,ancient,'3'):result(before,null,null)});
-  });
-  await h.context.loadClusterSeries();
-  assert.match(h.element('cluster-series-chart').innerHTML,/>7\.0</);
-  assert.match(h.element('cluster-series-trades').innerHTML,/>42</);
-  await h.context.loadClusterSeries(true);
-  assert.match(h.element('cluster-series-chart').innerHTML,/>3\.0</);
-  assert.match(h.element('cluster-series-trades').innerHTML,/>42</);
-  await h.context.loadClusterSeries(true);
-  assert.match(h.element('cluster-series-status').textContent,/来源未返回更早/);
-  assert.equal(h.element('cluster-series-older').disabled,true);
-  h.element('cluster-series-newer').listeners.get('click')();
-  assert.match(h.element('cluster-series-chart').innerHTML,/>7\.0</);
-  await h.context.loadClusterSeries(true);
-  assert.match(h.element('cluster-series-chart').innerHTML,/>3\.0</);
-  assert.equal(h.requests.filter(r=>r.url.includes('/api/cluster-market-series')).length,3);
-});
-
-test('a priced reverse fallback becomes the initial chart and trade pool, without hiding the first candidate',()=>{
+test('trades refresh preserves matching rows on failure and never uses an unrelated report',async()=>{
   const h=harness();
-  const first='11111111111111111111111111111112', peer='11111111111111111111111111111113';
-  const priced='11111111111111111111111111111114';
-  const report={...fixture,ca_job_id:jobId,query_scope:'overview',token_profile:{status:'OK',is_initialized:true},
-    market:{status:'UNAVAILABLE',reason:'NO_BASE_TOKEN_PAIR',chain:'solana',mint,pool_candidates:[
-      {pair_address:first,base_address:peer,quote_address:mint},
-      {pair_address:priced,base_address:peer,quote_address:mint},
-    ],reverse_market:{status:'OK',source:'GECKOTERMINAL_PUBLIC_API',response_sha256:'a'.repeat(64),mint,
-      pool_address:priced,quote_address:peer,target_orientation:'QUOTE',price_usd:'0.007'}}};
-  h.element('cluster-mint').value=mint;
-  h.context.clusterPresentReport(report);
+  prepareTradeTest(h);
+  h.element('cluster-series-panel').open=true;
+  const trades=h.element('cluster-series-trades'), status=h.element('cluster-series-status');
+  const rows=amount=>[{wallet:tradePeer,side:'BUY',usd_amount:amount,at:1792683600,signature:'1'.repeat(64)}];
+  h.setResponse(async()=>tradesResponse(rows('742')));
+  await h.context.loadClusterTrades();
+  const cached=trades.innerHTML;
+  assert.match(cached,/>\$742</);
+
+  h.setResponse(async()=>{throw new Error('fixture unavailable');});
+  await h.context.loadClusterTrades(true);
+  assert.match(status.textContent,/保留上次成交/);
+  assert.equal(trades.innerHTML,cached);
+
+  h.setResponse(async()=>tradesResponse(rows('842'),{id:'b'.repeat(32)}));
+  await h.context.loadClusterTrades(true);
+  assert.equal(trades.innerHTML,cached);
+  h.setResponse(async()=>tradesResponse(rows('942'),{status:'STALE'}));
+  await h.context.loadClusterTrades(true);
+  assert.match(trades.innerHTML,/上次更新.*>\$942</s);
+  assert.equal(status.textContent,'');
+  assert.equal(new URL(h.requests.at(-1).url,'http://localhost').searchParams.get('refresh'),'1');
+});
+
+test('a priced reverse fallback selects the matching trade pool without loading it automatically',async()=>{
+  const h=harness();
+  const report={...tradesReport(),market:{status:'UNAVAILABLE',reason:'NO_BASE_TOKEN_PAIR',chain:'solana',mint,
+    pool_candidates:[{pair_address:tradePool,base_address:tradePeer,quote_address:mint},
+      {pair_address:alternatePool,base_address:tradePeer,quote_address:mint}],
+    reverse_market:{status:'OK',source:'GECKOTERMINAL_PUBLIC_API',response_sha256:'a'.repeat(64),mint,
+      pool_address:alternatePool,quote_address:tradePeer,target_orientation:'QUOTE',price_usd:'0.007'}}};
+  prepareTradeTest(h,report);
   const select=h.element('cluster-series-pool');
-  assert.equal(select.value,priced);
-  assert.ok(select.innerHTML.includes(first) && select.innerHTML.includes(priced));
+  assert.equal(select.value,alternatePool);
+  assert.ok(select.innerHTML.includes(tradePool) && select.innerHTML.includes(alternatePool));
   assert.match(h.element('cluster-summary').innerHTML,/\$0\.007/);
-  assert.ok(h.requests.some(({url,method})=>method==='GET' && url.includes('pool='+priced)));
+  assert.ok(!h.requests.some(({url})=>url.includes('/api/cluster-market-')));
+  h.setResponse(async()=>tradesResponse([],{pool:alternatePool}));
+  h.element('cluster-series-panel').open=true;
+  await h.context.loadClusterTrades();
+  assert.ok(h.requests.some(({url,method})=>method==='GET' && url.includes('pool='+alternatePool)));
 });
 
-test('same-key combined source reads are distinguished from a separate fetch and cache',()=>{
-  const h=harness();
-  const state={status:'OK',observed_at:1796000000,source_attempted:false,source_coalesced:true};
-  assert.match(h.context.clusterSeriesReadNotice(state),/共用同一来源读取.*本数据读取于/);
-  assert.doesNotMatch(h.context.clusterSeriesReadNotice(state),/本次访问来源|本机缓存/);
-  assert.match(h.context.clusterSeriesReadNotice({...state,status:'STALE'}),/共用的来源读取未返回可用数据，显示上次数据/);
-  assert.match(h.context.clusterSeriesReadNotice({...state,status:'UNAVAILABLE'}),/共用的来源读取未取得数据/);
-});
-
-test('market refresh explicitly attempts the source and labels cache and throttled fallback separately', async()=>{
-  const h=harness(), pool='11111111111111111111111111111112', peer='11111111111111111111111111111113';
-  const report={...fixture,ca_job_id:jobId,query_scope:'overview',
-    token_profile:{status:'OK',is_initialized:true},
-    market:{status:'OK',chain:'solana',mint,main_pair:{pair_address:pool,base_address:mint,quote_address:peer}}};
-  h.element('cluster-mint').value=mint;
-  h.context.renderClusterReport(report);
-  h.element('cluster-series-pool').value=pool;
-  h.element('cluster-series-period').value='5m';
-  const seen=[];
-  h.setResponse(url=>{
-    const refresh=new URL(url,'http://localhost').searchParams.get('refresh');
-    seen.push(refresh);
-    const common={observed_at:1792683606};
-    return {ok:true,json:async()=>({mint,job_id:jobId,pool,period:'5m',
-      source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
-      chart:{...common,status:'OK',cache:refresh?undefined:'FRESH',source_attempted:!!refresh,
-        rows:[[1792683600,'1','2','1','1.7','55']]},
-      trades:{...common,status:refresh?'STALE':'OK',cache:refresh?'STALE':'FRESH',
-        source_attempted:false,reason:refresh?'RATE_LIMIT':undefined,rows:[]},
-    })};
-  });
-  await h.context.loadClusterSeries();
-  assert.match(h.element('cluster-series-chart').innerHTML,/本次读取本机缓存/);
-  h.element('cluster-series-load').listeners.get('click')();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(seen,[null,'1']);
-  assert.match(h.element('cluster-series-chart').innerHTML,/本次访问来源.*本数据读取于/);
-  assert.match(h.element('cluster-series-trades').innerHTML,/本次未访问来源，显示上次数据/);
-  assert.ok(h.requests.every(r=>r.method==='GET'));
+test('avatar stays bound to the exact report mint and degrades on an untrusted source',()=>{
+  const h=harness(), report=tradesReport();
+  const url='https://cdn.dexscreener.com/cms/images/asset.png';
+  prepareTradeTest(h,{...report,token_avatar:{mint,url,source:'DEXSCREENER_API'}});
+  assert.match(h.element('cluster-summary').innerHTML,/class="ca-token-avatar".*<img.*referrerpolicy="no-referrer"/);
+  for (const token_avatar of [{mint:tradePeer,url,source:'DEXSCREENER_API'},
+      {mint,url,source:'GENERIC_WEBSITE'}, {mint,url:'javascript:alert(1)',source:'CHAIN_METADATA_URI'}]) {
+    prepareTradeTest(h,{...report,token_avatar});
+    assert.match(h.element('cluster-summary').innerHTML,/class="ca-token-avatar"/);
+    assert.doesNotMatch(h.element('cluster-summary').innerHTML,/<img/);
+  }
 });
 
 function pairedBatchesFixture(status='NEAR_TIME_DIFFERENCES'){

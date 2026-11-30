@@ -89,6 +89,39 @@ def test_read_verified_wallet_facts_only(tmp_path):
     assert read_buys(db,tmp_path/"missing",as_of=AS_OF)["status"] == "QUALIFICATION_UNAVAILABLE"
 
 
+def test_single_mint_timeline_verifies_sales_and_paginates_before_and_after_reentry(tmp_path):
+    db, cfg = tmp_path / "db", tmp_path / "qualification.json"
+    ledger = Ledger(db)
+    config(cfg)
+    original = put(ledger, 1, at=AS_OF-100)
+    sale = put(ledger, 2, at=AS_OF-99, kind="sell")
+    reentry = put(ledger, 3, at=AS_OF-98)
+    intervening = [put(ledger, i, at=AS_OF-98+i) for i in range(4, 39)]
+    put(ledger, 39, kind="sell", person="other")
+    invalid = put(ledger, 40, kind="sell")
+    ledger.db.execute("UPDATE signatures SET raw_hash=? WHERE signature=?", ("1"*64, invalid))
+    if ledger.db.in_transaction:
+        ledger.db.commit()
+    put(ledger, 41, mint=BP)
+
+    read = {"as_of": AS_OF, "days": "all", "mint": MINT}
+    main = read_buys(db, cfg, **read)
+    first = read_buys(db, cfg, **read, timeline=True)
+    second = read_buys(db, cfg, **read, timeline=True, cursor=first["next_cursor"])
+    assert len(first["rows"]) == 30 and second["next_cursor"] is None
+    rows = first["rows"] + second["rows"]
+    assert [row["signature"] for row in rows] == intervening[::-1] + [reentry, sale, original]
+    assert rows[-3]["direction"] == "BUY" and rows[-3]["reentry"] is True
+    assert rows[-2]["direction"] == "SELL" and rows[-2]["received"] == "0.5"
+    assert rows[-2]["currency"] == "USDC"
+    assert rows[-1]["paid"] == "0.5" and rows[-1]["currency"] == "USDC"
+    assert all(row.get("direction") is None for row in main["rows"])
+    with pytest.raises(ValueError, match="INVALID_OR_STALE_CURSOR"):
+        read_buys(db, cfg, **read, timeline=True, cursor=main["next_cursor"])
+    with pytest.raises(ValueError, match="INVALID_BUY_QUERY"):
+        read_buys(db, cfg, **read, timeline=True, refresh_usd=True)
+
+
 @pytest.mark.parametrize("case", ("bound_legacy", "corrupt_archive", "wrong_signature", "modern_failed"))
 def test_dashboard_replays_only_bound_legacy_buy_evidence(tmp_path, case):
     prod, control = (tmp_path/name for name in ("production", "control"))
@@ -664,6 +697,7 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
     config(control/"frank-buy-qualifications.json",as_of=at)
     ledger = Ledger(prod/"forward.sqlite")
     buy = put(ledger,1,at=at-1,token_raw="2500000")
+    sale = put(ledger,205,at=at-1,kind="sell",token_raw="2500000")
     put(ledger,2,mint=BP,at=at-2)
     put(ledger,3,kind="failed",at=at-3)
     for number in range(4, 205):
@@ -694,15 +728,21 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                 browser = api.chromium.launch(executable_path=binary,args=["--disable-background-networking", "--disable-sync"])
                 page = browser.new_page()
                 errors, requests, served_paths = [], [], []
-                allowed_apis = {"/api/frank-buys", "/api/cluster-latest", "/api/frank-signed-activity"}
+                patch_path = "/api/frank-watch-metadata/" + MINT
+                allowed_reads = {"/api/frank-buys", "/api/cluster-latest", "/api/frank-signed-activity",
+                                 "/api/frank-buy-timeline", "/api/frank-watch-metadata"}
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 def route_local_read(route):
                     request = route.request
-                    if request.method != "GET" or not request.url.startswith(base+"/"):
+                    if not request.url.startswith(base+"/"):
                         route.abort()
                         return
                     path = request.url.removeprefix(base).split("?", 1)[0]
-                    if path.startswith("/api/") and path not in allowed_apis:
+                    if request.method == "PATCH" and path == patch_path:
+                        served_paths.append(path)
+                        route.continue_()
+                        return
+                    if request.method != "GET" or (path.startswith("/api/") and path not in allowed_reads):
                         route.abort()
                         return
                     served_paths.append(path)
@@ -716,8 +756,34 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                 expect(rows).to_have_count(1)
                 expect(rows.first).to_contain_text("样例 Meme")
                 expect(rows.first.locator(".buy-value").nth(0)).to_have_text("花费$0.49")
-                expect(rows.first.locator(".buy-value").nth(1)).to_have_text("买入价$0.20")
+                expect(rows.first.locator(".buy-value").nth(1)).to_have_text("买入价$0.2")
                 expect(rows.first).not_to_contain_text("USDC")
+                assert "/api/frank-buy-timeline" not in served_paths
+                assert "/api/frank-watch-metadata" not in served_paths
+                rows.first.get_by_role("button",name="查看 样例 Meme 的买卖与付款").click()
+                dialog = page.get_by_role("dialog")
+                expect(dialog).to_be_visible()
+                expect(dialog.locator("#frank-buy-detail-rows").get_by_role("row")).to_have_count(2)
+                expect(dialog.locator("#frank-buy-detail-rows")).to_contain_text("付 0.5 USDC")
+                expect(dialog.locator("#frank-buy-detail-rows")).to_contain_text("收 0.5 USDC")
+                expect(dialog.locator("#frank-buy-detail-rows").get_by_role("row").filter(has_text="买入")
+                       .get_by_role("link",name="原交易")).to_have_attribute("href", "https://solscan.io/tx/" + buy)
+                expect(dialog.locator("#frank-buy-detail-rows").get_by_role("row").filter(has_text="卖出")
+                       .get_by_role("link",name="原交易")).to_have_attribute("href", "https://solscan.io/tx/" + sale)
+                expect(dialog.get_by_role("checkbox",name="收藏",exact=True)).to_be_enabled()
+                dialog.get_by_role("checkbox",name="收藏",exact=True).check()
+                dialog.get_by_label("备注",exact=True).fill("链上证据测试备注")
+                dialog.get_by_role("button",name="保存",exact=True).click()
+                expect(dialog.locator("#frank-buy-watch-meta-status")).to_have_text("已保存。")
+                page.keyboard.press("Escape")
+                expect(dialog).to_be_hidden()
+                page.reload(wait_until="domcontentloaded")
+                page.get_by_role("button",name="收藏与备注",exact=True).click()
+                expect(dialog.locator("#frank-buy-watch-meta-table")).to_contain_text("链上证据测试备注")
+                dialog.get_by_role("button",name="编辑",exact=True).click()
+                expect(dialog.get_by_role("checkbox",name="收藏",exact=True)).to_be_checked()
+                expect(dialog.get_by_label("备注",exact=True)).to_have_value("链上证据测试备注")
+                page.keyboard.press("Escape")
                 expect(page.locator("#follow-opportunities")).to_be_hidden()
                 page.locator("#frank-buy-mint").fill(BP)
                 page.get_by_role("button",name="筛选",exact=True).click()
@@ -742,7 +808,7 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                 load_older.click()
                 expect(signed_rows).to_have_count(200)
                 load_older.click()
-                expect(signed_rows).to_have_count(204)
+                expect(signed_rows).to_have_count(205)
                 expect(load_older).to_be_hidden()
                 signature_filter = page.locator("#signed-activity-search")
                 signature_filter.fill(buy)
@@ -754,8 +820,11 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                     "href", "https://solscan.io/tx/" + buy
                 )
                 assert not errors
-                assert all(method=="GET" and url.startswith(base+"/") for method,url in requests)
-                assert {path for path in served_paths if path.startswith("/api/")} == allowed_apis
+                assert all(url.startswith(base+"/") and
+                           (method=="GET" or (method=="PATCH" and url==base+patch_path))
+                           for method,url in requests)
+                assert {path for path in served_paths if path.startswith("/api/")} == allowed_reads | {patch_path}
+                assert TestHandler.state.watch_metadata.get(MINT)["note"] == "链上证据测试备注"
                 assert hashlib.sha256((prod/"forward.sqlite").read_bytes()).hexdigest() == before
                 browser.close()
         finally:

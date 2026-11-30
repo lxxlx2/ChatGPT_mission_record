@@ -10,27 +10,25 @@ const assetRoot = join(__dirname, '../mission_agent/mission_control/static');
 const a = '1'.repeat(31)+'2', b = '1'.repeat(31)+'3';
 const pool = '1'.repeat(31)+'4', peer = '1'.repeat(31)+'5', alternate = '1'.repeat(31)+'6';
 const jobs = {[a]:'a'.repeat(32),[b]:'b'.repeat(32)};
-const t = 1792683600, older = t-300;
+const t = 1792683600;
+const avatarUrl='https://cdn.dexscreener.com/cms/images/isolated-fixture.png';
+const avatarPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFT0AAAAASUVORK5CYII=', 'base64');
 const report = mint => ({mint, ca_job_id:jobs[mint], observed_at:t, query_scope:'overview',
   coverage:{}, metrics:{}, assessment:{}, holders:[], limitations:[], transaction_errors:[],
   narrative:mint===a?{evidence:[{classification:'THIRD_PARTY_CLAIM',
     source_url:'https://example.test/translation-fixture',response_sha256:'f'.repeat(64),
     excerpt:'This public park opens at nine in the morning.'}]}:undefined,
   token_profile:{status:'OK',is_initialized:true},
+  token_avatar:{mint: a,url:avatarUrl,source:'DEXSCREENER_API'},
   market:{status:'OK',chain:'solana',mint,name:mint===a?'合成样本甲':'合成样本乙',
     main_pair:{pair_address:pool,base_address:mint,quote_address:peer},
     pool_candidates:[{pair_address:alternate,base_address:mint,quote_address:peer}]}});
-const series = (mint,selectedPool,period,before) => {
-  const stamp=before===t?older:before===older?null:t;
-  const p=stamp===t?(mint===a?'7':'11'):'3';
-  return {mint,job_id:jobs[mint],pool:selectedPool,period,before:before||undefined,
-    source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
-    chart:{status:'OK',observed_at:t,rows:stamp?[[stamp,p,p,p,p,'5']]:[],
-      coverage:{before:before||null,next_before:stamp}},
-    ...(before?{}:{trades:{status:'OK',observed_at:t,coverage:{},rows:[
-      {wallet:peer,side:'BUY',quantity:mint===a?'42':'71',at:t,signature:'1'.repeat(64)}
-    ]}})};
-};
+const trades = (mint,selectedPool) => ({mint,job_id:jobs[mint],pool:selectedPool,
+  source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
+  trades:{status:'OK',observed_at:t,coverage:{},rows:[
+    {wallet:peer,side:'BUY',quantity:'1000.002333',usd_amount:mint===a?'42':'71',price_usd:'0.008319757381',
+      at:t,signature:'1'.repeat(64)},
+  ]}});
 const buy = {mint:a,name:'已核实样例',signature:'1'.repeat(64),at:t,
   quantity:'1234567.12345',paid:'0.00000001',currency:'USDC',spent_usd:'120.125',entry_price_usd:'0.0000001234'};
 const unpriced = {mint:b,name:'无美元价格样例',signature:'2'.repeat(64),at:t-10,quantity:'700',paid:'2',currency:'SOL'};
@@ -72,6 +70,8 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     },[a,b].map(mint=>({id:jobs[mint],mint,observed_at:t,scope:'overview'})));
     await page.route('**/*', async route => {
       const req=route.request(), u=new URL(req.url()), path=u.pathname;
+      if (req.url()===avatarUrl && req.method()==='GET')
+        return route.fulfill({contentType:'image/png',body:avatarPng});
       if (u.origin!==origin || req.method()!=='GET') {
         forbidden.push([req.method(),u.origin,path]); return route.abort();
       }
@@ -88,11 +88,11 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
         const mint=u.searchParams.get('mint');
         return json(u.searchParams.get('job_id')===jobs[mint] && jobs[mint] ? report(mint):null);
       }
-      if (path==='/api/cluster-market-series') {
-        const mint=u.searchParams.get('mint'), before=Number(u.searchParams.get('before'));
-        const selectedPool=u.searchParams.get('pool'), period=u.searchParams.get('period');
-        marketRequests.push({mint,before,pool:selectedPool,period});
-        return json(series(mint,selectedPool,period,before));
+      if (path==='/api/cluster-market-trades') {
+        const mint=u.searchParams.get('mint'), selectedPool=u.searchParams.get('pool');
+        assert.deepEqual([...u.searchParams.keys()].sort(),['job_id','mint','pool']);
+        marketRequests.push({mint,pool:selectedPool});
+        return json(trades(mint,selectedPool));
       }
       if (path==='/' || /^\/static\/[\w.-]+$/.test(path)) {
         const type=path==='/'?'text/html':path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':'text/plain';
@@ -106,7 +106,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
 
     await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
     await waitText('#frank-buy-rows','$120.13');
-    await waitText('#frank-buy-rows','$1.2E-7');
+    await waitText('#frank-buy-rows','$0.00000012');
     const buyText=await page.locator('#buys-view').innerText();
     assert.match(buyText,/已核实样例/);
     assert.doesNotMatch(buyText,/仅展示|证据齐全|枚数|USDC|SOL\b|滑点|路由|来源信号/);
@@ -117,8 +117,8 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const replenished=page.getByRole('row',{name:/补齐价格样例/});
     const twin=page.getByRole('row',{name:/同笔另一交易行/});
     await waitText('#frank-buy-rows','≈$48.25');
-    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.8']);
-    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.50','≈$19']);
+    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.83']);
+    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.5','≈$19.3']);
     assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
     assert.deepEqual(buyRefreshHeaders,['1','1']);
     assert.deepEqual(apiRequests,['/api/frank-buys','/api/frank-buys']);
@@ -131,14 +131,24 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const choose=async mint=>{
       const history=page.locator('.workspace-history');
       if (!await history.evaluate(el=>el.open)) await history.locator('summary').click();
-      await page.locator('#cluster-reports').selectOption(jobs[mint]);
-      await page.locator('#cluster-read-report').click();
+      await page.locator(`#cluster-reports [data-cluster-report="${jobs[mint]}"]`).click();
       await page.locator('#cluster-series-panel').waitFor({state:'visible',timeout:6000});
       assert.equal(await page.locator('#cluster-mint').inputValue(),mint);
+      assert.equal(await page.locator('#cluster-series-panel').evaluate(el=>el.open),false);
     };
     await choose(a);
-    await waitText('#cluster-series-chart td','7.0',true);
-    await waitText('#cluster-series-trades td','42',true);
+    await page.waitForFunction(()=>document.querySelector('#cluster-summary .ca-token-avatar img')?.naturalWidth>0);
+    assert.equal(await page.locator('#cluster-series-chart').count(),0);
+    assert.deepEqual(marketRequests,[]);
+    const historyLabel=page.locator('.workspace-history > summary');
+    await historyLabel.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.workspace-history').evaluate(el=>el.open),false);
+    assert.equal(await historyLabel.evaluate(el=>el===document.activeElement),true);
+    const openTrades=()=>page.locator('#cluster-series-panel > summary').click();
+    await openTrades();
+    await waitText('#cluster-series-trades td','$42',true);
+    assert.deepEqual(marketRequests,[{mint:a,pool}]);
     const translate=page.getByRole('button',{name:'在本机翻译'});
     const original=page.locator('#cluster-story a[href="https://example.test/translation-fixture"]');
     assert.equal(await original.isVisible(),true);
@@ -153,27 +163,33 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await waitText('#cluster-story-translation','公园早上九点开门。',true);
     assert.equal(await page.locator('#cluster-story-translation-label').isVisible(),true);
     assert.equal(await original.isVisible(),true);
-    await page.locator('#cluster-series-older').click();
-    await waitText('#cluster-series-chart td','3.0',true);
-    await waitText('#cluster-series-trades td','42',true);
-    await page.locator('#cluster-series-older').click();
-    await waitText('#cluster-series-status','来源未返回更早');
-    assert(await page.locator('#cluster-series-older').isDisabled());
-    await page.locator('#cluster-series-newer').click();
-    await waitText('#cluster-series-chart td','7.0',true);
-    await page.locator('#cluster-series-period').selectOption('1h');
-    await page.waitForFunction(()=>document.querySelector('#cluster-series-chart svg'));
+    const sourceLabel=page.locator('.ca-source-popover > summary');
+    await sourceLabel.click();
+    assert.equal(await page.locator('#cluster-narrative').isVisible(),true);
+    await page.locator('h1').click();
+    assert.equal(await page.locator('#cluster-narrative').isVisible(),false);
+    await page.locator('#cluster-series-side').selectOption('SELL');
+    await waitText('#cluster-series-trades','当前范围没有可展示的成交');
+    await page.locator('#cluster-series-side').selectOption('ALL');
+    await page.locator('#cluster-series-trades [data-trade-wallet]').click();
+    assert.equal(await page.locator('#cluster-series-wallet').inputValue(),peer);
+    assert.equal(marketRequests.length,1);
+
     await page.locator('#cluster-series-pool').selectOption(alternate);
-    await page.waitForFunction(()=>document.querySelector('#cluster-series-chart svg'));
-    assert(marketRequests.some(row=>row.pool===alternate && row.period==='1h' && row.before===0));
+    await waitText('#cluster-series-trades td','$42',true);
+    assert(marketRequests.some(row=>row.pool===alternate && row.mint===a));
     await choose(b);
-    await waitText('#cluster-series-trades td','71',true);
-    assert(!((await page.locator('#cluster-series-trades').textContent()).includes('42')));
+    assert.equal(await page.locator('#cluster-summary .ca-token-avatar img').count(),0);
+    assert.equal(marketRequests.length,2);
+    await openTrades();
+    await waitText('#cluster-series-trades td','$71',true);
+    assert(!((await page.locator('#cluster-series-trades').textContent()).includes('$42')));
     await choose(a);
-    await waitText('#cluster-series-trades td','42',true);
-    assert(marketRequests.some(row=>row.mint===a && row.before===t));
-    assert(marketRequests.some(row=>row.mint===a && row.before===older));
-    assert(marketRequests.some(row=>row.mint===b && row.before===0));
+    assert.equal(marketRequests.length,3);
+    await openTrades();
+    await waitText('#cluster-series-trades td','$42',true);
+    assert.equal(marketRequests.length,4);
+    assert.equal(apiRequests.filter(path=>path==='/api/cluster-market-series').length,0);
     for (const width of [390,320]) {
       await page.setViewportSize({width,height:844});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -185,6 +201,6 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(forbidden,[]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      unique_ca:2,frank_default:'PASS',usd_estimate_label:'PASS',chart_next_previous_exhaustion:'PASS',A_B_A:'PASS',local_translation_mock_activation:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
+      unique_ca:2,frank_default:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',local_translation_mock_activation:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -110,12 +110,14 @@ def _parse_trades(payload,mint,peer,pool,now):
         leg="to" if buying else "from"
         quantity=number(item.get(leg+"_token_amount"))
         price=number(item.get("price_"+leg+"_in_usd"))
+        amount=number(item.get("volume_in_usd"))
         if not quantity or Decimal(quantity)<=0:
             skipped+=1
             continue
         wallet=item.get("tx_from_address")
         record={"id":key,"signature":sig,"at":at,"side":"BUY" if buying else "SELL",
                 "quantity":quantity,"price_usd":price if price and Decimal(price)>0 else None,
+                "usd_amount":amount if amount and Decimal(amount)>0 else None,
                 "wallet":wallet if valid_pubkey(wallet) else None}
         if key in kept and kept[key]!=record:
             conflicts.add(key)
@@ -221,6 +223,15 @@ class CAMarketSeries:
                 flight.ready.set()
         return flight.result
 
+    def read_trades(self, mint, pool, peer, *, refresh=False):
+        if (not all(valid_pubkey(value) for value in (mint, pool, peer))
+                or len({mint, pool, peer}) != 3 or type(refresh) is not bool):
+            raise ValueError("INVALID_MARKET_SERIES_SCOPE")
+        # The current public route serves the provider's recent window.
+        trades_q = urllib.parse.urlencode({"token": mint})
+        trades = self._read_cached(mint,pool,peer,"trades",None,"/trades?"+trades_q,refresh=refresh)
+        return {"source":SOURCE,"mint":mint,"pool":pool,"currency":"USD","trades":trades}
+
     def read(self,mint,pool,peer,period,*,before=None,refresh=False):
         if (not all(valid_pubkey(value) for value in (mint,pool,peer)) or len({mint,pool,peer})!=3
                 or period not in PERIODS or type(refresh) is not bool or (before is not None and
@@ -231,10 +242,8 @@ class CAMarketSeries:
         if before is not None:
             params["before_timestamp"]=before-1
         chart_q=urllib.parse.urlencode(params)
-        # The public route defaults to 300 trades in one day; both controls are Pro-only.
-        trades_q=urllib.parse.urlencode({"token":mint})
         chart=self._read_cached(mint,pool,peer,"chart",period,"/ohlcv/"+frame+"?"+chart_q,before,refresh=refresh)
         out={"source":SOURCE,"mint":mint,"pool":pool,"period":period,"currency":"USD","chart":chart}
         if before is not None:
             return {**out,"before":before}
-        return {**out,"trades":self._read_cached(mint,pool,peer,"trades",None,"/trades?"+trades_q,refresh=refresh)}
+        return {**out,"trades":self.read_trades(mint,pool,peer,refresh=refresh)["trades"]}

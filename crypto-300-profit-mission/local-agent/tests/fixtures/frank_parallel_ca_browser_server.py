@@ -96,7 +96,7 @@ def main():
 
         class Handler(server.Handler):
             state = dashboard
-            reads = {"/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series"}
+            reads = {"/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series", "/api/cluster-market-trades"}
 
             def do_GET(self):
                 path = urlsplit(self.path).path
@@ -108,7 +108,7 @@ def main():
                     return self._json({"throttle": True})
                 if path == "/__fixture/counts":
                     with call_lock:
-                        return self._json(dict(calls))
+                        return self._json({key: calls[key] for key in ("chart", "trades")})
                 if path.startswith("/api/") and path not in self.reads:
                     lists = {"/api/candidates", "/api/trades", "/api/decisions", "/api/review-activity"}
                     return self._json([] if path in lists else {"status": "FIXTURE", "rows": [], "summary": {}})

@@ -18,29 +18,32 @@ const n = (v, digits=4) => {
     : '暂无';
 };
 
-const money = (v, digits=8) => {
-  if (v == null || v === '') return '暂无';
-  const x = Number(v);
-  if (!Number.isFinite(x)) return '暂无';
-  return x.toLocaleString('zh-CN',{
-    minimumFractionDigits: x > 0 && x < 0.01 ? Math.min(6,digits) : 0,
-    maximumFractionDigits: digits,
-  });
-};
+function formatMoney(value, {prefix='',missing='暂无',signed=false,zero=true}={}) {
+  if (typeof value!=='number' && typeof value!=='string') return missing;
+  const parts=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d{1,3}))?$/i.exec(String(value));
+  if (!parts || !Number.isFinite(Number(value)) || (parts[1] && !signed)) return missing;
 
-const priceDigits = {minimumSignificantDigits:2,maximumSignificantDigits:2};
-const priceDecimal = new Intl.NumberFormat('en-US',priceDigits);
-const priceScientific = new Intl.NumberFormat('en-US',{...priceDigits,notation:'scientific'});
+  const [,sign,integer,fraction='',exponent='0']=parts;
+  const digits=integer+fraction;
+  if (!/[1-9]/.test(digits)) return zero ? prefix+'0' : missing;
+
+  const point=integer.length+Number(exponent);
+  const whole=(point>0 ? digits.slice(0,point).padEnd(point,'0') : '0').replace(/^0+(?=\d)/,'');
+  const decimals=point<0 ? '0'.repeat(-point)+digits : digits.slice(point);
+  const first=decimals.search(/[1-9]/);
+  if (first<0) return sign+prefix+whole;
+
+  // The leading fractional zeros are positional. Round on digits so that
+  // values close to a rounding boundary retain their source precision.
+  const places=first+2;
+  let display=whole+decimals.slice(0,places).padEnd(places,'0');
+  if (decimals[places]>='5') display=(BigInt(display)+1n).toString().padStart(places+1,'0');
+  const tail=display.slice(-places).replace(/0+$/,'');
+  return sign+prefix+display.slice(0,-places)+(tail ? '.'+tail : '');
+}
 
 function formatUnitPrice(value, {prefix='',missing='暂无',signed=false}={}) {
-  if (typeof value!=='number' &&
-      (typeof value!=='string' || !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value))) return missing;
-  const price=Number(value);
-  if (!Number.isFinite(price) || (!signed && price<=0)) return missing;
-  if (price===0) return prefix+'0';
-  const magnitude=Math.abs(price);
-  const formatter=magnitude<0.000001 || magnitude>=10000000 ? priceScientific : priceDecimal;
-  return prefix+formatter.format(value);
+  return formatMoney(value,{prefix,missing,signed,zero:signed});
 }
 
 const short = (value, left=6, right=4) =>
@@ -1344,7 +1347,7 @@ let clusterSubmitting = false;
 let clusterNarrativeSupplementEpoch = 0;
 let clusterNarrativeSupplementReport = null;
 let clusterCurrentView = null;
-let clusterSeriesVersion=0, clusterSeries=null;
+let clusterTradeVersion=0, clusterTrades=null, clusterTradeLoading=false;
 let clusterVisibleReport = null;
 
 function clusterClearNarrativeSupplement(preserveReport=false) {
@@ -1359,6 +1362,7 @@ function clusterHideReport() {
   $('cluster-result').hidden=true;
   $('cluster-wallet-panel').hidden=true;
   clusterVisibleReport=null;
+  prepareClusterTrades(null);
 }
 
 function clusterRememberMint(mint) {
@@ -1385,11 +1389,13 @@ function clusterSavedReports() {
 
 function clusterRenderSavedReports() {
   const rows=clusterSavedReports();
-  $('cluster-reports').innerHTML=rows.length ? rows.map(row=>
-    '<option value="'+esc(row.id)+'">'+esc(short(row.mint,6,4)+'　'+clusterScopeLabel(row.scope)+'　'+
-      new Date(row.observed_at*1000).toLocaleString('zh-CN'))+'</option>'
-  ).join('') : '<option value="">暂无已核对报告</option>';
-  $('cluster-read-report').disabled=clusterSubmitting || !rows.length;
+  $('cluster-reports').innerHTML=rows.length ? rows.map(row=>{
+    const name=typeof row.name==='string' && row.name ? row.name : short(row.mint,6,4);
+    return '<button type="button" class="cluster-history-row" data-cluster-report="'+esc(row.id)+'"'+
+      (clusterSubmitting?' disabled':'')+'><strong>'+esc(name)+'</strong><span>'+esc(clusterScopeLabel(row.scope))+
+      '</span><time>'+esc(clusterKnownTime(row.observed_at))+'</time></button>';
+  }).join('') : '<p>暂无历史报告</p>';
+  $('cluster-clear-reports').disabled=!rows.length;
 }
 
 function clusterSetSubmitting(submitting) {
@@ -1401,7 +1407,9 @@ function clusterSetSubmitting(submitting) {
 
 function clusterRememberReport(report) {
   // Navigation hints only: never persist report contents or trust this as DONE.
-  const row={id:report.ca_job_id,mint:report.mint,observed_at:report.observed_at,scope:report.query_scope};
+  const {name}=caDisplayIdentity(report.mint,report.launch_identity?.metadata,report.market);
+  const row={id:report.ca_job_id,mint:report.mint,observed_at:report.observed_at,scope:report.query_scope,
+    name:name==='名称未核实'?'':name.slice(0,120)};
   try {
     localStorage.setItem(CLUSTER_REPORTS_KEY,JSON.stringify(
       [row,...clusterSavedReports().filter(item=>item.id!==row.id)].slice(0,10)));
@@ -1435,7 +1443,6 @@ function clusterPresentReport(report) {
     return;
   }
   renderClusterReport(report);
-  void loadClusterSeries();
   void loadClusterNarrativeSupplement(report);
 }
 
@@ -1477,21 +1484,15 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
 
 let frankBuyLoadId=0, frankBuyFilterGeneration=0, frankBuyCursor=null, frankBuyQuery=null;
 const frankBuyUsdRefreshDelays = [1000, 2500, 5000, 8000];
-const buyUsdFormat = new Intl.NumberFormat('zh-CN', {
-  style:'currency', currency:'USD', currencyDisplay:'narrowSymbol',
-  minimumFractionDigits:2, maximumFractionDigits:2,
-});
-function buyUsd(value, unitPrice=false) {
-  if (typeof value!=='string' || !/^[0-9]+(?:\.[0-9]+)?$/.test(value) ||
-      !Number.isFinite(Number(value)) || Number(value)<=0) return '—';
-  if (unitPrice) return formatUnitPrice(value,{prefix:'$',missing:'—'});
-  return buyUsdFormat.format(value);
+function buyUsd(value) {
+  if (typeof value!=='string' || !/^[0-9]+(?:\.[0-9]+)?$/.test(value)) return '—';
+  return formatMoney(value,{prefix:'$',missing:'—',zero:false});
 }
 
 function buyUsdCell(item, unitPrice=false) {
-  const exact = buyUsd(unitPrice ? item.entry_price_usd : item.spent_usd, unitPrice);
+  const exact = buyUsd(unitPrice ? item.entry_price_usd : item.spent_usd);
   if (exact !== '—' || item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
-  const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd, unitPrice);
+  const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd);
   return estimate === '—' ? estimate :
     `<span class="buy-usd-estimate" title="按成交同秒的支付币美元市价估算，并非美元实付">≈${esc(estimate)}</span>`;
 }
@@ -1506,7 +1507,9 @@ function frankBuyRow(item) {
   const time = new Date(item.at*1000);
   const key = frankBuyKey(item);
   return `<tr role="row"${key?' data-frank-buy-key="'+key+'"':''}>
-    <th scope="row" role="rowheader" class="buy-token"><strong>${esc(label)}</strong></th>
+    <th scope="row" role="rowheader" class="buy-token"><button type="button" class="buy-token-detail"
+      data-frank-buy-detail="${esc(mint)}" data-frank-buy-label="${esc(label)}"
+      aria-haspopup="dialog" aria-label="查看 ${esc(label)} 的买卖与付款">${esc(label)}</button></th>
     <td role="cell" class="buy-time"><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
     <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span></td>
     <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span><span data-buy-usd>${buyUsdCell(item,true)}</span></td>
@@ -1614,7 +1617,84 @@ async function loadFrankBuys(more=false) {
   }
 }
 
+let frankBuyDetailMint, frankBuyDetailCursor, frankBuyDetailVersion = 0;
+
+function frankBuyDetailRow(item) {
+  const time = new Date(item.at * 1000);
+  const sold = item.direction === 'SELL';
+  const direction = sold ? '卖出' : item.reentry === true ? '再买' : '买入';
+  const value = formatMoney(sold ? item.received : item.paid, {missing:'—'});
+  const payment = value === '—' || !['SOL','USDC','USDT'].includes(item.currency) ? '—'
+    : (sold ? '收 ' : '付 ') + value + ' ' + item.currency;
+  return `<tr><td><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
+    <td>${direction}</td><td>${esc(payment)}</td><td>
+      <a class="link-btn" href="https://solscan.io/tx/${encodeURIComponent(item.signature)}" target="_blank" rel="noreferrer">原交易</a>
+    </td></tr>`;
+}
+
+async function loadFrankBuyDetail(more=false) {
+  const mint=frankBuyDetailMint, dialog=$('frank-buy-detail');
+  if (!mint || !dialog.open || (more && !frankBuyDetailCursor)) return;
+  const version=++frankBuyDetailVersion;
+  const rows=$('frank-buy-detail-rows'), table=$('frank-buy-detail-table');
+  const status=$('frank-buy-detail-status'), button=$('frank-buy-detail-more');
+  const current=()=>version===frankBuyDetailVersion && dialog.open;
+  const query=new URLSearchParams({mint});
+  if (more) query.set('cursor',frankBuyDetailCursor);
+  status.hidden=false;
+  status.textContent='正在读取同币买卖…';
+  button.disabled=true;
+  try {
+    const response=await fetch('/api/frank-buy-timeline?' + query, {
+      headers:{'X-Frank-Research-Read':'1'}, cache:'no-store',
+    });
+    if (!response.ok) throw new Error('LOCAL_BUY_DETAIL_UNAVAILABLE');
+    const result=await response.json();
+    if (!current()) return;
+    if (result.status!=='LOCAL_EVIDENCE_ONLY' || result.mint!==mint || !Array.isArray(result.rows)
+        || result.rows.some(row=>row.mint!==mint || !['BUY','SELL'].includes(row.direction))) {
+      throw new Error('LOCAL_BUY_DETAIL_UNAVAILABLE');
+    }
+    rows.insertAdjacentHTML('beforeend',result.rows.map(frankBuyDetailRow).join(''));
+    frankBuyDetailCursor=result.next_cursor;
+    table.hidden=!rows.childElementCount;
+    button.hidden=!frankBuyDetailCursor;
+    status.hidden=!table.hidden;
+    status.textContent=table.hidden ? '暂无已核实的同币买卖记录。' : '';
+  } catch (_) {
+    if (!current()) return;
+    status.textContent=more ? '较早记录读取失败，可以重试。' : '同币记录暂不可用。';
+  } finally {
+    if (current()) button.disabled=false;
+  }
+}
+
+function openFrankBuyDetail(mint=null, label='') {
+  const dialog=$('frank-buy-detail');
+  if (!dialog) return;
+  frankBuyDetailVersion++;
+  frankBuyDetailMint=mint;
+  frankBuyDetailCursor=null;
+  $('frank-buy-detail-title').textContent=mint ? label + ' · 同币买卖' : '收藏与备注';
+  $('frank-buy-detail-trades').hidden=!mint;
+  $('frank-buy-watch-heading').hidden=!mint;
+  $('frank-buy-detail-more').hidden=true;
+  $('frank-buy-detail-status').hidden=true;
+  $('frank-buy-detail-table').hidden=true;
+  $('frank-buy-detail-rows').replaceChildren();
+  if (!dialog.open) dialog.showModal();
+  $('frank-buy-watch-panel').dispatchEvent(new CustomEvent('frank-watch-open',{detail:{mint}}));
+  if (mint) void loadFrankBuyDetail();
+}
+
 if ($('buys-view')) {
+  $('frank-buy-detail-close')?.addEventListener('click',()=> $('frank-buy-detail').close());
+  $('frank-buy-detail-more')?.addEventListener('click',()=> void loadFrankBuyDetail(true));
+  $('frank-buy-open-watch')?.addEventListener('click',()=> openFrankBuyDetail());
+  $('frank-buy-rows').addEventListener('click', event => {
+    const button=event.target.closest('[data-frank-buy-detail]');
+    if (button) openFrankBuyDetail(button.dataset.frankBuyDetail,button.dataset.frankBuyLabel);
+  });
   $('frank-buy-filter').addEventListener('submit', event => {
     event.preventDefault();
     void loadFrankBuys();
@@ -1630,7 +1710,12 @@ function setView(name) {
   if (previousView==='buys' && view!=='buys') frankBuyLoadId++;
   if (view!=='cluster') {
     clusterClearNarrativeSupplement(true);
-    if (previousView==='cluster' && $('cluster-series-panel')) prepareClusterSeries(clusterVisibleReport);
+    if (previousView==='cluster' && clusterTradeLoading) {
+      clusterTradeVersion++;
+      clusterTradeLoading=false;
+      $('cluster-series-status').textContent='';
+      $('cluster-series-load').disabled=false;
+    }
   }
   document.querySelectorAll('.view-tab').forEach(btn => {
     const selected=btn.dataset.view===view;
@@ -1649,8 +1734,6 @@ function setView(name) {
   if (window.location.hash !== '#' + view) history.replaceState(null,'','#' + view);
   if (view==='cluster' && clusterNarrativeSupplementReport && !$('cluster-result').hidden)
     void loadClusterNarrativeSupplement(clusterNarrativeSupplementReport);
-  if (view==='cluster' && previousView!=='cluster' && clusterVisibleReport && !$('cluster-result').hidden)
-    void loadClusterSeries();
   if (view==='cluster' && !clusterLastAutoLoaded) {
     clusterLastAutoLoaded=true;
     let mint='';
@@ -1692,13 +1775,8 @@ function clusterMetricValue(v) {
 }
 
 
-function usd(v,digits=2) {
-  if (v == null || v === '') return '暂无';
-  const x=Number(v);
-  if (!Number.isFinite(x)) return '暂无';
-  if (Math.abs(x)>=1000000) return '$' + n(x/1000000,2) + 'M';
-  if (Math.abs(x)>=1000) return '$' + n(x/1000,2) + 'K';
-  return '$' + n(x,digits);
+function usd(value) {
+  return formatMoney(value,{prefix:'$',signed:true});
 }
 
 function pctText(v) {
@@ -1785,8 +1863,8 @@ function walletFundingEvidence(report,detail) {
     if (!row || row.source!==report.focus_owner || !accepted.has(row.signature) ||
         !(seriesAddress(row.asset) || row.asset==='SOL') || row.asset===report.mint ||
         typeof row.amount_raw!=='string' || !/^[0-9]*[1-9][0-9]*$/.test(row.amount_raw)) return unknown;
-    const amount=frankD2Decimal(row.amount_raw,row.decimals);
-    if (amount==='未知') return unknown;
+    const amount=formatMoney(frankD2Decimal(row.amount_raw,row.decimals),{missing:''});
+    if (!amount) return unknown;
     const asset=row.asset===WSOL_MINT ? 'WSOL' : quoteAssetLabel(row.asset);
     const basis={WALLET_NET_OUTFLOW:'钱包净支出',INSTRUCTION_BOUND_PAYMENT:'可核对支付',NET_WALLET_PAIR:'钱包净交换量'};
     const label=asset+' '+(basis[row.amount_basis] || '已观察');
@@ -1864,7 +1942,8 @@ function renderClusterPreview(job) {
   node.hidden=false;
   node.innerHTML=
     '<div class="cluster-preview-items">' +
-    fact('代币',esc([display.name,display.symbol].filter(Boolean).join(' / ')),'<code>'+esc(job.mint || '')+'</code>') +
+    fact('代币',caTokenAvatar(job.mint,p.token_status==='OK' && p.token_avatar)+esc([display.name,display.symbol].filter(Boolean).join(' / ')),
+      '<code>'+esc(job.mint || '')+'</code>') +
     marketFacts +
     (launch?.status==='VERIFIED_CHAIN_STATE' ? fact('发行','Pump.fun') : '') +
     (authority ? fact('权限',esc(authority)) : '') +
@@ -1873,6 +1952,7 @@ function renderClusterPreview(job) {
       ? fact('排除已核实池后的 Top10',clusterMetricValue(p.adjusted_top10_pct)) : '') +
     '</div>' + (p.narrative ? '<div class="cluster-story">'+clusterNarrativeHeadline({mint:job.mint,narrative:p.narrative})+'</div>' : '') +
     (p.quick_check ? renderClusterOpeningSummary(p.quick_check,p.launch_flow,p.launch_identity) : '');
+  node.querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
 }
 
 function clusterKnownTime(stamp) {
@@ -2516,8 +2596,7 @@ function renderMarketComparison(market,mint) {
     const row=(c.metrics || {})[id] || {};
     const difference=row.status==='COMPARED' ? row.difference : null;
     const percent=row.status==='COMPARED' && row.difference_pct_of_primary!=='UNRESOLVED' ? row.difference_pct_of_primary : null;
-    const display=(value,missing,signed=false)=>id==='price_usd'
-      ? formatUnitPrice(value,{missing,signed}) : value ?? missing;
+    const display=(value,missing,signed=false)=>formatMoney(value,{missing,signed});
     return '<tr><td>'+label+'</td><td>'+esc(display(row.primary,'未提供'))+'</td><td>'+esc(display(row.independent,'未提供'))+'</td><td>'+esc(display(difference,'未核实',true))+'</td><td>'+esc(percent==null?'未核实':percent+'%')+'</td></tr>';
   }).join('') : '';
   const timeText=value=>{const n=Number(value);return Number.isFinite(n)&&n>0&&n<4102444800 ? new Date(n*1000).toLocaleString('zh-CN') : '未记录';};
@@ -3035,9 +3114,7 @@ function renderClusterWalletReport(report) {
 }
 
 function seriesAddress(v) { return typeof v==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v); }
-let clusterChartPages=[];
-let clusterChartPage=0;
-function clusterSeriesPools(report) {
+function clusterTradePools(report) {
   const m=report?.market;
   if (!report || report.token_profile?.status!=='OK' || report.token_profile?.is_initialized!==true ||
       m?.chain!=='solana' || m.mint!==report.mint || !seriesAddress(report.mint) ||
@@ -3055,258 +3132,120 @@ function clusterSeriesPools(report) {
   return [...bound].filter(([,peer])=>peer).map(([pool])=>pool);
 }
 
-function clearClusterSeries() {
-  clusterSeriesVersion++;
-  clusterSeries=null;
-  clusterChartPages=[];
-  clusterChartPage=0;
-  $('cluster-series-pagination').hidden=true;
-  $('cluster-series-chart').innerHTML='';
+function clearClusterTrades() {
+  clusterTradeVersion++;
+  clusterTrades=null;
+  clusterTradeLoading=false;
   $('cluster-series-trades').innerHTML='';
-  $('cluster-series-actors').innerHTML='';
+  $('cluster-series-status').textContent='';
+  $('cluster-series-load').disabled=false;
 }
 
-function prepareClusterSeries(report) {
-  if (!$('cluster-series-panel')) return;
-  clearClusterSeries();
-  const pools=clusterSeriesPools(report);
-  // Keep the initial chart and trades aligned with the pool that priced the summary.
-  const reverse=report?.market?.reason==='NO_BASE_TOKEN_PAIR' ? verifiedReversedMarket(report) : null;
-  if (reverse && Number.isFinite(Number(reverse.price_usd)) && Number(reverse.price_usd)>0) {
-    const index=pools.indexOf(reverse.pool_address);
-    if (index>0) pools.unshift(pools.splice(index,1)[0]);
-  }
-  $('cluster-series-panel').hidden=!pools.length;
-  const select=$('cluster-series-pool');
+function prepareClusterTrades(report) {
+  const panel=$('cluster-series-panel');
+  if (!panel) return;
+  clearClusterTrades();
+  panel.open=false;
+  const pools=clusterTradePools(report);
+  panel.hidden=!pools.length;
   const market=report?.market;
+  const reverse=market?.reason==='NO_BASE_TOKEN_PAIR' ? verifiedReversedMarket(report) : null;
+  const main=reverse?.pool_address || market?.main_pair?.pair_address;
+  const index=pools.indexOf(main);
+  if (index>0) pools.unshift(pools.splice(index,1)[0]);
   const candidates=[market?.main_pair,...(Array.isArray(market?.pool_candidates) ? market.pool_candidates : [])];
-  select.innerHTML=pools.map((pool,i)=>{
-    const candidate=candidates.find(row=>row?.pair_address===pool);
-    const venue=typeof candidate?.dex_id==='string' && candidate.dex_id.trim() ? candidate.dex_id : '';
-    const label=(venue ? venue+' ' : '')+short(pool,6,4);
-    return '<option value="'+esc(pool)+'">'+esc((i===0 ? '主池 ' : '')+label)+'</option>';
+  const select=$('cluster-series-pool');
+  select.innerHTML=pools.map(pool=>{
+    const venue=candidates.find(row=>row?.pair_address===pool)?.dex_id;
+    const label=(pool===main?'主池 · ':'')+(typeof venue==='string'&&venue.trim()?venue+' · ':'')+short(pool,6,4);
+    return '<option value="'+esc(pool)+'">'+esc(label)+'</option>';
   }).join('');
   select.value=pools[0] || '';
-  if (!['5m','1h','1d'].includes($('cluster-series-period').value)) $('cluster-series-period').value='5m';
-  $('cluster-series-load').disabled=false;
-  $('cluster-series-status').textContent='';
   $('cluster-series-side').value='ALL';
   $('cluster-series-wallet').value='';
 }
 
-function clusterSeriesReadNotice(section) {
-  if (!section || typeof section.source_attempted!=='boolean') return '';
-  const time=clusterKnownTime(section.observed_at);
-  const observed=time?' · 本数据读取于 '+time:'';
-  let message='';
-  if (section.source_coalesced===true) {
-    if (section.status==='OK') message='共用同一来源读取'+observed;
-    else if (section.status==='STALE') message='共用的来源读取未返回可用数据，显示上次数据'+observed;
-    else message='共用的来源读取未取得数据';
-  }
-  else if (section.status==='STALE') message=(section.source_attempted?'本次来源未返回可用数据':'本次未访问来源')+'，显示上次数据'+observed;
-  else if (section.cache==='FRESH') message='本次读取本机缓存'+observed;
-  else if (section.source_attempted) message=section.status==='OK'?'本次访问来源'+observed:'本次访问来源，未取得数据';
-  else if (section.reason==='RATE_LIMIT') message='来源限流，本次未访问来源';
-  return message?'<p>'+esc(message)+'</p>':'';
-}
-
-function clusterSeriesChart(chart, chartWidth=760) {
-  const notice=clusterSeriesReadNotice(chart);
-  if (!chart || !['OK','STALE'].includes(chart.status)) return notice+'<p>价格走势暂未取得。</p>';
-  const rows=(Array.isArray(chart.rows)?chart.rows:[]).filter(row=>Array.isArray(row)&&row.length===6 &&
-    row.every((v,i)=>Number.isFinite(Number(v)) && (i===5?Number(v)>=0:Number(v)>0)));
-  if (!rows.length) return notice+'<p>此池本窗口未返回 K 线。</p>';
-  const high=Math.max(...rows.map(x=>+x[2])),low=Math.min(...rows.map(x=>+x[3]));
-  const maxV=Math.max(...rows.map(x=>+x[5]),1e-100), first=+rows[0][0], last=+rows.at(-1)[0];
-  const plotStart=12, plotEnd=chartWidth-84;
-  const plotHeight=chartWidth>=600 ? 134 : 108;
-  const plotBottom=plotHeight+15, volumeBottom=plotBottom+32, chartHeight=volumeBottom+26;
-  const pos=at=>last===first ? (plotStart+plotEnd)/2 : plotStart+7+(at-first)/(last-first)*(plotEnd-plotStart-14);
-  const y=p=>high===low ? plotBottom-plotHeight/2 : plotBottom-(p-low)/(high-low)*plotHeight;
-  const width=Math.max(1,Math.min(8,(plotEnd-plotStart)/Math.max(rows.length,1)*0.58));
-  const priceTick=value=>formatUnitPrice(value,{prefix:'$'});
-  const timeTick = value => new Date(value*1000).toLocaleString('zh-CN',{
-    month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,
-  });
-  const levels=high===low ? [high] : [(high+low)/2,high,low];
-  const labels=new Set();
-  const grid=levels.map(price=>{
-    const tick=priceTick(price), at=y(price);
-    const line='<line class="chart-grid" x1="'+plotStart+'" x2="'+plotEnd+'" y1="'+at+'" y2="'+at+'"/>';
-    if (labels.has(tick)) return line;
-    labels.add(tick);
-    return line+'<text class="chart-axis" x="'+(plotEnd+6)+'" y="'+(at+4)+'">'+esc(tick)+'</text>';
-  }).join('');
-  const times='<text class="chart-axis" x="'+plotStart+'" y="'+(chartHeight-8)+'">'+esc(timeTick(first))+'</text>'+
-    (first===last ? '' : '<text class="chart-axis" x="'+plotEnd+'" y="'+(chartHeight-8)+'" text-anchor="end">'+esc(timeTick(last))+'</text>');
-  const bars=rows.map((row)=>{
-    const [at,o,h,l,c,v]=row.map(Number),x=pos(at),stroke=c>=o?'#37c593':'#ed7883';
-    const label=clusterMarketFreshness(null,at)+' · 开 '+formatUnitPrice(row[1])+' · 高 '+formatUnitPrice(row[2])+
-      ' · 低 '+formatUnitPrice(row[3])+' · 收 '+formatUnitPrice(row[4])+' · 成交额 '+row[5]+' USD';
-    return '<g><title>'+esc(label)+'</title><line x1="'+x+'" y1="'+y(h)+'" x2="'+x+'" y2="'+y(l)+'" stroke="'+stroke+'"/>'+
-      '<rect x="'+(x-width/2)+'" y="'+Math.min(y(o),y(c))+'" width="'+width+'" height="'+Math.max(1,Math.abs(y(o)-y(c)))+'" fill="'+stroke+'"/>'+
-      '<rect x="'+(x-width/2)+'" y="'+(volumeBottom-v/maxV*22)+'" width="'+width+'" height="'+(v/maxV*22)+'" fill="'+stroke+'" opacity=".55"/></g>';
-  }).join('');
-  const values=rows.slice().reverse().map(row=>'<tr><td>'+esc(clusterMarketFreshness(null,row[0]))+'</td>'+
-    row.slice(1,5).map(v=>'<td>'+esc(formatUnitPrice(v))+'</td>').join('')+'<td>'+esc(row[5])+'</td></tr>').join('');
-  return (notice || (chart.status==='STALE' ? '<p>上次更新 '+esc(clusterKnownTime(chart.observed_at))+'</p>' : ''))+
-    '<svg class="cluster-series-svg" viewBox="0 0 '+chartWidth+' '+chartHeight+'" role="img" aria-label="所选池美元价格 K 线及成交额">'+grid+bars+times+'</svg>'+
-    '<details><summary>逐根 K 线数据</summary><div class="holder-table-wrap" tabindex="0" role="region" aria-label="K 线数据表"><table class="holder-table">'+
-    '<thead><tr><th>时间</th><th>开盘</th><th>最高</th><th>最低</th><th>收盘</th><th>成交额（USD）</th></tr></thead><tbody>'+values+'</tbody></table></div></details>';
-}
-
-function renderClusterSeriesTrades() {
-  const section=clusterSeries?.trades;
-  const notice=clusterSeriesReadNotice(section);
-  if (!section || !['OK','STALE'].includes(section.status)) {
-    $('cluster-series-trades').innerHTML=notice+'<p>近期成交暂未取得。</p>';
-    $('cluster-series-actors').innerHTML='';
-    return;
-  }
+function renderClusterTrades() {
+  const section=clusterTrades?.trades;
+  if (!section || !['OK','STALE'].includes(section.status)) return;
   const side=$('cluster-series-side').value,wallet=$('cluster-series-wallet').value.trim();
-  const rows=Array.isArray(section.rows)?section.rows:[];
-  const selected=rows.filter(r=>(side==='ALL'||r.side===side)&&(!wallet||r.wallet===wallet));
-  const actors=new Map();
-  for (const r of selected) {
-    if (!r.wallet) continue;
-    const counts=actors.get(r.wallet)||[0,0];
-    counts[r.side==='BUY'?0:1]++;
-    actors.set(r.wallet,counts);
-  }
-  const entries=[...actors].sort((a,b)=>(b[1][0]+b[1][1])-(a[1][0]+a[1][1])||a[0].localeCompare(b[0]));
-  const coverage=section.coverage || {};
-  const tx=/^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
-  const body=selected.map(r=>'<tr><td>'+esc(clusterMarketFreshness(null,r.at))+'</td><td>'+(r.side==='BUY'?'买入':'卖出')+
-    '</td><td>'+esc(r.quantity)+'</td><td>'+esc(formatUnitPrice(r.price_usd,{missing:'未取得'}))+'</td><td>'+
-    (seriesAddress(r.wallet)?ownerCell(r.wallet):'未知')+'</td><td>'+
-    (tx.test(r.signature)?'<a href="https://solscan.io/tx/'+encodeURIComponent(r.signature)+'" target="_blank" rel="noreferrer">原交易 ↗</a>':'未核实')+'</td></tr>').join('');
-  const first=clusterKnownTime(coverage.earliest), last=clusterKnownTime(coverage.latest);
+  const selected=section.rows.filter(row=>(side==='ALL' || row.side===side) && (!wallet || row.wallet===wallet));
+  const signature=/^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+  const body=selected.map(row=>{
+    const address=seriesAddress(row.wallet)
+      ? '<button class="trade-wallet" type="button" data-trade-wallet="'+esc(row.wallet)+'" aria-label="筛选地址 '+esc(row.wallet)+'" title="'+esc(row.wallet)+'"><code>'+esc(short(row.wallet,6,4))+'</code></button>'
+      : '—';
+    const tx=signature.test(row.signature)
+      ? '<a href="https://solscan.io/tx/'+encodeURIComponent(row.signature)+'" target="_blank" rel="noreferrer">原交易 ↗</a>' : '—';
+    const details=row.quantity==null?'':' <details class="trade-proof"><summary>币量</summary><span>'+esc(row.quantity)+'</span></details>';
+    return '<tr><td>'+esc(clusterMarketFreshness(null,row.at))+'</td><td>'+(row.side==='BUY'?'买入':'卖出')+
+      '</td><td>'+esc(formatMoney(row.usd_amount,{prefix:'$',missing:'—'}))+'</td><td>'+
+      esc(formatUnitPrice(row.price_usd,{prefix:'$',missing:'—'}))+'</td><td>'+address+'</td><td>'+tx+details+'</td></tr>';
+  }).join('');
+  const first=clusterKnownTime(section.coverage?.earliest), last=clusterKnownTime(section.coverage?.latest);
   const window=first && last ? first+' 至 '+last : '';
-  $('cluster-series-trades').innerHTML=notice+(window || (!notice && section.status==='STALE') ?
-    '<p>'+esc([!notice && section.status==='STALE' ? '上次更新 '+clusterKnownTime(section.observed_at) : '',window].filter(Boolean).join('　'))+'</p>' : '')+
-    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>目标币数量</th><th>USD 单价</th><th>发起地址</th><th>交易</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>当前范围没有可展示的成交。</p>');
-  $('cluster-series-actors').innerHTML=entries.length ?
-    '<details><summary>本池近期交易者</summary><ul>'+
-    entries.map(([who,[buy,sell]])=>'<li>'+ownerCell(who)+'　买 '+buy+'　卖 '+sell+'</li>').join('')+'</ul></details>' : '';
+  const coverage=[section.status==='STALE'?'上次更新 '+clusterKnownTime(section.observed_at):'',window].filter(Boolean).join('　');
+  $('cluster-series-trades').innerHTML=(coverage?'<p>'+esc(coverage)+'</p>':'')+
+    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>成交额</th><th>单价</th><th>发起地址</th><th>证据</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>当前范围没有可展示的成交。</p>');
 }
 
-function caChartWidth() {
-  const chart=$('cluster-series-chart');
-  if (!chart.clientWidth || typeof getComputedStyle!=='function') return 760;
-  const style=getComputedStyle(chart);
-  return Math.max(220,Math.round(chart.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)));
-}
-
-let renderedCaChartWidth=0;
-function paintClusterChart() {
-  const page=clusterChartPages[clusterChartPage];
-  const chart=$('cluster-series-chart'), open=chart.querySelector('details')?.open;
-  renderedCaChartWidth=caChartWidth();
-  chart.innerHTML=clusterSeriesChart(page,renderedCaChartWidth);
-  if (open && chart.querySelector('details')) chart.querySelector('details').open=true;
-}
-
-function renderClusterChartPage() {
-  const page=clusterChartPages[clusterChartPage];
-  const older=clusterChartPages[clusterChartPage+1] || page?.coverage?.next_before;
-  paintClusterChart();
-  $('cluster-series-pagination').hidden=!page?.rows?.length || (!older && clusterChartPage===0);
-  $('cluster-series-newer').disabled=clusterChartPage===0;
-  $('cluster-series-older').disabled=!older;
-}
-
-if (typeof ResizeObserver==='function' && $('cluster-series-chart')) {
-  new ResizeObserver(()=>{
-    if (clusterCurrentView==='cluster' && clusterChartPages[clusterChartPage]?.rows?.length &&
-        renderedCaChartWidth!==caChartWidth()) paintClusterChart();
-  }).observe($('cluster-series-chart'));
-}
-
-async function loadClusterSeries(older=false,refresh=false) {
-  const report=clusterVisibleReport,pool=$('cluster-series-pool').value,period=$('cluster-series-period').value;
-  if (!clusterSeriesPools(report).includes(pool) || !['5m','1h','1d'].includes(period) ||
-      $('cluster-mint').value.trim()!==report.mint || $('cluster-result').hidden || clusterCurrentView!=='cluster') return;
-  older=older===true;
-  const matchesSelection=series=>series?.mint===report.mint && series.job_id===report.ca_job_id &&
-    series.pool===pool && series.period===period;
-  const keepVisible=!older && refresh===true && matchesSelection(clusterSeries);
-  let before;
-  if (older) {
-    if (clusterChartPages[clusterChartPage+1]) {
-      clusterChartPage++;
-      renderClusterChartPage();
-      return;
-    }
-    before=clusterChartPages[clusterChartPage]?.coverage?.next_before;
-    if (!Number.isSafeInteger(before) || before<=0) return;
-  } else if (keepVisible) {
-    clusterSeriesVersion++;
-  } else clearClusterSeries();
-  const generation=clusterSeriesVersion;
-  const isCurrent=()=>generation===clusterSeriesVersion && report===clusterVisibleReport &&
+async function loadClusterTrades(refresh=false) {
+  const report=clusterVisibleReport, pool=$('cluster-series-pool').value;
+  const panel=$('cluster-series-panel');
+  if (!panel.open || !clusterTradePools(report).includes(pool) || clusterCurrentView!=='cluster' ||
+      $('cluster-result').hidden || $('cluster-mint').value.trim()!==report.mint || clusterTradeLoading) return;
+  const matches=result=>result?.mint===report.mint && result.job_id===report.ca_job_id && result.pool===pool;
+  if (!refresh && matches(clusterTrades)) return;
+  const generation=++clusterTradeVersion;
+  const current=()=>generation===clusterTradeVersion && report===clusterVisibleReport &&
     clusterCurrentView==='cluster' && pool===$('cluster-series-pool').value &&
-    period===$('cluster-series-period').value && $('cluster-mint').value.trim()===report.mint &&
-    !$('cluster-result').hidden;
-  const status=$('cluster-series-status'),button=$('cluster-series-load');
+    $('cluster-mint').value.trim()===report.mint && !$('cluster-result').hidden;
+  const status=$('cluster-series-status'), button=$('cluster-series-load');
+  clusterTradeLoading=true;
   button.disabled=true;
-  $('cluster-series-newer').disabled=true;
-  $('cluster-series-older').disabled=true;
-  status.textContent=older?'正在读取更早的 K 线…':'正在读取行情…';
+  status.textContent='正在读取成交…';
   try {
-    const query=new URLSearchParams({mint:report.mint,job_id:report.ca_job_id,pool,period});
-    if (older) query.set('before',String(before));
-    else if (refresh===true) query.set('refresh','1');
-    const response=await fetch('/api/cluster-market-series?'+query,{cache:'no-store',headers:{'X-Frank-Research-Read':'1'}});
+    const query=new URLSearchParams({mint:report.mint,job_id:report.ca_job_id,pool});
+    if (refresh) query.set('refresh','1');
+    const response=await fetch('/api/cluster-market-trades?'+query,{cache:'no-store',headers:{'X-Frank-Research-Read':'1'}});
     const result=await response.json();
-    if (!isCurrent()) return;
-    if (!response.ok || !matchesSelection(result) ||
-        result.source!=='GECKOTERMINAL_PUBLIC_API' || result.currency!=='USD') throw new Error();
-    if (older) {
-      const chart=result.chart;
-      if (result.before!==before || chart?.coverage?.before!==before ||
-          !['OK','STALE'].includes(chart.status) || !Array.isArray(chart.rows) ||
-          chart.rows.some(row=>!Number.isSafeInteger(row[0]) || row[0]>=before) ||
-          (chart.coverage.next_before!==null && chart.coverage.next_before!==chart.rows[0]?.[0])) throw new Error();
-      if (!chart.rows.length) {
-        clusterChartPages[clusterChartPage]={...clusterChartPages[clusterChartPage],
-          coverage:{...clusterChartPages[clusterChartPage].coverage,next_before:null}};
-        status.textContent='来源未返回更早的 K 线。';
-        return;
-      }
-      clusterChartPages.push(chart);
-      clusterChartPage++;
-    } else {
-      clusterSeries=result;
-      clusterChartPages=result.chart ? [result.chart] : [];
-      clusterChartPage=0;
-      renderClusterSeriesTrades();
-    }
+    if (!current()) return;
+    if (!response.ok || !matches(result) || result.source!=='GECKOTERMINAL_PUBLIC_API' ||
+        result.currency!=='USD' || !Array.isArray(result.trades?.rows) ||
+        !['OK','STALE'].includes(result.trades.status)) throw new Error();
+    clusterTrades=result;
     status.textContent='';
+    renderClusterTrades();
   } catch (_) {
-    if (isCurrent()) status.textContent=older ? '暂时读不到更早的 K 线' :
-      keepVisible ? '刷新失败，显示上次行情，可重试' : '行情暂不可用，可重试';
+    if (current()) status.textContent=matches(clusterTrades)
+      ? '刷新失败，保留上次成交' : '近期成交暂不可用';
   } finally {
-    if (isCurrent()) {
+    if (current()) {
+      clusterTradeLoading=false;
       button.disabled=false;
-      renderClusterChartPage();
     }
   }
 }
 
-if ($('cluster-series-load')) {
-  $('cluster-series-load').addEventListener('click',()=>void loadClusterSeries(false,true));
-  $('cluster-series-older').addEventListener('click',()=>void loadClusterSeries(true));
-  $('cluster-series-newer').addEventListener('click',()=>{
-    if (clusterChartPage>0) {
-      clusterChartPage--;
-      renderClusterChartPage();
+if ($('cluster-series-panel')) {
+  $('cluster-series-panel').addEventListener('toggle',()=>void loadClusterTrades());
+  $('cluster-series-load').addEventListener('click',()=>void loadClusterTrades(true));
+  $('cluster-series-pool').addEventListener('change',()=>{
+    clearClusterTrades();
+    void loadClusterTrades();
+  });
+  $('cluster-series-side').addEventListener('change',renderClusterTrades);
+  $('cluster-series-wallet').addEventListener('input',renderClusterTrades);
+  $('cluster-series-trades').addEventListener('click',event=>{
+    const wallet=event.target?.closest?.('[data-trade-wallet]')?.dataset.tradeWallet;
+    if (wallet) {
+      $('cluster-series-wallet').value=wallet;
+      renderClusterTrades();
+      $('cluster-series-wallet').focus();
     }
   });
-  for (const id of ['cluster-series-pool','cluster-series-period']) $(id).addEventListener('change',()=>void loadClusterSeries());
-  $('cluster-series-side').addEventListener('change',renderClusterSeriesTrades);
-  $('cluster-series-wallet').addEventListener('input',renderClusterSeriesTrades);
 }
+
 function verifiedReversedMarket(report) {
   const m=report.market || {}, r=m.reverse_market;
   if (report.token_profile?.status!=='OK' || report.token_profile?.is_initialized!==true ||
@@ -3326,8 +3265,16 @@ function caDisplayIdentity(mint, metadata, market) {
   return {name:name || symbol || '名称未核实',symbol:name && symbol && name.toLowerCase()!==symbol.toLowerCase() ? symbol : ''};
 }
 
+function caTokenAvatar(mint,avatar) {
+  const url=avatar?.mint===mint && ['DEXSCREENER_API','CHAIN_METADATA_URI'].includes(avatar.source)
+    ? clusterPublicEvidenceUrl(avatar.url) : '';
+  return '<span class="ca-token-avatar" aria-hidden="true">'+(url
+    ? '<img src="'+esc(url)+'" alt="" width="38" height="38" referrerpolicy="no-referrer">' : '')+'</span>';
+}
+
 function renderClusterReport(report) {
   clusterClearNarrativeSupplement();
+  closeClusterPopover($('cluster-narrative').closest?.('details'),false);
   clusterVisibleReport=report;
   $('cluster-result').hidden = false;
   $('cluster-preview').hidden = true;
@@ -3336,7 +3283,7 @@ function renderClusterReport(report) {
   let untranslated;
   $('cluster-story').innerHTML=clusterNarrativeHeadline(report,text=>{untranslated=text;});
   if (untranslated) bindClusterStoryTranslation(report,untranslated);
-  prepareClusterSeries(report);
+  prepareClusterTrades(report);
   renderClusterOpening(report);
   renderHolderRankings(report);
   const holderTitle=$('cluster-holder-title');
@@ -3370,15 +3317,24 @@ function renderClusterReport(report) {
   const price=marketBound ? market.price_usd : reverse?.price_usd;
   const liquidity=marketBound ? mainPair.liquidity_usd : reverse?.pool_liquidity_usd;
   const positive=v=>v!==null && v!==undefined && Number.isFinite(Number(v)) && Number(v)>0;
+  const pct=marketBound ? mainPair.price_change?.h24 : null;
+  const change=pct!==null && pct!==undefined && Number.isFinite(Number(pct))
+    ? ' <span class="ca-change" title="24 小时涨跌">'+esc(pctText(pct))+'</span>' : '';
+  const tx=marketBound ? mainPair.txns?.h24 : null;
+  const tradeCounts=Number.isSafeInteger(tx?.buys) && tx.buys>=0 && Number.isSafeInteger(tx?.sells) && tx.sells>=0
+    ? '<small class="ca-trade-counts">买 '+esc(tx.buys)+' · 卖 '+esc(tx.sells)+'</small>' : '';
+  const money=value=>esc(formatMoney(value,{prefix:'$',missing:'—'}));
+  const icon=caTokenAvatar(mint,profile.status==='OK' && profile.is_initialized===true && report.token_avatar);
 
   $('cluster-summary').innerHTML = [
-    ['代币', '<span>' + esc(tokenName) + '</span>' + (tokenSymbol ? '<span class="subvalue">' + esc(tokenSymbol) + '</span>' : '')],
-    ['CA', '<code class="summary-ca">' + esc(mint) + '</code>' + copyButton(mint,'复制 CA')],
-    ['参考价', positive(price) ? esc(formatUnitPrice(price,{prefix:'$'})) : '<span class="unresolved">不可用</span>'],
-    ['全稀释估值（FDV）', esc(usd(marketBound ? (market.fdv_usd ?? mainPair.fdv_usd) : null))],
-    ['流动性', esc(usd(liquidity))],
-    ['24 小时成交额',esc(usd(marketBound ? mainPair.volume?.h24 : null))],
-  ].map(([k,v]) => '<div class="cluster-summary-card"><span>' + k + '</span><strong>' + v + '</strong></div>').join('');
+    ['代币', icon + '<span class="ca-token-name">' + esc(tokenName) + '</span>' + (tokenSymbol ? '<span class="subvalue">' + esc(tokenSymbol) + '</span>' : '')],
+    ['CA', '<code class="summary-ca" title="'+esc(mint)+'">' + esc(mint) + '</code>' + copyButton(mint,'复制 CA')],
+    ['参考价', (positive(price) ? money(price) : '—') + change],
+    ['全稀释估值（FDV）', money(marketBound ? (market.fdv_usd ?? mainPair.fdv_usd) : null)],
+    ['流动性', money(liquidity)],
+    ['24 小时成交额',money(marketBound ? mainPair.volume?.h24 : null),tradeCounts],
+  ].map(([k,v,note]) => '<div class="cluster-summary-card"><span>' + k + '</span><strong>' + v + '</strong>'+(note || '')+'</div>').join('');
+  $('cluster-summary').querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
 
   const activeAuthorities = assessment.active_authorities || [];
   const activeExtensionRisks=assessment.active_extension_risks || [];
@@ -3414,15 +3370,6 @@ function renderClusterReport(report) {
     }
   }
 
-  let marketConclusion = '当前市场数据未取到。';
-  if (marketBound && positive(price)) {
-    const h24 = (mainPair.volume || {}).h24;
-    marketConclusion = '参考价 ' + formatUnitPrice(market.price_usd,{prefix:'$'}) +
-      ' · 全稀释估值 ' + usd(market.fdv_usd) +
-      ' · 主池流动性 ' + usd(mainPair.liquidity_usd) +
-      ' · 24h 成交 ' + usd(h24) + '。';
-  }
-
   const structureConclusion=assessmentLabel[assessment.trading_status] || assessment.trading_status || '等待数据';
   $('cluster-conclusion').innerHTML =
     '<div class="conclusion-leads">' +
@@ -3430,8 +3377,7 @@ function renderClusterReport(report) {
     '</div>' +
     '<div class="conclusion-grid">' +
       '<div><b>链上权限</b><p>' + esc(chainConclusion) + '</p></div>' +
-      '<div><b>Holder / Cluster</b><p>' + esc(clusterConclusion) + '</p></div>' +
-      '<div><b>市场状态</b><p>' + esc(marketConclusion) + '</p></div>' +
+      '<div><b>持有人与钱包关系</b><p>' + esc(clusterConclusion) + '</p></div>' +
     '</div>' +
     '<details class="cluster-assessment-history"><summary>历史判断变化（仅供复核）</summary>' +
     renderAssessmentHistory(report.assessment_history) + '</details>';
@@ -3978,7 +3924,10 @@ function clusterHandleMintChange() {
   clusterStatus('ready','');
 }
 $('cluster-mint').addEventListener('input',clusterHandleMintChange);
-$('cluster-read-cached').addEventListener('click',clusterLoadHistoricalCache);
+$('cluster-read-cached').addEventListener('click',()=>{
+  closeClusterPopover($('cluster-reports').closest?.('details'));
+  return clusterLoadHistoricalCache();
+});
 
 function clusterRestorePending() {
   try {
@@ -4098,10 +4047,11 @@ $('cluster-resume-scan').addEventListener('click',async()=>{
   }
 });
 
-$('cluster-read-report').addEventListener('click',async()=>{
+async function clusterReadSavedReport(id) {
   if (clusterSubmitting) return;
-  const row=clusterSavedReports().find(item=>item.id===$('cluster-reports').value);
+  const row=clusterSavedReports().find(item=>item.id===id);
   if (!row) return;
+  closeClusterPopover($('cluster-reports').closest?.('details'));
   // Browsing a saved report pauses polling, but never replaces the pending job.
   clearTimeout(clusterPollTimer);
   const version=++clusterPollVersion;
@@ -4130,10 +4080,32 @@ $('cluster-read-report').addEventListener('click',async()=>{
       clusterShowRecovery(!!clusterActiveJob);
     }
   }
+}
+$('cluster-reports').addEventListener('click',event=>{
+  const report=event.target?.closest?.('[data-cluster-report]')?.dataset.clusterReport;
+  if (report) return clusterReadSavedReport(report);
 });
 $('cluster-clear-reports').addEventListener('click',()=>{
   try { localStorage.removeItem(CLUSTER_REPORTS_KEY); } catch (_) {}
   clusterRenderSavedReports();
 });
 clusterRenderSavedReports();
+
+function closeClusterPopover(popover,restoreFocus=true) {
+  if (!popover?.open) return;
+  popover.open=false;
+  if (restoreFocus) popover.querySelector('summary')?.focus();
+}
+
+document.addEventListener('click',event=>{
+  for (const popover of document.querySelectorAll('#cluster-view .cluster-popover[open]')) {
+    if (!popover.contains(event.target)) closeClusterPopover(popover,false);
+  }
+});
+document.addEventListener('keydown',event=>{
+  if (event.key!=='Escape') return;
+  for (const popover of document.querySelectorAll('#cluster-view .cluster-popover[open]')) {
+    closeClusterPopover(popover,popover.contains(document.activeElement));
+  }
+});
 

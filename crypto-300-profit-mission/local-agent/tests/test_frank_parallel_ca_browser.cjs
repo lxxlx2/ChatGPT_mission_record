@@ -68,7 +68,10 @@ async function run() {
     const second=await pageFor(mint_b);
     const overviewA=await submit(first,first.locator('#cluster-submit'),{mint:mint_a,query_scope:'overview'});
     await first.locator('#cluster-full-query').waitFor({state:'visible'});
-    await first.locator('#cluster-series-chart').getByText('本次访问来源',{exact:false}).waitFor();
+    assert.equal(await first.locator('#cluster-series-panel').evaluate(el=>el.open),false);
+    assert.deepEqual(await read('/__fixture/counts'),{chart:0,trades:0});
+    await first.locator('#cluster-series-panel > summary').click();
+    await first.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
     const full=await submit(first,first.locator('#cluster-full-query'),
       {mint:mint_a,query_scope:'full',base_job_id:overviewA.job_id});
     const jobPath=id=>'/api/cluster-analysis?job_id='+id;
@@ -76,25 +79,27 @@ async function run() {
     await second.locator('#cluster-full-query').waitFor({state:'visible'});
     assert.equal((await read(jobPath(full.job_id))).status,'RUNNING');
     assert.equal((await read(jobPath(overviewB.job_id))).status,'DONE');
-    await second.locator('#cluster-series-chart').getByText('本次访问来源',{exact:false}).waitFor();
+    assert.equal(await second.locator('#cluster-series-panel').evaluate(el=>el.open),false);
+    await second.locator('#cluster-series-panel > summary').click();
+    await second.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
     const countsBefore=await read('/__fixture/counts');
-    assert.ok(countsBefore.chart>=2 && countsBefore.trades>=2);
+    assert.deepEqual(countsBefore,{chart:0,trades:2});
     await read('/__fixture/throttle');
     const refreshResponse=second.waitForResponse(response=>{
       const url=new URL(response.url());
-      return url.origin===origin && url.pathname==='/api/cluster-market-series' && url.searchParams.get('refresh')==='1';
+      return url.origin===origin && url.pathname==='/api/cluster-market-trades' && url.searchParams.get('refresh')==='1';
     });
     await second.locator('#cluster-series-load').click();
     const market=await (await refreshResponse).json();
     assert.equal(market.job_id,overviewB.job_id);
     assert.equal(market.pool,pool_b);
-    assert.equal(market.chart.reason,'HTTP_429');
-    assert.equal(market.trades.source_attempted,false);
-    await second.locator('#cluster-series-chart').getByText('显示上次数据',{exact:false}).waitFor();
-    await second.locator('#cluster-series-trades').getByText('本次未访问来源',{exact:false}).waitFor();
+    assert.equal(market.trades.reason,'HTTP_429');
+    assert.equal(market.trades.source_attempted,true);
+    assert.equal(market.trades.status,'STALE');
+    await second.locator('#cluster-series-trades').getByText('上次更新',{exact:false}).waitFor();
     const countsAfter=await read('/__fixture/counts');
-    assert.equal(countsAfter.chart,countsBefore.chart+1);
-    assert.equal(countsAfter.trades,countsBefore.trades);
+    assert.deepEqual(countsAfter,{chart:0,trades:3});
+    assert.ok(requests.every(request=>request.path!=='/api/cluster-market-series'));
 
     const ownerButton=second.locator('button[data-cluster-owner="'+owner+'"]').first();
     if (!(await ownerButton.isVisible())) await second.locator('#cluster-holder-title').click();

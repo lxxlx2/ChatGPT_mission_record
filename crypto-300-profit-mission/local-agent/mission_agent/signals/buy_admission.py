@@ -228,16 +228,12 @@ def _buy_trade(event, mint, leg_index):
         return None
 
 
-def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, allow_unpriced=False, leg_index=None):
-    """Bind an active buy to the archived wallet event before applying category evidence."""
-    if mint in EXCLUDED_MINTS or not exact_mint(mint):
-        return None
+def signed_swap_evidence(event, *, wallet, signature, slot, block_time, raw_hash):
+    """Require a successful signed DEX action bound to the indexed transaction."""
     if not isinstance(event, dict) or event.get("classification") != "ACTIVE_TRADE":
-        return None
-    evidence, trade = event.get("evidence"), _buy_trade(event, mint, leg_index)
-    if not isinstance(evidence, dict) or not isinstance(trade, dict):
-        return None
-    if (not exact_mint(wallet) or not _base58_size(signature, 64)
+        return False
+    evidence = event.get("evidence")
+    if (not isinstance(evidence, dict) or not exact_mint(wallet) or not _base58_size(signature, 64)
             or type(slot) is not int or slot < 0 or type(block_time) is not int
             or not 0 < block_time <= 4_000_000_000 or not isinstance(raw_hash, str)
             or not re.fullmatch(r"[0-9a-f]{64}", raw_hash)
@@ -246,12 +242,22 @@ def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, all
             or evidence.get("raw_transaction_sha256") != raw_hash
             or evidence.get("tx_err", False) is not None
             or event.get("frank_is_signer") is not True or evidence.get("wallet_is_signer") is not True
-            or evidence.get("mechanical_classification") != "ACTIVE_SWAP_LIKE"
-            or trade.get("mint") != mint or trade.get("direction") != "BUY"):
-        return None
+            or evidence.get("mechanical_classification") != "ACTIVE_SWAP_LIKE"):
+        return False
     proof = evidence.get("classification_evidence")
-    if not isinstance(proof, dict) or any(proof.get(k) is not True for k in
-            ("dex_program_interaction", "swap_instruction_evidence", "opposing_economic_flows")):
+    return isinstance(proof, dict) and all(proof.get(k) is True for k in
+            ("dex_program_interaction", "swap_instruction_evidence", "opposing_economic_flows"))
+
+
+def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, allow_unpriced=False, leg_index=None):
+    """Bind an active buy to the archived wallet event before applying category evidence."""
+    if mint in EXCLUDED_MINTS or not exact_mint(mint):
+        return None
+    if not signed_swap_evidence(event, wallet=wallet, signature=signature, slot=slot,
+                                block_time=block_time, raw_hash=raw_hash):
+        return None
+    trade = _buy_trade(event, mint, leg_index)
+    if not isinstance(trade, dict) or trade.get("mint") != mint or trade.get("direction") != "BUY":
         return None
     tokens = _units(trade.get("token_amount_raw"), trade.get("token_decimals"))
     quote_raw, quote_decimals = trade.get("quote_amount_raw"), trade.get("quote_decimals")
@@ -296,14 +302,14 @@ def admit_buy(event, assets, *, wallet, signature, slot, block_time, raw_hash, m
     return {**fact, "name": asset.name} if fact is not None else None
 
 
-def needs_archive_replay(event, identity):
+def needs_archive_replay(event, identity, *, direction="BUY"):
     if not isinstance(event, dict) or event.get("classification") != "ACTIVE_TRADE":
         return False
     trade, evidence = event.get("trade"), event.get("evidence")
     return (
         isinstance(trade, dict) and isinstance(evidence, dict)
         and identity["mint"] not in EXCLUDED_MINTS
-        and trade.get("mint") == identity["mint"] and trade.get("direction") == "BUY"
+        and trade.get("mint") == identity["mint"] and trade.get("direction") == direction
         and event.get("frank_is_signer") is True and evidence.get("wallet_is_signer") is True
         and evidence.get("raw_transaction_sha256") == identity["raw_hash"]
         and all(source.get(key) == identity[key] for source in (event, evidence)
