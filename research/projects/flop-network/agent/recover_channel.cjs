@@ -58,13 +58,40 @@ async function main(){
    return true;
   }
   const s=await snapshot();
+  const journal=path.join(d,'recovery-'+cid.toLowerCase()+'.json');
+  if(fs.existsSync(journal)){
+   const j=JSON.parse(fs.readFileSync(journal,'utf8'));
+   if(j.channel!==cid||!hash.test(j.tx)||!/^[0-9]+$/.test(j.nonce)||!Number.isSafeInteger(j.height)||j.height<1||j.height>s.height)throw Error('BAD_RECOVERY_JOURNAL');
+   const current=await api.at(await api.rpc.chain.getBlockHash(s.height));
+   const finalNonce=BigInt((await current.query.system.account(identity.address)).nonce.toString());
+   console.log(JSON.stringify({original_tx:j.tx,original_nonce:j.nonce,original_height:j.height,finalized_nonce:finalNonce.toString(),journal_state:j.state,last_status:j.last_status||null}));
+   if(finalNonce>BigInt(j.nonce)){
+    let lo=j.height,hi=s.height;
+    while(lo<hi){
+     const mid=Math.floor((lo+hi)/2);
+     const a=await api.at(await api.rpc.chain.getBlockHash(mid));
+     const n=BigInt((await a.query.system.account(identity.address)).nonce.toString());
+     if(n>BigInt(j.nonce))hi=mid;else lo=mid+1;
+    }
+    const bh=await api.rpc.chain.getBlockHash(lo), b=await api.rpc.chain.getBlock(bh);
+    const ix=b.block.extrinsics.findIndex(x=>x.hash.toHex()===j.tx.toLowerCase());
+    if(ix>=0){
+     const a=await api.at(bh);
+     const ev=(await a.query.system.events()).filter(e=>e.phase.isApplyExtrinsic&&e.phase.asApplyExtrinsic.toNumber()===ix);
+     console.log(JSON.stringify({original_tx_finalized:true,block:lo,tx:j.tx,events:ev.map(e=>({section:e.event.section,method:e.event.method,data:e.event.data.toJSON()}))}));
+    }else console.log('NONCE_ADVANCED_ORIGINAL_TX_NOT_FOUND_AT_NONCE_TRANSITION');
+   }else console.log('ORIGINAL_NONCE_NOT_CONSUMED_AT_FINALITY');
+   try{
+    const pending=await api.rpc.author.pendingExtrinsics();
+    console.log('ORIGINAL_TX_IN_CONNECTED_NODE_POOL',pending.some(x=>x.hash.toHex()===j.tx.toLowerCase()));
+   }catch{console.log('CONNECTED_NODE_POOL_UNAVAILABLE')}
+  }
   if(await terminal(s))return;
   const c=s.c;
   if(!has(c.state,'open')||c.transcriptRef!==null||raw(c.lockedComputeConsumed)!==0n)throw Error('NOT_ZERO_OUTPUT_OPEN');
   const end=Number(c.openedAt)+Number(c.sla.maxDuration);
   if(!Number.isSafeInteger(end)||s.height<=end){console.log('NOT_EXPIRED',end);return}
   if(flag!=='--refund-expired'){console.log('EXPIRED_REFUND_ELIGIBLE_NOT_SUBMITTED');return}
-  const journal=path.join(d,'recovery-'+cid.toLowerCase()+'.json');
   if(fs.existsSync(journal))throw Error('PRIOR_RECOVERY_REQUIRES_RECONCILIATION');
   const deps=createRequire(sdk.resolve('@polkadot/api'));
   const {Keyring}=deps('@polkadot/keyring');
@@ -86,7 +113,11 @@ async function main(){
   console.log('REFUND_SUBMISSION',tx.hash.toHex());
   await new Promise((resolve,reject)=>{
    tx.send(r=>{
-    if(r.status.isInvalid||r.status.isDropped||r.status.isUsurped)reject(Error('SUBMISSION_UNCERTAIN'));
+    if(r.status.isInvalid||r.status.isDropped||r.status.isUsurped||r.status.isFinalityTimeout){
+     console.log('SUBMISSION_TERMINAL_STATUS',r.status.type);
+     reject(Error('SUBMISSION_UNCERTAIN'));
+     return;
+    }
     if(!r.status.isFinalized)return;
     console.log('REFUND_FINALIZED_BLOCK',r.status.asFinalized.toHex());
     for(const e of r.events)console.log(e.event.section,e.event.method,JSON.stringify(e.event.data.toJSON()));
