@@ -136,7 +136,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       assert.equal(await page.locator('#cluster-mint').inputValue(),mint);
       assert.equal(await page.locator('#cluster-series-panel').evaluate(el=>el.open),true);
       assert.equal(await page.locator('#cluster-holder-title').evaluate(el=>el.closest('details').open),true);
-      assert.equal(await page.getByText('链上证据',{exact:true}).evaluate(el=>el.closest('details').open),true);
+      assert.equal(await page.getByText('合约与交易池',{exact:true}).evaluate(el=>el.closest('details').open),true);
       assert.equal(await page.locator('#cluster-series-load').innerText(),'读取成交');
     };
     await choose(a);
