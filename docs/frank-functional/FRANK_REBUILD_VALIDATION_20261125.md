@@ -894,3 +894,13 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytes
 ```
 
 Chrome 视觉对照回执 SHA-256 `a7734af6f6940be858d311b99988add37c3c866c8957c262e4ff4a055b8afb78`，本机安装回执 SHA-256 `20ff3afdc3e51525ae292cc600be27d3a3bb78c83ed9a4b8882f0c3512fec560`。
+
+### 2026-11-30 CA 展开区配色与创建者布局
+
+本机已从 `09375dd3537fa18dbf7780bb67134a646fd47017` 更新到 `d3c1f79823113ba05240a702fbff9ab736a20b8d`。报告的链上结论、覆盖数据、叙事证据和历史判断采用研究台浅色内容层，普通观察使用正文色。桌面结论依据为三列，窄屏依次排列。创建者地址单行省略，完整地址可复制，操作单独占一行。
+
+- `node --test tests/test_frank_ca_report_render.mjs` 通过 223 项。
+- Mac 的 Google Chrome 158.0.8127.38 使用填充的隔离数据，在 1200、390 像素检查展开内容、创建者地址、键盘焦点和横向溢出。结论正文和次要文字对比度分别为 14.44∶1 和 5.65∶1。真实上游请求和页面错误均为 0。
+- 本机 8766 切换后核对实际 HTML、JS、CSS 的 SHA-256 和 Chrome 被动回读。18 份已保存报告与 19 个检查点逐一保留，其中 2 个为旧版本遗留的中断检查点。Scanner 版本和运行进程相同。
+
+Chrome 验收回执 SHA-256 `867bd72a23dbdf67ca43a4154775addd58640f4612f97546b225652c19c2baeb`，本机安装回执 SHA-256 `85db4690cbe0cdbd7b74559218724e154200fe0bc0d770d071c28f9af45d3966`。字段、头像及交互盘点记录在 [CA 页面信息盘点](FRANK_REBUILD_DESIGN_20261122.md#9-2026-11-30-ca-页面信息盘点)。
