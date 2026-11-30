@@ -215,6 +215,7 @@ def collect_special_roles(mint,source,market,rpc,registry=None):
         if not (verified_holder_mass(check,mint) and hash_ok(sha)
                 and check.get('enumeration_slot')==slot
                 and check.get('enumeration_response_sha256')==sha
+                and check.get('enumeration_relation')!='SAME_SLOT_CONTRADICTION'
                 and check['snapshot_slot']>=lower):
             class HolderRPC:
                 def call(self,method,params,ttl=0):

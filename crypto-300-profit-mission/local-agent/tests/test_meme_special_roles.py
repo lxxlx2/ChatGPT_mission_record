@@ -238,6 +238,18 @@ def test_failed_discovery_batch_preserves_later_candidates():
     assert out['pools'][-1]['pool_address']==POOL and out['pools'][-1]['status']=='POOL_IDENTITY_BOUND'
 
 
+def test_holder_fallback_rereads_a_conflicting_same_slot_snapshot():
+    target,source,_,holder_rpc,_=inputs()
+    prior=source['raw_balance_check']
+    prior['enumeration_relation']='SAME_SLOT_CONTRADICTION'
+    calls=holder_rpc.calls
+
+    out=collect_special_roles(target,source,{},holder_rpc)
+    assert holder_rpc.calls==calls+1
+    assert out['balance_check']['response_sha256']==prior['response_sha256']
+    assert out['balance_check']['enumeration_relation']=='DIFFERENT_FINALIZED_SLOTS'
+
+
 def test_quote_side_only_indexer_pool_reaches_the_real_vault():
     from mission_agent.meme.market import DexScreenerMarketClient
     target,source,_,holder_rpc,pool_rpc=inputs(reverse=True)
