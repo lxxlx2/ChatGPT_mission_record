@@ -1990,6 +1990,30 @@ class WalletClusterAnalyzer:
                 "pool_response_sha256":selected["pool_response_sha256"],
             })
 
+    def _exclude_pump_curve_vault_history(self,launch):
+        """The verified curve's canonical vault is not a personal balance."""
+        if not self.exhaust_history or not self._expected_mint_program:
+            return
+        from .launch_identity import PUMP_PROGRAM,pump_bonding_curve_address
+        pump=launch.get("pump") or {}
+        slot=pump.get("slot")
+        if (pump.get("status")!="VERIFIED_CHAIN_STATE" or pump.get("program")!=PUMP_PROGRAM
+                or type(slot) is not int or slot<=0 or not valid_pubkey(self.mint)):
+            return
+        owner,_=pump_bonding_curve_address(self.mint)
+        if pump.get("bonding_curve")!=owner:
+            return
+        vault=canonical_token_account(owner,self.mint,self._expected_mint_program)
+        pair=(owner,vault)
+        if vault not in self._owner_history_candidates.get(owner,{}) or pair in self._protocol_pool_accounts:
+            return
+        self._protocol_pool_accounts.add(pair)
+        self._protocol_history_exclusions.append({
+            "owner":owner,"token_account":vault,"role":"PROTOCOL_VAULT",
+            "classification":"CHAIN_ACCOUNT_ROLE","scope":"EXACT_VAULT_PERSONAL_HISTORY_ONLY",
+            "basis":"PUMP_BONDING_CURVE_PDA_AND_CANONICAL_MINT_VAULT","pool_slot":slot,
+        })
+
     def _wallet_snapshot(self):
         base=self.wallet_base
         evidence=deepcopy({key:base.get(key) or {} for key in (
@@ -2074,6 +2098,7 @@ class WalletClusterAnalyzer:
                     self.mint, pool_vaults, addresses, self.rpc, secondary)
         if self.query_scope!="overview":
             self._prepare_owner_account_history(holders,holder_rankings)
+            self._exclude_pump_curve_vault_history(launch)
         preview_top10_pct=getattr(self,"_raw_top10_snapshot_pct",None)
         self._progress(
             "HOLDERS_READY",top_accounts_resolved=len(holders),

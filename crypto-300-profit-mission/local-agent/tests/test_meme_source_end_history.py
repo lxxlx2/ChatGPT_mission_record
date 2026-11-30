@@ -236,6 +236,37 @@ def test_selected_vault_identity_missing_or_contradictory_keeps_history(monkeypa
     assert (A,T1) not in a._protocol_pool_accounts
 
 
+@pytest.mark.parametrize("verified", [True, False])
+def test_pump_verified_curve_skips_only_its_canonical_vault_history(monkeypatch, verified):
+    from mission_agent.meme.historical_accounts import canonical_token_account
+    from mission_agent.meme.launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
+
+    curve, _ = pump_bonding_curve_address(MINT)
+    vault = canonical_token_account(curve, MINT, cluster.TOKEN_2022_PROGRAM)
+    a, rpc = analyzer(monkeypatch, exhaust_history=True, read_launch_identity=True, read_launch_flow=True)
+    profile = a.token_profile()
+    a.token_profile = lambda: {**profile, "program_id": cluster.TOKEN_2022_PROGRAM}
+    pump = {"status": "VERIFIED_CHAIN_STATE" if verified else "UNAVAILABLE",
+            "program": PUMP_PROGRAM, "bonding_curve": curve, "slot": 100}
+    a.launch_snapshot = lambda _: {"pump": pump}
+    a.holders = lambda: (1000, 0, [
+        Holder(vault, curve, 500, 0, "PROTOCOL_VAULT", "fixture"),
+        Holder(T2, curve, 100, 0, "UNRESOLVED", "fixture"),
+        Holder(TB, B, 400, 0, "ORDINARY", "fixture"),
+    ])
+    a._holder_ranks = lambda *args: {"requested": True, "status": "UNAVAILABLE"}
+    opening_calls = []
+    a._opening_overview = lambda launch, *args: (opening_calls.append(launch) or {}, {})
+
+    result = a.analyze()
+
+    assert opening_calls == [{"pump": pump}]
+    assert {address for address, _ in rpc.history} == ({T2, TB} if verified else {vault, T2, TB})
+    assert any(row["token_account"] == vault and row["raw"] == "500" for row in result["holders"])
+    exclusions = result["coverage"]["protocol_history_exclusions"]
+    assert [(row["owner"], row["token_account"]) for row in exclusions] == ([(curve, vault)] if verified else [])
+
+
 @pytest.mark.parametrize("terminal", ["PROVIDER_EMPTY_PAGE", "SOURCE_UNAVAILABLE"])
 def test_full_token_account_uses_larger_pages_without_losing_acquisitions(monkeypatch, terminal):
     archived = rows(0, 205)
