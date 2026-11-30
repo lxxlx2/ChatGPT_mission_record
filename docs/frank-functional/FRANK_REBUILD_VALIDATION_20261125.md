@@ -832,3 +832,25 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy pytho
 FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
   python -B -m scripts.accept_frank_rebuild --source-sha 3a5500d0d421a99508917231bfdda4cc42c60525 --chrome --allow-partial
 ```
+
+### 2026-11-30 历史真实买入隔离回放
+
+用本机常驻 Scanner 对应的固定源码 `b56857b349e1da74c732563ba282b4104724933e`、实际部署的通知策略和已保存原件回放。目标是 11 月 11 日 UTC 的一笔真实买入。连同重建当时策略状态所需的上下文，共回放 27 份原件，逐笔校验归档摘要和身份。隔离台账只产生一条与目标成交匹配的买入，生成的通知身份与该笔存档的历史发件回执一致。
+
+| 场景 | 结果 |
+| --- | --- |
+| 时钟设为历史成交附近，并模拟当时已有该 Mint 的 Meme 资格 | 原规则入队 1 封，内存替身模拟提交及发件回读各 1 次。重复运行新增买入和投递均为 0。真实资格原件取得于成交之后，提前可用为本轮模拟条件。 |
+| 按本轮实际时钟重放，保留真实资格取得时间 | 对应买入仍入列。通知被历史时效规则拦截，邮件入队及替身调用均为 0。 |
+| Mac Chrome 158.0.8127.38，固定本机 Dashboard `1c71810aad9b96955618f9bccec65cc3863e7b73` | 真实买入接口通过 Unix socket 读取隔离账本。「全部＋CA」显示 1 条对应买入，CA、成交时间、原交易链接逐项匹配。该夹具缺成交时点美元证据，两项美元值均为「—」。外部请求、POST、TCP 监听和页面错误均为 0，隔离账本摘要未变。 |
+
+第一条命令运行通知回归，42 项通过。后两条分别执行归档回放和 Chrome 验收。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytest -q \
+  -p no:cacheprovider tests/test_frank_rebuild_delivery.py tests/test_frank_gmail_delivery.py
+(cd "$REPLAY_STAGE" && python3 -I -B replay.py)
+FRANK_PLAYWRIGHT_MODULE="$LOCAL_PLAYWRIGHT" node "$CHROME_STAGE/accept.cjs" \
+  "$DASHBOARD_CHECKOUT" 1c71810aad9b96955618f9bccec65cc3863e7b73 "$REPLAY_STAGE"
+```
+
+最后两条命令使用 Mac 私有暂存区的归档与隔离执行器。Scanner 回放脚本 SHA-256 为 `789d1d35c6ed7bc874965ea3c205965de4761336127f85ecf0345ad3899d1dfe`。Scanner 与 Chrome 回执的 SHA-256 分别为 `9be2a7cefa56efefbca897516bf8a1de59f3c74cfac69393f40b4040b82c4478` 和 `ab5bf2e7c0fb1c315e3dde50942b326a9338be578f57729a527fb16b007c2724`。历史发件回执只用于核对当时的发件身份。隔离回放通过，实际新版 Scanner 的自然买入时延及真实收件仍待自然事件。未发送测试邮件，未写入运行账本。
