@@ -1,0 +1,1 @@
+Run context 2026-11-30 12:03:15 ICT; inferred nearest slot 12:00, shard 0 (8). Git seven rule reads and Gmail Sent search invoked; 24 candidates returned. No completion claimed.
