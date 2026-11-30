@@ -1861,11 +1861,12 @@ test('missing launch evidence does not hide the chain-proven Pump creator',()=>{
   assert.doesNotMatch(view,/非 Pump.fun/);
 });
 
-test('Frank default buys render as facts without loading market or old signal feeds',async()=>{
+test('Frank default buys opt in to historical USD evidence without loading market or old signal feeds',async()=>{
   const paths=[];
   const h=harness({initialView:'',responseFor:async(url,options)=>{
     paths.push(url);
     assert.equal(options.headers['X-Frank-Research-Read'],'1');
+    assert.equal(options.headers['X-Frank-USD-Refresh'],'1');
     const rows=url.includes('mint=') ? [] : [
       {mint,signature:mint,at:1792683606,name:'<b>样例</b>',quantity:'1',paid:'0.5',currency:'USDC',spent_usd:'12.345',entry_price_usd:'0.00000001234'},
       {mint:pendingMint,signature:pendingMint,at:1792683605,name:'多跳样例',quantity:'42',paid:null,currency:null},
@@ -1875,7 +1876,7 @@ test('Frank default buys render as facts without loading market or old signal fe
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(h.element('frank-buy-rows').innerHTML,/\$12\.35/);
   assert.match(h.element('frank-buy-rows').innerHTML,/\$1\.23E-8/);
-  assert.equal((h.element('frank-buy-rows').innerHTML.match(/>—<\/td>/g)||[]).length,2);
+  assert.equal((h.element('frank-buy-rows').innerHTML.match(/data-buy-usd>—<\/span>/g)||[]).length,2);
   assert.doesNotMatch(h.element('frank-buy-rows').innerHTML,/USDC|42 枚|仅展示/);
   assert.match(h.element('frank-buy-rows').innerHTML,/&lt;b&gt;样例&lt;\/b&gt;/);
   assert.match(h.element('frank-buy-rows').innerHTML,/data-cluster-ca/);
@@ -1958,7 +1959,7 @@ test('Frank USD same-second market conversions are visibly approximate and not e
   const rendered=h.context.frankBuyRow(row);
   assert.equal((rendered.match(/并非美元实付/g)||[]).length,2);
   assert.ok(rendered.includes('≈$0.49') && rendered.includes('≈$0.25'));
-  assert.ok(h.context.frankBuyRow({...row,spent_usd:'0.30'}).includes('>$0.30</td>'));
+  assert.match(h.context.frankBuyRow({...row,spent_usd:'0.30'}),/data-buy-usd>\$0\.30<\/span>/);
   assert.doesNotMatch(h.context.frankBuyRow({...row,usd_estimate_basis:'UNKNOWN'}),/≈/);
   assert.doesNotMatch(h.context.frankBuyRow({...row,estimated_spent_usd:'<script>'}),/<script>/);
 });
