@@ -465,16 +465,16 @@ def test_usd_supplement_does_not_change_paging_or_submit_ineligible_observations
     calls = []
     rates = {}
     source = SimpleNamespace(
-        lookup_or_queue=lambda keys: calls.append(set(keys)) or {
+        lookup_or_queue=lambda keys: calls.append(tuple(keys)) or {
             key: {"status": "OBSERVED_SECOND_CONVERSION", "usd_per_quote_unit": rates[key]} if key in rates
-            else {"status": "PENDING"} for key in keys
+            else {"status": "DEFERRED"} for key in keys
         },
     )
     options = {"as_of": AS_OF, "days": "all", "usd_evidence_path": evidence,
                "usd_source": source, "refresh_usd": True}
     first = read_buys(db, cfg, **options)
     assert len(first["rows"]) == 30 and first["next_cursor"] and first["usd_pending"]
-    expected_keys = {("USDC", AS_OF-i) for i in range(3, 31)}
+    expected_keys = tuple(("USDC", AS_OF-i) for i in range(3, 31))
     assert calls == [expected_keys]
     rates[("USDC", AS_OF-3)] = "0.98"
     refreshed = read_buys(db, cfg, **options)
@@ -486,7 +486,7 @@ def test_usd_supplement_does_not_change_paging_or_submit_ineligible_observations
     assert observed_row["usd_estimate_basis"] == "PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND"
     next_page = read_buys(db, cfg, cursor=first["next_cursor"], **options)
     assert [r["signature"] for r in next_page["rows"]] == [signatures[-1]]
-    assert calls[-1] == {("USDC", AS_OF-31)}
+    assert calls[-1] == (("USDC", AS_OF-31),)
 
 
 def test_usd_row_keys_distinguish_two_wallets_in_one_trade_and_retry_is_idle(tmp_path):

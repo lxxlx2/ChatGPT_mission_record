@@ -248,3 +248,54 @@ def test_cached_empty_capture_cannot_be_reused_for_another_second(tmp_path):
     assert source.lookup_or_queue([next_key])[next_key]["status"] == "PENDING"
     drain(source)
     assert source.cached_rates([next_key]) == {next_key: Decimal("53.24")}
+
+
+def test_overlapping_pages_bound_pending_work_and_can_resume_deferred_keys(tmp_path, monkeypatch):
+    from mission_agent.mission_control import frank_usd_source
+
+    monkeypatch.setattr(frank_usd_source, "_MAX_PENDING", 2)
+    entered, release = Event(), Event()
+    requests = []
+
+    def open_capture(request, *, timeout):
+        asset = parse_qs(urlsplit(request.full_url).query)["symbol"][0].split("/")[0]
+        requests.append(asset)
+        if len(requests) == 1:
+            entered.set()
+            assert release.wait(2)
+        return Response(capture(asset))
+
+    third = ("USDT", SECOND)
+    source = FrankUSDSource(tmp_path, opener=open_capture)
+    try:
+        assert source.lookup_or_queue([KEY, OTHER]) == {
+            KEY: {"status": "PENDING"}, OTHER: {"status": "PENDING"},
+        }
+        assert entered.wait(2)
+        for _ in range(3):
+            assert source.lookup_or_queue([third, KEY]) == {
+                third: {"status": "DEFERRED"}, KEY: {"status": "PENDING"},
+            }
+        assert requests == ["SOL"]
+    finally:
+        release.set()
+        drain(source)
+    assert requests == ["SOL", "USDC"]
+    assert source.cached_rates([third]) == {}
+    assert source.lookup_or_queue([third]) == {third: {"status": "PENDING"}}
+    drain(source)
+    assert requests == ["SOL", "USDC", "USDT"]
+    assert source.cached_rates([KEY, OTHER, third]).keys() == {KEY, OTHER, third}
+
+
+def test_expired_retry_entries_are_removed_even_when_old_pages_are_not_reopened(tmp_path):
+    now = [SECOND]
+    source = FrankUSDSource(tmp_path, opener=lambda request, timeout: Response(b"invalid"),
+                            clock=lambda: now[0])
+    source.lookup_or_queue([KEY])
+    drain(source)
+    assert KEY in source._retry
+    now[0] += 15
+    source.lookup_or_queue([OTHER])
+    drain(source)
+    assert set(source._retry) == {OTHER}

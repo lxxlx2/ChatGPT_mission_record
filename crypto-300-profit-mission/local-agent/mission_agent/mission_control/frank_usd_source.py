@@ -19,6 +19,7 @@ from ..signals.reconciliation import _object
 
 _TIMEOUT = 5
 _RETRY_SECONDS = 15
+_MAX_PENDING = 30  # One buy page, including the currently active request.
 _SOURCE_COOLDOWN_SECONDS = 60
 _CONCLUSIVE_MISSES = {"NO_TRADE_IN_SECOND", "IN_SECOND_PRICES_DISAGREE", "SOURCE_WINDOW_SATURATED"}
 _OBSERVED = "OBSERVED_SECOND_CONVERSION"
@@ -154,6 +155,7 @@ class FrankUSDSource:
         results = {key: self._cached(key, url) for key, url in urls.items()}
         with self._lock:
             now = self._clock()
+            self._retry = {key: value for key, value in self._retry.items() if value[0] > now}
             for key, result in results.items():
                 if result is not None:
                     continue
@@ -164,8 +166,9 @@ class FrankUSDSource:
                     results[key] = {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN"}
                 elif now < deadline:
                     results[key] = {"status": "RETRYABLE", "reason": reason}
+                elif len(self._pending) >= _MAX_PENDING:
+                    results[key] = {"status": "DEFERRED"}
                 else:
-                    self._retry.pop(key, None)
                     self._pending.add(key)
                     self._queue.append((key, urls[key]))
                     results[key] = {"status": "PENDING"}

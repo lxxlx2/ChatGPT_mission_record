@@ -140,13 +140,13 @@ def _buy_usd(item, identity, observations, captures):
 def _add_usd_supplements(source, items, observations, captures, *, refresh):
     # Only admitted facts on this page can contribute a public asset and second.
     # Preserve explicit legacy conflicts and leave proven-but-unpriced legs blank.
-    keys = {
+    keys = tuple(dict.fromkeys(
         (item["currency"], identity["block_time"])
         for item, identity in items
         if item["paid"] is not None and item["currency"] in _QUOTE_ASSET
         and (item["currency"], identity["block_time"]) not in captures
         and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)
-    }
+    ))
     if not keys:
         return False
     try:
@@ -156,7 +156,7 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
                 key: state.get("usd_per_quote_unit")
                 for key, state in states.items() if state["status"] == "OBSERVED_SECOND_CONVERSION"
             }
-            pending = any(states.get(key, {}).get("status") == "PENDING" for key in keys)
+            pending = any(state["status"] in {"PENDING", "DEFERRED"} for state in states.values())
         else:
             rates = source.cached_rates(keys)
             pending = False
