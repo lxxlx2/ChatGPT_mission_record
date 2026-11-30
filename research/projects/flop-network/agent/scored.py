@@ -88,11 +88,14 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
         return state('SCORED_LEGACY_RECONCILIATION_REQUIRED')
     key=faucet.active_claim_key(c,wallet)
     # Resolve the newest independently finalized grant without moving the active nonce.
-    grants=[]
+    grants=[];grant_times=[]
     for k,v in c.execute("SELECT key,value FROM kv WHERE key LIKE ?",(faucet.base_claim_key(wallet)+'%',)):
         try:g=json.loads(v)
         except ValueError:continue
-        if g.get('status')=='CHAIN_FINALIZED' and g.get('address')==wallet and g.get('genesis')==GENESIS:grants.append((int(g['block_number']),k))
+        if g.get('status')=='CHAIN_FINALIZED' and g.get('address')==wallet and g.get('genesis')==GENESIS:
+            grants.append((int(g['block_number']),k))
+            stamp=g.get('timestamp_ms')
+            grant_times.append(int(stamp) if str(stamp).isdigit() else None)
     if not grants:
         put(c,'scored_status','SCORED_NO_VERIFIED_GRANT')
         return None
@@ -146,7 +149,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
         spent+=int(ev['spent_raw'])
     put(c,'scored_grant_spent_raw',spent)
     risk=key!=grant_key or not faucet_ready
-    floor=liquidity.reserve(len(grants),risk)
+    cadence=liquidity.consecutive_grants(grant_times)
+    put(c,'scored_grant_cadence',cadence)
+    floor=liquidity.reserve(cadence,risk)
     put(c,'scored_reserve_raw',floor)
     put(c,'scored_refill_at_risk',str(risk).lower())
     if spent>=liquidity.GRANT_CAP or len(successes)>=len(TASKS):
@@ -161,7 +166,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
     free=int(balance['free_raw'])
     route=None
     for candidate in candidates:
-        budget=liquidity.plan(free,spent,len(grants),risk,candidate['minimum_raw'])
+        budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'])
         if budget:
             route={**candidate,'budget_raw':str(budget)}
             break
@@ -188,7 +193,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
     # Before SDK_STARTED the script cannot sign or open. The child has exited (or its process group was killed). An unchanged
     # precommit means SDK was never called. Later stages stay unknown.
     if current['state']=='PRECOMMITTED' and result.get('ok') is not True:
-        current.update(state='PRECHECK_FAILED',reason=result.get('code','PRECHECK_UNAVAILABLE'))
+        current.update(state='PRECHECK_FAILED',phase_at_epoch=time.time(),reason=result.get('code','PRECHECK_UNAVAILABLE'))
         tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
         return state('SCORED_PRECHECK_FAILED')
     return state('SCORED_RECONCILIATION_PENDING')

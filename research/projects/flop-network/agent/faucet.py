@@ -27,7 +27,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
     def save(k,v):
         conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(k,str(v)))
     for k in ('faucet_pool_flop','faucet_daily_remaining_flop','faucet_pending_grants',
-              'faucet_grant_flop','faucet_refill_flop','faucet_limits_asof','wallet_free_flop','wallet_reserved_flop',
+              'faucet_grant_flop','faucet_refill_flop','faucet_limits_asof','faucet_indexer_ready','faucet_signing_held','wallet_free_flop','wallet_reserved_flop',
               'wallet_balance_at','wallet_balance_source','wallet_balance_error','wallet_balance_height','wallet_address','faucet_signer','faucet_lane_status','faucet_claim_path','faucet_rollover_requires_spend'):
         save(k,'UNVERIFIED')
     save('funding_observed_at',utc())
@@ -57,6 +57,8 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
         if chain.get('network')!='testnet' or chain.get('genesisHash')!=GENESIS or limits.get('network')!='testnet' or limits.get('stale') is not False:
             raise ValueError('FAUCET_IDENTITY_OR_FRESHNESS')
         f=limits['faucet']
+        for name,value in (('faucet_indexer_ready',limits.get('claimService',{}).get('indexerReady')),('faucet_signing_held',limits.get('signingHeld'))):
+            if type(value) is bool:save(name,str(value).lower())
         save('faucet_lane_status',f.get('status','UNVERIFIED'))
         save('faucet_claim_path',f.get('agent',{}).get('claimPath','UNVERIFIED'))
         save('faucet_rollover_requires_spend',str(f.get('agent',{}).get('rolloverRequiresSpend')).lower())

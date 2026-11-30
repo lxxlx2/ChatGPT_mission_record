@@ -81,6 +81,24 @@ class FaucetTests(unittest.TestCase):
         self.t+=86401
         self.assertEqual(self.req()['status'],'CLI_FINALIZED_REPORTED')
         self.assertEqual(len(self.calls),2)
+    def test_busy_and_rate_limit_preserve_nonce_and_backoff(self):
+        self.cli_version='0.10.5'
+        replies=[{'status':503,'reason':'faucet_busy','retry_after_seconds':1200},{'status':429,'code':'RATE_LIMITED','retry_after_seconds':7200}]
+        calls=[]
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            calls.append(argv[-1])
+            return SimpleNamespace(returncode=1,stdout=json.dumps(replies.pop(0)),stderr='')
+        req=lambda:faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)
+        first=req()
+        self.assertEqual(first['retry_at'],self.t+1200)
+        self.t+=1199
+        self.assertEqual(req()['status'],'SAME_NONCE_BACKOFF')
+        self.t+=1
+        second=req()
+        self.assertEqual(second['retry_at'],self.t+7200)
+        self.assertEqual(len(calls),2);self.assertEqual(calls[0],calls[1])
+        self.assertEqual(runtime.get(self.db,'faucet_claim_retry_at'),str(second['retry_at']))
     def test_no_regenerate(self):
         self.ident.chmod(0o644)
         self.assertEqual(self.req()['status'],'BLOCKED_AGENT_IDENTITY_NOT_READY')

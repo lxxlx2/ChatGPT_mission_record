@@ -1,5 +1,5 @@
 import unittest
-from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose
+from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants
 
 class LiquidityTests(unittest.TestCase):
     def test_current_balance_pending_refill(self):
@@ -55,6 +55,16 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(choose(routes,[success,failure],2000)[0]['miner'],'b')
         self.assertEqual(choose(routes,[failure]*4,100),[])
         self.assertTrue(choose(routes,[failure]*4,90000))
+    def test_verified_cadence_resets_after_gap(self):
+        h=3600*1000;t=1000000
+        self.assertEqual(consecutive_grants([t,t+24*h,t+48*h,t+72*h]),4)
+        self.assertEqual(consecutive_grants([t,t+24*h,t+70*h]),1)
+        self.assertEqual(consecutive_grants([t,t]),1)
+        self.assertEqual(consecutive_grants([t,None]),1)
+    def test_failure_cooldown_begins_at_terminal(self):
+        routes=[{'miner':'a'},{'miner':'b'}]
+        x={'miner':'a','state':'REFUNDED','created':100,'phase_at_epoch':2000}
+        self.assertEqual(choose(routes,[x],2100)[0]['miner'],'b')
     def test_budget_invariants_grid(self):
         for g in range(1,6):
             for risk in (False,True):

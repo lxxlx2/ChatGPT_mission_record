@@ -5,6 +5,17 @@ CAP=35*UNIT//10
 GRANT_CAP=95*UNIT//10
 
 
+def consecutive_grants(timestamps_ms):
+    """Relax reserve only after a verified cadence, not lifetime grant count."""
+    if not timestamps_ms or any(type(t) is not int or t<=0 for t in timestamps_ms):return 1
+    stamps=sorted(set(timestamps_ms))
+    count=1
+    for a,b in reversed(list(zip(stamps,stamps[1:]))):
+        if not 0<b-a<=30*3600*1000:break
+        count+=1
+    return count
+
+
 def reserve(verified_grants, refill_at_risk):
     if refill_at_risk or verified_grants<3:return 35*UNIT//10
     if verified_grants<4:return 15*UNIT//10
@@ -47,10 +58,11 @@ def choose(routes,history,now):
     At most four failed attempts in a rolling 24h, two per rolling 30 min.
     Existing active/unknown journal is handled before invoking this function.
     """
-    recent=[x for x in history if x.get('state') in ('REFUNDED','PRECHECK_FAILED') and 0<=now-float(x['created'])<86400]
+    def age(x):return now-float(x.get('phase_at_epoch',x['created']))
+    recent=[x for x in history if x.get('state') in ('REFUNDED','PRECHECK_FAILED') and 0<=age(x)<86400]
     if len(recent)>=4:return []
-    if sum(now-float(x['created'])<1800 for x in recent)>=2:return []
-    recent_failed={x.get('miner') for x in recent if now-float(x['created'])<1800}
+    if sum(age(x)<1800 for x in recent)>=2:return []
+    recent_failed={x.get('miner') for x in recent if age(x)<1800}
     successes=[x for x in history if x.get('state')=='VOUCHER_VERIFIED']
     last=max(successes,key=lambda x:float(x['created']),default={}).get('miner')
     return sorted((x for x in routes if x['miner'] not in recent_failed),key=lambda x:0 if x['miner']==last else 1)

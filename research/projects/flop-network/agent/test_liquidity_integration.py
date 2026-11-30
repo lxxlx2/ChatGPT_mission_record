@@ -13,7 +13,7 @@ class Integration(unittest.TestCase):
         self.c=sqlite3.connect(':memory:');self.c.row_factory=sqlite3.Row
         runtime.ensure_state(self.c);mail.init(self.c)
         self.key=faucet.base_claim_key(W);self.pending=self.key+'-cycle-1'
-        for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live','rpc_spec_version':'1014042','finalized_height':'480000','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true','faucet_signer':M,'faucet_grant_flop':'1','faucet_refill_flop':'10','faucet_daily_remaining_flop':'100','scored_enabled':'true','cycle_active_claim_key':self.pending}.items():cycle.put(self.c,k,v)
+        for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live','rpc_spec_version':'1014042','finalized_height':'480000','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true','faucet_signer':M,'faucet_grant_flop':'1','faucet_refill_flop':'10','faucet_indexer_ready':'true','faucet_signing_held':'false','faucet_daily_remaining_flop':'100','scored_enabled':'true','cycle_active_claim_key':self.pending}.items():cycle.put(self.c,k,v)
         cycle.put(self.c,self.key,json.dumps({'status':'CHAIN_FINALIZED','address':W,'genesis':G,'block_number':10,'timestamp_ms':1000000}))
         cycle.put(self.c,self.pending,json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','address':W,'genesis':G,'nonce':'123','retry_at':1000}))
     def tearDown(self):self.c.close()
@@ -26,6 +26,11 @@ class Integration(unittest.TestCase):
         with patch.object(scored,'run_scored',return_value='SCORED_RECONCILIATION_PENDING') as sr,patch.object(faucet,'request_initial') as req:
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999),'SCORED_RECONCILIATION_PENDING')
             sr.assert_called_once_with(self.c,W,allow_new=True,faucet_ready=True);req.assert_not_called()
+    def test_signing_held_does_not_submit_claim(self):
+        cycle.put(self.c,'faucet_signing_held','true')
+        with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:1000),'WAITING_GRANT_FINALITY_OR_FAUCET')
+            sr.assert_called_once_with(self.c,W,allow_new=True,faucet_ready=False);req.assert_not_called()
     def test_active_reconciles_before_due_claim(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()

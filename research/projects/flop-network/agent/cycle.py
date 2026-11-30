@@ -338,6 +338,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
            and int(get(c,'faucet_daily_remaining_flop'))>=10)
     scored_mode=get(c,'rpc_spec_version')=='1014042'
     if scored_mode:
+        ready=ready and get(c,'faucet_indexer_ready')=='true' and get(c,'faucet_signing_held')=='false'
         from scored import run_scored
         from liquidity import claim_priority
         eligible=False

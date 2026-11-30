@@ -29,6 +29,12 @@ jobs:
         run: |
           python3 -m unittest discover -v -s research/projects/flop-network/agent -p "test_*.py"
           python3 research/projects/flop-network/agent/agent.py first-test
+      - name: Node syntax, refund regression and daily status
+        run: |
+          cd research/projects/flop-network/agent
+          node --check scored_session.cjs
+          node --test test_scored_refund.cjs
+          python3 daily_status.py --self-test
       - name: Installer defaults to no side effects
         run: |
           python3 research/projects/flop-network/agent/install.py
