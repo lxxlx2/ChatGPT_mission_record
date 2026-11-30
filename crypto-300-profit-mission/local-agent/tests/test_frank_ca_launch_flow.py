@@ -6,8 +6,8 @@ import pytest
 
 from mission_agent.meme import launch_flow
 from mission_agent.meme.cluster import CA_BLOCK_SIGNATURE_OPTIONS, RPCJobBudgetExceeded, SolanaReadOnlyRPC
-from mission_agent.meme.historical_accounts import canonical_token_account
-from mission_agent.meme.holder_ranks import _b58
+from mission_agent.meme.historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
+from mission_agent.meme.holder_ranks import _b58, find_program_address
 from mission_agent.meme.launch_flow import collect_launch_flow
 from mission_agent.meme.launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 
@@ -202,6 +202,116 @@ def test_unproven_v3_leg_does_not_create_buy_evidence(mismatch):
         group.append(transfer.copy())
     with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
         launch_flow._opening_actions(tx, {"signature": "v3", "slot": 100}, V3_MINT, V3_CURVE)
+
+
+ROUTER = _b58(bytes([21]) * 32)
+ROUTED_TRADER, _ = find_program_address([b"trade-account"], ROUTER)
+TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+ROUTED_VAULT = canonical_token_account(V3_CURVE, V3_MINT, TOKEN_2022)
+ROUTED_TOKEN_ACCOUNT = canonical_token_account(ROUTED_TRADER, V3_MINT, TOKEN_2022)
+
+
+def routed_trade(direction):
+    buy = direction == "BUY"
+    accounts = [_b58(bytes([i]) * 32) for i in range(30, 30 + (18 if buy else 16))]
+    accounts[2:8] = [V3_MINT, V3_CURVE, ROUTED_VAULT, ROUTED_TOKEN_ACCOUNT, ROUTED_TRADER, SYSTEM_PROGRAM]
+    accounts[8 if buy else 9] = TOKEN_2022
+    accounts[11] = PUMP_PROGRAM
+    names = list(dict.fromkeys([V3_WALLET, ROUTER, *accounts]))
+    data = hashlib.sha256(("global:buy" if buy else "global:sell").encode()).digest()[:8]
+    data += (50).to_bytes(8, "little") + (200).to_bytes(8, "little")
+    pump = {"programId": PUMP_PROGRAM, "accounts": accounts, "data": _b58(data + (b"\0" if buy else b"")),
+            "stackHeight": 2}
+    source, destination, authority = (ROUTED_VAULT, ROUTED_TOKEN_ACCOUNT, V3_CURVE) if buy else (
+        ROUTED_TOKEN_ACCOUNT, ROUTED_VAULT, ROUTED_TRADER)
+    transfer = {"programId": TOKEN_2022, "stackHeight": 3, "parsed": {"type": "transferChecked", "info": {
+        "source": source, "destination": destination, "authority": authority, "mint": V3_MINT,
+        "tokenAmount": {"amount": "50", "decimals": 6},
+    }}}
+    payment = {"programId": SYSTEM_PROGRAM, "stackHeight": 3, "parsed": {"type": "transfer", "info": {
+        "source": ROUTED_TRADER, "destination": V3_CURVE, "lamports": 123,
+    }}}
+    def balances(vault, user):
+        return [{"accountIndex": names.index(key), "mint": V3_MINT, "owner": owner, "programId": TOKEN_2022,
+                 "uiTokenAmount": {"decimals": 6, "amount": str(amount)}}
+                for key, owner, amount in ((ROUTED_VAULT, V3_CURVE, vault), (ROUTED_TOKEN_ACCOUNT, ROUTED_TRADER, user))]
+
+    tx = {"slot": 100, "transaction": {"signatures": ["routed"], "message": {
+        "accountKeys": [{"pubkey": key, "signer": key == V3_WALLET} for key in names],
+        "instructions": [{"programId": ROUTER, "stackHeight": 1}],
+    }}, "meta": {"err": None, "innerInstructions": [{"index": 0, "instructions": [pump, transfer, payment] if buy
+                                                    else [pump, transfer]}],
+                 "preTokenBalances": balances(100, 100),
+                 "postTokenBalances": balances(50, 150) if buy else balances(150, 50)}}
+    return tx, pump
+
+
+@pytest.mark.parametrize("direction", ["BUY", "SELL"])
+def test_routed_legacy_trade_belongs_to_the_pda_not_the_transaction_signer(direction):
+    tx, _ = routed_trade(direction)
+    actions = launch_flow._opening_actions(tx, {"signature": "routed", "slot": 100}, V3_MINT, V3_CURVE)
+    assert actions == [(direction, ROUTED_TRADER, 50)]
+
+
+@pytest.mark.parametrize("change", ["authority", "payer", "different_group", "top_level", "amount", "layout"])
+def test_routed_legacy_trade_requires_bound_invocation(change):
+    tx, pump = routed_trade("BUY")
+    message, meta = tx["transaction"]["message"], tx["meta"]
+    children = meta["innerInstructions"][0]["instructions"]
+    transfer, payment = children[1:]
+    if change == "authority":
+        transfer["parsed"]["info"]["authority"] = V3_WALLET
+    elif change == "payer":
+        payment["parsed"]["info"]["source"] = V3_WALLET
+    elif change == "different_group":
+        message["instructions"].append({"programId": ROUTER, "stackHeight": 1})
+        children.remove(payment)
+        payment["stackHeight"] = 2
+        meta["innerInstructions"].append({"index": 1, "instructions": [payment]})
+    elif change == "top_level":
+        message["instructions"][0] = pump
+        pump["stackHeight"] = 1
+        children.pop(0)
+        transfer["stackHeight"] = payment["stackHeight"] = 2
+    elif change == "amount":
+        transfer["parsed"]["info"]["tokenAmount"]["amount"] = "51"
+    elif change == "layout":
+        pump["accounts"][7] = TOKEN_2022
+    with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
+        launch_flow._opening_actions(tx, {"signature": "routed", "slot": 100}, V3_MINT, V3_CURVE)
+
+
+def test_routed_buys_in_one_signature_count_as_one_launch_buyer():
+    tx, _ = routed_trade("BUY")
+    message, meta = tx["transaction"]["message"], tx["meta"]
+    message["instructions"].insert(0, {"programId": PUMP_PROGRAM, "accounts": [V3_MINT, V3_CURVE],
+                                       "data": discriminator("create")})
+    group = meta["innerInstructions"][0]
+    group["index"] = 1
+    # One route executes two fills against the same vault and trade account.
+    group["instructions"] *= 2
+    meta["postTokenBalances"][0]["uiTokenAmount"]["amount"] = "0"
+    meta["postTokenBalances"][1]["uiTokenAmount"]["amount"] = "200"
+    launch = {"pump": {"status": "VERIFIED_CHAIN_STATE", "bonding_curve": V3_CURVE, "creator": V3_WALLET}}
+    result = collect_launch_flow(V3_MINT, Replay({"routed": tx}, curve=V3_CURVE), launch=launch)
+    assert result["status"] == "OK"
+    assert result["summary"]["first_buyers"]["count"] == 1
+    buyer, = result["buyers"]
+    assert (buyer["owner"], buyer["bought_raw"], buyer["first_signatures"]) == (ROUTED_TRADER, "100", ["routed"])
+    assert not buyer["is_creator"] and result["multi_buyer_transactions"] == 0
+
+
+@pytest.mark.parametrize("name", ["sweep_creator_fee", "sweep_protocol_fee"])
+def test_pump_fee_sweep_requires_exact_non_trade_layout(name):
+    accounts = [_b58(bytes([i]) * 32) for i in range(60, 73)]
+    accounts[2:8] = [V3_MINT, V3_QUOTE, TOKEN_2022, ASSOCIATED_TOKEN_PROGRAM, SYSTEM_PROGRAM, V3_CURVE]
+    accounts[12] = PUMP_PROGRAM
+    data = hashlib.sha256(f"global:{name}".encode()).digest()[:8]
+    ix = {"programId": PUMP_PROGRAM, "accounts": accounts, "data": _b58(data)}
+    assert launch_flow._action(ix, accounts, V3_MINT, V3_CURVE) == "NON_TRADE"
+    assert launch_flow._action({**ix, "data": _b58(data + b"\0")}, accounts, V3_MINT, V3_CURVE) == "OTHER"
+    accounts[5] = TOKEN_PROGRAM
+    assert launch_flow._action(ix, accounts, V3_MINT, V3_CURVE) == "OTHER"
 
 
 def test_dev_identity_and_verified_sell_are_independent_from_balance_changes():
