@@ -30,6 +30,7 @@ PUMP_FEE_SWEEPS = {hashlib.sha256(f"global:{name}".encode()).digest()[:8]
                    for name in ("sweep_creator_fee", "sweep_protocol_fee")}
 PUMP_V3_ACTIONS = {"buy_v3": "BUY", "buy_exact_quote_in_v3": "BUY", "sell_v3": "SELL"}
 PUMP_V3_TRAILING_BYTES = {"buy_v3": (0, 1), "buy_exact_quote_in_v3": (0, 1)}
+JITO_DONT_FRONT_PREFIX = "jitodontfront"
 PUMP_ACTIONS = {
     hashlib.sha256(f"global:{name}".encode()).digest()[:8]: action
     for action, names in {
@@ -250,8 +251,11 @@ def _v3_bound_transfer(ix, action, children, names, token_owners, signers, mint,
     accounts = ix["accounts"]
     data = _instruction_data(ix.get("data"))
     extended = data is not None and len(data) == 25 and data[24] in PUMP_V3_TRAILING_BYTES.get(action, ())
+    # Jito's optional anti-front-running marker follows the Pump accounts.
+    jito_marker = (len(accounts) == 18 and accounts[17].startswith(JITO_DONT_FRONT_PREFIX)
+                   and valid_pubkey(accounts[17]) and accounts[17] in names and accounts[17] not in signers)
     if (not data or (len(data) != 24 and not extended)
-            or len(accounts) != 17 or accounts[1] != mint or accounts[5] != curve
+            or (len(accounts) != 17 and not jito_marker) or accounts[1] != mint or accounts[5] != curve
             or not valid_pubkey(accounts[2]) or accounts[2] == mint or accounts[2] not in names
             or accounts[3] not in TOKEN_PROGRAMS or accounts[4] not in TOKEN_PROGRAMS
             or accounts[14] != SYSTEM_PROGRAM or accounts[16] != PUMP_PROGRAM):

@@ -2084,9 +2084,9 @@ class WalletClusterAnalyzer:
         excluded=set(holder_rankings.get("verified_pool_authorities") or [])
         excluded.update(r["owner"] for r in self._protocol_history_exclusions
                         if r.get("owner") and r.get("scope")!="EXACT_VAULT_PERSONAL_HISTORY_ONLY")
-        self._progress("LAUNCH_FLOW",parsed=0)
+        self._progress("LAUNCH_FLOW",completed=0)
         flow=collect_launch_flow(self.mint,self.rpc,launch=launch,current_balances=balances,supply_raw=supply,
-                                 excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",parsed=parsed),
+                                 excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",completed=parsed),
                                  prefetch_page_transactions=self.query_scope!="opening")
         summary=flow.get("summary") or {}
         adjusted=(holder_rankings.get("metrics") or {}).get("GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT")

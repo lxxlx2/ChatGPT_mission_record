@@ -153,6 +153,21 @@ def test_pump_v3_attributes_the_exact_signer_and_direct_cpi(name, tail, nested, 
     ]
 
 
+@pytest.mark.parametrize("name,direction", [("buy_v3", "BUY"), ("sell_v3", "SELL")])
+def test_pump_v3_allows_jito_marker_after_declared_accounts(name, direction):
+    tx, pump, _ = v3_transaction(name)
+    marker = "jitodontfront111111111111111111111111111111"
+    message = tx["transaction"]["message"]
+    pump["accounts"].append(marker)
+    message["accountKeys"].append({"pubkey": marker, "signer": False})
+    row = {"signature": "v3", "slot": 100}
+    assert launch_flow._opening_actions(tx, row, V3_MINT, V3_CURVE) == [(direction, V3_WALLET, 50)]
+
+    pump["accounts"][-1] = V3_WALLET
+    with pytest.raises(launch_flow.OpeningEvidenceError, match="TRANSACTION_EVIDENCE_INCOMPLETE"):
+        launch_flow._opening_actions(tx, row, V3_MINT, V3_CURVE)
+
+
 def test_launch_creation_with_v3_buy_keeps_both_actions():
     tx, _, _ = v3_transaction("buy_v3", create=True)
     launch = {"pump": {"status": "VERIFIED_CHAIN_STATE", "bonding_curve": V3_CURVE, "creator": V3_WALLET}}

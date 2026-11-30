@@ -1920,6 +1920,9 @@ function clusterProgressDetail(job) {
   if (['HOLDER_BINARY','HOLDER_ENUMERATION','HOLDERS_READY','SPECIAL_ROLES'].includes(stage)) return '持有人';
   if (stage==='POOL_VAULTS') return '交易池';
   if (stage==='NARRATIVE_SOURCES' || stage==='NARRATIVE_READY') return '叙事';
+  if (stage==='LAUNCH_FLOW' && Number.isSafeInteger(p.completed) && p.completed>0) {
+    return '开盘交易已核对 '+p.completed+' 笔';
+  }
   if (stage==='LAUNCH_FLOW' || stage==='LAUNCH_FLOW_READY') return '开盘买家';
   if (stage==='INDEPENDENT_BALANCE_BATCH') return '余额对照 '+(p.completed ?? 0)+' / '+(p.total ?? '—');
   if (stage==='OWNER_SCAN' || stage==='FUNDING_SCAN' || stage==='ADAPTIVE_DEEPEN') {
@@ -2951,6 +2954,15 @@ function renderClusterOpeningSummary(quick,flow,identity) {
     && Number(value)>=0 && Number(value)<=100;
   const count=row=>Number.isSafeInteger(row?.count) && row.count>=0 ? row.count : null;
   const group=flow?.status==='OK' ? flow.summary || q : {};
+  const partial=flow?.status==='PARTIAL' && flow.create?.create_instruction_observed===true;
+  const samples=new Map();
+  if (partial) {
+    const verified=[flow.buyers,flow.unranked_cutoff_buyers].flatMap(rows=>Array.isArray(rows) ? rows : []);
+    for (const row of verified) {
+      if (seriesAddress(row?.owner)) samples.set(row.owner,row);
+    }
+  }
+  const sampledSnipers=[...samples.values()].filter(row=>row.sniper===true).length;
   const metric=(label,value,note='')=>'<div class="ca-risk-indicator"><dt>'+esc(label)+'</dt><dd>'+
     esc(value ?? '无数据')+'</dd>'+(note?'<small>'+esc(note)+'</small>':'')+'</div>';
   const top10=hasPct(q.top10_ex_pool_program_pct) ? pctText(q.top10_ex_pool_program_pct) : null;
@@ -2963,8 +2975,10 @@ function renderClusterOpeningSummary(quick,flow,identity) {
   const held=row=>hasPct(row?.current_pct) ? '现持有 '+pctText(row.current_pct) : '';
   const cards=metric('前十持仓',top10 ?? globalTop10 ?? sample,
       top10 ? '排除已核实池' : globalTop10 ? '含池' : sample ? '已读样本' : '')+
-    metric('开盘买家',buyers===null ? null : buyers+' 人',held(group.first_buyers))+
-    metric('狙击',snipers===null ? null : snipers+' 人',held(group.snipers))+
+    metric('开盘买家',buyers!==null ? buyers+' 人' : samples.size ? samples.size+' 人' : null,
+      buyers!==null ? held(group.first_buyers) : samples.size ? '已核实样本' : '')+
+    metric('狙击',snipers!==null ? snipers+' 人' : sampledSnipers ? sampledSnipers+' 人' : null,
+      snipers!==null ? held(group.snipers) : sampledSnipers ? '已核实样本' : '')+
     metric('合约检查',contract);
   const devDetail=[
     hasPct(dev?.current_pct) ? '持有 '+pctText(dev.current_pct) : '',

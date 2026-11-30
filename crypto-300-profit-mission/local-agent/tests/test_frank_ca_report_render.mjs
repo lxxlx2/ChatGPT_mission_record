@@ -2609,4 +2609,12 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>无数据<\/dd>/);
   assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>无数据<\/dd>/);
   assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>无数据<\/dd>/);
+  const buyers=[{owner:'2'.repeat(32),sniper:true},{owner:'3'.repeat(32),sniper:false}];
+  c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',
+    create:{create_instruction_observed:true},buyers,unranked_cutoff_buyers:[buyers[0]]}});
+  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>2 人<\/dd><small>已核实样本<\/small>/);
+  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>1 人<\/dd><small>已核实样本<\/small>/);
+  c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',
+    create:{create_instruction_observed:true},buyers:buyers.slice(1)}});
+  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>无数据<\/dd>/);
 });
