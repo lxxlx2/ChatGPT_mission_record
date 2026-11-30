@@ -1,0 +1,1 @@
+2026-11-30 22:59:20 ICT; nearest slot 23:00, shard 3; scheduled_for not explicitly supplied. Started connector reads.
