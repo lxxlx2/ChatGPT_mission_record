@@ -739,3 +739,21 @@ uv run --isolated --offline --no-project --with pytest==8.3.5 python -B -m pytes
 FRANK_PLAYWRIGHT_MODULE=<本机既有模块> uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy --with playwright \
   python -B -m scripts.accept_frank_rebuild --source-sha 7ca81625e673399281eb4460f962ddc5d0bbcecd --chrome --allow-partial
 ```
+
+### 2026-11-30 Pump V3 开盘与 Meteora DBC 买入
+
+基线 `3299b545490adcd02f31b887fcf33f04155ca4dc`，实源采集版本 `18e5ce5434b07d0039ea9d0158b29b1a46dd6b19`，最终本机发布源码 `b56857b349e1da74c732563ba282b4104724933e`。
+
+- **开盘回放。** 使用 INU、MONDAY、JENSEN、AMD 四份冻结检查点运行正式开盘入口。原件读取全部命中，开盘交易未核项分别从 9、13、268、8 降到 0、2、10、2。前三枚恢复同笔发行及买入中的发行证据。新版 Pump 成交需核对签名钱包、Mint、曲线金库、直接代币调用及数量。新实源记录中出现的两种尾值各有回归，其他尾值继续保持待核。
+- **Scanner 回放。** 同一份 RIGBY 冻结原件经 Scanner、临时 SQLite、V1 和买入列表正式读端贯通。已核买入支出 100,000 lamports，得到 247,238,997 个代币最小单位，手续费 5,412 lamports 单独记录。相邻原件仍为被动转入。两笔签名仅一笔成交，重启后原件请求、重复入库和通知入队均为零。沿用已有的 Meme 准入与通知规则。
+- **一次实源 Chrome 验收。** 从既有免费行情快照选此前未测的 Pump.fun 代币 SA。Chrome `158.0.8127.38` 实际提交一次概览和随后的完整尽调，分别用时 4.902 秒、33.896 秒，RPC 尝试 6、40 次，页面错误为零。六个本币历史窗口到来源空页。持有人全量查询返回 HTTP 429，页面标明覆盖。开盘报告保存 62 条签名和原件。
+- **最终候选回放。** SA 原件暴露四笔 `BuyExactQuoteInV3` 的 25 字节格式。最终源码在同一组只读输入上从原报告的 7 行恢复到 11 行开盘买家，Chrome 逐行核对金额及原交易链接。62 条签名保留，发行槽位一致，全部回放读取命中，外部请求为零。开盘仍有 14 项交易证据待核，报告维持 `PARTIAL`。真实采集回执 SHA-256 `b450de5bfede274bccc02e28480193c09cca8b1bce36ca2c68d8a37bbca74852`。最终只读回放回执 SHA-256 `53221c0f1c8229f770b2b7684627bc40a9bf421a84f88703de43d3824c6c81a1`。
+
+在 `crypto-300-profit-mission/local-agent` 运行固定源码验收，**692 项 Python、234 项 Node 通过**。真实 Chrome 与离线 Chrome 回放另按上述实际执行记录。
+
+```sh
+uv run --isolated --offline --no-project --with pytest==8.3.5 --with numpy python -B \
+  -m scripts.accept_frank_rebuild --source-sha b56857b349e1da74c732563ba282b4104724933e --allow-partial
+```
+
+**本机更新通过。** Dashboard 原端口 `127.0.0.1:8766` 单监听，实际 Chrome 读到 3 笔近期买入。保留 15 份历史报告和 16 个检查点。Scanner 使用现有标签从原游标 `475690436` 续跑，两轮轮询正常、无待处理。切换前后的 11,306 条签名、242 条成交、18 条信号、23 条队列记录和 5 条历史 Gmail 回执逐项校验一致。原账本、原通知策略及去重记录继续沿用。Dashboard 回执 SHA-256 `994e87934b3b06f3648aafd66a07cc0619d3fcbb71063939910b078160ac05f6`。Scanner 回执 SHA-256 `1a693e7f5d294cd9fbf0ddac6c196d937ce51a1a45a039b88051654ea338b010`。截至 15:18（Asia/Bangkok），暂无自然新增主动买入，实际入列和符合原规则的收件待真实事件。未发送测试邮件。
