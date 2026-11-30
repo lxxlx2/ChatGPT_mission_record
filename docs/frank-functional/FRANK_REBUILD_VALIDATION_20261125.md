@@ -1008,3 +1008,13 @@ RSI 整份钱包明细沿保存的 22 条读取回放。1 笔买入、17 笔卖�
 统一门禁固定 `b32eaa4fc3c9e1cf543b6cc54d7b9bf3924dcf96`。843 项 Python、154 项 Node 和 22 份本机原件回放通过。统一入口发现四条既有页面断言仍针对旧版布局或金额格式，已保持相关行为检查并同步到现行页面。候选通过 Chrome 后切换本机 8766，核对 25 份历史报告和 22 个检查点，Scanner 持续运行。已保存的 RSI 原报告保留原采集结果。
 
 统一门禁回执 SHA-256 `d7f88322a9c2486c3c67c20c182eff2452562e9d6b2fcf87e04bfa363eb3d6ce`。Chrome 回执 SHA-256 `76fcca037226b2bc38eed5f076b7030d5d9345ac5fed8e8c7b315af294084d1a`。部署回执 SHA-256 `7677ed2c77ab31eb1b5de31d6bb287b6c52f40e6caef7d214ad6e1fbd2e39e4a`。
+
+### 2026-11-30 song 钱包单次实源验收
+
+在用户当前 Google Chrome 窗口使用已安装的 `b32eaa4fc3c9e1cf543b6cc54d7b9bf3924dcf96`。新 CA song 的概览提交一次，前十持仓第一行仅点击一次。钱包任务 42.756 秒，按一个钱包及 Mint 取得一个本币账户。签名翻五页至源空页，47 份交易原件均返回。无完整尽调或旧 CA 重查。
+
+页面显示零笔已识别买卖、21 笔未识别本币变动，均价、已实现毛盈亏及参考未实现盈亏为「—」。该地址被持仓表标为普通钱包，但由 Pump 官方描述的 Mayhem SOL 金库 PDA 可推导得到。已保存原件核实 26 笔程序调用里的 Pump 买入和 20 笔卖出。逐笔根据同一交易的成交事件和金库余额独立核算，20 笔实收共 2.603988341 SOL。另有一笔创建时划入 10 亿枚，无买入付款。26 笔买入被当前分类误判为被动收付，20 笔卖出未识别。 [Pump Mayhem 模式](https://pump.fun/docs/mayhem-mode) · [金库推导说明](https://github.com/pump-fun/pump-public-docs/blob/main/docs/instructions/COIN_CREATION.md)
+
+46 笔正例加入扩展的本机回放清单。用已安装源码核对五枚 CA、68 份既有原件，原 22 份均匹配，新增 46 笔均失配。实源验收因此未通过。原件保留用于下一轮回放。
+
+单次验收回执 SHA-256 `c13ccce802e982f3532d4c1fc0c637261bde2fd799984d04091f6cdd44c64d0a`。Chrome 回执 `e3dce7abe95c501a3937feb480a2de89548f06f8005c5f4b9fb2025f31f0d15a`。扩展清单 `3e49c8986575776960ce986a77cbeac92af432a699df92ca4347d5023389f7dc`。
