@@ -558,6 +558,9 @@ def queue_summary(conn):
         '正式计分状态：'+get(conn,'cycle_scoring',get(conn,'scoring_status','未核实')),
         '链上 Agent Voucher 余额（原始单位）：'+get(conn,'scored_voucher_raw','未核实'),
         '计分会话状态：'+get(conn,'scored_status','未核实'),
+        '独立业务感知：'+get(conn,'scored_health','未核实')+' / '+get(conn,'scored_health_detail',''),
+        '业务核验时间（UTC）：'+get(conn,'scored_health_checked_utc','未核实'),
+        '独立链上 Voucher 原始单位：'+get(conn,'scored_health_voucher_raw','未核实'),
         '自动循环：'+get(conn,'cycle_status','未核实'),
         '矿工/报价发现：'+get(conn,'discovery_status','未核实')+' / '+get(conn,'offer_count','未核实')+' / 合格 '+get(conn,'eligible_offer_count','未核实'),
         '链上核验阻塞：'+get(conn,'cycle_verify_reason','未记录'),
@@ -721,8 +724,17 @@ def watchdog_tick():
                 notify_error(conn,'SCHEDULER_STALE','No successful scheduler tick for over 15 minutes')
             elif get(conn,'current_error')=='SCHEDULER_STALE':
                 clear_error(conn)
+        # Existing dashboard watchdog: observe the actual scored channel even
+        # when the execution lock is held. Separate health fields never change
+        # the payment/settlement journal or mask scheduler health.
+        from scored_health import observe
+        try:
+            business=observe(conn)
+        except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError,sqlite3.Error):
+            put(conn,'scored_health','OBSERVATION_FAILED')
+            business='OBSERVATION_FAILED'
         delivery=pump(conn)
-        return {'status':'WATCHDOG_CHECKED','delivery':delivery}
+        return {'status':'WATCHDOG_CHECKED','business':business,'delivery':delivery}
     finally:conn.close()
 
 def has_mail_table(conn):

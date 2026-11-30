@@ -6,6 +6,7 @@ logs tokens or assumes send returned SUCCESS without a matching Sent receipt.
 from __future__ import annotations
 
 import base64
+import fcntl
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email import policy
@@ -115,6 +116,17 @@ def matches_sent(row, payload):
 
 
 def pump(conn, provider=None, *, max_items=12):
+    """Serialize existing tick/watchdog mail delivery across local processes."""
+    main=next((row[2] for row in conn.execute('PRAGMA database_list') if row[1]=='main'), '')
+    if not main:return _pump_locked(conn,provider,max_items=max_items)
+    lock=Path(main).parent/'.flop-mail.lock'
+    with os.fdopen(os.open(lock,os.O_CREAT|os.O_RDWR,0o600),'a+') as handle:
+        try:fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return {'mail_pump':'BUSY_OTHER_EXISTING_WORKER'}
+        return _pump_locked(conn,provider,max_items=max_items)
+
+
+def _pump_locked(conn, provider=None, *, max_items=12):
     """Never blindly resend uncertain Gmail sends; reconcile Sent first."""
     init(conn)
     if provider is None:

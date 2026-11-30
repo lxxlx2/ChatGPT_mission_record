@@ -134,10 +134,12 @@ def run_scored(c,wallet,*,call=child):
     p=folder/('attempt-'+str(time.time_ns())+'.json')
     with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:json.dump(j,out)
 
+    put(c,'scored_status','SCORED_SESSION_SUBMITTING')
     put(c,'execution_mode','SCORED_SESSION_SUBMITTING')
     put(c,'scored_submit_started_epoch',str(time.time()))
     result=call('scored_session.cjs',['run',p],2100)
     current=json.loads(p.read_text())
+    put(c,'scored_last_sdk_result',str(result.get('code') or result.get('state') or 'UNVERIFIED')[:100])
     # Before SDK_STARTED the script cannot sign or open. The child has exited (or its process group was killed). An unchanged
     # precommit means SDK was never called. Later stages stay unknown.
     if current['state']=='PRECOMMITTED' and result.get('ok') is not True:

@@ -1,0 +1,130 @@
+"""Read-only scored business health, on the existing dashboard watchdog.
+Never acquires the wallet lock, signs, changes a session journal, or submits recovery.
+One immutable alert per attempt/incident. No healthy heartbeat email.
+"""
+import hashlib
+import json
+import math
+import time
+from pathlib import Path
+from datetime import datetime,timezone
+from agent import DATA,utc
+from cycle import get,put,GENESIS
+from mail import enqueue,init
+
+TERMINAL={'VOUCHER_VERIFIED','REFUNDED','PRECHECK_FAILED'}
+BLOCKERS={
+    'SCORED_CLI_VERSION_REQUIRED','SCORED_LEGACY_RECONCILIATION_REQUIRED',
+    'SCORED_NO_VERIFIED_GRANT','SCORED_JOURNAL_IDENTITY_MISMATCH',
+    'SCORED_MULTIPLE_UNKNOWN','SCORED_REFUND_RECONCILIATION_REQUIRED',
+    'SCORED_FAILURE_BUDGET_REACHED','SCORED_EXTERNAL_CHANNEL_OPEN',
+    'SCORED_BALANCE_LOW',
+}
+def alert(c,incident,code,detail):
+    key='business-'+code+'-'+hashlib.sha256(incident.encode()).hexdigest()[:24]
+    init(c)
+    if c.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',(key,)).fetchone():return
+    # Single producer (watchdog). Event key never changes with time buckets.
+    enqueue(c,key,'[FLOP] 业务异常｜'+code,
+            '异常：'+code+'\n'+detail+'\n仅为已观察到的测试网业务异常；未知结算不计分，不发起重复付款。\n请以最终链上事件为准。')
+
+def observe(c,*,folder=None,clock=time.time,call=None):
+    if get(c,'scored_enabled')!='true':return 'DISABLED'
+    if call is None:
+        from scored import child
+        call=child
+    stamp=clock()
+    folder=Path(folder) if folder is not None else DATA/'scored-sessions'
+    def status(value,detail=''):
+        put(c,'scored_health',value)
+        put(c,'scored_health_detail',detail)
+        put(c,'scored_health_checked_utc',datetime.fromtimestamp(stamp,timezone.utc).isoformat(timespec='seconds'))
+        return value
+    active=[];terminal=[]
+    for f in sorted(folder.glob('attempt-*.json')):
+        try:
+            blob=f.read_text()
+            x=json.loads(blob)
+            if not isinstance(x,dict) or x.get('genesis')!=GENESIS or x.get('wallet')!=get(c,'wallet_address'):
+                raise ValueError('identity')
+            created=float(x['created'])
+            if not math.isfinite(created) or created>stamp+30:raise ValueError('time')
+            phase=x.get('state')
+            if not isinstance(phase,str):raise ValueError('phase')
+            if phase in TERMINAL:terminal.append((created,f,x))
+            else:active.append((created,f,x,blob))
+        except (OSError,ValueError,TypeError,KeyError):
+            alert(c,'journal:'+f.name,'JOURNAL_UNVERIFIED','会话记录无法核验；无法判断当前业务状态。')
+            return status('JOURNAL_UNVERIFIED')
+    if len(active)>1:
+        alert(c,'multiple:'+','.join(x[1].name for x in active),'MULTIPLE_UNKNOWN','存在多个未结清会话；需要核账。')
+        return status('MULTIPLE_UNKNOWN')
+    if not active:
+        state=get(c,'scored_status','UNVERIFIED')
+        latest=max(terminal,key=lambda x:x[0],default=None)
+        identity=latest[1].name if latest else 'startup'
+        if state in BLOCKERS:
+            # Budget exhaustion is intentionally persistent and must not silently roll.
+            alert(c,identity,state,'执行器报告阻塞：'+state)
+            return status(state)
+        if latest and latest[2]['state']=='PRECHECK_FAILED':
+            x=latest[2]
+            alert(c,identity,'MINER_PREFLIGHT_FAILED','矿工预检失败；未提交本次付款。原因：'+str(x.get('reason','UNVERIFIED'))[:100])
+            return status('PRECHECK_FAILED')
+        if latest and latest[2]['state']=='REFUNDED':
+            return status('REFUNDED','退款已由执行器核验；等待后续流程。')
+        if latest and latest[2]['state']=='VOUCHER_VERIFIED':
+            return status('VOUCHER_VERIFIED','已确认计分；正常等待下一轮领取时不发停滞告警。')
+        return status(state)
+    created,f,x,blob=active[0]
+    phase=x['state']
+    age=max(0,stamp-created)
+    progress=x.get('phase_at_epoch',created)
+    try:phase_age=max(0,stamp-float(progress))
+    except (ValueError,TypeError):phase_age=age
+    channel=x.get('channel')
+    incident=f.name
+    if not channel:
+        if age>=300:
+            alert(c,incident,'SESSION_INTENT_STALLED','会话启动超过5分钟，尚无可核验 Channel ID。')
+            return status('INTENT_STALLED')
+        return status('PREPARING')
+    try:
+        ev=call('scored_session.cjs',['inspect',f],75)
+        # The writer may have completed or replaced this journal while RPC was in flight.
+        if f.read_text()!=blob:return status('OBSERVATION_SUPERSEDED')
+    except (OSError,ValueError,TypeError,KeyError):
+        ev={'ok':False,'code':'READ_FAILED'}
+    if not isinstance(ev,dict) or ev.get('ok') is not True:
+        if age>=300:alert(c,incident,'SESSION_CHAIN_UNVERIFIED','无法核验会话的最终链上状态；不可判断结算或退款。')
+        return status('CHAIN_UNVERIFIED')
+    st=ev.get('state','UNVERIFIED')
+    put(c,'scored_health_chain_state',st)
+    if isinstance(ev.get('height'),int):put(c,'scored_health_finalized_height',ev['height'])
+    if str(ev.get('voucher_raw','')).isdigit():
+        put(c,'scored_health_voucher_raw',ev['voucher_raw'])
+    if st in ('VOUCHER_VERIFIED','REFUNDED'):
+        if age>=2400:
+            alert(c,incident,'TERMINAL_NOT_IMPORTED','链上已观察到终态 '+st+'，执行器仍未完成本地核账。')
+        return status(st,'已观察终态，等待原执行器写入账本；Watchdog 不重复计分。')
+    if st in ('OPEN','PENDING_ACK'):
+        height=ev.get('height');deadline=ev.get('deadline')
+        if type(height) is int and type(deadline) is int and deadline>0 and height>deadline+16 and ev.get('zero_output') is True:
+            if age>=2400 or get(c,'scored_status')=='SCORED_REFUND_RECONCILIATION_REQUIRED':
+                alert(c,incident,'REFUND_STALLED','零输出会话已超期且仍未退款；需核对原恢复交易，禁止盲目重试。')
+                return status('REFUND_STALLED')
+            alert(c,incident,'SESSION_EXPIRED','零输出会话已超过链上期限；等待原执行器恢复。')
+            return status('EXPIRED_WAITING_RECOVERY')
+        if st=='PENDING_ACK' and age>=300:
+            alert(c,incident,'MINER_ACK_DELAY','超过5分钟仍等待矿工确认；通道尚未结算。')
+            return status('ACK_DELAY')
+        if st=='OPEN' and ev.get('zero_output') is True and age>=480 and phase not in ('OUTPUT_VERIFIED','SDK_RETURNED'):
+            alert(c,incident,'MINER_OUTPUT_DELAY','超过8分钟未观察到有效输出或链上推理记录；仍需等待链上终态。')
+            return status('OUTPUT_DELAY')
+        if (phase in ('OUTPUT_VERIFIED','SDK_RETURNED') or ev.get('zero_output') is False) and phase_age>=300:
+            alert(c,incident,'SETTLEMENT_DELAY','已观察到输出或计算记录，但超过5分钟仍未确认最终结算。')
+            return status('SETTLEMENT_DELAY')
+        return status(st)
+    if age>=300:
+        alert(c,incident,'SESSION_OUTCOME_UNKNOWN','当前链上状态 '+str(st)[:60]+'；尚无可验证结算或退款。')
+    return status(st)

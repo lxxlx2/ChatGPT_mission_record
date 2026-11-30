@@ -19,6 +19,7 @@ const deps=createRequire(sdkreq.resolve('@polkadot/api'));
 const {Keyring}=deps('@polkadot/keyring');
 const {cryptoWaitReady}=deps('@polkadot/util-crypto');
 function save(j){
+ j.phase_at_epoch=Date.now()/1000;
  const tmp=filename+'.tmp';
  fs.writeFileSync(tmp,JSON.stringify(j),{mode:0o600});
  fs.renameSync(tmp,filename);
