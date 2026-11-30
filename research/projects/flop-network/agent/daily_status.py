@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Human-readable FLOP status. Read-only local SQLite + existing finalized RPC reader.
+No secrets, signatures, payments, scheduling, mail, or journal updates.
+"""
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+DATA=Path.home()/".local/share/flop-agent"
+SOURCE=Path.home()/"Library/Application Support/FLOPAgent/mission/research/projects/flop-network/agent"
+BKK=timezone(timedelta(hours=7))
+TERMINAL={"REFUNDED","VOUCHER_VERIFIED","PRECHECK_FAILED"}
+PHASES={"PRECOMMITTED":"准备推理","SDK_STARTED":"正在连接矿工","CHANNEL_PREPARED":"已准备通道，等待推理","OUTPUT_VERIFIED":"输出已核验，等待结算","SDK_RETURNED":"SDK已返回，等待链上核账","REFUNDED":"退款已核验","VOUCHER_VERIFIED":"积分已核验","PRECHECK_FAILED":"矿工预检失败"}
+STATES={"SCORED_SESSION_SUBMITTING":"推理执行中","SCORED_CHAIN_RECONCILIATION_PENDING":"等待链上核账","SCORED_RECONCILIATION_PENDING":"等待链上核账","SCORED_REFUNDED":"已退款，等待后续执行","SCORED_VOUCHER_VERIFIED":"已核验积分","SCORED_GRANT_COMPLETED":"本轮计分完成","SCORED_FAILURE_BUDGET_REACHED":"候选尝试已达上限","SCORED_ROUTE_COOLDOWN":"等待切换矿工","WAITING_GRANT_FINALITY_OR_FAUCET":"等待领取或 Faucet 就绪","WAITING_GRANT_FINALITY":"等待领取最终确认","ROLLOVER_WAITING_FAUCET":"等待 Faucet 就绪","WAITING_24H_OR_QUALIFYING_SPEND":"等待领取周期或有效消费","SCORED_REFUND_RECONCILIATION_REQUIRED":"退款待核账","SCORED_PRECHECK_FAILED":"矿工预检失败","SCORED_BALANCE_LOW":"测试币余额不足","SCORED_CHANNEL_LIST_UNVERIFIED":"通道列表未核实","SCORED_OPEN":"通道开放，等待推理","SCORED_PENDING_ACK":"等待矿工确认","SCORED_REFUND_RECHECK_NEXT_TICK":"等待退款核验","SCORED_REFUND_BACKOFF":"等待退款重查","SCORED_WAITING_VERIFIED_ROUTE_OR_GRANT":"等待可用矿工或领取","SCORED_CHAIN_UNVERIFIED":"链上状态未核实","SCORED_EXTERNAL_CHANNEL_OPEN":"存在未结清通道","SCORED_CLI_VERSION_REQUIRED":"CLI版本待核实"}
+HEALTH={"OPEN":"开放中","PENDING_ACK":"等待矿工确认","ACK_DELAY":"矿工确认超时","OUTPUT_DELAY":"推理输出延迟","SETTLEMENT_DELAY":"结算延迟","CHAIN_UNVERIFIED":"链上状态未核实","REFUND_STALLED":"退款停滞","EXPIRED_WAITING_RECOVERY":"超期等待恢复","VOUCHER_VERIFIED":"积分已核验","REFUNDED":"已观察退款","SCORING_IDLE":"计分停滞","OBSERVATION_SUPERSEDED":"等待下一次采样","PREPARING":"准备中"}
+def label(d,v):
+    return d.get(v,v or "未核实")
+def amount(v):
+    s=str(v)
+    if not s.isascii() or not s.isdigit():return "未核实"
+    n=int(s)
+    return str(n//10**18)+("."+str(n%10**18).zfill(18).rstrip("0") if n%10**18 else "")
+def local_time(value):
+    try:
+        d=datetime.fromisoformat(value.replace("Z","+00:00"))
+        if d.tzinfo is None:return "未核实"
+        return d.astimezone(BKK).strftime("%m-%d %H:%M:%S")
+    except (ValueError,TypeError,AttributeError):return "未核实"
+def read_state():
+    with sqlite3.connect((DATA/"monitor.sqlite3").as_uri()+"?mode=ro",uri=True,timeout=4) as c:
+        kv=dict(c.execute("SELECT key,value FROM kv"))
+        mail=c.execute("SELECT status FROM flop_mail ORDER BY created_at DESC LIMIT 1").fetchone()
+        return kv,mail[0] if mail else "无记录"
+def read_sessions():
+    rows=[];errors=0
+    for p in (DATA/"scored-sessions").glob("attempt-*.json"):
+        try:
+            j=json.loads(p.read_text())
+            if not isinstance(j,dict) or not isinstance(j.get("state"),str):raise ValueError()
+            rows.append(j)
+        except (OSError,ValueError,TypeError):errors+=1
+    return sorted(rows,key=lambda x:float(x.get("created",0))),errors
+def chain_balance():
+    cli=shutil.which("flop")
+    node=shutil.which("node")
+    if not cli or not node:return None
+    try:
+        r=subprocess.run([node,str(SOURCE/"scored_session.cjs"),cli,"balance","unused"],capture_output=True,text=True,timeout=45)
+        for line in reversed(r.stdout.splitlines()):
+            try:
+                v=json.loads(line)
+                if r.returncode==0 and v.get("ok") is True and amount(v.get("voucher_raw"))!="未核实" and amount(v.get("free_raw"))!="未核实":return v
+            except (ValueError,AttributeError,TypeError):pass
+    except (OSError,subprocess.SubprocessError):pass
+    return None
+def render(kv,mail,rows,errors,live):
+    active=[x for x in rows if x["state"] not in TERMINAL]
+    verified=sum(x["state"]=="VOUCHER_VERIFIED" for x in rows)
+    print("FLOP 状态（曼谷时间）")
+    if live:
+        print("积分："+amount(live["voucher_raw"])+" Voucher（链上已确认）")
+        print("可用余额："+amount(live["free_raw"])+" FLOP（链上已确认）")
+    else:
+        print("积分："+amount(kv.get("scored_voucher_raw"))+" Voucher（本地旧记录，实时查询失败）")
+        print("可用余额："+kv.get("wallet_free_flop","未核实")+" FLOP（本地旧记录）")
+    scored=kv.get("scored_status")
+    mode=kv.get("execution_mode")
+    state=mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
+    print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
+    if len(active)==1:
+        j=active[0]
+        print("当前会话："+label(PHASES,j.get("state"))+"；预算 "+amount(j.get("budget_raw"))+" FLOP")
+    elif active:print("当前会话："+str(len(active))+" 个未核账会话")
+    else:print("当前会话：无未核账会话")
+    print("已核验计分会话："+str(verified)+" 次")
+    health=label(HEALTH,kv.get("scored_health"))
+    err=kv.get("current_error")
+    print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))
+    print("最近任务："+local_time(kv.get("last_scheduler_tick_utc"))+"；最近邮件："+("已确认送达" if mail=="SENT_VERIFIED" else mail))
+    if not live:print("提示：当前积分未能实时核实。")
+def main():
+    if sys.argv[1:]==["--self-test"]:
+        assert amount("950000000000000000")=="0.95"
+        assert amount("3500000000000000000")=="3.5"
+        assert amount("0")=="0"
+        assert amount(None)=="未核实"
+        assert local_time("2026-11-30T18:17:21+00:00")=="12-01 01:17:21"
+        print("STATUS_SELF_TEST_PASS")
+        return
+    try:kv,mail=read_state();rows,errors=read_sessions()
+    except (OSError,sqlite3.Error,ValueError,TypeError):
+        print("FLOP 状态：本地记录读取失败；积分未核实")
+        sys.exit(1)
+    render(kv,mail,rows,errors,chain_balance())
+if __name__=="__main__":main()
