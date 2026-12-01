@@ -1,0 +1,1 @@
+2026-12-02 02:01:11 ICT; inferred 02:00 slot, shard 2; scheduled_for absent. Connector discovery completed; scan pending.
