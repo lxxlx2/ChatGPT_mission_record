@@ -1,11 +1,11 @@
 # Current monitor execution pointer
-run_context_time: 2026-12-01T11:58:31+07:00
-scheduled_for_inferred: 2026-12-01T12:00:00+07:00
-executed_shard: 0
+run_context_time: 2026-12-01T14:59:46+07:00
+scheduled_for_inferred: 2026-12-01T15:00:00+07:00
+executed_shard: 3
 run_status: PARTIAL_ONLY
-run_path: airdrop-tge-monitor/runs/2026-12-01/115831-final.md
-dated_original_pages_read: 5/8 (includes historical)
-full_issuer_plus_user_rights_verified: 0/8
+run_path: airdrop-tge-monitor/runs/2026-12-01/145946-final.md
+dated_original_pages_read: 4/7 (historical included)
+full_issuer_plus_user_rights_verified: 0/7
 notification_sent: false
 verified_complete: false
 code_gate: CODE_NOT_EXECUTED
@@ -15,6 +15,6 @@ last_verified_complete_at: 2026-10-10T07:52:16+07:00
 - Shard 0: 2026-12-01 12:00 ICT inferred, runs/2026-12-01/115831-final.md
 - Shard 1: 2026-11-30 17:00 ICT inferred, runs/2026-11-30/165712-final.md
 - Shard 2: 2026-12-01 10:00 ICT inferred, runs/2026-12-01/100023-final.md
-- Shard 3: 2026-11-30 23:00 ICT inferred, runs/2026-11-30/225920-final.md
+- Shard 3: 2026-12-01 15:00 ICT inferred, runs/2026-12-01/145946-final.md
 
 Manual gap review: runs/2026-11-30/manual-shard1-gap-recovery-final.md; does not advance automatic coverage.
