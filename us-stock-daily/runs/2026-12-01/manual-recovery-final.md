@@ -1,3 +1,6 @@
 # 2026-12-01 manual recovery final
 status: PARTIAL_SUCCESS
 Daily Gmail Sent readback exact: 1a2307ff44e5d4f1; canonical commit 02852fc57b40e1f081cb87488d2b4ca6e5c0b391. 12 chapters; preceding Nov24–30 7/7 exact Sent/canonical equality. Monthly November Sent exact: 1a2308934265c24d; canonical commit 428dfbab0d3c1689f9c0bed56d95a558d3df5e61; source manifest commit 0d3ec6908ae2bf0c223f57abf158f974e62cd24f. 30/30 canonical daily bodies read; November month-end AP/Reuters endpoints independently verified. Partial source coverage, valuation/individual rights unknown. CODE_NOT_EXECUTED / CI_NOT_PROVEN. Morning 07:40 QA_FAIL, no final at 08:40 at inspection. Manual delivery not autonomous PASS; scheduler termination cause unknown.
+
+## Existing task repair
+Automation 6a8600c16e7081919566f170f58045a6 updated successfully; prompt readback equal, schedule/title/enabled unchanged. Bounded connector calls per batch; persist substantive work progressively; explicit separate monthly Sent/canonical reconciliation and continuation within existing release/recovery slots. Gmail-only zero-character final and original scope/quality gates retained. No new automation. Autonomous delivery/coverage not yet proven; scheduler root cause inaccessible.
