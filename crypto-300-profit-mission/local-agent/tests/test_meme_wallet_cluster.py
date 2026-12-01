@@ -2,7 +2,7 @@ from decimal import Decimal
 import pytest
 
 from mission_agent.frank.parser import DEX_PROGRAMS
-from mission_agent.meme.cluster import Holder, RpcCache, WalletClusterAnalyzer
+from mission_agent.meme.cluster import Holder, RPCError, RpcCache, WalletClusterAnalyzer
 
 
 class DummyRPC:
@@ -791,3 +791,31 @@ def test_missing_owner_resolution_does_not_shrink_raw_account_top10():
     assert out["metrics"]["RAW_TOP10_PCT"]=="100.00"
     assert "TOP_ACCOUNT_RESOLUTION_GAPS" in out["coverage"]["gaps"]
     assert out["metrics"]["EX_LP_TOP10_PCT"]=="UNRESOLVED"
+    assert out["largest_account_sample"]=={
+        "source":"SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS","mint":a.mint,
+        "slot":100,"decimals":0,
+        "accounts":[{"token_account":address,"raw":"500"} for address in a._fixture_token_accounts],
+    }
+
+
+@pytest.mark.parametrize("scope",["overview","full"])
+@pytest.mark.parametrize("metadata",["limited","short"])
+def test_largest_accounts_remain_available_if_owner_metadata_is_incomplete(scope,metadata):
+    a=snapshot_analyzer()
+    a.query_scope=scope
+    original=a.rpc.call
+    def call(method,params,ttl=0):
+        if method=="getMultipleAccounts" and metadata=="limited":
+            a.rpc.methods.append(method)
+            raise RPCError("HTTP_429")
+        result=original(method,params,ttl)
+        if method=="getMultipleAccounts":
+            result["value"]=result["value"][1:]
+        return result
+    a.rpc.call=call
+    result=a.analyze()
+    assert result["holders"]==[]
+    assert [row["token_account"] for row in result["largest_account_sample"]["accounts"]]==a._fixture_token_accounts
+    assert result["metrics"]["RAW_TOP10_PCT"]=="100.00"
+    assert "TOP_ACCOUNT_RESOLUTION_GAPS" in result["coverage"]["gaps"]
+    assert a.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts"]

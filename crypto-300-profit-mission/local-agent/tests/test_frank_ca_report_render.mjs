@@ -2000,3 +2000,74 @@ test('Mayhem vault identification and the adjusted headline share use the same c
   assert.match(body.innerHTML,/Mayhem 金库/);
   assert.ok(body.innerHTML.includes('data-cluster-owner="'+vault+'"'));
 });
+
+test('vault-only historical and rate-limited samples expose positive rows separately from ordinary Top10',async()=>{
+  const h=harness(),panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
+  const vault={owner:'BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s',role:'ORDINARY',
+    role_source:'RPC_SYSTEM_OWNED',raw:'1057043876361215',supply_pct:'52.8522'};
+  const curve={owner:'3'.repeat(32),role:'PROTOCOL_VAULT',role_source:'PUMP_BONDING_CURVE_PDA_VERIFIED',
+    raw:'942956123638785',supply_pct:'47.1478'};
+  const base={...fixture,mint,ca_job_id:jobId,query_scope:'overview',supply_raw:'2000000000000000',decimals:6,
+    holders:[vault,curve,{owner:'4'.repeat(32),role:'ORDINARY',raw:'0'}]};
+  const render=report=>{
+    h.context.renderClusterReport(report);
+    return panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
+  };
+  assert.match(render(base),/<dt>前十持仓（含金库）<\/dt>.*data-cluster-pool-holding>Mayhem 金库 52\.85%.*Pump 曲线金库 47\.15%.*<small>已读样本<\/small>/);
+  const current={...base,query_scope:'full',holders:[
+    {...vault,role:'PUMP_MAYHEM_VAULT',role_source:'PUMP_MAYHEM_SOL_VAULT_PDA'},curve,
+  ],holder_rankings:{status:'UNAVAILABLE',source_error:'RATE_LIMITED'}};
+  assert.match(render(current),/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 52\.85%.*Pump 曲线金库 47\.15%.*<small>已读样本 · 全量限流<\/small>.*data-cluster-top-holders/);
+  assert.doesNotMatch(panel.innerHTML,/<dt>前十持仓<\/dt>|100%/);
+  render(base);
+  await h.element('cluster-result').listeners.get('click')({
+    target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+  });
+  assert.equal(h.element('cluster-holder-panel').open,true);
+  assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（含金库）');
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,2);
+  assert.match(body.innerHTML,/52\.85%.*Mayhem 金库/);
+  assert.match(body.innerHTML,/47\.15%.*Pump 曲线金库/);
+  h.element('cluster-holder-all').listeners.get('click')();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,3);
+  assert.match(render({...current,coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}}),/<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
+  for (const holders of [[],[{...vault,raw:'0'}],[vault,{...curve,raw:null}],[vault,{...curve,owner:'unknown'}],
+    [vault,{...curve,role_source:'LOCAL_REGISTRY'}]]) {
+    const missing=render({...base,holders});
+    assert.match(missing,/<dd>无数据<\/dd>/);
+    assert.doesNotMatch(missing,/含金库|持仓数据冲突/);
+  }
+});
+
+test('missing owner data still exposes the saved largest token accounts and actual quantities',async()=>{
+  const h=harness(),panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
+  const accounts=Array.from({length:12},(_,i)=>({token_account:'7'.repeat(31)+'123456789ABC'[i],raw:String(1234567-i*100)}));
+  const sample={source:'SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS',mint,slot:101,decimals:4,
+    accounts:[...accounts,{token_account:'8'.repeat(32),raw:'0'}]};
+  const base={...fixture,ca_job_id:jobId,query_scope:'overview',holders:[],decimals:4,
+    coverage:{gaps:['SUPPLY_UNAVAILABLE']},largest_account_sample:sample};
+  h.context.renderClusterReport(base);
+  let card=panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
+  assert.match(card,/<dt>前十持仓（代币账户）<\/dt>.*data-cluster-account-holding>77777…7771 123\.46.*查看持仓明细/);
+  assert.doesNotMatch(card,/%|100%/);
+  await h.element('cluster-result').listeners.get('click')({
+    target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+  });
+  assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（代币账户）');
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
+  assert.match(body.innerHTML,/123\.46/);
+  assert.doesNotMatch(body.innerHTML,/data-cluster-owner|%/);
+  h.element('cluster-holder-all').listeners.get('click')();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,12);
+  assert.match(body.innerHTML,new RegExp(accounts.at(-1).token_account));
+
+  for (const bad of [
+    {...base,largest_account_sample:{...sample,mint:'6'.repeat(32)}},
+    {...base,coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}},
+  ]) {
+    h.context.renderClusterReport(bad);
+    card=panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
+    assert.match(card,/<dt>前十持仓<\/dt><dd>无数据<\/dd>/);
+    assert.doesNotMatch(card,/data-cluster-account-holding/);
+  }
+});

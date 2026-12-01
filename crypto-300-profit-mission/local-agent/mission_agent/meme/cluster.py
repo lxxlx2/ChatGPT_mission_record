@@ -1408,6 +1408,7 @@ class WalletClusterAnalyzer:
     def holders(self):
         self._snapshot_slots={}
         self._top_account_context_errors=[]
+        self._largest_account_sample=None
         supply,decimals=self._supply();top=self._top()[:20]
         self._top_accounts_requested=len(top)
         def uint(value):
@@ -1418,6 +1419,15 @@ class WalletClusterAnalyzer:
             if valid_pubkey(address):row["token_account"]=address
             if type(slot) is int and slot>0:row["snapshot_slot"]=slot
             self._top_account_context_errors.append(row)
+        def account_metadata(addresses):
+            if not addresses:
+                return []
+            try:
+                return self._accounts(addresses)
+            except RPCJobBudgetExceeded:
+                raise
+            except RPCError:
+                return None
         if self._expected_mint_program is None:reject(None,"MINT_PROGRAM_CONTEXT_UNAVAILABLE")
         valid=[];seen=set()
         for row in top:
@@ -1427,6 +1437,13 @@ class WalletClusterAnalyzer:
                 reject(address,"LARGEST_ACCOUNT_CONTEXT_INVALID",self._snapshot_slots.get("largest_accounts"));continue
             seen.add(address);valid.append(row)
         top=valid;tas=[x["address"] for x in top]
+        largest_slot=self._snapshot_slots.get("largest_accounts")
+        if top and not self._top_account_context_errors and type(largest_slot) is int and largest_slot>0:
+            self._largest_account_sample={
+                "source":"SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS","mint":self.mint,
+                "slot":largest_slot,"decimals":decimals,
+                "accounts":[{"token_account":row["address"],"raw":row["amount"]} for row in top],
+            }
         raw_top10=top[:10]
         self._raw_top10_snapshot_pct=(
             str((Decimal(sum(int(x["amount"]) for x in raw_top10))*100/Decimal(supply)).quantize(Decimal("0.01")))
@@ -1434,14 +1451,14 @@ class WalletClusterAnalyzer:
             else None
         )
         self._largest_account_snapshot={x["address"]:int(x["amount"]) for x in top if isinstance(x.get("address"),str) and str(x.get("amount","")).isdigit()}
-        infos=self._accounts(tas) if tas else []
+        infos=account_metadata(tas)
         account_slot=(self._snapshot_slots.get("account_batches") or [None])[-1]
-        largest_slot=self._snapshot_slots.get("largest_accounts")
         same_bank=(type(account_slot) is int and account_slot>0
                    and type(largest_slot) is int and largest_slot==account_slot)
-        if not isinstance(infos,list):
-            reject(None,"TOKEN_ACCOUNT_BATCH_INVALID",account_slot);infos=[]
-        elif len(infos)!=len(tas):reject(None,"TOKEN_ACCOUNT_BATCH_LENGTH_INVALID",account_slot)
+        if not isinstance(infos,list) or len(infos)!=len(tas):
+            # The response is positional. If any slot is missing, keep the
+            # largest-account balances without assigning them to wallets.
+            infos=[]
         owners=[];temp=[]
         for row,info in zip(top,infos):
             if info is None:continue
@@ -1461,14 +1478,16 @@ class WalletClusterAnalyzer:
                 reject(row["address"],"TOKEN_ACCOUNT_SAME_SLOT_AMOUNT_CONFLICT",account_slot);continue
             owners.append(owner);temp.append((row,owner,int(amount)))
         unique_owners=list(dict.fromkeys(owners))
-        owner_infos=self._accounts(unique_owners) if owners else []
-        if not isinstance(owner_infos,list):
-            reject(None,"OWNER_METADATA_BATCH_INVALID",self._snapshot_slots["account_batches"][-1]);owner_infos=[]
-        elif len(owner_infos)!=len(unique_owners):reject(None,"OWNER_METADATA_BATCH_LENGTH_INVALID",self._snapshot_slots["account_batches"][-1])
-        owner_map={o:i for o,i in zip(unique_owners,owner_infos)}
+        owner_infos=account_metadata(unique_owners)
+        # Identity has already been proved by the token-account response. Role
+        # metadata is optional and must never be joined to the wrong owner.
+        owner_map={}
+        if isinstance(owner_infos,list) and len(owner_infos)==len(unique_owners):
+            owner_map={owner:info for owner,info in zip(unique_owners,owner_infos)
+                       if info is None or isinstance(info,dict)}
         result=[]
         for row,owner,raw in temp:
-            role,source=self._role(owner,{"value":owner_map.get(owner)})
+            role,source=self._role(owner,{"value":owner_map[owner]} if owner in owner_map else None)
             program=(owner_map.get(owner) or {}).get("owner") if isinstance(owner_map.get(owner),dict) else None
             result.append(Holder(row["address"],owner,raw,decimals,role,source,program))
         return supply,decimals,result
@@ -2757,6 +2776,9 @@ class WalletClusterAnalyzer:
             ],
         }
         report["query_scope"]=self.query_scope
+        account_sample=getattr(self,"_largest_account_sample",None)
+        if account_sample:
+            report["largest_account_sample"]=account_sample
         if launch_flow is not None:
             report.update(launch_flow=launch_flow,quick_check=quick_check)
         if self.query_scope=="overview":
