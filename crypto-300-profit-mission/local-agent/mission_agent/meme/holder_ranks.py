@@ -238,7 +238,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             supply_bracket={'before_slot':supply_slot,'after_slot':after[1],'mint_authority_slot':mint_authority_slot,
                             'method':'NO_MINT_AUTHORITY_MONOTONIC_SUPPLY_BRACKET'}
     complete=supply>0 and total==supply and (snapshot_slot==supply_slot or supply_bracket is not None) and top_reconciled is not False
-    reason=None if complete else 'SUPPLY_SUM_MISMATCH' if total!=supply else 'SNAPSHOT_SLOT_UNRECONCILED' if snapshot_slot!=supply_slot else 'SUPPLY_UNAVAILABLE'
+    reason=None if complete else 'SUPPLY_UNAVAILABLE' if supply==0 else 'SUPPLY_SUM_MISMATCH' if total!=supply else 'SNAPSHOT_SLOT_UNRECONCILED'
     if top_reconciled is False:reason='TOP20_RECONCILIATION_MISMATCH'
     role_complete=(bool(owner_ids) and normalization_declared is True and all(s==snapshot_slot for s in role_slots)
                    and all(role in special_roles or role in {'ORDINARY','EOA','DEV','CREATOR','TREASURY'} for role,_ in roles.values()))

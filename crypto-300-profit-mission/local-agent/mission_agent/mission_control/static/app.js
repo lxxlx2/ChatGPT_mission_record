@@ -2447,6 +2447,25 @@ function clusterVerifiedHolderCount(report) {
   return total===supply ? owners.size : null;
 }
 
+function clusterQuantityRankedOwners(report) {
+  const ranks=report.holder_rankings, rows=ranks?.owners;
+  if (ranks?.status!=='INCOMPLETE_EVIDENCE' || ranks.reason!=='SUPPLY_UNAVAILABLE' ||
+      ranks.source!=='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' || !seriesAddress(report.mint) || ranks.mint!==report.mint ||
+      !Number.isSafeInteger(ranks.snapshot_slot) || ranks.snapshot_slot<=0 ||
+      !clusterNarrativeDigest(ranks.response_sha256) || ranks.top20_reconciled===false ||
+      holderEvidenceConflict(report,ranks.snapshot_slot) ||
+      !Array.isArray(rows) || !rows.length || rows.length!==ranks.nonzero_owner_count) return null;
+  let total=0n;
+  const seen=new Set();
+  for (const row of rows) {
+    const raw=tokenU64(row?.raw);
+    if (!(raw>0n) || !seriesAddress(row?.owner) || seen.has(row.owner)) return null;
+    seen.add(row.owner);
+    total+=raw;
+  }
+  return total===tokenU64(ranks.total_raw) ? rows : null;
+}
+
 function holderShare(raw,supply) {
   const share=(raw*1000000n+supply/2n)/supply;
   return String(share/10000n)+'.'+String(share%10000n).padStart(4,'0');
@@ -2462,6 +2481,12 @@ function clusterHolderSummary(rows,supply,notes) {
   } : null;
 }
 
+function clusterHolderQuantitySummary(rows,decimals,notes,title) {
+  if (!rows.length || !Number.isInteger(decimals) || decimals<0 || decimals>255) return null;
+  return {quantityOnly:true,title,decimals,basis:[...notes,'供应量未核实'].join(' · '),
+    rows:rows.slice(0,10).map(({holder,raw})=>({...holder,raw:String(raw),supply_pct:null}))};
+}
+
 function sortHolderBalances(balances) {
   return [...balances.values()].sort((a,b)=>
     a.raw===b.raw ? (a.holder.owner<b.holder.owner ? -1 : 1) : a.raw>b.raw ? -1 : 1);
@@ -2469,14 +2494,18 @@ function sortHolderBalances(balances) {
 
 function clusterTopHolders(report) {
   const ranks=report.holder_rankings || {};
-  if (holderSnapshotConflict(report,ranks.snapshot_slot)) return null;
+  if (holderEvidenceConflict(report,ranks.snapshot_slot)) return null;
+  const supply=holderRaw(report.supply_raw);
+  const supplyUnavailable=report.coverage?.gaps?.includes?.('SUPPLY_UNAVAILABLE');
+  const quantityOnly=supplyUnavailable || !(supply>0n);
   const ranked=clusterRankedOwners(report);
-  const sample=Array.isArray(report.holders) ? report.holders : [];
+  const quantityRanked=quantityOnly ? clusterQuantityRankedOwners(report) : null;
+  const sample=quantityRanked || (Array.isArray(report.holders) ? report.holders : []);
   const mayhem=new Set([PUMP_MAYHEM_VAULT]);
   for (const rows of [sample,ranked || []]) {
     for (const row of rows) if (seriesAddress(row?.owner) && isMayhemVault(row)) mayhem.add(row.owner);
   }
-  if (ranked) {
+  if (ranked && !supplyUnavailable) {
     const supply=holderRaw(ranks.supply_raw);
     if (supply>0n) {
       const excluded=ranks.verified_pool_authorities;
@@ -2501,13 +2530,13 @@ function clusterTopHolders(report) {
       }
     }
   }
-  const supply=holderRaw(report.supply_raw);
-  if (!(supply>0n)) return null;
   const poolRoles=new Set(['LP','AMM_POOL','PROTOCOL_VAULT']);
+  const knownPools=new Set(quantityRanked && Array.isArray(ranks.verified_pool_authorities) ? ranks.verified_pool_authorities : []);
+  const isPool=row=>poolRoles.has(row?.role) || knownPools.has(row?.owner);
   const balances=new Map();
   for (const holder of sample) {
-    if (!seriesAddress(holder?.owner) || mayhem.has(holder.owner) || poolRoles.has(holder.role)) continue;
-    const raw=holderRaw(holder.raw);
+    if (!seriesAddress(holder?.owner) || mayhem.has(holder.owner) || isPool(holder)) continue;
+    const raw=quantityOnly ? tokenU64(holder.raw) : holderRaw(holder.raw);
     if (raw===null) return null;
     if (raw>0n) {
       const prior=balances.get(holder.owner);
@@ -2515,20 +2544,27 @@ function clusterTopHolders(report) {
     }
   }
   const notes=['已读样本'];
-  if (sample.some(row=>poolRoles.has(row?.role) && holderRaw(row.raw)>0n)) notes.push('排除已识别池');
+  if (sample.some(row=>isPool(row) && holderRaw(row.raw)>0n)) notes.push('排除已识别池');
   if (sample.some(row=>mayhem.has(row?.owner) && holderRaw(row.raw)>0n)) notes.push('排除 Mayhem 金库');
-  return clusterHolderSummary(sortHolderBalances(balances),supply,notes);
+  const rows=sortHolderBalances(balances);
+  return quantityOnly ? clusterHolderQuantitySummary(rows,report.decimals,notes,'前十持仓（按持币量）') :
+    clusterHolderSummary(rows,supply,notes);
 }
 
 function clusterPoolSampleTopHolders(report) {
   const ranks=report.holder_rankings;
   const supply=tokenU64(report.supply_raw);
-  if (holderSnapshotConflict(report,ranks?.snapshot_slot) || !(supply>0n) || !Array.isArray(report.holders)) return null;
-  const authorities=clusterRankedOwners(report) && ranks.mint===report.mint && Array.isArray(ranks.verified_pool_authorities)
+  const quantityOnly=holderSnapshotConflict(report,ranks?.snapshot_slot) || !(supply>0n);
+  if (holderEvidenceConflict(report,ranks?.snapshot_slot)) return null;
+  const quantityRanked=quantityOnly ? clusterQuantityRankedOwners(report) : null;
+  const sample=quantityRanked || report.holders;
+  if (!Array.isArray(sample)) return null;
+  const authorities=(quantityRanked || clusterRankedOwners(report)) && ranks.mint===report.mint &&
+    Array.isArray(ranks.verified_pool_authorities)
     ? ranks.verified_pool_authorities : [];
   const pools=new Set(authorities), balances=new Map();
   let total=0n;
-  for (const row of report.holders) {
+  for (const row of sample) {
     const raw=tokenU64(row?.raw);
     if (raw===null || !seriesAddress(row?.owner)) return null;
     if (raw===0n) continue;
@@ -2542,10 +2578,12 @@ function clusterPoolSampleTopHolders(report) {
     balances.set(row.owner,{holder:{...row,poolLabel},raw:(prior?.raw || 0n)+raw});
     total+=raw;
   }
-  if (total>supply) return null;
+  if (!quantityOnly && total>supply) return null;
   const notes=['已读样本'];
   if (ranks?.source_error==='RATE_LIMITED') notes.push('全量限流');
-  const top=clusterHolderSummary(sortHolderBalances(balances),supply,notes);
+  const rows=sortHolderBalances(balances);
+  const top=quantityOnly ? clusterHolderQuantitySummary(rows,report.decimals,notes,'前十持仓（含金库）') :
+    clusterHolderSummary(rows,supply,notes);
   return top ? {...top,poolSample:true,title:'前十持仓（含金库）'} : null;
 }
 
@@ -2554,7 +2592,7 @@ function clusterLargestAccountSample(report) {
   if (holderEvidenceConflict(report,ranks?.snapshot_slot) || sample?.source!=='SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS' ||
       !seriesAddress(report.mint) || sample.mint!==report.mint || !Number.isSafeInteger(sample.slot) || sample.slot<=0 ||
       !Number.isInteger(sample.decimals) || sample.decimals<0 || sample.decimals>255 ||
-      !Array.isArray(sample.accounts) || sample.accounts.length>20) return null;
+      !Array.isArray(sample.accounts)) return null;
   const seen=new Set(), rows=[];
   for (const row of sample.accounts) {
     const raw=tokenU64(row?.raw);
@@ -2586,13 +2624,17 @@ function renderClusterHolders(report) {
   const body=$('cluster-holders');
   const title=$('cluster-holder-title');
   const ranks=report.holder_rankings;
-  const ranked=clusterRankedOwners(report);
+  const verifiedRanked=clusterRankedOwners(report);
+  const quantityRanked=clusterQuantityRankedOwners(report);
+  const ranked=verifiedRanked || quantityRanked;
   const sample=Array.isArray(report.holders) ? report.holders : [];
   const byOwner=new Map();
   for (const row of sample) {
     if (!byOwner.has(row.owner)) byOwner.set(row.owner,row);
   }
   const top=clusterShowTopHolders ? clusterVisibleTopHolders(report) : null;
+  const unavailableShare=top?.quantityOnly || Boolean(quantityRanked) || holderSnapshotConflict(report,ranks?.snapshot_slot) ||
+    (!verifiedRanked && !(holderRaw(report.supply_raw)>0n));
   const accounts=top?.accountSample ? top :
     !top && !ranked && !sample.length ? clusterLargestAccountSample(report) : null;
   const holders=top?.rows || ranked || accounts?.rows || sample;
@@ -2606,7 +2648,7 @@ function renderClusterHolders(report) {
   if (addressHeading) addressHeading.textContent=accounts ? '代币账户' : '钱包';
   const offset=clusterHolderPage*clusterHolderPageSize;
   const last=Math.min(offset+clusterHolderPageSize,holders.length);
-  if (title) title.textContent=top ? top.title || '前十持仓' : accounts ? '代币账户样本' : ranked ? '持有人' :
+  if (title) title.textContent=top ? top.title || '前十持仓' : accounts ? '代币账户样本' : verifiedRanked ? '持有人' :
     ranks?.source_error==='RATE_LIMITED' ? '持有人样本 · 来源限流' : '持有人样本';
   body.innerHTML=holders.slice(offset,last).map((row,index)=>{
     if (accounts) return '<tr><td>'+esc(offset+index+1)+'</td><td>'+ownerCell(row.token_account)+
@@ -2616,8 +2658,10 @@ function renderClusterHolders(report) {
       ? acquisitionCell(evidence) : '—';
     const role=top?.poolSample ? '<span class="role-pill">'+esc(row.poolLabel)+'</span>' :
       holderRole(isMayhemVault(evidence) ? evidence : row.role ? row : evidence || row);
+    const amount=unavailableShare ? formatMoney(clusterWalletDecimal(row.raw,report.decimals),{missing:'—'}) :
+      row.raw!=null ? formatTokenQuantity(row.raw,report.decimals) : '—';
     return '<tr><td>'+esc(ranked || top ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
-      clusterHolderAddress(report,row.owner)+'</td><td>'+esc(row.raw!=null ? formatTokenQuantity(row.raw,report.decimals) : '—')+'</td><td>'+clusterMetricValue(row.supply_pct)+'</td><td>'+
+      clusterHolderAddress(report,row.owner)+'</td><td>'+esc(amount)+'</td><td>'+(unavailableShare ? '—' : clusterMetricValue(row.supply_pct))+'</td><td>'+
       role+'</td><td>'+acquisition+'</td></tr>';
   }).join('') || '<tr><td colspan="6" class="empty">暂无持有人数据</td></tr>';
   const pages=$('cluster-holder-pages');
@@ -2660,7 +2704,9 @@ function renderClusterOpeningSummary(quick,flow,identity,topHolders,holderAction
       topHolders.rows.slice(0,2).map(row=>topHolders.accountSample
         ? '<div data-cluster-account-holding>'+esc(short(row.token_account,5,4))+' '+
           esc(formatMoney(clusterWalletDecimal(row.raw,topHolders.decimals),{missing:'—'}))+'</div>'
-        : '<div data-cluster-pool-holding>'+esc(row.poolLabel)+' '+esc(pctText(row.supply_pct))+'</div>').join('')+
+        : '<div '+(topHolders.poolSample ? 'data-cluster-pool-holding' : 'data-cluster-wallet-holding')+'>'+
+          esc(row.poolLabel || short(row.owner,5,4))+' '+esc(topHolders.quantityOnly
+            ? formatMoney(clusterWalletDecimal(row.raw,topHolders.decimals),{missing:'—'}) : pctText(row.supply_pct))+'</div>').join('')+
       '</dd><small>'+esc(topHolders.basis)+'</small>'+holderAction+'</div>'
     : metric('前十持仓',topHolders ? pctText(topHolders.share) : null,topHolders?.basis || missingTopNote,holderAction);
   const cards=topCard+
@@ -2711,7 +2757,7 @@ function renderClusterOpening(report) {
   const priorTime=prior ? clusterKnownTime(prior.observed_at) : '';
   const priorNote=priorTime ? '<p class="cluster-quick-note">开盘快照 '+esc(priorTime)+'</p>' : '';
   const top=clusterVisibleTopHolders(report);
-  const hasHolders=Boolean(top || clusterRankedOwners(report) || report.holders?.length);
+  const hasHolders=Boolean(top || clusterRankedOwners(report) || clusterQuantityRankedOwners(report) || report.holders?.length);
   const holderAction=hasHolders ? '<button class="ca-holder-shortcut" type="button" data-cluster-top-holders>查看持仓明细</button>' : '';
   $('cluster-quick-check').innerHTML=priorNote+
     renderClusterOpeningSummary(view,flow,report.launch_identity,top,holderAction,top ? '' : holderTopUnavailableNote(report));

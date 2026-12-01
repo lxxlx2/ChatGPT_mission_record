@@ -773,6 +773,7 @@ class WalletClusterAnalyzer:
         self._snapshot_slots={}
         self._top_account_context_errors=[]
         self._expected_mint_program=None
+        self._holder_mint_decimals=None
         for pages in (history_max_pages,funding_max_pages,adaptive_history_max_pages,adaptive_funding_max_pages):
             if type(pages) is not int or not 1<=pages<=8:raise ValueError("HISTORY_PAGE_BOUND_INVALID")
         self.history_max_pages=history_max_pages;self.funding_max_pages=funding_max_pages
@@ -1393,9 +1394,14 @@ class WalletClusterAnalyzer:
         except (ValueError,TypeError,InvalidOperation):return None
     def _supply(self):
         r=self.rpc.call("getTokenSupply",[self.mint,{"commitment":"finalized"}],ttl=30)
-        self._snapshot_slots["supply"]=(r or {}).get("context",{}).get("slot")
-        v=(r or {}).get("value") or {}
-        return int(v["amount"]),int(v["decimals"])
+        v=r["value"]
+        amount,decimals,slot=v["amount"],v["decimals"],r["context"]["slot"]
+        if (type(slot) is not int or slot<=0
+                or not isinstance(amount,str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,19})",amount)
+                or int(amount)>=2**64 or type(decimals) is not int or not 0<=decimals<=255):
+            raise ValueError("SUPPLY_CONTEXT_INVALID")
+        self._snapshot_slots["supply"]=slot
+        return int(amount),decimals
     def _top(self):
         r=self.rpc.call("getTokenLargestAccounts",[self.mint,{"commitment":"finalized"}],ttl=30)
         self._snapshot_slots["largest_accounts"]=(r or {}).get("context",{}).get("slot")
@@ -1409,7 +1415,17 @@ class WalletClusterAnalyzer:
         self._snapshot_slots={}
         self._top_account_context_errors=[]
         self._largest_account_sample=None
-        supply,decimals=self._supply();top=self._top()[:20]
+        try:
+            supply,decimals=self._supply()
+        except RPCJobBudgetExceeded:
+            raise
+        except (RPCError,KeyError,TypeError,ValueError):
+            # Amounts from the largest-account response have their own scale
+            # and remain usable when there is no supply denominator.
+            supply,decimals=0,self._holder_mint_decimals
+        top=self._top()
+        if not isinstance(top,list):
+            raise ValueError("LARGEST_ACCOUNTS_CONTEXT_INVALID")
         self._top_accounts_requested=len(top)
         def uint(value):
             return (isinstance(value,str) and 1<=len(value)<=20 and value.isascii()
@@ -1433,9 +1449,16 @@ class WalletClusterAnalyzer:
         for row in top:
             address=row.get("address") if isinstance(row,dict) else None
             if (not valid_pubkey(address) or address in seen or not uint(row.get("amount"))
-                    or type(row.get("decimals")) is not int or row["decimals"]!=decimals):
+                    or type(row.get("decimals")) is not int or not 0<=row["decimals"]<=255
+                    or (decimals is not None and row["decimals"]!=decimals)):
                 reject(address,"LARGEST_ACCOUNT_CONTEXT_INVALID",self._snapshot_slots.get("largest_accounts"));continue
             seen.add(address);valid.append(row)
+        if decimals is None:
+            precisions={row["decimals"] for row in valid}
+            if len(precisions)>1:
+                reject(None,"LARGEST_ACCOUNT_PRECISION_CONFLICT",self._snapshot_slots.get("largest_accounts"))
+                valid=[]
+            decimals=next(iter(precisions)) if len(precisions)==1 else 0
         top=valid;tas=[x["address"] for x in top]
         largest_slot=self._snapshot_slots.get("largest_accounts")
         if top and not self._top_account_context_errors and type(largest_slot) is int and largest_slot>0:
@@ -2043,6 +2066,10 @@ class WalletClusterAnalyzer:
             if token_profile.get("status")=="OK" and token_profile.get("is_initialized") is True
             and isinstance(token_profile.get("program_id"),str)
             and token_profile.get("program_id") in TOKEN_PROGRAMS else None)
+        decimals=token_profile.get("decimals")
+        self._holder_mint_decimals=(
+            decimals if self._expected_mint_program and type(decimals) is int and 0<=decimals<=255 else None
+        )
         launch=self.launch_snapshot(token_profile)
         market=({"status":"UNAVAILABLE","reason":"MINT_ACCOUNT_TYPE_UNVERIFIED","chain":"solana","mint":self.mint}
                 if token_profile.get("reason")=="MINT_ACCOUNT_TYPE_UNVERIFIED" else self.market_snapshot())

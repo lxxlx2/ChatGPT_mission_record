@@ -8,6 +8,7 @@ import pytest
 from mission_agent.meme.cluster import ACQUISITION_FUNDING_SCOPE, RPCError, WalletClusterAnalyzer
 from test_meme_owner_account_history import A, B, MINT, T1, T2, TB, TZ, analyzer
 from test_meme_holder_ranks import account, key, P
+from test_meme_wallet_cluster import snapshot_analyzer
 from mission_agent.meme.historical_accounts import canonical_token_account
 
 
@@ -556,3 +557,49 @@ def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(mon
         T1, T2, canonical_token_account(A, MINT, P),
     }
     wallet.market_client.token_snapshot.assert_not_called()
+
+
+@pytest.mark.parametrize("scope",["overview","full"])
+@pytest.mark.parametrize("failure",["rate_limit","missing_context"])
+def test_supply_failure_preserves_all_verified_holdings_without_percentages(scope,failure):
+    a=snapshot_analyzer()
+    a.query_scope=scope
+    original=a.rpc.call
+    def call(method,params,ttl=0):
+        if method=="getTokenSupply" and failure=="rate_limit":
+            a.rpc.methods.append(method)
+            raise RPCError("HTTP_429")
+        response=original(method,params,ttl)
+        if method=="getTokenSupply":
+            response.pop("context")
+        return response
+    a.rpc.call=call
+    result=a.analyze()
+    assert result["supply_raw"]=="0"
+    assert "SUPPLY_UNAVAILABLE" in result["coverage"]["gaps"]
+    assert [(row["raw"],row["supply_pct"]) for row in result["holders"]]==[("500",None),("500",None)]
+    assert result["metrics"]["RAW_TOP10_PCT"] is None
+    assert result["largest_account_sample"]["decimals"]==0
+    assert a.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getMultipleAccounts"]
+
+
+def test_largest_account_sample_preserves_every_valid_provider_row_when_supply_is_unavailable():
+    a=snapshot_analyzer()
+    a.query_scope="overview"
+    addresses=[key(number) for number in range(510,537)]
+    def call(method,params,ttl=0):
+        a.rpc.methods.append(method)
+        if method=="getTokenSupply":
+            raise RPCError("HTTP_429")
+        if method=="getTokenLargestAccounts":
+            return {"context":{"slot":101},"value":[
+                {"address":address,"amount":str(100+index),"decimals":6} for index,address in enumerate(addresses)
+            ]}
+        assert method=="getMultipleAccounts" and params[0]==addresses
+        return {"context":{"slot":101},"value":[None]*len(addresses)}
+    a.rpc.call=call
+    result=a.analyze()
+    assert result["supply_raw"]=="0"
+    assert result["decimals"]==result["largest_account_sample"]["decimals"]==6
+    assert [row["token_account"] for row in result["largest_account_sample"]["accounts"]]==addresses
+    assert a.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts"]

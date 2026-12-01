@@ -2030,6 +2030,9 @@ test('vault-only historical and rate-limited samples expose positive rows separa
   assert.match(body.innerHTML,/47\.15%.*Pump 曲线金库/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,3);
+  const amounts=render({...current,supply_raw:'0',coverage:{gaps:['SUPPLY_UNAVAILABLE']}});
+  assert.match(amounts,/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 1057043876\.36.*Pump 曲线金库 942956123\.64.*供应量未核实/);
+  assert.doesNotMatch(amounts,/%/);
   assert.match(render({...current,coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}}),/<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
   for (const holders of [[],[{...vault,raw:'0'}],[vault,{...curve,raw:null}],[vault,{...curve,owner:'unknown'}],
     [vault,{...curve,role_source:'LOCAL_REGISTRY'}]]) {
@@ -2039,9 +2042,61 @@ test('vault-only historical and rate-limited samples expose positive rows separa
   }
 });
 
+test('verified wallets remain ranked by quantity without showing stale supply shares',async()=>{
+  const h=harness(),panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
+  const wallets='123456789ABC'.split('').map((key,index)=>({
+    owner:'7'.repeat(31)+key,raw:String((index+1)*1000000),role:'ORDINARY',supply_pct:'52.71',
+  }));
+  wallets[11].raw='1000002333';
+  const vault={owner:'BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s',raw:'9000000000',role:'ORDINARY'};
+  const pool={owner:'3'.repeat(32),raw:'9000000001',role:'PROTOCOL_VAULT'};
+  const base={...fixture,mint,ca_job_id:jobId,query_scope:'overview',supply_raw:'0',decimals:6,
+    coverage:{gaps:['SUPPLY_UNAVAILABLE']},holders:[vault,pool,...wallets]};
+  const render=report=>{
+    h.context.renderClusterReport(report);
+    return panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
+  };
+  const clickTop=()=>h.element('cluster-result').listeners.get('click')({
+    target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+  });
+  const card=render(base);
+  assert.match(card,/<dt>前十持仓（按持币量）<\/dt>.*data-cluster-wallet-holding>77777…777C 1000\.0023.*77777…777B 11.*供应量未核实/);
+  assert.doesNotMatch(card,/%|data-cluster-account-holding/);
+  await clickTop();
+  assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（按持币量）');
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
+  assert.match(body.innerHTML,new RegExp('data-cluster-owner="'+wallets[11].owner+'"'));
+  assert.match(body.innerHTML,/<td>1000\.0023<\/td><td>—<\/td>/);
+  assert.doesNotMatch(body.innerHTML,/%|Mayhem 金库/);
+  h.element('cluster-holder-all').listeners.get('click')();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,14);
+  assert.match(body.innerHTML,/Mayhem 金库/);
+  assert.doesNotMatch(body.innerHTML,/%/);
+
+  const ranks={
+    status:'INCOMPLETE_EVIDENCE',reason:'SUPPLY_UNAVAILABLE',source:'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS',
+    mint,snapshot_slot:101,response_sha256:'f'.repeat(64),nonzero_owner_count:wallets.length,
+    total_raw:String(wallets.reduce((sum,row)=>sum+BigInt(row.raw),0n)),owners:wallets,
+  };
+  const onlySample={owner:'4'.repeat(32),raw:'2000000',role:'ORDINARY'};
+  const full={...base,query_scope:'full',holders:[onlySample],holder_rankings:ranks};
+  assert.match(render(full),/77777…777C 1000\.0023/);
+  await clickTop();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
+  h.element('cluster-holder-all').listeners.get('click')();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,12);
+  assert.ok(body.innerHTML.includes(wallets[0].owner));
+  assert.ok(!body.innerHTML.includes(onlySample.owner));
+  assert.doesNotMatch(body.innerHTML,/%/);
+  assert.match(render({...full,holder_rankings:{...ranks,total_raw:'1'}}),/44444…4444 2/);
+  assert.match(render({...base,coverage:{gaps:['SUPPLY_UNAVAILABLE','TOP_ACCOUNT_CONTEXT_CONFLICT']}}),
+    /<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
+  assert.match(render({...base,holders:[]}),/<dd>无数据<\/dd>/);
+});
+
 test('missing owner data still exposes the saved largest token accounts and actual quantities',async()=>{
   const h=harness(),panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
-  const accounts=Array.from({length:12},(_,i)=>({token_account:'7'.repeat(31)+'123456789ABC'[i],raw:String(1234567-i*100)}));
+  const accounts=Array.from({length:22},(_,i)=>({token_account:'7'.repeat(31)+'123456789ABCDEFGHJKLMNPQRST'[i],raw:String(1234567-i*100)}));
   const sample={source:'SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS',mint,slot:101,decimals:4,
     accounts:[...accounts,{token_account:'8'.repeat(32),raw:'0'}]};
   const base={...fixture,ca_job_id:jobId,query_scope:'overview',holders:[],decimals:4,
@@ -2058,7 +2113,7 @@ test('missing owner data still exposes the saved largest token accounts and actu
   assert.match(body.innerHTML,/123\.46/);
   assert.doesNotMatch(body.innerHTML,/data-cluster-owner|%/);
   h.element('cluster-holder-all').listeners.get('click')();
-  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,12);
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,22);
   assert.match(body.innerHTML,new RegExp(accounts.at(-1).token_account));
 
   for (const bad of [
