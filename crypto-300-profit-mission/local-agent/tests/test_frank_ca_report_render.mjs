@@ -1436,6 +1436,11 @@ function tradesReport() {
       main_pair:{pair_address:tradePool,base_address:mint,quote_address:tradePeer},
       pool_candidates:[{pair_address:alternatePool,base_address:tradePeer,quote_address:mint}]}};
 }
+function holderMarketReport(price) {
+  const report=tradesReport();
+  return {...report,market:{...report.market,source:'DEXSCREENER_API',price_usd:price,
+    observed_at:fixture.observed_at-60}};
+}
 function tradesResponse(rows,{pool=tradePool,id=jobId,status='OK'}={}) {
   return {ok:true,json:async()=>({mint,job_id:id,pool,source:'GECKOTERMINAL_PUBLIC_API',currency:'USD',
     trades:{status,observed_at:1792683600,coverage:{},rows}})};
@@ -1554,16 +1559,19 @@ test('trades refresh preserves matching rows on failure and never uses an unrela
 
 test('a priced reverse fallback selects the matching trade pool without loading it automatically',async()=>{
   const h=harness();
-  const report={...tradesReport(),market:{status:'UNAVAILABLE',reason:'NO_BASE_TOKEN_PAIR',chain:'solana',mint,
+  const report={...tradesReport(),decimals:0,holders:[{owner:'3'.repeat(32),raw:'1000',role:'ORDINARY'}],
+    market:{status:'UNAVAILABLE',reason:'NO_BASE_TOKEN_PAIR',chain:'solana',mint,
     pool_candidates:[{pair_address:tradePool,base_address:tradePeer,quote_address:mint},
       {pair_address:alternatePool,base_address:tradePeer,quote_address:mint}],
     reverse_market:{status:'OK',source:'GECKOTERMINAL_PUBLIC_API',response_sha256:'a'.repeat(64),mint,
-      pool_address:alternatePool,quote_address:tradePeer,target_orientation:'QUOTE',price_usd:'0.007'}}};
+      pool_address:alternatePool,quote_address:tradePeer,target_orientation:'QUOTE',price_usd:'0.007',
+      observed_at:fixture.observed_at-60}}};
   prepareTradeTest(h,report);
   const select=h.element('cluster-series-pool');
   assert.equal(select.value,alternatePool);
   assert.ok(select.innerHTML.includes(tradePool) && select.innerHTML.includes(alternatePool));
   assert.match(h.element('cluster-summary').innerHTML,/\$0\.007/);
+  assert.match(h.element('cluster-holders').innerHTML,/<td>≈\$7<\/td>/);
   assert.ok(!h.requests.some(({url})=>url.includes('/api/cluster-market-')));
   h.setResponse(async()=>tradesResponse([],{pool:alternatePool}));
   h.element('cluster-series-panel').open=true;
@@ -2007,17 +2015,17 @@ test('vault-only historical and rate-limited samples expose positive rows separa
     role_source:'RPC_SYSTEM_OWNED',raw:'1057043876361215',supply_pct:'52.8522'};
   const curve={owner:'3'.repeat(32),role:'PROTOCOL_VAULT',role_source:'PUMP_BONDING_CURVE_PDA_VERIFIED',
     raw:'942956123638785',supply_pct:'47.1478'};
-  const base={...fixture,mint,ca_job_id:jobId,query_scope:'overview',supply_raw:'2000000000000000',decimals:6,
+  const base={...holderMarketReport('0.000001348'),supply_raw:'2000000000000000',decimals:6,
     holders:[vault,curve,{owner:'4'.repeat(32),role:'ORDINARY',raw:'0'}]};
   const render=report=>{
     h.context.renderClusterReport(report);
     return panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
   };
-  assert.match(render(base),/<dt>前十持仓（含金库）<\/dt>.*data-cluster-pool-holding>Mayhem 金库 52\.85%.*Pump 曲线金库 47\.15%.*<small>已读样本<\/small>/);
+  assert.match(render(base),/<dt>前十持仓（含金库）<\/dt>.*data-cluster-pool-holding>Mayhem 金库 ≈\$1\.42K · 52\.85%.*Pump 曲线金库 ≈\$1\.27K · 47\.15%.*<small>已读样本<\/small>/);
   const current={...base,query_scope:'full',holders:[
     {...vault,role:'PUMP_MAYHEM_VAULT',role_source:'PUMP_MAYHEM_SOL_VAULT_PDA'},curve,
   ],holder_rankings:{status:'UNAVAILABLE',source_error:'RATE_LIMITED'}};
-  assert.match(render(current),/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 52\.85%.*Pump 曲线金库 47\.15%.*<small>已读样本 · 全量限流<\/small>.*data-cluster-top-holders/);
+  assert.match(render(current),/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 ≈\$1\.42K · 52\.85%.*Pump 曲线金库 ≈\$1\.27K · 47\.15%.*<small>已读样本 · 全量限流<\/small>.*data-cluster-top-holders/);
   assert.doesNotMatch(panel.innerHTML,/<dt>前十持仓<\/dt>|100%/);
   render(base);
   await h.element('cluster-result').listeners.get('click')({
@@ -2026,12 +2034,12 @@ test('vault-only historical and rate-limited samples expose positive rows separa
   assert.equal(h.element('cluster-holder-panel').open,true);
   assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（含金库）');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,2);
-  assert.match(body.innerHTML,/52\.85%.*Mayhem 金库/);
-  assert.match(body.innerHTML,/47\.15%.*Pump 曲线金库/);
+  assert.match(body.innerHTML,/≈\$1\.42K.*52\.85%.*Mayhem 金库/);
+  assert.match(body.innerHTML,/≈\$1\.27K.*47\.15%.*Pump 曲线金库/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,3);
   const amounts=render({...current,supply_raw:'0',coverage:{gaps:['SUPPLY_UNAVAILABLE']}});
-  assert.match(amounts,/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 1057043876\.36.*Pump 曲线金库 942956123\.64.*供应量未核实/);
+  assert.match(amounts,/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 ≈\$1\.42K.*Pump 曲线金库 ≈\$1\.27K.*供应量未核实/);
   assert.doesNotMatch(amounts,/%/);
   assert.match(render({...current,coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}}),/<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
   for (const holders of [[],[{...vault,raw:'0'}],[vault,{...curve,raw:null}],[vault,{...curve,owner:'unknown'}],
@@ -2050,7 +2058,7 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
   wallets[11].raw='1000002333';
   const vault={owner:'BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s',raw:'9000000000',role:'ORDINARY'};
   const pool={owner:'3'.repeat(32),raw:'9000000001',role:'PROTOCOL_VAULT'};
-  const base={...fixture,mint,ca_job_id:jobId,query_scope:'overview',supply_raw:'0',decimals:6,
+  const base={...holderMarketReport('2.25'),supply_raw:'0',decimals:6,
     coverage:{gaps:['SUPPLY_UNAVAILABLE']},holders:[vault,pool,...wallets]};
   const render=report=>{
     h.context.renderClusterReport(report);
@@ -2060,13 +2068,13 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
     target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
   });
   const card=render(base);
-  assert.match(card,/<dt>前十持仓（按持币量）<\/dt>.*data-cluster-wallet-holding>77777…777C 1000\.0023.*77777…777B 11.*供应量未核实/);
+  assert.match(card,/<dt>前十持仓（钱包样本）<\/dt>.*data-cluster-wallet-holding>77777…777C ≈\$2\.25K.*77777…777B ≈\$24\.75.*供应量未核实/);
   assert.doesNotMatch(card,/%|data-cluster-account-holding/);
   await clickTop();
-  assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（按持币量）');
+  assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（钱包样本）');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
   assert.match(body.innerHTML,new RegExp('data-cluster-owner="'+wallets[11].owner+'"'));
-  assert.match(body.innerHTML,/<td>1000\.0023<\/td><td>—<\/td>/);
+  assert.match(body.innerHTML,/<td>≈\$2\.25K<\/td><td>—<\/td>/);
   assert.doesNotMatch(body.innerHTML,/%|Mayhem 金库/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,14);
@@ -2080,7 +2088,7 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
   };
   const onlySample={owner:'4'.repeat(32),raw:'2000000',role:'ORDINARY'};
   const full={...base,query_scope:'full',holders:[onlySample],holder_rankings:ranks};
-  assert.match(render(full),/77777…777C 1000\.0023/);
+  assert.match(render(full),/77777…777C ≈\$2\.25K/);
   await clickTop();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
   h.element('cluster-holder-all').listeners.get('click')();
@@ -2088,29 +2096,29 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
   assert.ok(body.innerHTML.includes(wallets[0].owner));
   assert.ok(!body.innerHTML.includes(onlySample.owner));
   assert.doesNotMatch(body.innerHTML,/%/);
-  assert.match(render({...full,holder_rankings:{...ranks,total_raw:'1'}}),/44444…4444 2/);
+  assert.match(render({...full,holder_rankings:{...ranks,total_raw:'1'}}),/44444…4444 ≈\$4\.5/);
   assert.match(render({...base,coverage:{gaps:['SUPPLY_UNAVAILABLE','TOP_ACCOUNT_CONTEXT_CONFLICT']}}),
     /<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
   assert.match(render({...base,holders:[]}),/<dd>无数据<\/dd>/);
 });
 
-test('missing owner data still exposes the saved largest token accounts and actual quantities',async()=>{
+test('missing owner data still exposes the saved largest token accounts and estimated USD amounts',async()=>{
   const h=harness(),panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
   const accounts=Array.from({length:22},(_,i)=>({token_account:'7'.repeat(31)+'123456789ABCDEFGHJKLMNPQRST'[i],raw:String(1234567-i*100)}));
   const sample={source:'SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS',mint,slot:101,decimals:4,
     accounts:[...accounts,{token_account:'8'.repeat(32),raw:'0'}]};
-  const base={...fixture,ca_job_id:jobId,query_scope:'overview',holders:[],decimals:4,
+  const base={...holderMarketReport('10'),holders:[],decimals:4,
     coverage:{gaps:['SUPPLY_UNAVAILABLE']},largest_account_sample:sample};
   h.context.renderClusterReport(base);
   let card=panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
-  assert.match(card,/<dt>前十持仓（代币账户）<\/dt>.*data-cluster-account-holding>77777…7771 123\.46.*查看持仓明细/);
+  assert.match(card,/<dt>前十持仓（代币账户）<\/dt>.*data-cluster-account-holding>77777…7771 ≈\$1\.23K.*查看持仓明细/);
   assert.doesNotMatch(card,/%|100%/);
   await h.element('cluster-result').listeners.get('click')({
     target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
   });
   assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（代币账户）');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
-  assert.match(body.innerHTML,/123\.46/);
+  assert.match(body.innerHTML,/≈\$1\.23K/);
   assert.doesNotMatch(body.innerHTML,/data-cluster-owner|%/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,22);
@@ -2125,4 +2133,92 @@ test('missing owner data still exposes the saved largest token accounts and actu
     assert.match(card,/<dt>前十持仓<\/dt><dd>无数据<\/dd>/);
     assert.doesNotMatch(card,/data-cluster-account-holding/);
   }
+});
+
+test('wallet and raw token-account samples stay accessible independently when their coverage differs',async()=>{
+  const h=harness(), body=h.element('cluster-holders'), button=h.element('cluster-holder-accounts');
+  const heading={textContent:''};
+  h.element('cluster-holder-panel').querySelector=()=>heading;
+  const addresses='123456789ABCDEFGHJKLMNPQRSTUVW';
+  const accounts=addresses.split('').map((key,i)=>({token_account:'7'.repeat(31)+key,raw:String(200000-i*1000)}));
+  const rows=accounts.map((account,i)=>({...account,owner:'5'.repeat(31)+addresses[i],role:'ORDINARY'}));
+  const largest={source:'SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS',mint,slot:101,decimals:2,accounts};
+  const base={...holderMarketReport('2'),supply_raw:'100000000',decimals:2,largest_account_sample:largest};
+  const fallbackAccounts=()=>h.element('cluster-holder-accounts').listeners.get('click')();
+  const clickTop=()=>h.element('cluster-result').listeners.get('click')({
+    target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+  });
+  h.context.renderClusterReport({...base,holders:rows.slice(0,2)});
+  assert.equal(button.hidden,false);
+  await clickTop();
+  assert.equal(heading.textContent,'钱包');
+  assert.equal(h.element('cluster-holder-title').textContent,'前十持仓');
+  assert.equal((body.innerHTML.match(/data-cluster-owner/g)||[]).length,2);
+  assert.ok(!body.innerHTML.includes(accounts[2].token_account));
+  const requests=h.requests.length;
+  fallbackAccounts();
+  assert.equal(button.textContent,'返回持有人');
+  assert.equal(heading.textContent,'代币账户');
+  assert.equal(h.element('cluster-holder-title').textContent,'代币账户样本');
+  assert.equal(h.element('cluster-holder-basis').textContent,'已读样本');
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,25);
+  assert.match(body.innerHTML,/<td>≈\$4K<\/td><td>—<\/td>/);
+  assert.doesNotMatch(body.innerHTML,/data-cluster-owner/);
+  h.element('cluster-holder-next').listeners.get('click')();
+  assert.ok(body.innerHTML.includes(accounts.at(-1).token_account));
+  fallbackAccounts();
+  assert.equal(heading.textContent,'钱包');
+  assert.equal((body.innerHTML.match(/data-cluster-owner/g)||[]).length,2);
+  assert.equal(h.requests.length,requests);
+
+  h.context.renderClusterReport({...base,holders:rows});
+  assert.equal(button.hidden,true);
+  const grouped=rows.map(row=>({...row,owner:rows[0].owner}));
+  h.context.renderClusterReport({...base,holders:grouped});
+  assert.equal(button.hidden,false);
+  await clickTop();
+  assert.equal((body.innerHTML.match(/data-cluster-owner/g)||[]).length,1);
+  fallbackAccounts();
+  assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,25);
+  assert.doesNotMatch(body.innerHTML,/data-cluster-owner/);
+
+  const small={...base,largest_account_sample:{...largest,accounts:accounts.slice(0,3)}};
+  h.context.renderClusterReport({...small,holders:rows.slice(0,2)});
+  assert.equal(button.hidden,false);
+  h.context.renderClusterReport({...small,holders:rows.slice(0,3)});
+  assert.equal(button.hidden,true);
+  h.context.renderClusterReport({...base,holders:rows.slice(0,2),coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}});
+  assert.equal(button.hidden,true);
+});
+
+test('holder valuation multiplies exact raw units before formatting, and requires a usable report price',()=>{
+  const h=harness(),body=h.element('cluster-holders');
+  const base={...holderMarketReport('1.1157741397482822611878e-13'),decimals:0,supply_raw:'18446744073709551615',
+    holders:[{owner:'3'.repeat(32),raw:'9007199254740992',role:'ORDINARY',supply_pct:'1'},
+      {owner:'4'.repeat(32),raw:'9007199254740993',role:'ORDINARY',supply_pct:'1'}]};
+  const render=report=>{
+    h.context.renderClusterReport(report);
+    return body.innerHTML;
+  };
+  const exact=render(base);
+  assert.match(exact,/<td>≈\$1K<\/td><td>1%<\/td>/);
+  assert.match(exact,/<td>≈\$1\.01K<\/td><td>1%<\/td>/);
+  assert.match(render({...base,market:{...base.market,price_usd:'0.001'},decimals:9,holders:[
+    {...base.holders[0],raw:'18446744073709551615'},
+  ]}),/<td>≈\$18\.45M<\/td>/);
+  for (const patch of [
+    {price_usd:'0'},{price_usd:'-1'},{price_usd:'Infinity'},{price_usd:true},
+    {observed_at:0},{observed_at:null},{observed_at:fixture.observed_at+1},
+    {source:'OTHER'},{mint:tradePeer},{chain:'ethereum'},
+    {main_pair:{...base.market.main_pair,base_address:tradePeer}},
+  ]) {
+    const missing=render({...base,market:{...base.market,...patch}});
+    assert.match(missing,/<td>—<\/td><td>1%<\/td>/);
+    assert.doesNotMatch(missing,/≈\$/);
+  }
+  for (const decimals of [undefined,-1,256,'0']) {
+    assert.match(render({...base,decimals}),/<td>—<\/td><td>1%<\/td>/);
+  }
+  const template=readFileSync(new URL('../mission_agent/mission_control/static/index.html',import.meta.url),'utf8');
+  assert.match(template,/<th>持币金额<\/th><th>占比<\/th>/);
 });

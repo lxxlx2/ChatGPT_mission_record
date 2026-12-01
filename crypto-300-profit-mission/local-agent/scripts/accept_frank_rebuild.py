@@ -32,6 +32,7 @@ PYTHON_TESTS = (
     "tests/test_ca_secondary_checkpoint.py", "tests/test_frank_parallel_ca_scopes.py",
     "tests/test_frank_independent_sample_identity.py", "tests/test_meme_pool_vaults.py",
     "tests/test_frank_ca_market_series.py", "tests/test_frank_ca_scoped_analyzer.py",
+    "tests/test_meme_top_account_context.py",
     "tests/test_frank_ca_launch_flow.py", "tests/test_meme_market_parity.py",
     "tests/test_dbc_history_payment.py", "tests/test_meme_history_context_classification.py",
     "tests/test_ca_wallet_pnl.py", "tests/test_ca_pump_mayhem_history.py", "tests/test_frank_ca_wallet_trade_replay.py",

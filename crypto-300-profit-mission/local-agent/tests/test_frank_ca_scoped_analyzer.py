@@ -1,5 +1,6 @@
 """CA overview and holder drills must stay scoped with source-end history available."""
 
+from base64 import b64encode
 from copy import deepcopy
 from unittest.mock import Mock
 
@@ -10,6 +11,7 @@ from test_meme_owner_account_history import A, B, MINT, T1, T2, TB, TZ, analyzer
 from test_meme_holder_ranks import account, key, P
 from test_meme_wallet_cluster import snapshot_analyzer
 from mission_agent.meme.historical_accounts import canonical_token_account
+from mission_agent.meme.holder_ranks import TOKEN_2022_PROGRAM, b58decode32
 
 
 def test_overview_publishes_narrative_early_without_history_or_independent_holder_reads(monkeypatch):
@@ -603,3 +605,65 @@ def test_largest_account_sample_preserves_every_valid_provider_row_when_supply_i
     assert result["decimals"]==result["largest_account_sample"]["decimals"]==6
     assert [row["token_account"] for row in result["largest_account_sample"]["accounts"]]==addresses
     assert a.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts"]
+
+
+@pytest.mark.parametrize(
+    "program,state,extended,variant,conflict",
+    [
+        (P, 1, False, None, None),
+        (TOKEN_2022_PROGRAM, 2, False, None, None),
+        (TOKEN_2022_PROGRAM, 1, True, None, None),
+        (P, 1, False, "wrong_mint", "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (P, 1, False, "wrong_program", "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (P, 0, False, None, "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (P, 1, False, "malformed_encoding", "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (P, 1, True, None, "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (TOKEN_2022_PROGRAM, 1, True, "wrong_marker", "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (TOKEN_2022_PROGRAM, 1, True, "truncated", "TOKEN_ACCOUNT_CONTEXT_INVALID"),
+        (TOKEN_2022_PROGRAM, 1, True, "conflicting_amount", "TOKEN_ACCOUNT_SAME_SLOT_AMOUNT_CONFLICT"),
+    ],
+)
+def test_overview_resolves_binary_holder_fallback_in_original_batch(program, state, extended, variant, conflict):
+    review = snapshot_analyzer()
+    review.query_scope = "overview"
+    profile = review.token_profile()
+    review.token_profile = lambda: {**profile, "program_id": program}
+    original = review.rpc.call
+    token_account, other_account = review._fixture_token_accounts
+    owner, other_owner = key(702), key(703)
+    raw = bytearray(165)
+    raw[:32] = b58decode32(key(1001) if variant == "wrong_mint" else review.mint)
+    raw[32:64] = b58decode32(owner)
+    raw[64:72] = (499 if variant == "conflicting_amount" else 500).to_bytes(8, "little")
+    raw[108] = state
+    if extended:
+        raw += bytes((1 if variant == "wrong_marker" else 2, 7, 0, 0, 0))  # ImmutableOwner TLV
+    declared_space = len(raw)
+    if variant == "truncated":
+        raw.pop()
+    data = "%" if variant == "malformed_encoding" else b64encode(raw).decode("ascii")
+    encoded = {"owner": TOKEN_2022_PROGRAM if variant == "wrong_program" else program,
+               "executable": False, "space": declared_space, "data": [data, "base64"]}
+
+    def call(method, params, ttl=0):
+        response = original(method, params, ttl)
+        if method == "getMultipleAccounts" and params[0] == [token_account, other_account]:
+            assert params[1] == {"encoding": "jsonParsed", "commitment": "finalized"}
+            response["value"][0] = encoded
+            response["value"][1]["owner"] = program
+        return response
+
+    review.rpc.call = call
+    report = review.analyze()
+    rows = {row["token_account"]: (row["owner"], row["raw"]) for row in report["holders"]}
+    assert rows[other_account] == (other_owner, "500")
+    if conflict:
+        assert token_account not in rows
+        assert report["coverage"]["top_account_context_errors"] == [
+            {"reason": conflict, "token_account": token_account, "snapshot_slot": 100},
+        ]
+        assert "TOP_ACCOUNT_CONTEXT_CONFLICT" in report["coverage"]["gaps"]
+    else:
+        assert rows[token_account] == (owner, "500")
+        assert "TOP_ACCOUNT_CONTEXT_CONFLICT" not in report["coverage"]["gaps"]
+    assert review.rpc.methods == ["getTokenSupply", "getTokenLargestAccounts", "getMultipleAccounts", "getMultipleAccounts"]

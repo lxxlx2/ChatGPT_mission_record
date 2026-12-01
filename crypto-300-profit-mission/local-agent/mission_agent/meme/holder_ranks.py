@@ -78,7 +78,7 @@ def _parsed_row(account,mint,decimals):
     return int(amount),info['owner']
 
 
-def _binary_row(account,mint,program):
+def _binary_row(account,mint,program,*,sliced):
     """SPL token Account layout: mint 0..32, owner 32..64, amount 64..72, state 108.
     Token-2022 extended accounts carry AccountType=2 at byte 165."""
     import base64,binascii
@@ -86,10 +86,26 @@ def _binary_row(account,mint,program):
     if not isinstance(data,list) or len(data)!=2 or data[1]!='base64' or not isinstance(data[0],str) or type(space) is not int:raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
     try:b=base64.b64decode(data[0],validate=True)
     except (binascii.Error,ValueError):raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
-    if program==LEGACY_TOKEN_PROGRAM:ok=space==165 and len(b)==165
-    else:ok=(space==165 and len(b)==165) or (space>165 and len(b)==166 and b[165]==2)
+    if space==165:
+        ok=len(b)==165
+    elif program==TOKEN_2022_PROGRAM and space>165:
+        ok=len(b)==(166 if sliced else space) and b[165]==2 and (sliced or space!=355)
+    else:
+        ok=False
     if not ok or _b58(b[0:32])!=mint or b[108] not in (1,2):raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
+    if not sliced and any(int.from_bytes(b[offset:offset+4],'little') not in (0,1) for offset in (72,109,129)):
+        raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
     return int.from_bytes(b[64:72],'little'),_b58(b[32:64])
+
+
+def decode_holder_token_account(account,mint,program,decimals,*,sliced=False):
+    """Read a parsed token account or an RPC binary account in its requested layout."""
+    if (not isinstance(program,str) or program not in PROGRAMS or not isinstance(account,dict)
+            or account.get('owner')!=program or account.get('executable') is not False):
+        raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
+    if isinstance(account.get('data'),list):
+        return _binary_row(account,mint,program,sliced=sliced)
+    return _parsed_row(account,mint,decimals)
 
 
 _P=2**255-19;_D=(-121665*pow(121666,_P-2,_P))%_P
@@ -192,9 +208,8 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     seen=set();accounts=[]
     for row in records:
         if not isinstance(row,dict) or not valid_pubkey(row.get('pubkey')) or row['pubkey'] in seen:raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
-        seen.add(row['pubkey']);account=row.get('account')
-        if not isinstance(account,dict) or account.get('owner')!=program or account.get('executable') is not False:raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
-        raw,owner_key=_binary_row(account,mint,program) if isinstance(account.get('data'),list) else _parsed_row(account,mint,decimals)
+        seen.add(row['pubkey'])
+        raw,owner_key=decode_holder_token_account(row.get('account'),mint,program,decimals,sliced=True)
         accounts.append({"token_account":row["pubkey"],"owner":owner_key,"raw":str(raw),"decimals":decimals})
     enumeration_hash=hashlib.sha256(json.dumps(result,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     return snapshot_slot,accounts,enumeration_hash

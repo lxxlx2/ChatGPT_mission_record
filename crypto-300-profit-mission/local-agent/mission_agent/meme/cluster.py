@@ -35,7 +35,7 @@ from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
     canonical_token_account, bind_seeded_ata_transaction,
 )
-from .holder_ranks import (collect_mint_holder_ranks, valid_pubkey, valid_enumeration_query,
+from .holder_ranks import (collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
                            valid_paged_enumeration_query, HolderRankSourceError, MAX_RESPONSE_BYTES,
                            TOKEN_2022_PROGRAM)
 
@@ -1485,21 +1485,15 @@ class WalletClusterAnalyzer:
         owners=[];temp=[]
         for row,info in zip(top,infos):
             if info is None:continue
-            data=info.get("data") if isinstance(info,dict) else None
-            parsed=data.get("parsed") if isinstance(data,dict) else None
-            value=parsed.get("info") if isinstance(parsed,dict) else None
-            token=value.get("tokenAmount") if isinstance(value,dict) else None
-            if (not isinstance(info,dict) or not isinstance(info.get("owner"),str) or info["owner"] not in TOKEN_PROGRAMS or info.get("executable") is not False
-                    or (self._expected_mint_program is not None and info.get("owner")!=self._expected_mint_program)
-                    or not isinstance(parsed,dict) or parsed.get("type")!="account" or not isinstance(value,dict)
-                    or value.get("mint")!=self.mint or not valid_pubkey(value.get("owner"))
-                    or not isinstance(value.get("state"),str) or value["state"] not in {"initialized","frozen"} or not isinstance(token,dict)
-                    or not uint(token.get("amount")) or type(token.get("decimals")) is not int or token["decimals"]!=decimals):
+            program=self._expected_mint_program
+            if program is None and isinstance(info,dict):program=info.get("owner")
+            try:
+                amount,owner=decode_holder_token_account(info,self.mint,program,decimals)
+            except HolderRankSourceError:
                 reject(row["address"],"TOKEN_ACCOUNT_CONTEXT_INVALID",account_slot);continue
-            owner=value["owner"];amount=token["amount"]
-            if same_bank and int(amount)!=int(row["amount"]):
+            if same_bank and amount!=int(row["amount"]):
                 reject(row["address"],"TOKEN_ACCOUNT_SAME_SLOT_AMOUNT_CONFLICT",account_slot);continue
-            owners.append(owner);temp.append((row,owner,int(amount)))
+            owners.append(owner);temp.append((row,owner,amount))
         unique_owners=list(dict.fromkeys(owners))
         owner_infos=account_metadata(unique_owners)
         # Identity has already been proved by the token-account response. Role

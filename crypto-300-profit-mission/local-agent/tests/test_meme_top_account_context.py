@@ -1,4 +1,4 @@
-"""Fallback Top20 evidence must reject explicit token/bank contradictions."""
+"""Preserve Top20 balances when metadata is missing and reject contradictions."""
 import pytest
 
 from mission_agent.meme.cluster import WalletClusterAnalyzer, SYSTEM_PROGRAM
@@ -89,20 +89,6 @@ def test_missing_mint_program_keeps_a_gap_and_withholds_percentages():
     assert all(value == 'UNRESOLVED' for name, value in report['metrics'].items() if name.endswith('_PCT'))
 
 
-def test_incomplete_owner_metadata_batch_cannot_claim_consistent_snapshot():
-    a = analyzer();call = a.rpc.call
-    def missing_owner(method, params, ttl=0):
-        if method == 'getMultipleAccounts' and params[0] == [OWNER]:
-            return {'context': {'slot': 100}, 'value': []}
-        return call(method, params, ttl)
-    a.rpc.call = missing_owner
-    report = a.analyze()
-    assert report['holders'][0]['raw'] == '100'
-    assert report['coverage']['snapshot_consistent'] is False
-    assert report['coverage']['top_account_context_errors'] == [{'reason': 'OWNER_METADATA_BATCH_LENGTH_INVALID', 'snapshot_slot': 100}]
-    assert report['metrics']['KNOWN_EX_LP_TOP10_PCT'] == 'UNRESOLVED'
-
-
 @pytest.mark.parametrize('rank_slot', [100, 101])
 def test_nested_rankings_withdraw_only_the_conflicting_bank(rank_slot):
     def change(token):token['data']['parsed']['info']['tokenAmount']['amount'] = '900'
@@ -129,18 +115,44 @@ def test_nested_rankings_withdraw_only_the_conflicting_bank(rank_slot):
 
 @pytest.mark.parametrize('stage', ['token', 'owner'])
 @pytest.mark.parametrize('payload', [None, {'unexpected': 'shape'}, 'invalid', []])
-def test_unavailable_batch_has_one_original_shape_reason(stage, payload):
-    a = analyzer();call = a.rpc.call
+def test_unavailable_metadata_batch_preserves_observed_balances(stage, payload):
+    a = analyzer()
+    call = a.rpc.call
     target = ACCOUNT if stage == 'token' else OWNER
+    metadata_reads = []
+
     def unavailable(method, params, ttl=0):
-        if method == 'getMultipleAccounts' and params[0] == [target]:
-            return {'context': {'slot': 100}, 'value': payload}
+        if method == 'getMultipleAccounts':
+            metadata_reads.append(params[0])
+            if params[0] == [target]:
+                return {'context': {'slot': 100}, 'value': payload}
         return call(method, params, ttl)
+
     a.rpc.call = unavailable
     report = a.analyze()
-    prefix = 'TOKEN_ACCOUNT' if stage == 'token' else 'OWNER_METADATA'
-    suffix = 'LENGTH_INVALID' if isinstance(payload, list) else 'INVALID'
-    assert report['coverage']['top_account_context_errors'] == [
-        {'reason': prefix + '_BATCH_' + suffix, 'snapshot_slot': 100}]
-    assert report['coverage']['snapshot_consistent'] is False
-    assert all(value == 'UNRESOLVED' for key, value in report['metrics'].items() if key.endswith('_PCT'))
+    coverage = report['coverage']
+    assert report['largest_account_sample'] == {
+        'source': 'SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS', 'mint': MINT,
+        'slot': 100, 'decimals': 0, 'accounts': [{'token_account': ACCOUNT, 'raw': '100'}],
+    }
+    assert 'top_account_context_errors' not in coverage
+    assert 'TOP_ACCOUNT_CONTEXT_CONFLICT' not in coverage['gaps']
+    assert coverage['eligible_owner_rank_complete'] is False
+    assert report['metrics']['RAW_TOP10_PCT'] == '10.00'
+    assert report['metrics']['EX_LP_TOP10_PCT'] == 'UNRESOLVED'
+    assert report['metrics']['EX_SPECIAL_TOP10_PCT'] == 'UNRESOLVED'
+    assert 'GLOBAL_OWNER_TOP10_PCT' not in report['metrics']
+    if stage == 'token':
+        assert report['holders'] == []
+        assert coverage['snapshot_consistent'] is False
+        assert 'TOP_ACCOUNT_RESOLUTION_GAPS' in coverage['gaps']
+        assert metadata_reads == [[ACCOUNT]]
+    else:
+        holder, = report['holders']
+        assert (holder['token_account'], holder['owner'], holder['raw']) == (ACCOUNT, OWNER, '100')
+        assert (holder['role'], holder['role_source'], holder['account_program']) == (
+            'UNRESOLVED', 'ACCOUNT_INFO_UNAVAILABLE', None,
+        )
+        assert coverage['snapshot_consistent'] is True
+        assert 'TOP_ACCOUNT_RESOLUTION_GAPS' not in coverage['gaps']
+        assert metadata_reads == [[ACCOUNT], [OWNER]]
