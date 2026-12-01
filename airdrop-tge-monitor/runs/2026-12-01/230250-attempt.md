@@ -1,0 +1,1 @@
+Run context 2026-12-01 23:02:50 ICT; nearest slot inferred 23:00 ICT, shard 3. Registry, known-events, current, runtime and action gate fetched from main; output truncated, no complete rule review claimed. Source checks pending.
