@@ -302,7 +302,7 @@ def test_curve_check_separates_keypairs_from_pdas():
 @pytest.mark.parametrize(("program","mint_slot","extensions","has_authority_field","expected","recheck"),[
     (P,90,[],True,"COMPLETE_SNAPSHOT",True),
     (P,95,[],True,"COMPLETE_SNAPSHOT",True),
-    (P,101,[],True,"INCOMPLETE_EVIDENCE",False),
+    (P,101,[],True,"UNAVAILABLE",False),
     (P,90,[],False,"INCOMPLETE_EVIDENCE",False),
     (P22,90,[{"extension":"metadataPointer","state":{}}],True,"COMPLETE_SNAPSHOT",True),
     (P22,90,[{"extension":"mintCloseAuthority","state":{"closeAuthority":key(222)}}],True,"INCOMPLETE_EVIDENCE",False),
@@ -337,6 +337,9 @@ def test_analyzer_anchors_cross_slot_supply_to_proven_mint_state(program,mint_sl
     if recheck:
         assert result["supply_bracket"]["before_slot"]==max(mint_slot,90)
         assert result["supply_bracket"]["mint_authority_slot"]==mint_slot
+    elif expected=="UNAVAILABLE":
+        assert result["reason"]=="ENVELOPE_INVALID"
+        assert not result["owners"] and not result["metrics"]
     else:
         assert result["metrics"]["GLOBAL_OWNER_TOP10_PCT"]=="UNRESOLVED"
 
@@ -463,3 +466,88 @@ def test_holder_429_does_not_wait_through_exponential_backoff(retry_after, attem
     assert delays == slept
     if retry_after:
         assert rpc._effective_cooldown(rpc.endpoint) == 40
+
+
+def test_single_page_holder_snapshot_must_respect_requested_minimum_slot():
+    with pytest.raises(ranks.HolderRankSourceError, match="ENVELOPE_INVALID"):
+        ranks.read_mint_account_set(MINT, P, 0, 100, RPC([account(1, 301, 1000)], slot=99))
+
+
+@pytest.mark.parametrize("excluded_count,expected_role_batches", [(1, 1), (105, 2)])
+def test_opening_ranks_aggregate_every_page_and_classify_only_required_prefix(
+        excluded_count, expected_role_batches):
+    from mission_agent.meme.pump_mayhem import MAYHEM_SOL_VAULT
+    from mission_agent.meme.special_roles import apply_sufficient_top10
+
+    # No individual whale account enters the ranking of largest accounts.
+    # The same owner appears on both pages and ranks first once aggregated.
+    first = [account(1+i, 30_000+i, 1000) for i in range(excluded_count)]
+    first[0]["account"]["data"]["parsed"]["info"]["owner"] = MAYHEM_SOL_VAULT
+    first += [account(500+i, 50_000, 10) for i in range(30)]
+    second = [account(200+i, 40_000+i, 200) for i in range(30)]
+    second += [account(600+i, 50_000, 10) for i in range(30)]
+    second += [account(1_100+i, 60_000+i, 1) for i in range(1100)]
+
+    class PagedRPC(RPC):
+        supports_paged_holder_scan = True
+
+        def call(self, method, params, ttl=0):
+            if method != "getProgramAccounts":
+                return super().call(method, params, ttl)
+            self.requests.append((method, params))
+            if params[1].get("pageKey") == "remaining":
+                return {"context": {"slot": 100}, "value": second}
+            return {"context": {"slot": 100}, "value": first, "pageKey": "remaining"}
+
+    rpc = PagedRPC([])
+    excluded = {row["account"]["data"]["parsed"]["info"]["owner"] for row in first[:excluded_count]}
+    vaults_except_mayhem = excluded - {MAYHEM_SOL_VAULT}
+    observed_role = lambda owner, _: ("LP" if owner in vaults_except_mayhem else "ORDINARY", "fixture")
+    supply = excluded_count * 1000 + 600 + 6000 + 1100
+
+    result = ranks.collect_mint_holder_ranks(
+        MINT, P, supply, 0, 100, rpc, observed_role, top10_roles_only=True)
+    apply_sufficient_top10(result)
+    assert result["status"] == "COMPLETE_SNAPSHOT"
+    assert result["account_count"] == len(first) + len(second)
+    assert result["total_raw"] == str(supply)
+    assert result["nonzero_owner_count"] == excluded_count + 1131
+    assert [params[1].get("pageKey") for method, params in rpc.requests
+            if method == "getProgramAccounts"] == [None, "remaining"]
+    assert sum(method == "getMultipleAccounts" for method, _ in rpc.requests) == expected_role_batches
+    assert result["owners"][-1]["role_source"] == "OUTSIDE_TOP10_ROLE_PREFIX"
+
+    policy = "GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"
+    proof = result["role_sufficient_top10"]["prefix"][policy]
+    assert proof["blocker"] is None
+    assert set(proof["excluded_owners"]) == excluded
+    expected_ties = sorted(key(40_000+i) for i in range(30))[:9]
+    ranked_wallets = [row for row in result["owners"][:proof["owners_scanned"]]
+                      if row["owner"] not in excluded]
+    assert [(row["owner"], int(row["raw"])) for row in ranked_wallets] == [
+        (key(50_000), 600), *((owner, 200) for owner in expected_ties)]
+    assert result["metrics"][policy] != "UNRESOLVED"
+
+
+def test_opening_stops_role_lookups_when_the_first_metadata_batch_is_unavailable():
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    from mission_agent.meme.special_roles import apply_sufficient_top10
+
+    records = [account(n, 300+n, 1) for n in range(1, 202)]
+    rpc = RPC(records)
+    explorer = WalletClusterAnalyzer(MINT, rpc=rpc)
+    reads = []
+
+    def read_owners(addresses, slot):
+        reads.append((addresses, slot))
+        return None
+
+    report = ranks.collect_mint_holder_ranks(MINT, P, len(records), 0, 100, rpc,
+        explorer._role, owner_reader=read_owners, top10_roles_only=True)
+    apply_sufficient_top10(report)
+    assert len(reads) == 1
+    assert report["status"] == "COMPLETE_SNAPSHOT"
+    assert report["nonzero_owner_count"] == 201
+    policy = "GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"
+    assert report["role_sufficient_top10"]["metrics"][policy] == "UNRESOLVED"
+    assert report["role_sufficient_top10"]["prefix"][policy]["blocker"]["owner"] == report["owners"][0]["owner"]

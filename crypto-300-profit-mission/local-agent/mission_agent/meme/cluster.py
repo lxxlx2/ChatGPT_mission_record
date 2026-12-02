@@ -1177,7 +1177,7 @@ class WalletClusterAnalyzer:
         if launch:return launch
         value=(account_info or {}).get("value") if isinstance(account_info,dict) else None
         if not value:
-            if isinstance(account_info,dict) and "value" in account_info and account_info["value"] is None:
+            if isinstance(account_info,dict) and "value" in account_info and account_info["value"] is None and not account_info.get("unavailable"):
                 from .holder_ranks import on_ed25519_curve
                 curve=on_ed25519_curve(address)
                 if curve is True:return "ORDINARY","RPC_NO_ACCOUNT_ON_CURVE_KEYPAIR"
@@ -1574,7 +1574,8 @@ class WalletClusterAnalyzer:
                 normalization_declared=normalized,special_roles=SPECIAL_ROLES,
                 expected_top_accounts=getattr(self,"_largest_account_snapshot",None),
                 largest_slot=self._snapshot_slots.get("largest_accounts"),owner_reader=self._rank_owner_accounts,
-                supply_recheck=lambda:self._supply_recheck(decimals),mint_authority_slot=authority_slot)
+                supply_recheck=lambda:self._supply_recheck(decimals),mint_authority_slot=authority_slot,
+                top10_roles_only=self.query_scope=="opening")
             if self.audit_holder_binary:
                 self._progress("HOLDER_BINARY",scanned=0)
                 try:
@@ -2279,8 +2280,15 @@ class WalletClusterAnalyzer:
         # to the bound overview. No owner history discovery is needed here.
         base=self.opening_base
         (profile,launch,_,_,supply,decimals,holders,_,_,pool_roles,_)=self._bound_snapshot(base)
+        from .launch_identity import PUMP_PROGRAM,pump_bonding_curve_address
+        pump=launch.get("pump") or {}
+        if (pump.get("status")=="VERIFIED_CHAIN_STATE" and pump.get("program")==PUMP_PROGRAM
+                and pump.get("bonding_curve")==pump_bonding_curve_address(self.mint)[0]):
+            self._launch_roles={pump["bonding_curve"]:("PROTOCOL_VAULT","PUMP_BONDING_CURVE_PDA_VERIFIED")}
         self._progress("HOLDERS_READY",top_accounts_resolved=len(holders),supply_raw=str(supply),decimals=decimals)
         holder_rankings=self._checked_holder_ranks(profile,supply,decimals)
+        from .special_roles import apply_sufficient_top10
+        apply_sufficient_top10(holder_rankings)
         flow,quick_check=self._opening_overview(launch,holder_rankings,pool_roles,supply)
         self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
         report=deepcopy(base)

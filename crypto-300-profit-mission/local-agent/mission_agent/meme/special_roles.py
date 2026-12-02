@@ -7,7 +7,7 @@ role evidence; exact known-exclusion arithmetic is separately scoped.
 import hashlib
 import json
 from decimal import Decimal,localcontext,ROUND_HALF_EVEN
-from .holder_ranks import valid_pubkey,DEFAULT_SPECIAL
+from .holder_ranks import valid_pubkey,DEFAULT_SPECIAL,ORDINARY_ROLES
 from .holder_binary import collect_holder_binary_check,verified_holder_mass
 from .pool_programs import decode_pool
 from .pool_vaults import PoolSourceError,_slot
@@ -326,10 +326,6 @@ def withhold_legacy_normalization(ranks,audit):
         if name in (ranks.get('metrics') or {}):ranks['metrics'][name]='UNRESOLVED'
 
 
-ORDINARY_ROLES={'ORDINARY','EOA','DEV','CREATOR','TREASURY'}
-LP_ROLES={'LP','AMM_POOL','PROTOCOL_VAULT'}
-
-
 def sufficient_top10_exclusions(ranks,special_roles=None):
     """Exact ex-LP/ex-special Top10 without a global registry.
 
@@ -339,20 +335,21 @@ def sufficient_top10_exclusions(ranks,special_roles=None):
     unresolved owner in that prefix could change membership, so it stays
     UNRESOLVED. Unresolved owners after the prefix cannot enter the Top10.
     """
-    from .holder_ranks import DEFAULT_SPECIAL
-    special=set(special_roles or DEFAULT_SPECIAL)
+    from .pump_mayhem import MAYHEM_SOL_VAULT,MAYHEM_VAULT_ROLE
+    special=set(special_roles or DEFAULT_SPECIAL)|{MAYHEM_VAULT_ROLE}
     if not isinstance(ranks,dict) or ranks.get('status')!='COMPLETE_SNAPSHOT':return None
     owners=ranks.get('owners') or [];pools=set(ranks.get('verified_pool_authorities') or [])
     supply=int(ranks.get('supply_raw') or 0)
     if supply<=0:return None
     from decimal import Decimal
     out={'method':'TOP10_PREFIX_ROLE_SUFFICIENT_SAME_ENUMERATION','metrics':{},'prefix':{}}
-    for name,excl in (('GLOBAL_EX_LP_OWNER_TOP10_PCT',LP_ROLES),('GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT',special)):
+    for name,excl in (('GLOBAL_EX_LP_OWNER_TOP10_PCT',LP_ROLES|{MAYHEM_VAULT_ROLE}),('GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT',special)):
         total=0;counted=0;scanned=0;blocker=None;excluded=[]
         for row in owners:
             if counted>=10:break
             scanned+=1;role=row.get('role')
-            if row.get('owner') in pools or role in excl:excluded.append(row.get('owner'));continue
+            if row.get('owner') in pools or row.get('owner')==MAYHEM_SOL_VAULT or role in excl:
+                excluded.append(row.get('owner'));continue
             if role in ORDINARY_ROLES or (role in special and role not in excl):
                 total+=int(row['raw']);counted+=1;continue
             blocker={'owner':row.get('owner'),'role':role};break

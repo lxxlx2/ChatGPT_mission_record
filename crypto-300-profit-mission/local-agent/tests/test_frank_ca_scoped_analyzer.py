@@ -121,8 +121,9 @@ def test_opening_scope_only_reads_bound_launch_and_mint_ranks(monkeypatch, rank_
 
     opening, rpc = analyzer(monkeypatch, query_scope="opening", opening_base=base)
     opening._holder_ranks = Mock(return_value={
-        "requested": True, "status": rank_status, "owners": [{"owner": A, "raw": "25"}],
-        "metrics": {"GLOBAL_OWNER_TOP10_PCT": "12.50"} if rank_status == "COMPLETE_SNAPSHOT" else {},
+        "requested": True, "status": rank_status, "supply_raw":"25",
+        "owners": [{"owner": A, "raw": "25", "role":"ORDINARY"}],
+        "metrics": {"GLOBAL_OWNER_TOP10_PCT": "100.0000"} if rank_status == "COMPLETE_SNAPSHOT" else {},
     })
     for method in ("_identity_and_narrative", "_prepare_owner_account_history", "_scan_owner_history",
                    "_scan_funding", "pool_vault_snapshot", "special_role_snapshot"):
@@ -145,6 +146,14 @@ def test_opening_scope_only_reads_bound_launch_and_mint_ranks(monkeypatch, rank_
     assert collect.call_args.kwargs["launch"] == base["launch_identity"]
     assert collect.call_args.kwargs["prefetch_page_transactions"] is False
     assert (collect.call_args.kwargs["current_balances"] == {A: 25}) == (rank_status == "COMPLETE_SNAPSHOT")
+    if rank_status == "COMPLETE_SNAPSHOT":
+        policy = "GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"
+        assert report["holder_rankings"]["role_sufficient_top10"]["prefix"][policy] == {
+            "owners_scanned": 1, "excluded_owners": [], "blocker": None,
+        }
+        assert report["metrics"][policy] == "100.0000"
+    else:
+        assert "role_sufficient_top10" not in report["holder_rankings"]
     assert report["market"] == base["market"] and report["narrative"] == base["narrative"]
     assert base == original
     assert rpc.requests == [] and rpc.history == []

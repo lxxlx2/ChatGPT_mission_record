@@ -2428,14 +2428,19 @@ function holderSnapshotConflict(report,slot) {
   return holderEvidenceConflict(report,slot) || report.coverage?.gaps?.includes?.('SUPPLY_UNAVAILABLE');
 }
 
-function clusterVerifiedHolderCount(report) {
+function clusterHolderSnapshotMatches(report,rows) {
   const ranks=report.holder_rankings;
-  const rows=clusterRankedOwners(report);
-  if (!rows || ranks.source!=='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' || !seriesAddress(report.mint) ||
+  if (!rows || ranks?.source!=='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' || !seriesAddress(report.mint) ||
       ranks.mint!==report.mint || ranks.top20_reconciled===false || ranks.nonzero_owner_count!==rows.length ||
-      !clusterNarrativeDigest(ranks.response_sha256) || holderSnapshotConflict(report,ranks.snapshot_slot)) return null;
+      !clusterNarrativeDigest(ranks.response_sha256) || holderSnapshotConflict(report,ranks.snapshot_slot)) return false;
   const supply=tokenU64(ranks.supply_raw);
-  if (!(supply>0n) || supply!==tokenU64(ranks.total_raw) || supply!==tokenU64(report.supply_raw)) return null;
+  return supply>0n && supply===tokenU64(ranks.total_raw) && supply===tokenU64(report.supply_raw);
+}
+
+function clusterVerifiedHolderCount(report) {
+  const rows=clusterRankedOwners(report);
+  if (!clusterHolderSnapshotMatches(report,rows)) return null;
+  const supply=tokenU64(report.holder_rankings.supply_raw);
   let total=0n;
   const owners=new Set();
   for (const row of rows) {
@@ -2492,6 +2497,39 @@ function sortHolderBalances(balances) {
     a.raw===b.raw ? (a.holder.owner<b.holder.owner ? -1 : 1) : a.raw>b.raw ? -1 : 1);
 }
 
+const ordinaryHolderRoles=new Set(['ORDINARY','EOA','DEV','CREATOR','TREASURY']);
+const specialHolderRoles=new Set(['LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN',
+  'CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER']);
+
+function clusterOrdinaryTopHolders(report,ranked,mayhem,supply) {
+  const ranks=report.holder_rankings;
+  const proof=ranks.role_sufficient_top10;
+  const metric='GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT';
+  const prefix=proof?.prefix?.[metric];
+  const observedShare=proof?.metrics?.[metric];
+  if (proof?.method!=='TOP10_PREFIX_ROLE_SUFFICIENT_SAME_ENUMERATION' || prefix?.blocker!==null ||
+      !Number.isSafeInteger(prefix.owners_scanned) || prefix.owners_scanned<1 || prefix.owners_scanned>ranked.length ||
+      !Array.isArray(prefix.excluded_owners) || typeof observedShare!=='string' || !/^\d{1,3}\.\d{4}$/.test(observedShare) ||
+      !Number.isInteger(report.decimals) || report.decimals<0 || report.decimals>255 || ranks.decimals!==report.decimals ||
+      !clusterHolderSnapshotMatches(report,ranked)) return null;
+  const pools=new Set(Array.isArray(ranks.verified_pool_authorities) ? ranks.verified_pool_authorities : []);
+  const excluded=[], rows=[];
+  for (const holder of ranked.slice(0,prefix.owners_scanned)) {
+    if (rows.length===10) return null;
+    if (mayhem.has(holder.owner) || pools.has(holder.owner) || specialHolderRoles.has(holder.role)) excluded.push(holder.owner);
+    else if (ordinaryHolderRoles.has(holder.role)) rows.push({holder,raw:tokenU64(holder.raw)});
+    else return null;
+  }
+  if ((rows.length<10 && prefix.owners_scanned!==ranked.length) ||
+      excluded.length!==prefix.excluded_owners.length ||
+      excluded.some((owner,index)=>owner!==prefix.excluded_owners[index])) return null;
+  const reported=BigInt(observedShare.replace('.',''));
+  const total=rows.reduce((sum,{raw})=>sum+raw,0n);
+  const delta=reported*supply-total*1000000n;
+  if (delta*2n>supply || delta*2n< -supply) return null;
+  return clusterHolderSummary(rows,supply,['普通钱包','排除已识别特殊地址']);
+}
+
 function clusterTopHolders(report) {
   const ranks=report.holder_rankings || {};
   if (holderEvidenceConflict(report,ranks.snapshot_slot)) return null;
@@ -2514,16 +2552,21 @@ function clusterTopHolders(report) {
       const pools=new Set(poolAdjusted ? excluded : []);
       const seen=new Set(), eligible=[];
       let total=0n, previousRaw=supply, excludesMayhem=false;
+      let previousOwner='', tiedOwnersOrdered=true;
       for (const holder of ranked) {
         const raw=holderRaw(holder?.raw);
         if (!seriesAddress(holder?.owner) || !(raw>0n) || raw>previousRaw || seen.has(holder.owner)) break;
+        if (raw===previousRaw && holder.owner<previousOwner) tiedOwnersOrdered=false;
         seen.add(holder.owner);
         total+=raw;
         previousRaw=raw;
+        previousOwner=holder.owner;
         if (mayhem.has(holder.owner)) excludesMayhem=true;
         else if (!pools.has(holder.owner) && eligible.length<10) eligible.push({holder,raw});
       }
       if (seen.size===ranked.length && total===supply) {
+        const ordinary=tiedOwnersOrdered ? clusterOrdinaryTopHolders(report,ranked,mayhem,supply) : null;
+        if (ordinary) return ordinary;
         const notes=[poolAdjusted ? '排除已核实池' : '含池'];
         if (excludesMayhem) notes.push('排除 Mayhem 金库');
         return clusterHolderSummary(eligible,supply,notes);

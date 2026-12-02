@@ -2037,6 +2037,78 @@ test('Mayhem vault identification and the adjusted headline share use the same c
   assert.ok(body.innerHTML.includes('data-cluster-owner="'+vault+'"'));
 });
 
+test('verified ordinary Top10 projects the same ranked wallets in its headline and detail',async()=>{
+  const h=harness(), panel=h.element('cluster-quick-check'), body=h.element('cluster-holders');
+  const vault='BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s';
+  const pool='3'.repeat(32), cex='4'.repeat(32);
+  const row=(owner,raw,role='ORDINARY')=>({owner,raw:String(raw),role});
+  const wallets=[80,60,40,30,20,10,9,8,7,6,5,5].map((raw,index)=>
+    row('8'.repeat(31)+'123456789ABC'[index],raw,index<10 ? 'ORDINARY' : 'UNKNOWN'));
+  const owners=[row(vault,400),row(pool,220,'UNKNOWN'),row(cex,100,'CEX'),...wallets];
+  const key='GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT';
+  const proof={
+    method:'TOP10_PREFIX_ROLE_SUFFICIENT_SAME_ENUMERATION',
+    metrics:{[key]:'27.0000'},
+    prefix:{[key]:{owners_scanned:13,excluded_owners:[vault,pool,cex],blocker:null}},
+  };
+  const ranks={
+    status:'COMPLETE_SNAPSHOT',source:'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS',mint,
+    snapshot_slot:100,supply_slot:100,supply_raw:'1000',total_raw:'1000',nonzero_owner_count:owners.length,
+    response_sha256:'1'.repeat(64),decimals:0,owners,
+    verified_pool_authorities:[pool],metrics:{GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT:'76.3000'},
+    role_sufficient_top10:proof,
+  };
+  const render=holder_rankings=>h.context.renderClusterReport({...fixture,query_scope:'opening',
+    ca_job_id:jobId,decimals:0,supply_raw:'1000',holder_rankings});
+  render(ranks);
+  assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>27%<\/dd><small>普通钱包 · 排除已识别特殊地址<\/small>/);
+  await h.element('cluster-result').listeners.get('click')({
+    target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+  });
+  assert.deepEqual(Array.from(body.innerHTML.matchAll(/data-cluster-owner="([^"]+)"/g),match=>match[1]),
+    wallets.slice(0,10).map(({owner})=>owner));
+  assert.equal(h.element('cluster-holder-basis').textContent,'普通钱包 · 排除已识别特殊地址');
+
+  const overridePrefix=change=>({...proof,prefix:{[key]:{...proof.prefix[key],...change}}});
+  const staleMayhem=overridePrefix({owners_scanned:12,excluded_owners:[pool,cex]});
+  for (const change of [
+    {role_sufficient_top10:staleMayhem},
+    {role_sufficient_top10:overridePrefix({owners_scanned:14})},
+    {role_sufficient_top10:overridePrefix({excluded_owners:[pool,vault,cex]})},
+    {role_sufficient_top10:{...proof,metrics:{[key]:'26.9900'}}},
+    {role_sufficient_top10:{...proof,metrics:{[key]:27.0001}}},
+    {role_sufficient_top10:undefined},
+    {mint:'7'.repeat(32)},
+    {supply_raw:'999',total_raw:'999'},
+    {owners:[...owners.slice(0,4),{...owners[4],role:'UNKNOWN'},...owners.slice(5)]},
+    {owners:[...owners.slice(0,-2),owners.at(-1),owners.at(-2)]},
+  ]) {
+    render({...ranks,...change});
+    assert.doesNotMatch(panel.innerHTML,/普通钱包 · 排除已识别特殊地址/);
+  }
+  render({...ranks,role_sufficient_top10:staleMayhem});
+  assert.match(panel.innerHTML,/<small>排除已核实池 · 排除 Mayhem 金库<\/small>/);
+});
+
+test('verified ordinary holder projection includes all wallets when fewer than ten are present',()=>{
+  const h=harness(), pool='3'.repeat(32), wallet='4'.repeat(32);
+  const key='GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT';
+  const source={
+    status:'COMPLETE_SNAPSHOT',source:'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS',mint,
+    snapshot_slot:100,supply_slot:100,supply_raw:'1000',total_raw:'1000',nonzero_owner_count:2,
+    response_sha256:'1'.repeat(64),decimals:0,
+    owners:[{owner:pool,raw:'800',role:'PROTOCOL_VAULT'},{owner:wallet,raw:'200',role:'EOA'}],
+    role_sufficient_top10:{
+      method:'TOP10_PREFIX_ROLE_SUFFICIENT_SAME_ENUMERATION',metrics:{[key]:'20.0000'},
+      prefix:{[key]:{owners_scanned:2,excluded_owners:[pool],blocker:null}},
+    },
+  };
+  const result=h.context.clusterVisibleTopHolders({...fixture,decimals:0,supply_raw:'1000',holder_rankings:source});
+  assert.equal(result.basis,'普通钱包 · 排除已识别特殊地址');
+  assert.equal(result.share,'20.0000');
+  assert.deepEqual(Array.from(result.rows,({owner,raw})=>[owner,raw]),[[wallet,'200']]);
+});
+
 test('vault-only historical and rate-limited samples expose positive rows separately from ordinary Top10',async()=>{
   const h=harness(),panel=h.element('cluster-quick-check'),body=h.element('cluster-holders');
   const vault={owner:'BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s',role:'ORDINARY',

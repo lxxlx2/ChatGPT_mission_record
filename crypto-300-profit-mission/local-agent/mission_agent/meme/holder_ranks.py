@@ -14,6 +14,7 @@ MAX_RESPONSE_BYTES=64*1024*1024
 MAX_ACCOUNTS=200000
 BINARY_SLICE={'offset':0,'length':166}
 ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+ORDINARY_ROLES={'ORDINARY','EOA','DEV','CREATOR','TREASURY'}
 DEFAULT_SPECIAL={'LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN','CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER'}
 
 class HolderRankSourceError(ValueError):
@@ -204,6 +205,8 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     if not isinstance(result,dict) or set(result)-{'context','value'} or not isinstance(result.get('context'),dict) or not _slot(result['context'].get('slot')) or not isinstance(result.get('value'),list):
         raise HolderRankSourceError('ENVELOPE_INVALID')
     records=result['value'];snapshot_slot=result['context']['slot']
+    if snapshot_slot<cfg.get('minContextSlot',1):
+        raise HolderRankSourceError('ENVELOPE_INVALID')
     if len(records)>max_accounts:raise HolderRankSourceError('ACCOUNT_LIMIT')
     seen=set();accounts=[]
     for row in records:
@@ -215,7 +218,7 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     return snapshot_slot,accounts,enumeration_hash
 
 
-def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=MAX_ACCOUNTS,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None):
+def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=MAX_ACCOUNTS,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None,top10_roles_only=False):
     if type(supply) is not int or not 0<=supply<=2**64-1 or type(decimals) is not int or not 0<=decimals<=255:raise HolderRankSourceError('SUPPLY_INVALID')
     snapshot_slot,accounts,enumeration_hash=read_mint_account_set(mint,program,decimals,supply_slot,rpc,max_accounts=max_accounts,ttl=30)
     balances={};counts={};nonzero=0;account_balances={}
@@ -224,7 +227,12 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
         account_balances[account['token_account']]=raw
         if raw:
             nonzero+=1;owner=owner_key;balances[owner]=balances.get(owner,0)+raw;counts[owner]=counts.get(owner,0)+1
-    owner_ids=sorted(balances);roles={};role_slots=[];owner_role_slots={};role_reason=None;pool_hints=[]
+    ranked_balances=sorted(balances.items(),key=lambda item:(-item[1],item[0]))
+    owner_ids=[owner for owner,_ in ranked_balances] if top10_roles_only else sorted(balances)
+    roles={};role_slots=[];owner_role_slots={};role_reason=None;pool_hints=[]
+    if top10_roles_only:
+        from .pump_mayhem import MAYHEM_SOL_VAULT
+        ordinary_count=0
     account_owners={r['token_account']:r['owner'] for r in accounts}
     for offset in range(0,len(owner_ids),100):
         batch=owner_ids[offset:offset+100]
@@ -232,14 +240,31 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
         if not isinstance(response,dict) or not isinstance(response.get('context'),dict) or not _slot(response['context'].get('slot')) or response['context']['slot']<snapshot_slot or not isinstance(response.get('value'),list) or len(response['value'])!=len(batch):
             role_reason='OWNER_METADATA_UNAVAILABLE';role_slots.append(None)
             for owner in batch:
-                roles[owner]=role_resolver(owner,{'value':None});owner_role_slots[owner]=None
-            continue
-        role_slots.append(response['context']['slot'])
-        metadata_hash=hashlib.sha256(json.dumps(response,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        for owner,account in zip(batch,response['value']):
-            roles[owner]=role_resolver(owner,{'value':account});owner_role_slots[owner]=response['context']['slot']
-            hint=discover_owner_pool_hint(mint,owner,account,response['context']['slot'],snapshot_slot,enumeration_hash,metadata_hash,account_owners)
-            if hint:pool_hints.append(hint)
+                roles[owner]=role_resolver(owner,{'value':None,'unavailable':True});owner_role_slots[owner]=None
+        else:
+            role_slot=response['context']['slot']
+            role_slots.append(role_slot)
+            metadata_hash=hashlib.sha256(json.dumps(response,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+            for owner,account in zip(batch,response['value']):
+                roles[owner]=role_resolver(owner,{'value':account});owner_role_slots[owner]=role_slot
+                hint=discover_owner_pool_hint(mint,owner,account,role_slot,snapshot_slot,enumeration_hash,metadata_hash,account_owners)
+                if hint:pool_hints.append(hint)
+        if top10_roles_only:
+            # Tail roles cannot change an established top ten, or resolve
+            # an unknown address that is already inside its prefix.
+            verified_pools={hint['authority'] for hint in pool_hints}
+            for owner in batch:
+                role=roles[owner][0]
+                if owner in verified_pools or owner==MAYHEM_SOL_VAULT or role in special_roles:
+                    continue
+                if role not in ORDINARY_ROLES:
+                    break
+                ordinary_count+=1
+                if ordinary_count==10:
+                    break
+            else:
+                continue
+            break
     pool_hints.sort(key=lambda h:(-balances[h['authority']],h['pair_address']))
     total=sum(balances.values())
     top_reconciled=(all(account_balances.get(k)==v for k,v in expected_top_accounts.items()) if expected_top_accounts is not None and largest_slot==snapshot_slot else None)
@@ -255,11 +280,14 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
     complete=supply>0 and total==supply and (snapshot_slot==supply_slot or supply_bracket is not None) and top_reconciled is not False
     reason=None if complete else 'SUPPLY_UNAVAILABLE' if supply==0 else 'SUPPLY_SUM_MISMATCH' if total!=supply else 'SNAPSHOT_SLOT_UNRECONCILED'
     if top_reconciled is False:reason='TOP20_RECONCILIATION_MISMATCH'
-    role_complete=(bool(owner_ids) and normalization_declared is True and all(s==snapshot_slot for s in role_slots)
-                   and all(role in special_roles or role in {'ORDINARY','EOA','DEV','CREATOR','TREASURY'} for role,_ in roles.values()))
+    role_complete=(bool(owner_ids) and normalization_declared is True and len(roles)==len(owner_ids) and all(s==snapshot_slot for s in role_slots)
+                   and all(role in special_roles or role in ORDINARY_ROLES for role,_ in roles.values()))
     def pct(raw):return str((Decimal(raw)*100/Decimal(supply)).quantize(Decimal('0.0001'))) if complete else 'UNRESOLVED'
-    owners=[{'owner':owner,'raw':str(raw),'account_count':counts[owner],'role':roles[owner][0],
-             'role_source':roles[owner][1],'role_slot':owner_role_slots[owner],'supply_pct':pct(raw)} for owner,raw in sorted(balances.items(),key=lambda x:(-x[1],x[0]))]
+    owners=[]
+    for owner,raw in ranked_balances:
+        role,role_source=roles.get(owner,('UNRESOLVED','OUTSIDE_TOP10_ROLE_PREFIX'))
+        owners.append({'owner':owner,'raw':str(raw),'account_count':counts[owner],'role':role,
+                       'role_source':role_source,'role_slot':owner_role_slots.get(owner),'supply_pct':pct(raw)})
     # Pool authorities proven from the same enumeration: the authority's stored
     # vault is in this snapshot and owned by it. Pool vault pointers are fixed at
     # pool creation, so a later metadata slot does not change this binding.
@@ -278,6 +306,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             'response_sha256':enumeration_hash,
             'owner_pool_hints':pool_hints,'verified_pool_authorities':sorted(all_pool_authorities),'verified_pool_exclusion_scope':'SELF_AUTHORITY_POOLS_BOUND_IN_THIS_ENUMERATION_OTHER_POOLS_CEX_LOCKS_STAY_INCLUDED','owner_pool_discovery':{'scope':'SELF_AUTHORITY_POOL_OWNERS_NOT_GLOBAL_AUTHORITY_REVERSE_LOOKUP',
                 'retained_hints':len(pool_hints),'hints_not_selected':0,'max_hints':None,'additional_rpc_calls':0},
+            'owner_role_scope':'TOP10_PREFIX' if top10_roles_only else 'ALL_POSITIVE_OWNERS',
             'account_count':len(accounts),'nonzero_accounts':nonzero,'nonzero_owner_count':len(owners),
             'total_raw':str(total),'supply_raw':str(supply),'decimals':decimals,
             'normalization_complete':role_complete,'owner_metadata_reason':role_reason,'metrics':metrics,'owners':owners,
