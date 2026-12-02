@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 from agent import DATA, utc
 from mail import enqueue
-from liquidity import retry_delay
+from liquidity import retry_delay, terminal_busy
 
 IDENTITY=DATA/'agent-identity.json'
 GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'
@@ -88,7 +88,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
     save('funding_observed_at',utc())
     save('wallet_funding_state','UNVERIFIED')
     save('faucet_claim_status','NOT_ATTEMPTED_OR_NOT_RECORDED')
-    for k in ('faucet_claim_at','faucet_claim_nonce','faucet_claim_tx','faucet_claim_reason','faucet_claim_retry_at'):
+    for k in ('faucet_claim_at','faucet_claim_nonce','faucet_claim_tx','faucet_claim_reason','faucet_claim_retry_at','faucet_claim_last_attempt_epoch','faucet_claim_attempt_count'):
         save(k,'UNVERIFIED')
     try:
         obj=json.loads(IDENTITY.read_text())
@@ -102,7 +102,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
             claim=json.loads(row[0])
             for field,k in (('status','faucet_claim_status'),('at','faucet_claim_at'),
                             ('nonce','faucet_claim_nonce'),('tx_hash','faucet_claim_tx'),
-                            ('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at')):
+                            ('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('last_attempt_epoch','faucet_claim_last_attempt_epoch'),('attempt_count','faucet_claim_attempt_count')):
                 save(k,claim.get(field,'UNVERIFIED'))
     except (OSError,ValueError,TypeError,AttributeError):
         address=None
@@ -245,6 +245,26 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     if signer and re.fullmatch(r'[1-9A-HJ-NP-Za-km-z]{42,55}',signer[0]):
         attempt.setdefault('faucet_signer',signer[0])
     count=int(attempt.get('attempt_count',0))+1
+    # Definite unpaid refusal only; archive atomically with new precommit.
+    prior_fields=attempt.get('last_response_fields',{})
+    rotate=(version.stdout.strip()=='0.10.5'
+            and attempt.get('status')=='SAME_NONCE_RECONCILIATION_PENDING'
+            and attempt.get('return_code')==1 and not attempt.get('tx_hash')
+            and attempt.get('reason')=='faucet_busy' and terminal_busy(prior_fields)
+            and isinstance(attempt.get('nonce'),str)
+            and re.fullmatch(r'(0|[1-9][0-9]{0,18})',attempt['nonce']))
+    if rotate:
+        next_nonce=str(max(int(attempt['nonce'])+1,int(clock()*1000)))
+        if len(next_nonce)>19:return {'status':'BLOCKED_NONCE_RANGE'}
+        archive='faucet-terminal-'+hashlib.sha256((key+':'+attempt['nonce']).encode()).hexdigest()
+        conn.execute('INSERT OR IGNORE INTO kv VALUES (?,?)',(archive,json.dumps(attempt)))
+        attempt={'status':'OUTCOME_UNKNOWN_PRECOMMITTED','at':attempt['at'],
+                 'network':'testnet','genesis':confirmed_genesis,'address':address,
+                 'nonce':next_nonce,'previous_terminal_nonce':attempt['nonce'],
+                 'faucet_signer':attempt.get('faucet_signer')}
+    # A crash or timeout must never inherit terminal refusal evidence.
+    for field in ('last_response_fields','reported_status','reason','return_code'):
+        attempt.pop(field,None)
     attempt.update(status='OUTCOME_UNKNOWN_PRECOMMITTED',retry_at=now+retry_delay({},count),attempt_count=count,last_attempt_epoch=now)
     conn.execute('INSERT OR REPLACE INTO kv(key,value) VALUES (?,?)',(key,json.dumps(attempt)))
     conn.commit()
@@ -278,6 +298,8 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         # Store only bounded non-secret structured response fields for future
         # classification. A busy reason alone never proves a terminal refusal.
         attempt['last_response_fields']={}
+        if type(response.get('retryable')) is bool:
+            attempt['last_response_fields']['retryable']=response['retryable']
         for field in ('status','outcome','reason','code','action','retryAfterSeconds','retry_after_seconds'):
             value=response.get(field)
             if type(value) is int and 0<=value<=10**9 or isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',value):
@@ -300,7 +322,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
                 break
         if cp.returncode==0 and (response.get('finalized') is True or response.get('status')=='finalized') and attempt.get('tx_hash'):
             attempt['status']='CLI_FINALIZED_REPORTED'
-        elif response.get('action') in ('fix_request','report_to_operator'):
+        elif response.get('action') in ('fix_request','report_to_operator') or response.get('status') in (403,'403'):
             attempt['status']='REFUSED_NO_AUTO_RETRY'
         else:
             attempt['status']='SAME_NONCE_RECONCILIATION_PENDING'
@@ -312,7 +334,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         env.pop('FLOP_KEY_PASSWORD',None)
         password=''
     conn.execute('UPDATE kv SET value=? WHERE key=?',(json.dumps(attempt),key))
-    for field,name in (('status','faucet_claim_status'),('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('at','faucet_claim_at'),('nonce','faucet_claim_nonce')):
+    for field,name in (('status','faucet_claim_status'),('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('at','faucet_claim_at'),('nonce','faucet_claim_nonce'),('last_attempt_epoch','faucet_claim_last_attempt_epoch'),('attempt_count','faucet_claim_attempt_count')):
         conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(name,str(attempt.get(field,'UNVERIFIED'))))
     conn.commit()
     if attempt['status']=='CLI_FINALIZED_REPORTED' and not conn.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',('faucet-finalized-'+hashlib.sha256(key.encode()).hexdigest()[:15],)).fetchone():

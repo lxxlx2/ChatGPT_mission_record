@@ -93,6 +93,7 @@ def render(kv,mail,rows,errors,live):
     elif gate=="EXISTING_NONCE_LANE_READY":gate="原 nonce 专属通道核验通过"
     elif gate=="AGGREGATE_READY":gate="整体门禁通过"
     print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；"+retry_text+"；"+gate if claim!="CHAIN_FINALIZED" else ""))
+    print("领取健康："+kv.get("faucet_health","未核实")+"；累计请求："+kv.get("faucet_claim_attempt_count","未核实"))
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))

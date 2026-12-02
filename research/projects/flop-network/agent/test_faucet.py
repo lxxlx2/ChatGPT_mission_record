@@ -99,6 +99,32 @@ class FaucetTests(unittest.TestCase):
         self.assertEqual(second['retry_at'],self.t+7200)
         self.assertEqual(len(calls),2);self.assertEqual(calls[0],calls[1])
         self.assertEqual(runtime.get(self.db,'faucet_claim_retry_at'),str(second['retry_at']))
+    def test_terminal_busy_rotation_and_unknown_preserves_new_nonce(self):
+        self.cli_version='0.10.5'
+        replies=[{'status':503,'reason':'faucet_busy','code':'FAUCET_REFUSED','retry_after_seconds':1},
+                 None,{'status':429,'code':'RATE_LIMITED','retry_after_seconds':7200}]
+        calls=[]
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            calls.append(argv[-1]);reply=replies.pop(0)
+            if reply is None:raise subprocess.TimeoutExpired('flop',150)
+            return SimpleNamespace(returncode=1,stdout=json.dumps(reply),stderr='')
+        req=lambda:faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)
+        first=req()
+        self.assertEqual(first['retry_at'],self.t+300)
+        self.t+=299
+        self.assertEqual(req()['status'],'SAME_NONCE_BACKOFF')
+        self.t+=1
+        second=req()
+        self.assertGreater(int(calls[1]),int(calls[0]))
+        self.assertEqual(second['attempt_count'],2)
+        self.assertNotIn('last_response_fields',second)
+        old=self.db.execute("SELECT value FROM kv WHERE key LIKE 'faucet-terminal-%'").fetchone()
+        self.assertEqual(json.loads(old[0])['nonce'],calls[0])
+        self.t=second['retry_at']
+        third=req()
+        self.assertEqual(calls[1],calls[2])
+        self.assertEqual(third['retry_at'],self.t+7200)
     def test_no_regenerate(self):
         self.ident.chmod(0o644)
         self.assertEqual(self.req()['status'],'BLOCKED_AGENT_IDENTITY_NOT_READY')

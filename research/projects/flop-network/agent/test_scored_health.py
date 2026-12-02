@@ -64,6 +64,19 @@ class BusinessHealth(unittest.TestCase):
         self.assertEqual(self.observe(4600,None),'SCORING_IDLE')
         self.assertEqual(self.observe(9000,None),'SCORING_IDLE')
         self.assertEqual(self.count(),1)
+    def test_overdue_refill_not_hidden_by_reserve_or_previous_success(self):
+        self.j['state']='VOUCHER_VERIFIED';self.save()
+        cycle.put(self.c,'scored_status','SCORED_RESERVE_HOLD')
+        for k,v in {'faucet_claim_status':'SAME_NONCE_RECONCILIATION_PENDING','faucet_claim_nonce':'123',
+                    'cycle_active_claim_key':'cycle-1','faucet_claim_retry_at':'1200',
+                    'faucet_claim_at':'1970-01-01T00:16:40Z','faucet_claim_gate':'BLOCKED_OR_BACKOFF'}.items():cycle.put(self.c,k,v)
+        self.observe(2099,None);self.assertEqual(self.count(),0)
+        self.observe(2100,None);self.assertEqual(self.count(),1)
+        self.assertEqual(cycle.get(self.c,'faucet_health'),'RETRY_OVERDUE')
+        cycle.put(self.c,'faucet_claim_nonce','124')
+        self.observe(2500,None);self.assertEqual(self.count(),1)
+        cycle.put(self.c,'faucet_claim_retry_at','3000')
+        self.observe(2600,None);self.assertEqual(cycle.get(self.c,'faucet_health'),'REFILL_PENDING')
     def test_superseded_read_is_silent(self):
         def call(*a):
             self.j['state']='REFUNDED';self.save()

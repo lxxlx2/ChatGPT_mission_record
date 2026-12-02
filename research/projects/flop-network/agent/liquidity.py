@@ -43,9 +43,19 @@ def claim_priority(grant,ready,eligible,now):
     except (ValueError,TypeError):return True
 
 
+def terminal_busy(response):
+    """Reviewed CLI 0.10.5 definite unpaid refusal; never classify unknown."""
+    return (isinstance(response,dict) and response.get('status') in (503,'503')
+            and response.get('reason')=='faucet_busy' and response.get('code')=='FAUCET_REFUSED'
+            and response.get('outcome') not in ('unknown','accepted','included','finalized')
+            and response.get('action') not in ('fix_request','report_to_operator')
+            and response.get('retryable') is not True
+            and not any(response.get(k) for k in ('tx_hash','txHash','transactionHash')))
+
 def retry_delay(response,attempts=1):
     """Honor both published CLI formats; unknown and 429 stay same nonce."""
-    retry=max(900,min(3600,900*max(1,int(attempts))))
+    # One submission per existing 300s tick; honor longer server waits.
+    retry=300 if terminal_busy(response) else max(900,min(3600,900*max(1,int(attempts))))
     if response.get('status') in (429,'429',403,'403') or response.get('code')=='RATE_LIMITED':retry=max(retry,3600)
     for k in ('retryAfterSeconds','retry_after_seconds'):
         v=response.get(k)

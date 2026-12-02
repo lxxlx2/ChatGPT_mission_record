@@ -312,6 +312,7 @@ def submit(c,key,grant,candidate,height,*,runner=subprocess.run):
 
 def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.run):
     """Run from the existing locked runtime tick only."""
+    put(c,'faucet_claim_gate','CHECKING')
     if get(c,'rpc_genesis_matches_expected')!='true' or get(c,'observed_genesis')!=GENESIS or get(c,'rpc_reachable')!='true' or get(c,'profile_status')!='live':
         return status(c,'WAITING_PINNED_TESTNET')
     # Read a separate finalized head even during faucet downtime.

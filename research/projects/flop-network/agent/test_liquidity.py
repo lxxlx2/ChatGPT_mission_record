@@ -45,6 +45,11 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(retry_delay({'status':429},1),3600)
         self.assertEqual(retry_delay({'status':403},1),3600)
         self.assertEqual(retry_delay({},99),3600)
+        busy={'status':503,'reason':'faucet_busy','code':'FAUCET_REFUSED','retry_after_seconds':1}
+        self.assertEqual(retry_delay(busy,16),300)
+        self.assertEqual(retry_delay({**busy,'retry_after_seconds':1200},16),1200)
+        self.assertEqual(retry_delay({**busy,'code':'FAUCET_OUTCOME_UNKNOWN'},16),3600)
+        self.assertEqual(retry_delay({**busy,'outcome':'unknown'},16),3600)
     def test_route_success_preference_and_cooldown(self):
         routes=[{'miner':'a'},{'miner':'b'},{'miner':'c'}]
         success={'miner':'b','state':'VOUCHER_VERIFIED','created':10}

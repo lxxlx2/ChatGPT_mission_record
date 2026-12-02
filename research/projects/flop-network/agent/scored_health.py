@@ -48,10 +48,19 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         age=stamp-started.timestamp() if started.tzinfo is not None else 0
     except (ValueError,TypeError,AttributeError):age=0
     nonce=get(c,'faucet_claim_nonce','UNVERIFIED')
+    claim_identity=get(c,'cycle_active_claim_key') or get(c,'faucet_claim_at','UNVERIFIED')
+    pending=claim in ('SAME_NONCE_RECONCILIATION_PENDING','OUTCOME_UNKNOWN_PRECOMMITTED','CLI_FINALIZED_REPORTED')
+    retry_due=False
+    try:
+        due=int(get(c,'faucet_claim_retry_at',''))
+        retry_due=stamp-due>=900
+    except (ValueError,TypeError):pass
+    put(c,'faucet_health','REFILL_PENDING' if pending else claim)
     if nonce.isdigit() and claim=='REFUSED_NO_AUTO_RETRY':
-        alert(c,'claim:'+nonce,'FAUCET_REFUSED','领取请求收到需要人工复核的结果；不会自动换 nonce。')
-    elif nonce.isdigit() and claim in ('SAME_NONCE_RECONCILIATION_PENDING','OUTCOME_UNKNOWN_PRECOMMITTED','CLI_FINALIZED_REPORTED') and age>=21600:
-        alert(c,'claim:'+nonce,'FAUCET_REFILL_STALLED','原领取请求已超过6小时未最终核验；保持原 nonce，保留测试币储备。')
+        alert(c,'claim:'+claim_identity,'FAUCET_REFUSED','领取请求收到需要人工复核的结果；不会自动换 nonce。')
+    elif nonce.isdigit() and pending and age>=21600:
+        put(c,'faucet_health','REFILL_STALLED')
+        alert(c,'claim:'+claim_identity,'FAUCET_REFILL_STALLED','本轮领取已超过6小时未最终核验；检查官方通道、最后真实请求及退避状态。')
     active=[];terminal=[]
     for f in sorted(folder.glob('attempt-*.json')):
         try:
@@ -72,6 +81,13 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         alert(c,'multiple:'+','.join(x[1].name for x in active),'MULTIPLE_UNKNOWN','存在多个未结清会话；需要核账。')
         return status('MULTIPLE_UNKNOWN')
     if not active:
+        # No active scored session can explain the missed signing deadline.
+        if nonce.isdigit() and pending and claim!='CLI_FINALIZED_REPORTED' and retry_due:
+            put(c,'faucet_health','RETRY_OVERDUE')
+            alert(c,'claim:'+claim_identity,'FAUCET_RETRY_OVERDUE',
+                  '领取重试已逾期至少15分钟，且无待核账推理会话。实际门禁：'+get(c,'faucet_claim_gate','UNVERIFIED')+
+                  '；最近真实请求：'+get(c,'faucet_claim_last_attempt_epoch','UNVERIFIED')+
+                  '；循环状态：'+get(c,'cycle_status','UNVERIFIED'))
         state=get(c,'scored_status','UNVERIFIED')
         latest=max(terminal,key=lambda x:x[0],default=None)
         identity=latest[1].name if latest else 'startup'
