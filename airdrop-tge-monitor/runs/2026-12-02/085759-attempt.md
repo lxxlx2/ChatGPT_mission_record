@@ -1,0 +1,1 @@
+Run context 2026-12-02 08:57:59 ICT; scheduled_for absent, nearest slot 09:00 inferred, Shard 1. Registry read: 28, fixed urgent 0. Rule reads initiated. No success claimed.
