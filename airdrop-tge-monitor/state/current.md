@@ -1,18 +1,18 @@
 # Current monitor execution pointer
-run_context_time: 2026-12-02T08:57:59+07:00
-scheduled_for_inferred: 2026-12-02T09:00:00+07:00
-executed_shard: 1
+run_context_time: 2026-12-02T11:57:50+07:00
+scheduled_for_inferred: 2026-12-02T12:00:00+07:00
+executed_shard: 0
 run_status: PARTIAL_ONLY
-run_path: airdrop-tge-monitor/runs/2026-12-02/085759-final.md
-dated_original_body_read: 1/6
-full_issuer_plus_user_rights_verified: 0/6
+run_path: airdrop-tge-monitor/runs/2026-12-02/115750-final.md
+dated_original_body_read: 5/8
+full_issuer_plus_user_rights_verified: 0/8
 notification_sent: false
 verified_complete: false
 code_gate: CODE_NOT_EXECUTED
 last_verified_complete_at: 2026-10-10T07:52:16+07:00
 
 ## Last recorded automatic shard pointers (all PARTIAL_ONLY)
-- Shard 0: 2026-12-01 12:00 ICT inferred, runs/2026-12-01/115831-final.md
+- Shard 0: 2026-12-02 12:00 ICT inferred, runs/2026-12-02/115750-final.md
 - Shard 1: 2026-12-02 09:00 ICT inferred, runs/2026-12-02/085759-final.md
 - Shard 2: 2026-12-01 10:00 ICT inferred, runs/2026-12-01/100023-final.md
 - Shard 3: 2026-12-02 07:00 ICT inferred, runs/2026-12-02/070300-final.md
