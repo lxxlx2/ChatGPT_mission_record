@@ -46,16 +46,30 @@ def addr(row):
     values={row[k] for k in ('miner','miner_address','minerAddress','address','ss58','account','accountId','account_id') if isinstance(row.get(k),str) and SS58.fullmatch(row[k])}
     return next(iter(values)) if len(values)==1 else None
 
-def expires(v,now):
+def timestamp(v):
     try:
         if isinstance(v,str):
+            if re.fullmatch(r'[0-9]{10,13}',v):return timestamp(int(v))
             d=datetime.fromisoformat(v.replace('Z','+00:00'))
-            return d.tzinfo is not None and now<d.timestamp()<=now+3600
+            return d.timestamp() if d.tzinfo is not None else None
         if type(v) in (int,float):
             t=v/1000 if v>10**12 else v
-            return now<t<=now+3600
-    except (ValueError,OverflowError):pass
-    return False
+            if 0<t<253402300800:return t
+    except (ValueError,OverflowError,OSError):pass
+    return None
+
+def expires(v,now):
+    t=timestamp(v)
+    # The published quote expiration is authoritative. A local one-hour
+    # maximum remaining lifetime has no documented protocol basis.
+    return t is not None and now<t
+
+def quote_active(q,now):
+    if not expires(q.get('expires_at'),now):return False
+    if 'effective_at' in q:
+        effective=timestamp(q['effective_at'])
+        if effective is None or effective>now:return False
+    return q.get('source') not in ('devnet-nominal','nominal')
 
 def quotes(doc,now):
     """Return None on unrecognized schema, empty set on verified empty supply."""
@@ -71,7 +85,7 @@ def quotes(doc,now):
             if not isinstance(q,dict):continue
             a=addr(q)
             if a:address_count+=1
-            if a and expires(q.get('expires_at'),now) and q.get('source') not in ('devnet-nominal','nominal'):
+            if a and quote_active(q,now):
                 found.add((a,row['id'].lower()))
     # Distinguish a truly empty listing from an unsupported address schema.
     return found if recognized and (not quote_count or address_count) else None
@@ -117,6 +131,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
     supply=quotes(docs['gateway'],now)
     directory={k:rows(docs[k]) for k in FEEDS}
     output=[]
+    excluded=[]
     known={(x['miner'],x['endpoint']) for x in CATALOG}
     discovered=set()
     for items in directory.values():
@@ -125,25 +140,30 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
             if a and e and (a,e) not in known:discovered.add((a,e))
     for item in CATALOG:
         a,e,model=item['miner'],item['endpoint'],item['model']
-        if a==wallet:continue
-        # A recognized live official response overrides yesterday's route list.
-        # If the official schema or network is unavailable, only the four prior
-        # reviewed routes remain candidates, with conservative current floors.
-        if supply is not None and (a,model) not in supply:continue
-        if supply is None and not item['legacy']:continue
+        def reject(reason):
+            excluded.append({'miner':a,'endpoint':e,'model':model,'reason':reason})
+        if a==wallet:reject('SELF');continue
+        if supply is not None and (a,model) not in supply:reject('NO_ACTIVE_GATEWAY_QUOTE');continue
+        if supply is None and not item['legacy']:reject('GATEWAY_UNVERIFIED');continue
         operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
+        # FlopMesh's directory contains multiple operators; exact reviewed
+        # address+endpoint matches can supplement missing operator telemetry.
+        # Unreviewed pairs never enter the payment catalog.
+        if item['operator']!='mesh':
+            operator+= [r for r in directory['mesh'] if addr(r)==a and endpoint(r)==e]
         track=[r for r in directory['tracking'] if addr(r)==a]
-        if any(r.get('ready') is False or r.get('online') is False or r.get('available') is False for r in operator):continue
+        if any(r.get('ready') is False or r.get('online') is False or r.get('available') is False or r.get('gasPaused') is True or r.get('capacity_fits') is False for r in operator):
+            reject('OPERATOR_NOT_READY');continue
         models={str(r['model']).lower() for r in operator if isinstance(r.get('model'),str)}
-        if models and model not in models:continue
+        if models and models!={model}:reject('MODEL_MISMATCH');continue
         observed=[minimum(r) for r in operator]
         observed=[x for x in observed if x is not None]
-        if not item['legacy'] and not observed:continue
+        if not item['legacy'] and not observed:reject('MINIMUM_UNVERIFIED');continue
         floor=max([amount(item['floor_flop']),*observed])
-        if floor>liquidity.CAP:continue
+        if floor>liquidity.CAP:reject('MINIMUM_EXCEEDS_CAP');continue
         rates=[metric(r,('success_rate_24h','successRate24h','success_rate','successRate')) for r in track]
         rates=[x for x in rates if x is not None and x<=1]
-        if rates and min(rates)<0.7:continue
+        if rates and min(rates)<0.7:reject('LOW_REPORTED_SUCCESS');continue
         loads=[metric(r,('waiting','pendingAck')) for r in operator]
         loads=[x for x in loads if x is not None]
         busy=[metric(r,('in_progress','inProgress')) for r in operator]
@@ -173,7 +193,9 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
     return output,{'gateway':'VERIFIED_SCHEMA' if supply is not None else 'UNVERIFIED_SCHEMA_OR_UNAVAILABLE',
                    'gateway_quote_keys':keys(sample),'source_keys':{k:keys(v) for k,v in directory.items()},
                    'source_rows':{k:len(v) for k,v in directory.items()},
-                   'reviewed_pairs':len(CATALOG),'unreviewed_pairs_observed':len(discovered),'eligible':len(output)}
+                   'reviewed_pairs':len(CATALOG),'unreviewed_pairs_observed':len(discovered),'eligible':len(output),
+                   'active_gateway_pairs':len(supply) if supply is not None else None,
+                   'excluded':excluded}
 
 if __name__=='__main__':
     routes,report=discover()
