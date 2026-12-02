@@ -7,6 +7,7 @@ from pathlib import Path
 from agent import DATA,utc
 import faucet
 import liquidity
+import miner_routes
 from cycle import get,put,emit,GENESIS,UNIT
 
 # Fixed reviewed endpoint/identity pairs; per-session proof still mandatory.
@@ -74,7 +75,7 @@ def record_verified(c,j,ev):
     put(c,'last_verified_session_utc',utc())
     emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
 
-def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
+def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
     """Reconcile first, then bounded serial research while preserving refill runway."""
     def state(s):
         put(c,'scored_status',s)
@@ -156,14 +157,42 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
     put(c,'scored_refill_at_risk',str(risk).lower())
     if spent>=liquidity.GRANT_CAP or len(successes)>=len(TASKS):
         put(c,'scored_status','SCORED_GRANT_SPEND_LIMIT');return None
-    candidates=liquidity.choose(ROUTES,done+failed,time.time())
-    if not candidates:
+    # Keep existing failure ceilings independent of directory availability.
+    if not liquidity.choose(ROUTES,done+failed,time.time()) and sum(
+            0<=time.time()-float(x.get('phase_at_epoch',x['created']))<86400
+            for x in failed)>=4:
         put(c,'scored_status','SCORED_FAILURE_BUDGET_REACHED');return None
     balance=call('scored_session.cjs',['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
     free=int(balance['free_raw'])
+    if not liquidity.plan(free,spent,cadence,risk,950000000000000000):
+        put(c,'scored_status','SCORED_RESERVE_HOLD');return None
+    # The production transport discovers from the reviewed public sources.
+    # Offline injected SDK calls remain network-free unless explicitly supplied
+    # a fixture route loader.
+    loader=route_loader or (miner_routes.discover if call is child else None)
+    if loader:
+        try:
+            live,report=loader(wallet=wallet)
+        except (OSError,ValueError,TypeError,KeyError):
+            put(c,'miner_discovery_status','DISCOVERY_FAILED')
+            return state('SCORED_NO_LIVE_ROUTE')
+        put(c,'miner_discovery_status',report['gateway'])
+        put(c,'miner_discovery_report',json.dumps(report,sort_keys=True))
+        put(c,'miner_discovery_at',utc())
+        if not live:
+            put(c,'miner_discovery_status','NO_ELIGIBLE_LIVE_ROUTE')
+            return state('SCORED_NO_LIVE_ROUTE')
+    else:live=ROUTES
+    candidates=liquidity.choose(live,done+failed,time.time())
+    if not candidates:
+        put(c,'scored_status','SCORED_FAILURE_BUDGET_REACHED');return None
+    # Known busy routes should not outrank a free alternative merely because
+    # one prior session settled. Keep history as the tie-breaker.
+    if loader:
+        candidates.sort(key=lambda r:(r.get('waiting') is None,r.get('waiting') or 0))
     route=None
     for candidate in candidates:
         budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'])
@@ -171,8 +200,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False):
             route={**candidate,'budget_raw':str(budget)}
             break
     if route is None:
-        put(c,'scored_status','SCORED_RESERVE_HOLD')
+        put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
         return None
+    put(c,'scored_selected_miner',route['miner'])
+    put(c,'scored_selected_endpoint',route['endpoint'])
+    put(c,'scored_selected_minimum_raw',route['minimum_raw'])
     # Do not launch unless every prior manual channel is independently closed.
     # The existing CLI's list was proven to include open escrow despite reserved=0.
     try:

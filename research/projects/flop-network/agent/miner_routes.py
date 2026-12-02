@@ -1,0 +1,164 @@
+"""Bounded read-only miner discovery. Third-party data is advisory, never a
+signing authority. Only reviewed operator endpoint/account pairs can enter
+the existing SDK's independent pre-signing verification path.
+"""
+import json, re, time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+import liquidity
+
+CATALOG=json.loads(Path(__file__).with_name('miner_catalog.json').read_text())
+GATEWAY='https://gateway.testnet.flop.network/v1/models'
+FEEDS={
+ 'tracking':'https://flop.trackingport.com/api/miners',
+ 'tensor':'https://flop.tensormesh.app/api/miners',
+ 'live':'https://live.138-201-203-184.sslip.io/live',
+ 'mint':'https://flop.mintfleet.app/api/miners',
+ 'mesh':'https://flopmesh.com/api/miners',
+}
+SS58=re.compile(r'[1-9A-HJ-NP-Za-km-z]{42,55}')
+MAX_BYTES=4*1024*1024
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def fetch_json(url):
+    if url not in {GATEWAY,*FEEDS.values()}:raise ValueError('UNREVIEWED_SOURCE')
+    # Only public anonymous GET to fixed HTTPS sources; no proxy credentials.
+    opener=build_opener(ProxyHandler({}),NoRedirect())
+    with opener.open(Request(url,headers={'Accept':'application/json','User-Agent':'FLOP-testnet-agent-readonly/1'}),timeout=8) as r:
+        body=r.read(MAX_BYTES+1)
+    if len(body)>MAX_BYTES:raise ValueError('OVERSIZED_SOURCE')
+    return json.loads(body)
+
+def amount(v):
+    if type(v) not in (int,float,str):return None
+    try:
+        x=Decimal(str(v))
+        if not x.is_finite() or x<=0 or x>1000000:return None
+        raw=x*liquidity.UNIT
+        return int(raw) if raw==raw.to_integral_value() else None
+    except (InvalidOperation,ValueError,OverflowError):return None
+
+def addr(row):
+    values={row[k] for k in ('miner','miner_address','minerAddress','address','ss58','account','accountId','account_id') if isinstance(row.get(k),str) and SS58.fullmatch(row[k])}
+    return next(iter(values)) if len(values)==1 else None
+
+def expires(v,now):
+    try:
+        if isinstance(v,str):
+            d=datetime.fromisoformat(v.replace('Z','+00:00'))
+            return d.tzinfo is not None and now<d.timestamp()<=now+3600
+        if type(v) in (int,float):
+            t=v/1000 if v>10**12 else v
+            return now<t<=now+3600
+    except (ValueError,OverflowError):pass
+    return False
+
+def quotes(doc,now):
+    """Return None on unrecognized schema, empty set on verified empty supply."""
+    if not isinstance(doc,dict) or not isinstance(doc.get('data'),list):return None
+    found=set();recognized=False
+    for row in doc['data'][:200]:
+        if not isinstance(row,dict) or not isinstance(row.get('id'),str):continue
+        x=row.get('x-flop')
+        if not isinstance(x,dict) or not isinstance(x.get('price_sources'),list):continue
+        recognized=True
+        for q in x['price_sources'][:5000]:
+            if not isinstance(q,dict):continue
+            a=addr(q)
+            if a and expires(q.get('expires_at'),now) and q.get('source') not in ('devnet-nominal','nominal'):
+                found.add((a,row['id'].lower()))
+    return found if recognized else None
+
+def rows(doc):
+    # Explicit containers only. Never execute links, commands or arbitrary keys.
+    if isinstance(doc,list):return [x for x in doc[:2000] if isinstance(x,dict)]
+    if isinstance(doc,dict):
+        for k in ('miners','data','results','items'):
+            if isinstance(doc.get(k),list):return rows(doc[k])
+            if isinstance(doc.get(k),dict):
+                nested=rows(doc[k])
+                if nested:return nested
+    return []
+
+def endpoint(row):
+    vals={row[k].rstrip('/') for k in ('endpoint','session_endpoint','sessionEndpoint','url','session_url','sessionUrl') if isinstance(row.get(k),str)}
+    return next(iter(vals)) if len(vals)==1 else None
+
+def minimum(row):
+    vals=[amount(row[k]) for k in ('min_escrow_flop','minEscrowFlop','min_flop_now','minimum_flop','minFlop') if k in row]
+    if not vals or None in vals:return None
+    return max(vals)
+
+def metric(row,keys):
+    for k in keys:
+        v=row.get(k)
+        if type(v) in (int,float,str):
+            try:
+                x=float(v)
+                if 0<=x<=10000000:return x
+            except (ValueError,OverflowError):pass
+    return None
+
+def discover(*,fetch=fetch_json,now=None,wallet=None):
+    now=time.time() if now is None else now
+    urls={'gateway':GATEWAY,**FEEDS}
+    def read(item):
+        k,u=item
+        try:return k,fetch(u)
+        except (OSError,ValueError,TypeError,KeyError):return k,None
+    with ThreadPoolExecutor(max_workers=6) as pool:docs=dict(pool.map(read,urls.items()))
+    supply=quotes(docs['gateway'],now)
+    directory={k:rows(docs[k]) for k in FEEDS}
+    output=[]
+    known={(x['miner'],x['endpoint']) for x in CATALOG}
+    discovered=set()
+    for items in directory.values():
+        for row in items:
+            a,e=addr(row),endpoint(row)
+            if a and e and (a,e) not in known:discovered.add((a,e))
+    for item in CATALOG:
+        a,e,model=item['miner'],item['endpoint'],item['model']
+        if a==wallet:continue
+        # A recognized live official response overrides yesterday's route list.
+        # If the official schema or network is unavailable, only the four prior
+        # reviewed routes remain candidates, with conservative current floors.
+        if supply is not None and (a,model) not in supply:continue
+        if supply is None and not item['legacy']:continue
+        operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
+        track=[r for r in directory['tracking'] if addr(r)==a]
+        if any(r.get('ready') is False or r.get('online') is False or r.get('available') is False for r in operator):continue
+        models={str(r['model']).lower() for r in operator if isinstance(r.get('model'),str)}
+        if models and model not in models:continue
+        observed=[minimum(r) for r in operator]
+        observed=[x for x in observed if x is not None]
+        if not item['legacy'] and not observed:continue
+        floor=max([amount(item['floor_flop']),*observed])
+        if floor>liquidity.CAP:continue
+        rates=[metric(r,('success_rate_24h','successRate24h','success_rate','successRate')) for r in track]
+        rates=[x for x in rates if x is not None and x<=1]
+        if rates and min(rates)<0.7:continue
+        loads=[metric(r,('waiting','pendingAck')) for r in operator]
+        loads=[x for x in loads if x is not None]
+        busy=[metric(r,('in_progress','inProgress')) for r in operator]
+        busy=[x for x in busy if x is not None]
+        # No unknown score is promoted to a proven success. Local history is
+        # applied by the execution layer after this advisory order.
+        output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
+                           live_minimum=bool(observed),quote_verified=supply is not None,
+                           success_rate=min(rates) if rates else None,
+                           waiting=max(loads) if loads else None,
+                           in_progress=max(busy) if busy else None))
+    output.sort(key=lambda r:(r['waiting'] is None,r['waiting'] or 0,
+                 r['success_rate'] is None,-(r['success_rate'] or 0),
+                 r['in_progress'] is None,r['in_progress'] or 0,r['minimum_raw']))
+    return output,{'gateway':'VERIFIED_SCHEMA' if supply is not None else 'UNVERIFIED_SCHEMA_OR_UNAVAILABLE',
+                   'source_rows':{k:len(v) for k,v in directory.items()},
+                   'reviewed_pairs':len(CATALOG),'unreviewed_pairs_observed':len(discovered),'eligible':len(output)}
+
+if __name__=='__main__':
+    routes,report=discover()
+    print(json.dumps({'report':report,'routes':routes},ensure_ascii=False,indent=2))

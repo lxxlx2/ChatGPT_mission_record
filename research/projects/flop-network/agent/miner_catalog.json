@@ -1,0 +1,106 @@
+[
+  {
+    "miner": "5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4",
+    "endpoint": "https://edge-16.f.tensormesh.app",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.5",
+    "operator": "tensor",
+    "legacy": true
+  },
+  {
+    "miner": "5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp",
+    "endpoint": "https://m7.138-201-203-184.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.5",
+    "operator": "live",
+    "legacy": true
+  },
+  {
+    "miner": "5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU",
+    "endpoint": "https://miner08.95-216-35-23.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "0.95",
+    "operator": "mint",
+    "legacy": true
+  },
+  {
+    "miner": "5CLZPDADxCbkvpVnYRb4yCQ5KX7VbzCeqnGZyHwruzB4YTjF",
+    "endpoint": "https://miner02.95-216-35-23.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "0.95",
+    "operator": "mint",
+    "legacy": true
+  },
+  {
+    "miner": "5GdiJAZLRpB4Ps3N8XsXCALwLgyrsSb5beV9xuZQsKevZmA3",
+    "endpoint": "https://m2.138-201-203-184.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.5",
+    "operator": "live",
+    "legacy": false
+  },
+  {
+    "miner": "5Gk2Heb3QTmdxqW6PHNkJWnhTDmYnfJiiD6rJjzh2BhvTf4M",
+    "endpoint": "https://m17.138-201-203-184.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.5",
+    "operator": "live",
+    "legacy": false
+  },
+  {
+    "miner": "5CvjEzfrEojaRWrAUrkzBBjTz9wqtZBxvtke8FxrYmBkDbc5",
+    "endpoint": "https://miner09.95-216-35-23.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "0.95",
+    "operator": "mint",
+    "legacy": false
+  },
+  {
+    "miner": "5CSBkmuPXpYj1rvr2mLaqogwsgSgBmP6NFyBSXbQ3TYta6nq",
+    "endpoint": "https://miner04.95-216-35-23.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "0.95",
+    "operator": "mint",
+    "legacy": false
+  },
+  {
+    "miner": "5FZCHE8UQRpo9Ac79ZZNv7PNXRoyiKoxbjCLbRgdZVNWqDfC",
+    "endpoint": "https://miner01.95-216-35-23.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "0.95",
+    "operator": "mint",
+    "legacy": false
+  },
+  {
+    "miner": "5CJYbp8DC2MBFX1FWNR9x3GnJGDeQ1Jx9Ej4jgT2dj9pCeZp",
+    "endpoint": "https://miner07.95-216-35-23.sslip.io",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "0.95",
+    "operator": "mint",
+    "legacy": false
+  },
+  {
+    "miner": "5HZ8JKhqhSWy4NPdvvsuKt46CwxXDR3c4FW55HUqnpgFxvBx",
+    "endpoint": "https://m04.flopmesh.com",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.0",
+    "operator": "mesh",
+    "legacy": false
+  },
+  {
+    "miner": "5H1HqHo3kgK4P8DARfycnnqXbXX1nrW4goLvx1hkRScwGFcR",
+    "endpoint": "https://m06.flopmesh.com",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.0",
+    "operator": "mesh",
+    "legacy": false
+  },
+  {
+    "miner": "5G3qHo2PmyT479SXxFuZa9tFnrBXa6qaorS3mjF5r1SoCGnR",
+    "endpoint": "https://m07.flopmesh.com",
+    "model": "qwen/qwen3-8b",
+    "floor_flop": "3.0",
+    "operator": "mesh",
+    "legacy": false
+  }
+]

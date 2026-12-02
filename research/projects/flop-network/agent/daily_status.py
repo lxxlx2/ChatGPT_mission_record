@@ -94,6 +94,11 @@ def render(kv,mail,rows,errors,live):
     elif gate=="AGGREGATE_READY":gate="整体门禁通过"
     print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；"+retry_text+"；"+gate if claim!="CHAIN_FINALIZED" else ""))
     print("领取健康："+kv.get("faucet_health","未核实")+"；累计请求："+kv.get("faucet_claim_attempt_count","未核实"))
+    if kv.get("miner_discovery_report"):
+        try:
+            r=json.loads(kv["miner_discovery_report"])
+            print("矿工发现："+str(r.get("gateway","未核实"))+"；候选 "+str(r.get("eligible","未核实"))+" / "+str(r.get("reviewed_pairs","未核实"))+"；最近扫描 "+local_time(kv.get("miner_discovery_at")))
+        except (ValueError,TypeError,AttributeError):pass
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))

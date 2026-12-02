@@ -104,13 +104,25 @@ async function main(){
    const e=await s.at.query.computeChannel.channels(cid);
    if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   }
-  const reviewed=new Map([
-   ['https://m7.138-201-203-184.sslip.io','5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp'],
-   ['https://edge-16.f.tensormesh.app','5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4'],
-   ['https://miner08.95-216-35-23.sslip.io','5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU'],
-   ['https://miner02.95-216-35-23.sslip.io','5CLZPDADxCbkvpVnYRb4yCQ5KX7VbzCeqnGZyHwruzB4YTjF']
-  ]);
-  if(reviewed.get(j.endpoint)!==j.miner||j.model!=='qwen/qwen3-8b'||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
+  // Same reviewed endpoint/account catalog used by Python discovery. Remote
+  // directory data alone cannot authorize any new signed destination.
+  const reviewed=JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8'));
+  const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&x.model===j.model);
+  if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
+  const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
+   BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
+  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
+  const dns=require('node:dns').promises;
+  const host=new URL(j.endpoint).hostname;
+  const ips=await dns.lookup(host,{all:true});
+  // The catalog only uses operator-published IPv4 endpoints. Refuse local,
+  // reserved and IPv6 addresses rather than trusting any directory redirect.
+  if(!ips.length||ips.some(({address:a,family})=>{
+   if(family!==4)return true;
+   const [x,y,z]=a.split('.').map(Number);
+   return x===0||x===10||x===127||x>=224||x===169&&y===254||x===172&&y>=16&&y<=31||
+    x===192&&(y===168||y===0||y===2)||x===100&&y>=64&&y<=127||x===198&&(y===18||y===19||y===51&&z===100)||x===203&&y===0&&z===113;
+  }))throw Error('ENDPOINT_NONPUBLIC_DNS');
   const proof=await fetch(j.endpoint+'/session/info-proof',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:crypto.randomBytes(32).toString('hex'),version:2}),signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('PROOF_HTTP');return r.json()});
   if(proof.ready!==true||('0x'+String(proof.genesis_hash).replace(/^0x/,'')).toLowerCase()!==GENESIS||('0x'+String(proof.account_id).replace(/^0x/,'')).toLowerCase()!==acct(j.miner).toLowerCase()||proof.model_identity?.requested_slug!==j.model||!HEX.test('0x'+String(proof.model_identity?.model_hash).replace(/^0x/,'')))throw Error('PROOF_IDENTITY_OR_MODEL');
   // SDK performs its own calibration, finalized channel and receipt verification.
