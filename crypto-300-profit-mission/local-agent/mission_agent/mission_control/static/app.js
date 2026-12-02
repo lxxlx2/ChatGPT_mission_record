@@ -1298,6 +1298,7 @@ const clusterMetricLabel = {
 const clusterRoleLabel = {
   ORDINARY:'普通地址',
   UNRESOLVED:'未确认',
+  SELF_OWNED_TOKEN_ACCOUNT:'自持代币账户',
   TOKEN_ACCOUNT_OWNER_UNRESOLVED:'Token Program 地址，角色未确认',
   PROGRAM_OWNED_UNRESOLVED:'程序控制地址，角色未确认',
   PROTOCOL_VAULT:'协议/DEX Vault',
@@ -2501,7 +2502,7 @@ function sortHolderBalances(balances) {
 }
 
 const ordinaryHolderRoles=new Set(['ORDINARY','EOA','DEV','CREATOR','TREASURY']);
-const specialHolderRoles=new Set(['LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN',
+const specialHolderRoles=new Set(['LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN','SELF_OWNED_TOKEN_ACCOUNT',
   'CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER']);
 
 function clusterOrdinaryTopHolders(report,ranked,mayhem,supply) {
@@ -2581,7 +2582,7 @@ function clusterTopHolders(report) {
   const isPool=row=>poolRoles.has(row?.role) || knownPools.has(row?.owner);
   const balances=new Map();
   for (const holder of sample) {
-    if (!seriesAddress(holder?.owner) || mayhem.has(holder.owner) || isPool(holder)) continue;
+    if (!seriesAddress(holder?.owner) || mayhem.has(holder.owner) || isPool(holder) || holder.role==='SELF_OWNED_TOKEN_ACCOUNT') continue;
     const raw=quantityOnly ? tokenU64(holder.raw) : holderRaw(holder.raw);
     if (raw===null) return null;
     if (raw>0n) {

@@ -746,3 +746,33 @@ def test_overview_resolves_binary_holder_fallback_in_original_batch(program, sta
         assert rows[token_account] == (owner, "500")
         assert "TOP_ACCOUNT_CONTEXT_CONFLICT" not in report["coverage"]["gaps"]
     assert review.rpc.methods == ["getTokenSupply", "getTokenLargestAccounts", "getMultipleAccounts", "getMultipleAccounts"]
+
+
+@pytest.mark.parametrize("binds_sample","valid wrong_vault stale_slot".split())
+def test_overview_uses_existing_accounts_to_distinguish_pool_from_wallet(monkeypatch,binds_sample):
+    from mission_agent.meme import pool_programs
+
+    view=snapshot_analyzer()
+    view.query_scope="overview"
+    view.registry={}
+    pool_vault,other_vault=view._fixture_token_accounts
+    pool_owner=key(702)
+    call=view.rpc.call
+
+    def with_pool_metadata(method,params,ttl=0):
+        response=call(method,params,ttl)
+        if method=="getMultipleAccounts" and pool_owner in params[0]:
+            response["value"][0]={"owner":pool_programs.PUMP}
+            if binds_sample=="stale_slot": response["context"]["slot"]-=1
+        return response
+
+    view.rpc.call=with_pool_metadata
+    monkeypatch.setattr(pool_programs,"decode_pool",lambda value,address:{
+        "authority":address,"base_mint":view.mint,"quote_mint":key(80),
+        "base_vault":other_vault if binds_sample=="wrong_vault" else pool_vault,
+    })
+    report=view.analyze()
+    roles={row["owner"]:row["role"] for row in report["holders"]}
+    assert (roles[pool_owner]=="AMM_POOL")== (binds_sample=="valid")
+    assert roles[key(703)]=="ORDINARY"
+    assert view.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getMultipleAccounts"]

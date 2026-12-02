@@ -19,7 +19,7 @@ INDEXED_HOLDER_SOURCE='ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'
 BINARY_SLICE={'offset':0,'length':166}
 ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 ORDINARY_ROLES={'ORDINARY','EOA','DEV','CREATOR','TREASURY'}
-DEFAULT_SPECIAL={'LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN','CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER'}
+DEFAULT_SPECIAL={'LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BURN','SELF_OWNED_TOKEN_ACCOUNT','CEX','BRIDGE','ROUTER','PUBLIC_INFRA','PUBLIC_PROGRAM','MARKET_MAKER'}
 
 class HolderRankSourceError(ValueError):
     pass
@@ -158,21 +158,29 @@ def _slot(value):return type(value) is int and value>0
 
 
 
-def discover_owner_pool_hint(mint,owner,account,metadata_slot,enumeration_slot,enumeration_hash,metadata_hash,account_owners):
-    """Reuse observed owner metadata; a hint alone never excludes a balance."""
+def observed_self_authority_pool(mint,owner,account,account_owners):
+    """Match a decoded pool's own authority and observed target vault."""
     from .pool_programs import decode_pool,SUPPORTED_PROGRAMS
     if not isinstance(account,dict) or not isinstance(account.get('owner'),str) or account.get('owner') not in SUPPORTED_PROGRAMS:return None
-    if not valid_pubkey(mint) or not valid_pubkey(owner) or not _slot(metadata_slot) or not _slot(enumeration_slot) or metadata_slot<enumeration_slot:return None
+    if not valid_pubkey(mint) or not valid_pubkey(owner):return None
     try:d=decode_pool(account,owner)
     except (ValueError,TypeError,KeyError,OverflowError):return None
-    # Pool-authority protocols can be discovered through token owners. Shared
-    # Raydium global authorities cannot be inverted into a list of pool states.
+    # Shared protocol authorities cannot be inverted into pool states.
     if d['authority']!=owner or mint not in {d['base_mint'],d['quote_mint']}:return None
     side='base' if d['base_mint']==mint else 'quote';other='quote' if side=='base' else 'base'
     target_vault=d[side+'_vault']
     if account_owners.get(target_vault)!=owner:return None
+    return d,target_vault,d[other+'_mint']
+
+
+def discover_owner_pool_hint(mint,owner,account,metadata_slot,enumeration_slot,enumeration_hash,metadata_hash,account_owners):
+    """Reuse observed owner metadata; a hint alone never excludes a balance."""
+    if not _slot(metadata_slot) or not _slot(enumeration_slot) or metadata_slot<enumeration_slot:return None
+    binding=observed_self_authority_pool(mint,owner,account,account_owners)
+    if binding is None:return None
+    d,target_vault,quote_mint=binding
     return {'source':'SOLANA_FINALIZED_OWNER_ACCOUNT_LAYOUT','hint_status':'STRUCTURAL_POOL_HINT_NOT_ROLE_PROOF',
-            'pair_address':owner,'base_address':mint,'quote_address':d[other+'_mint'],
+            'pair_address':owner,'base_address':mint,'quote_address':quote_mint,
             'target_vault':target_vault,'authority':owner,'pool_program':d['program'],
             'reference_blob':d['reference_blob'],'owner_metadata_slot':metadata_slot,'enumeration_slot':enumeration_slot,
             'enumeration_response_sha256':enumeration_hash,'owner_metadata_response_sha256':metadata_hash}

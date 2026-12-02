@@ -631,3 +631,30 @@ def test_holder_index_transport_requires_alchemy_and_exact_read_only_shape():
         with pytest.raises(ValueError, match="INDEXED_HOLDER_QUERY_INVALID"):
             rpc.call(ranks.INDEXED_HOLDER_METHOD, params)
         assert not rpc.calls
+
+
+def test_self_owned_off_curve_token_account_has_proved_special_role():
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    from mission_agent.meme.special_roles import apply_sufficient_top10
+
+    address = "9nyDhmzfepABe7gj4YRBVJbYAX9nShCe77DfUDMiRMMd"
+    mint = MINT
+    view = WalletClusterAnalyzer(mint, rpc=None)
+    info = {"mint": mint, "owner": address, "state": "initialized"}
+    parsed = {"owner": P22, "executable": False, "data": {"parsed": {"type":"account", "info":info}}}
+    role, source = view._role(address, {"value": parsed})
+    assert role == "SELF_OWNED_TOKEN_ACCOUNT"
+    assert source == "RPC_OFF_CURVE_TOKEN_ACCOUNT_OWNS_ITSELF"
+
+    report = {"status":"COMPLETE_SNAPSHOT","supply_raw":"1000","owners":[
+        {"owner":address,"raw":"600","role":role}, {"owner":key(1),"raw":"400","role":"ORDINARY"},
+    ]}
+    apply_sufficient_top10(report)
+    assert report["metrics"]["GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"] == "40.0000"
+    for change in [{"owner":key(1)}, {"mint":key(5)}]:
+        info.update(change)
+        assert view._role(address, {"value":parsed})[0] == "TOKEN_ACCOUNT_OWNER_UNRESOLVED"
+        info.update(owner=address,mint=mint)
+    on_curve = "6hSjCsmRARbo6nszzGUN8L8j86JWprnqQXKSBfQeNDc4"
+    info["owner"] = on_curve
+    assert view._role(on_curve, {"value":parsed})[0] == "TOKEN_ACCOUNT_OWNER_UNRESOLVED"

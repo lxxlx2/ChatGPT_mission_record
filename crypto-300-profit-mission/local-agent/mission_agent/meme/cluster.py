@@ -36,7 +36,7 @@ from .historical_accounts import (
     canonical_token_account, bind_seeded_ata_transaction,
 )
 from .holder_ranks import (collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
-                           valid_paged_enumeration_query, valid_indexed_holder_query, INDEXED_HOLDER_METHOD, HolderRankSourceError, MAX_RESPONSE_BYTES,
+                           valid_paged_enumeration_query, observed_self_authority_pool, on_ed25519_curve, valid_indexed_holder_query, INDEXED_HOLDER_METHOD, HolderRankSourceError, MAX_RESPONSE_BYTES,
                            TOKEN_2022_PROGRAM)
 
 DEFAULT_RPC = "https://api.mainnet.solana.com"
@@ -65,7 +65,7 @@ SENSITIVE_EXTENSION_WORDS = (
 )
 SPECIAL_ROLES = {
     "LP", "AMM_POOL", "PROTOCOL_VAULT", "ESCROW", "VESTING", "LOCK",
-    "BURN", "CEX", "BRIDGE", "ROUTER", "PUBLIC_INFRA", "PUBLIC_PROGRAM", "MARKET_MAKER", MAYHEM_VAULT_ROLE,
+    "BURN", "SELF_OWNED_TOKEN_ACCOUNT", "CEX", "BRIDGE", "ROUTER", "PUBLIC_INFRA", "PUBLIC_PROGRAM", "MARKET_MAKER", MAYHEM_VAULT_ROLE,
 }
 DEV_ROLES = {"DEV", "CREATOR", "TREASURY"}
 
@@ -1183,7 +1183,6 @@ class WalletClusterAnalyzer:
         value=(account_info or {}).get("value") if isinstance(account_info,dict) else None
         if not value:
             if isinstance(account_info,dict) and "value" in account_info and account_info["value"] is None and not account_info.get("unavailable"):
-                from .holder_ranks import on_ed25519_curve
                 curve=on_ed25519_curve(address)
                 if curve is True:return "ORDINARY","RPC_NO_ACCOUNT_ON_CURVE_KEYPAIR"
                 if curve is False:return "UNRESOLVED","RPC_NO_ACCOUNT_OFF_CURVE_PDA"
@@ -1192,7 +1191,15 @@ class WalletClusterAnalyzer:
         if value.get("executable"):return "PUBLIC_PROGRAM","RPC_EXECUTABLE_ACCOUNT"
         if program==SYSTEM_PROGRAM:return "ORDINARY","RPC_SYSTEM_OWNED"
         if program in DEX_PROGRAMS:return "PROGRAM_OWNED_UNRESOLVED","RPC_DEX_PROGRAM_OWNER_NOT_VAULT_PROOF:"+str(program)
-        if program in TOKEN_PROGRAMS:return "TOKEN_ACCOUNT_OWNER_UNRESOLVED","RPC_TOKEN_PROGRAM_OWNED"
+        if program in TOKEN_PROGRAMS:
+            data=value.get("data")
+            parsed=data.get("parsed") if isinstance(data,dict) else None
+            info=parsed.get("info") if isinstance(parsed,dict) else None
+            if (value.get("executable") is False and isinstance(info,dict) and parsed.get("type")=="account"
+                    and info.get("owner")==address and info.get("mint")==self.mint
+                    and info.get("state") in ("initialized","frozen") and on_ed25519_curve(address) is False):
+                return "SELF_OWNED_TOKEN_ACCOUNT","RPC_OFF_CURVE_TOKEN_ACCOUNT_OWNS_ITSELF"
+            return "TOKEN_ACCOUNT_OWNER_UNRESOLVED","RPC_TOKEN_PROGRAM_OWNED"
         return "PROGRAM_OWNED_UNRESOLVED","RPC_PROGRAM_OWNER:"+str(program)
 
     def token_profile(self):
@@ -1520,9 +1527,17 @@ class WalletClusterAnalyzer:
         if isinstance(owner_infos,list) and len(owner_infos)==len(unique_owners):
             owner_map={owner:info for owner,info in zip(unique_owners,owner_infos)
                        if info is None or isinstance(info,dict)}
+        pool_owners=set()
+        owner_slot=(self._snapshot_slots.get("account_batches") or [None])[-1]
+        if type(account_slot) is int and type(owner_slot) is int and 0<account_slot<=owner_slot:
+            account_owners={row["address"]:owner for row,owner,_ in temp}
+            pool_owners={owner for owner,info in owner_map.items()
+                         if observed_self_authority_pool(self.mint,owner,info,account_owners) is not None}
         result=[]
         for row,owner,raw in temp:
             role,source=self._role(owner,{"value":owner_map[owner]} if owner in owner_map else None)
+            if owner in pool_owners:
+                role,source="AMM_POOL","RPC_POOL_LAYOUT_AND_TARGET_VAULT_AUTHORITY"
             program=(owner_map.get(owner) or {}).get("owner") if isinstance(owner_map.get(owner),dict) else None
             result.append(Holder(row["address"],owner,raw,decimals,role,source,program))
         return supply,decimals,result
