@@ -2,6 +2,7 @@
 UNIT=10**18
 FEE=UNIT//4
 CAP=35*UNIT//10
+LIVE_CAP=5*UNIT
 GRANT_CAP=95*UNIT//10
 
 
@@ -22,15 +23,16 @@ def reserve(verified_grants, refill_at_risk):
     return UNIT//2
 
 
-def plan(free_raw, spent_raw, verified_grants, refill_at_risk, minimum):
+def plan(free_raw, spent_raw, verified_grants, refill_at_risk, minimum, *, limit=CAP):
     """All quantities are exact base units. Keep reserve plus fee buffer."""
     if any(type(x) is not int or x<0 for x in (free_raw,spent_raw,verified_grants,minimum)) or minimum<=0:
         raise ValueError('INVALID_BUDGET_INPUT')
     floor=reserve(verified_grants,refill_at_risk)
     available=min(free_raw-floor-FEE,GRANT_CAP-spent_raw)
-    if available<minimum or minimum>CAP:return 0
+    if limit not in (CAP,LIVE_CAP):raise ValueError('INVALID_SESSION_LIMIT')
+    if available<minimum or minimum>limit:return 0
     # Bound each independent research session; never spend the reserve.
-    return min(available,CAP)
+    return min(available,limit)
 
 
 def claim_priority(grant,ready,eligible,now):

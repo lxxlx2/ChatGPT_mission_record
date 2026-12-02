@@ -195,7 +195,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         candidates.sort(key=lambda r:(r.get('waiting') is None,r.get('waiting') or 0))
     route=None
     for candidate in candidates:
-        budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'])
+        limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP
+        budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'],limit=limit)
         if budget:
             route={**candidate,'minimum_raw':str(candidate['minimum_raw']),'budget_raw':str(budget)}
             break

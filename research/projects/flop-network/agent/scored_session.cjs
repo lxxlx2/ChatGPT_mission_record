@@ -96,7 +96,7 @@ async function main(){
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const minimumRemaining=raw(j.minimum_remaining_raw);
-  if(minimumRemaining<750000000000000000n||raw(j.budget_raw)<=0n||raw(j.budget_raw)>3500000000000000000n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
+  if(minimumRemaining<750000000000000000n||raw(j.budget_raw)<=0n||raw(j.budget_raw)>5000000000000000000n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
   if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   for(const cid of j.previous_channels){
@@ -107,11 +107,15 @@ async function main(){
   // Same reviewed endpoint/account catalog used by Python discovery. Remote
   // directory data alone cannot authorize any new signed destination.
   const reviewed=JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8'));
-  const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&x.model===j.model);
+  const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&(x.models||[x.model]).includes(j.model));
   if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
   const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
    BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
   if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
+  if(raw(j.budget_raw)>3500000000000000000n&&(
+    j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||
+    raw(j.minimum_raw)<=3500000000000000000n||typeof j.success_rate!=='number'||j.success_rate<0.7||
+    typeof j.settled1h!=='number'||j.settled1h<=0||j.waiting!==0))throw Error('HIGH_BUDGET_NOT_VERIFIED');
   const dns=require('node:dns').promises;
   const host=new URL(j.endpoint).hostname;
   const ips=await dns.lookup(host,{all:true});

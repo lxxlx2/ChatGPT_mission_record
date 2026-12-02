@@ -35,11 +35,32 @@ class MinerRoutesTests(unittest.TestCase):
         routes,report=discover(fetch=fetch,now=1000)
         self.assertEqual(len(routes),1)
         self.assertEqual(report['active_gateway_pairs'],1)
-        self.assertEqual(len(report['excluded']),12)
+        self.assertEqual(len(report['excluded']),len(CATALOG)-1)
         row['gasPaused']=True
         routes,report=discover(fetch=fetch,now=1000)
         self.assertEqual(routes,[])
         self.assertEqual(next(x['reason'] for x in report['excluded'] if x['miner']==a['miner']),'OPERATOR_NOT_READY')
+    def test_expanded_catalog_and_current_model_with_large_escrow(self):
+        self.assertEqual(len(CATALOG),94)
+        self.assertEqual(len({x['endpoint'] for x in CATALOG}),94)
+        a=next(x for x in CATALOG if x['endpoint']=='https://m03.flopmesh.com')
+        model='qwen/qwen3-8b'
+        doc={'data':[{'id':model,'x-flop':{'price_sources':[{'miner_address':a['miner'],'expires_at':87400,'effective_at':900}]}}]}
+        row={'miner':a['miner'],'endpoint':a['endpoint'],'model':model,'minEscrowFlop':'4.5','waiting':0,'ready':True,'capacity_free_slots':2}
+        track={'address':a['miner'],'successRate24h':0.8,'settled1h':2,'waiting':0}
+        def fetch(url):
+            return doc if url==GATEWAY else [row] if url==FEEDS['mesh'] else [track] if url==FEEDS['tracking'] else []
+        routes,report=discover(fetch=fetch,now=1000)
+        self.assertEqual(len(routes),1)
+        self.assertEqual(routes[0]['model'],model)
+        self.assertEqual(routes[0]['minimum_raw'],45*UNIT//10)
+        self.assertTrue(routes[0]['high_budget_verified'])
+        for key,value in [('settled1h',0),('successRate24h',0.69),('waiting',1)]:
+            old=track[key];track[key]=value
+            self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+            track[key]=old
+        row['minEscrowFlop']='5.1'
+        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
     def test_fallback_and_updated_tensor_floor(self):
         routes,report=discover(fetch=lambda _: {},now=1000)
         self.assertEqual(len(routes),4)

@@ -28,6 +28,14 @@ class LiquidityTests(unittest.TestCase):
             free-=b+UNIT//100;spent+=b
         self.assertGreater(spent,9*UNIT)
         self.assertGreaterEqual(free,UNIT//2)
+    def test_conditional_larger_session_preserves_reserve_and_grant_cap(self):
+        from liquidity import LIVE_CAP
+        minimum=45*UNIT//10
+        self.assertEqual(plan(14*UNIT,0,1,True,minimum),0)
+        self.assertEqual(plan(14*UNIT,0,1,True,minimum,limit=LIVE_CAP),5*UNIT)
+        self.assertEqual(plan(8*UNIT,0,1,True,minimum,limit=LIVE_CAP),0)
+        self.assertEqual(plan(14*UNIT,5*UNIT,1,True,minimum,limit=LIVE_CAP),minimum)
+        with self.assertRaises(ValueError):plan(14*UNIT,0,1,True,minimum,limit=10*UNIT)
     def test_amount_and_grant_cap(self):
         self.assertEqual(plan(100*UNIT,GRANT_CAP,4,False,UNIT),0)
         self.assertEqual(plan(100*UNIT,0,4,False,UNIT),35*UNIT//10)

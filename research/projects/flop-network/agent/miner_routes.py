@@ -143,7 +143,6 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         def reject(reason):
             excluded.append({'miner':a,'endpoint':e,'model':model,'reason':reason})
         if a==wallet:reject('SELF');continue
-        if supply is not None and (a,model) not in supply:reject('NO_ACTIVE_GATEWAY_QUOTE');continue
         if supply is None and not item['legacy']:reject('GATEWAY_UNVERIFIED');continue
         operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
         # FlopMesh's directory contains multiple operators; exact reviewed
@@ -152,26 +151,45 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         if item['operator']!='mesh':
             operator+= [r for r in directory['mesh'] if addr(r)==a and endpoint(r)==e]
         track=[r for r in directory['tracking'] if addr(r)==a]
-        if any(r.get('ready') is False or r.get('online') is False or r.get('available') is False or r.get('gasPaused') is True or r.get('capacity_fits') is False for r in operator):
+        if any(r.get('ready') is False or r.get('online') is False or r.get('available') is False or r.get('gasPaused') is True or r.get('feePaused') is True or r.get('workerReady') is False or r.get('capacity_fits') is False for r in operator):
             reject('OPERATOR_NOT_READY');continue
         models={str(r['model']).lower() for r in operator if isinstance(r.get('model'),str)}
-        if models and models!={model}:reject('MODEL_MISMATCH');continue
+        if len(models)==1 and supply is not None:
+            current=next(iter(models))
+            if current not in item.get('models',[model]):reject('MODEL_MISMATCH');continue
+            model=current
+        elif models and models!={model}:reject('MODEL_MISMATCH');continue
+        if supply is not None and (a,model) not in supply:reject('NO_ACTIVE_GATEWAY_QUOTE');continue
+        if not item['legacy'] and not models:reject('MODEL_UNVERIFIED');continue
         observed=[minimum(r) for r in operator]
         observed=[x for x in observed if x is not None]
         if not item['legacy'] and not observed:reject('MINIMUM_UNVERIFIED');continue
         floor=max([amount(item['floor_flop']),*observed])
-        if floor>liquidity.CAP:reject('MINIMUM_EXCEEDS_CAP');continue
+        if floor>liquidity.LIVE_CAP:reject('MINIMUM_EXCEEDS_CAP');continue
         rates=[metric(r,('success_rate_24h','successRate24h','success_rate','successRate')) for r in track]
         rates=[x for x in rates if x is not None and x<=1]
         if rates and min(rates)<0.7:reject('LOW_REPORTED_SUCCESS');continue
-        loads=[metric(r,('waiting','pendingAck')) for r in operator]
+        loads=[metric(r,('waiting','pendingAck')) for r in operator+track]
         loads=[x for x in loads if x is not None]
+        recent=[metric(r,('settled1h',)) for r in track]
+        recent=[x for x in recent if x is not None]
+        free_slots=[metric(r,('freeSlots','free_slots','capacity_free_slots')) for r in operator]
+        free_slots=[x for x in free_slots if x is not None]
+        if free_slots and min(free_slots)<=0:reject('OPERATOR_NOT_READY');continue
+        high_budget_verified=(floor>liquidity.CAP and supply is not None and bool(observed)
+                              and bool(rates) and min(rates)>=0.7
+                              and bool(recent) and min(recent)>0
+                              and bool(loads) and max(loads)==0
+                              and any(r.get('ready') is True for r in operator))
+        if floor>liquidity.CAP and not high_budget_verified:reject('HIGH_BUDGET_QUALITY_UNVERIFIED');continue
         busy=[metric(r,('in_progress','inProgress')) for r in operator]
         busy=[x for x in busy if x is not None]
         # No unknown score is promoted to a proven success. Local history is
         # applied by the execution layer after this advisory order.
         output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
                            live_minimum=bool(observed),quote_verified=supply is not None,
+                           high_budget_verified=high_budget_verified,
+                           settled1h=min(recent) if recent else None,
                            success_rate=min(rates) if rates else None,
                            waiting=max(loads) if loads else None,
                            in_progress=max(busy) if busy else None))
