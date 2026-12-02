@@ -77,6 +77,14 @@ class BusinessHealth(unittest.TestCase):
         self.observe(2500,None);self.assertEqual(self.count(),1)
         cycle.put(self.c,'faucet_claim_retry_at','3000')
         self.observe(2600,None);self.assertEqual(cycle.get(self.c,'faucet_health'),'REFILL_PENDING')
+    def test_previous_voucher_does_not_mask_funded_idle(self):
+        self.j['state']='VOUCHER_VERIFIED';self.save()
+        for k,v in {'scored_status':'SCORED_VOUCHER_VERIFIED','wallet_free_flop':'9',
+                    'scored_reserve_raw':'3500000000000000000',
+                    'scored_grant_spent_raw':'1000000000000000000'}.items():cycle.put(self.c,k,v)
+        self.observe(1000,None);self.assertEqual(self.count(),0)
+        self.assertEqual(self.observe(4600,None),'SCORING_IDLE')
+        self.assertEqual(self.count(),1)
     def test_superseded_read_is_silent(self):
         def call(*a):
             self.j['state']='REFUNDED';self.save()

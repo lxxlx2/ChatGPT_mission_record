@@ -80,6 +80,32 @@ class Integration(unittest.TestCase):
         fetch=lambda url:json.dumps(fixture[url.rsplit('/',1)[-1]])
         for bad in (None,{**grant,'retry_at':1001},{**grant,'nonce':'bad'},{**grant,'tx_hash':H},{**grant,'status':'CHAIN_FINALIZED'},{**grant,'address':M}):
             self.assertFalse(faucet.pending_agent_retry_ready(fetch,bad,W,1000))
+    def test_allocated_refill_requires_prior_verified_spend_under_degraded_health(self):
+        import hashlib
+        cycle.put(self.c,'faucet_ready','false')
+        cycle.put(self.c,'cycle_number','1')
+        self.c.execute("DELETE FROM kv WHERE key=?",(self.pending,));self.c.commit()
+        fixture=self.degraded_fixture()
+        fetch=lambda url:json.dumps(fixture[url.rsplit('/',1)[-1]]) if url!=cycle.GUIDE else ''
+        with patch.object(scored,'run_scored',return_value=None),patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(self.c,fetch,clock=lambda:1000),'WAITING_GRANT_FINALITY_OR_FAUCET')
+            req.assert_not_called()
+        grant=json.loads(cycle.get(self.c,self.key));grant['timestamp_ms']=1000
+        cycle.put(self.c,self.key,json.dumps(grant))
+        aid='cycle-'+hashlib.sha256(self.key.encode()).hexdigest()[:24]
+        evidence={'finalized':True,'genesis':G,'wallet':W,'grant_key':self.key,
+                  'block_number':11,'tx_hash':H,'spent_raw':'1'}
+        self.c.execute("INSERT INTO session_attempts (attempt_id,phase,started_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified) VALUES (?,?,?,?,?,?,?,?,1)",
+                       (aid,'DIRECT_CHAIN_VERIFIED','x',W,G,M,'1',json.dumps({'chain_evidence':evidence})))
+        self.c.commit()
+        # Keep the actual fresh-evidence checks in the prior test; here isolate
+        # allocation proof and verify that the 24h rule is not bypassed.
+        with patch.object(faucet,'degraded_agent_lane_ready',return_value=True),patch.object(scored,'run_scored',return_value=None),patch.object(faucet,'request_initial',return_value={'status':'SAME_NONCE_RECONCILIATION_PENDING'}) as req:
+            self.assertEqual(cycle.run_tick(self.c,fetch,clock=lambda:86400),'WAITING_GRANT_FINALITY_OR_FAUCET')
+            req.assert_not_called()
+            self.assertEqual(cycle.run_tick(self.c,fetch,clock=lambda:86401),'WAITING_GRANT_FINALITY')
+            req.assert_called_once()
+        self.assertEqual(cycle.get(self.c,'faucet_claim_gate'),'VERIFIED_REFILL_LANE_READY')
     def test_active_reconciles_before_due_claim(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()

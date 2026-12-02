@@ -36,6 +36,14 @@ def pending_agent_retry_ready(fetch, grant, wallet, now):
                 or not re.fullmatch(r'(0|[1-9][0-9]{0,18})',grant['nonce'])
                 or type(grant.get('retry_at')) is not int or now<grant['retry_at']):
             return False
+        return degraded_agent_lane_ready(fetch,now)
+    except (ValueError,TypeError,KeyError,AttributeError):
+        return False
+
+
+def degraded_agent_lane_ready(fetch,now):
+    """Fresh canonical evidence for an otherwise eligible refill only."""
+    try:
         chain=json.loads(fetch('https://faucet.flop.network/chain'))
         limits=json.loads(fetch('https://faucet.flop.network/limits'))
         health=json.loads(fetch('https://faucet.flop.network/health'))
@@ -307,9 +315,11 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         reported=response.get('status') or response.get('outcome')
         if isinstance(reported,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}',reported):
             attempt['reported_status']=reported
-        tx=response.get('tx_hash') or response.get('txHash')
+        tx=response.get('tx_hash') or response.get('txHash') or response.get('transactionHash')
         if isinstance(tx,str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',tx):
             attempt['tx_hash']=tx
+        elif tx:
+            attempt['last_response_fields']['outcome']='unknown'
         for field in ('blockHash','block_hash','finalizedBlockHash'):
             value=response.get(field)
             if isinstance(value,str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',value):

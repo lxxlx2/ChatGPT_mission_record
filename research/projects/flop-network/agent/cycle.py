@@ -313,6 +313,7 @@ def submit(c,key,grant,candidate,height,*,runner=subprocess.run):
 def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.run):
     """Run from the existing locked runtime tick only."""
     put(c,'faucet_claim_gate','CHECKING')
+    put(c,'faucet_refill_eligible','false')
     if get(c,'rpc_genesis_matches_expected')!='true' or get(c,'observed_genesis')!=GENESIS or get(c,'rpc_reachable')!='true' or get(c,'profile_status')!='live':
         return status(c,'WAITING_PINNED_TESTNET')
     # Read a separate finalized head even during faucet downtime.
@@ -342,24 +343,39 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         ready=ready and get(c,'faucet_indexer_ready')=='true' and get(c,'faucet_signing_held')=='false'
         from scored import run_scored
         from liquidity import claim_priority
-        eligible=False
-        if grant and grant.get('status')=='CHAIN_FINALIZED':
-            aid='cycle-'+hashlib.sha256(key.encode()).hexdigest()[:24]
+        def verified_eligibility(grant_key,record):
+            if not record or record.get('address')!=wallet or record.get('genesis')!=GENESIS:
+                return False
+            aid='cycle-'+hashlib.sha256(grant_key.encode()).hexdigest()[:24]
             row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
-            if row:
-                eligible=claim_eligible({**grant,'key':key},json.loads(row[0] or '{}').get('chain_evidence'),clock())
+            return bool(row and claim_eligible({**record,'key':grant_key},json.loads(row[0] or '{}').get('chain_evidence'),clock()))
+        eligible=verified_eligibility(key,grant) if grant and grant.get('status')=='CHAIN_FINALIZED' else False
+        # A newly allocated refill key has no nonce yet. Re-prove the previous
+        # finalized grant, qualifying spend and 24h interval before using a
+        # degraded aggregate exception. Never enable an initial wallet grant.
+        fresh_refill=False
+        number=integer(get(c,'cycle_number','0'))
+        base=faucet.base_claim_key(wallet)
+        if grant is None and number and key==base+'-cycle-'+str(number):
+            previous=base if number==1 else base+'-cycle-'+str(number-1)
+            raw_previous=get(c,previous)
+            if raw_previous:fresh_refill=verified_eligibility(previous,json.loads(raw_previous))
+        put(c,'faucet_refill_eligible',str(eligible or fresh_refill).lower())
         # Aggregate degraded funding can include unrelated sponsor saturation.
         # Keep the ordinary gate and reserve policy intact; only an existing
         # due unknown nonce may use fresh lane-specific recovery evidence.
         aggregate_ready=ready
-        recovery_ready=(not ready and get(c,'faucet_ready')=='false'
+        lane_candidate=(not ready and get(c,'faucet_ready')=='false'
                         and get(c,'faucet_matches_rpc')=='true'
                         and get(c,'faucet_indexer_ready')=='true'
-                        and get(c,'faucet_signing_held')=='false'
-                        and faucet.pending_agent_retry_ready(fetch,grant,wallet,clock()))
-        ready=bool(ready or recovery_ready)
+                        and get(c,'faucet_signing_held')=='false')
+        recovery_ready=bool(lane_candidate and faucet.pending_agent_retry_ready(fetch,grant,wallet,clock()))
+        eligible_lane_ready=bool(lane_candidate and not recovery_ready and (eligible or fresh_refill)
+                                 and faucet.degraded_agent_lane_ready(fetch,clock()))
+        ready=bool(ready or recovery_ready or eligible_lane_ready)
         put(c,'faucet_claim_gate','AGGREGATE_READY' if aggregate_ready else
-            'EXISTING_NONCE_LANE_READY' if recovery_ready else 'BLOCKED_OR_BACKOFF')
+            'EXISTING_NONCE_LANE_READY' if recovery_ready else
+            'VERIFIED_REFILL_LANE_READY' if eligible_lane_ready else 'BLOCKED_OR_BACKOFF')
         priority=claim_priority(grant,ready,eligible,clock())
         result=run_scored(c,wallet,allow_new=not priority,faucet_ready=aggregate_ready)
         if result is not None:return status(c,result)

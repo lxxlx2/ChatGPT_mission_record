@@ -104,13 +104,27 @@ def observe(c,*,folder=None,clock=time.time,call=None):
             if stamp-latest[0]<2400:return status('PRECHECK_FAILED')
         if latest and latest[2]['state']=='REFUNDED':
             if stamp-latest[0]<2400:return status('REFUNDED','退款已由执行器核验；等待后续流程。')
-        if latest and latest[2]['state']=='VOUCHER_VERIFIED':
+        if latest and latest[2]['state']=='VOUCHER_VERIFIED' and (
+                state=='SCORED_GRANT_COMPLETED' or get(c,'cycle_status')=='WAITING_24H_OR_QUALIFYING_SPEND'):
             put(c,'scored_health_idle_since','')
             return status('VOUCHER_VERIFIED','已确认计分；正常等待下一轮领取时不发停滞告警。')
         # A funded, enabled agent with no active or verified session must not
         # silently remain idle forever. Use a persisted onset, not mail buckets.
-        try:funded=float(get(c,'wallet_free_flop','0'))>=0.2
-        except (ValueError,TypeError):funded=False
+        try:
+            if latest and latest[2]['state']=='VOUCHER_VERIFIED':
+                # Prior success does not prove current progress. Only classify
+                # idle when the recorded spendable balance can fund a reviewed
+                # route above the reserve and fee buffer.
+                from decimal import Decimal
+                import liquidity
+                free=int(Decimal(get(c,'wallet_free_flop','0'))*liquidity.UNIT)
+                floor=int(get(c,'scored_reserve_raw','0'))
+                spent=int(get(c,'scored_grant_spent_raw','0'))
+                funded=(floor>=liquidity.UNIT//2
+                        and free-floor-liquidity.FEE>=95*liquidity.UNIT//100
+                        and liquidity.GRANT_CAP-spent>=95*liquidity.UNIT//100)
+            else:funded=float(get(c,'wallet_free_flop','0'))>=0.2
+        except (ValueError,TypeError,ArithmeticError):funded=False
         if funded:
             since=get(c,'scored_health_idle_since')
             try:since=float(since)
