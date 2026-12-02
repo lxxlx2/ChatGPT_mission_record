@@ -1,7 +1,8 @@
 """Bounded, mint-filtered finalized token account enumeration and Owner ranks.
 
 Source contract: https://solana.com/docs/rpc/http/getprogramaccounts and
-https://www.solana-program.com/docs/token . No indexer, signer or order flow.
+https://www.solana-program.com/docs/token. Alchemy may also supply a
+same-slot positive-balance index. No signer or order flow.
 """
 import hashlib
 import json
@@ -12,6 +13,9 @@ TOKEN_2022_PROGRAM='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 PROGRAMS={LEGACY_TOKEN_PROGRAM,TOKEN_2022_PROGRAM}
 MAX_RESPONSE_BYTES=64*1024*1024
 MAX_ACCOUNTS=200000
+INDEXED_HOLDER_LIMIT=10_000
+INDEXED_HOLDER_METHOD='getTokenHoldersAtSlot'
+INDEXED_HOLDER_SOURCE='ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'
 BINARY_SLICE={'offset':0,'length':166}
 ALPHABET='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 ORDINARY_ROLES={'ORDINARY','EOA','DEV','CREATOR','TREASURY'}
@@ -29,6 +33,13 @@ def valid_pubkey(value):
         n=n*58+ALPHABET.index(ch)
     zeroes=len(value)-len(value.lstrip('1'))
     return zeroes+(n.bit_length()+7)//8==32
+
+
+def valid_indexed_holder_query(params):
+    return (isinstance(params,dict) and set(params)=={'mint','slot','limit','sortBy'}
+            and valid_pubkey(params['mint']) and _slot(params['slot'])
+            and type(params['limit']) is int and params['limit']==INDEXED_HOLDER_LIMIT
+            and params['sortBy']=='balance_desc')
 
 
 def valid_enumeration_query(params):
@@ -218,9 +229,65 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     return snapshot_slot,accounts,enumeration_hash
 
 
+def _read_indexed_positive_accounts(mint,decimals,supply,slot,rpc,*,max_accounts):
+    params={'mint':mint,'slot':slot,'limit':INDEXED_HOLDER_LIMIT,'sortBy':'balance_desc'}
+    result=rpc.call(INDEXED_HOLDER_METHOD,params,ttl=0)
+    if (not isinstance(result,dict) or result.get('mint')!=mint or type(result.get('slot')) is not int
+            or result['slot']!=slot or result.get('sortBy')!='balance_desc'):
+        raise HolderRankSourceError('INDEXED_HOLDER_CONTEXT_INVALID')
+    rows=result.get('holders')
+    if not isinstance(rows,list) or not 0<len(rows)<=min(INDEXED_HOLDER_LIMIT,max_accounts):
+        raise HolderRankSourceError('INDEXED_HOLDER_ROWS_INVALID')
+    seen=set()
+    accounts=[]
+    total=0
+    previous=supply
+    for row in rows:
+        address=row.get('holder') if isinstance(row,dict) else None
+        owner=row.get('owner') if isinstance(row,dict) else None
+        amount=row.get('balanceRaw') if isinstance(row,dict) else None
+        if (not valid_pubkey(address) or address in seen or not valid_pubkey(owner)
+                or not isinstance(amount,str) or not 1<=len(amount)<=20
+                or not amount.isascii() or not amount.isdigit()):
+            raise HolderRankSourceError('INDEXED_HOLDER_ROW_INVALID')
+        raw=int(amount)
+        if not 0<raw<=previous:
+            raise HolderRankSourceError('INDEXED_HOLDER_ORDER_INVALID')
+        total+=raw
+        previous=raw
+        seen.add(address)
+        accounts.append({'token_account':address,'owner':owner,'raw':str(raw),'decimals':decimals})
+    # The index caps rows. Equality to the observed same-slot positive mass
+    # proves that omitted accounts have no positive balance.
+    if total!=supply:
+        raise HolderRankSourceError('INDEXED_HOLDER_SUPPLY_MISMATCH')
+    digest=hashlib.sha256(json.dumps(result,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    return slot,accounts,digest
+
+
 def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=MAX_ACCOUNTS,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None,top10_roles_only=False):
     if type(supply) is not int or not 0<=supply<=2**64-1 or type(decimals) is not int or not 0<=decimals<=255:raise HolderRankSourceError('SUPPLY_INVALID')
-    snapshot_slot,accounts,enumeration_hash=read_mint_account_set(mint,program,decimals,supply_slot,rpc,max_accounts=max_accounts,ttl=30)
+    if not valid_pubkey(mint) or program not in PROGRAMS:
+        raise HolderRankSourceError('IDENTITY_INVALID')
+    source='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS'
+    snapshot=None
+    if supply>0 and _slot(supply_slot) and getattr(rpc,'supports_indexed_holder_snapshot',False) is True:
+        from .cluster import RPCError,RPCJobBudgetExceeded
+        try:
+            indexed=_read_indexed_positive_accounts(mint,decimals,supply,supply_slot,rpc,max_accounts=max_accounts)
+            if largest_slot==supply_slot and expected_top_accounts is not None:
+                observed={row['token_account']:int(row['raw']) for row in indexed[1]}
+                if any(observed.get(address,0)!=raw for address,raw in expected_top_accounts.items()):
+                    raise HolderRankSourceError('TOP20_RECONCILIATION_MISMATCH')
+            snapshot=indexed
+            source=INDEXED_HOLDER_SOURCE
+        except RPCJobBudgetExceeded:
+            raise
+        except (RPCError,HolderRankSourceError):
+            pass
+    if snapshot is None:
+        snapshot=read_mint_account_set(mint,program,decimals,supply_slot,rpc,max_accounts=max_accounts,ttl=30)
+    snapshot_slot,accounts,enumeration_hash=snapshot
     balances={};counts={};nonzero=0;account_balances={}
     for account in accounts:
         raw=int(account['raw']);owner_key=account['owner']
@@ -267,7 +334,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             break
     pool_hints.sort(key=lambda h:(-balances[h['authority']],h['pair_address']))
     total=sum(balances.values())
-    top_reconciled=(all(account_balances.get(k)==v for k,v in expected_top_accounts.items()) if expected_top_accounts is not None and largest_slot==snapshot_slot else None)
+    top_reconciled=(all(account_balances.get(k, 0 if source==INDEXED_HOLDER_SOURCE else None)==v for k,v in expected_top_accounts.items()) if expected_top_accounts is not None and largest_slot==snapshot_slot else None)
     supply_bracket=None
     if (supply>0 and total==supply and supply_recheck is not None and _slot(supply_slot)
             and _slot(mint_authority_slot) and mint_authority_slot<=supply_slot<snapshot_slot):
@@ -301,8 +368,8 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
              'GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT':pct(top10(special_roles)) if role_complete else 'UNRESOLVED',
              'GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT':pct(top10_ex_owners(all_pool_authorities)) if all_pool_authorities else 'UNRESOLVED'}
     return {'requested':True,'status':'COMPLETE_SNAPSHOT' if complete else 'INCOMPLETE_EVIDENCE','reason':reason,
-            'source':'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS','mint':mint,'program_id':program,
-            'snapshot_slot':snapshot_slot,'supply_slot':supply_slot,'supply_bracket':supply_bracket,'encoding':'base64','largest_slot':largest_slot,'top20_reconciled':top_reconciled,'owner_metadata_slots':role_slots,
+            'source':source,'mint':mint,'program_id':program,
+            'snapshot_slot':snapshot_slot,'supply_slot':supply_slot,'supply_bracket':supply_bracket,'encoding':'indexed_positive_accounts' if source==INDEXED_HOLDER_SOURCE else 'base64','largest_slot':largest_slot,'top20_reconciled':top_reconciled,'owner_metadata_slots':role_slots,
             'response_sha256':enumeration_hash,
             'owner_pool_hints':pool_hints,'verified_pool_authorities':sorted(all_pool_authorities),'verified_pool_exclusion_scope':'SELF_AUTHORITY_POOLS_BOUND_IN_THIS_ENUMERATION_OTHER_POOLS_CEX_LOCKS_STAY_INCLUDED','owner_pool_discovery':{'scope':'SELF_AUTHORITY_POOL_OWNERS_NOT_GLOBAL_AUTHORITY_REVERSE_LOOKUP',
                 'retained_hints':len(pool_hints),'hints_not_selected':0,'max_hints':None,'additional_rpc_calls':0},

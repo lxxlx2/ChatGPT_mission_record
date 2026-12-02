@@ -433,6 +433,17 @@ class CheckpointRPC:
         return getattr(self.rpc, name)
 
     @property
+    def supports_indexed_holder_snapshot(self):
+        from .holder_ranks import INDEXED_HOLDER_METHOD
+        if getattr(self.rpc,'supports_indexed_holder_snapshot',False) is not True:
+            return False
+        index=self.checkpoint.index
+        if index==len(self.checkpoint.entries):
+            return True
+        # An old checkpoint's next holder read stays on its saved route.
+        return self.checkpoint.entries[index]['request']['operation']==INDEXED_HOLDER_METHOD
+
+    @property
     def calls(self): return self.checkpoint.meta['wire_used']
 
     @property

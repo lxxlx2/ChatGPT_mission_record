@@ -692,3 +692,23 @@ def test_ca_preview_delivers_narrative_and_claim_separately_before_details(tmp_p
     assert preview['adjusted_top10_pct'] == '12.34'
     assert preview['holder_count'] == 21
     manager.executor.shutdown()
+
+
+def test_holder_source_route_resumes_recorded_legacy_or_indexed_sequence():
+    from types import SimpleNamespace
+    from mission_agent.meme.holder_ranks import INDEXED_HOLDER_METHOD
+
+    rpc = SimpleNamespace(supports_indexed_holder_snapshot=True)
+    checkpoint = SimpleNamespace(index=0, entries=[
+        {"request": {"operation": "getProgramAccounts"}},
+        {"request": {"operation": INDEXED_HOLDER_METHOD}},
+    ])
+    wrapper = object.__new__(CheckpointRPC)
+    wrapper.rpc, wrapper.checkpoint = rpc, checkpoint
+    assert wrapper.supports_indexed_holder_snapshot is False
+    checkpoint.index = 1
+    assert wrapper.supports_indexed_holder_snapshot is True
+    checkpoint.index = 2
+    assert wrapper.supports_indexed_holder_snapshot is True
+    rpc.supports_indexed_holder_snapshot = False
+    assert wrapper.supports_indexed_holder_snapshot is False

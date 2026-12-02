@@ -551,3 +551,83 @@ def test_opening_stops_role_lookups_when_the_first_metadata_batch_is_unavailable
     policy = "GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"
     assert report["role_sufficient_top10"]["metrics"][policy] == "UNRESOLVED"
     assert report["role_sufficient_top10"]["prefix"][policy]["blocker"]["owner"] == report["owners"][0]["owner"]
+
+
+class IndexedRPC(RPC):
+    supports_indexed_holder_snapshot = True
+
+    def __init__(self, records, indexed):
+        super().__init__(records)
+        self.indexed = indexed
+
+    def call(self, method, params, ttl=0):
+        if method != ranks.INDEXED_HOLDER_METHOD:
+            return super().call(method, params, ttl)
+        assert params == {"mint": MINT, "slot": 100, "limit": 10_000, "sortBy": "balance_desc"}
+        self.requests.append((method, params))
+        return self.indexed
+
+
+def indexed_result():
+    return {"mint": MINT, "slot": 100, "sortBy": "balance_desc", "holders": [
+        {"holder": key(2), "owner": key(302), "balanceRaw": "400"},
+        {"holder": key(1), "owner": key(301), "balanceRaw": "350"},
+        {"holder": key(3), "owner": key(301), "balanceRaw": "250"},
+    ]}
+
+
+def test_same_slot_index_reconciles_full_positive_supply_without_gpa():
+    from mission_agent.meme.special_roles import apply_sufficient_top10
+
+    rpc = IndexedRPC([], indexed_result())
+    report = ranks.collect_mint_holder_ranks(
+        MINT, P22, 1000, 0, 100, rpc, lambda *_: ("ORDINARY", "fixture"),
+        expected_top_accounts={key(4): 0, key(2): 400}, largest_slot=100, top10_roles_only=True,
+    )
+    apply_sufficient_top10(report)
+    assert report["source"] == ranks.INDEXED_HOLDER_SOURCE
+    assert report["status"] == "COMPLETE_SNAPSHOT"
+    assert report["snapshot_slot"] == report["supply_slot"] == 100
+    assert report["account_count"] == report["nonzero_accounts"] == 3
+    assert report["nonzero_owner_count"] == 2
+    assert [(r["owner"], r["raw"]) for r in report["owners"]] == [(key(301), "600"), (key(302), "400")]
+    assert report["role_sufficient_top10"]["metrics"]["GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"] == "100.0000"
+    assert [method for method, _ in rpc.requests] == [ranks.INDEXED_HOLDER_METHOD, "getMultipleAccounts"]
+
+
+@pytest.mark.parametrize("defect", ["truncated", "wrong_mint", "wrong_slot", "duplicate", "bad_order", "conflict"])
+def test_incomplete_or_conflicting_index_falls_back_to_current_full_source(defect):
+    result = indexed_result()
+    if defect == "truncated": result["holders"].pop()
+    if defect == "wrong_mint": result["mint"] = key(987)
+    if defect == "wrong_slot": result["slot"] = 99
+    if defect == "duplicate": result["holders"][2]["holder"] = key(1)
+    if defect == "bad_order": result["holders"].reverse()
+    if defect == "conflict":
+        result["holders"][0]["balanceRaw"] = "401"
+        result["holders"][1]["balanceRaw"] = "349"
+    rpc = IndexedRPC([account(1,301,350), account(2,302,400), account(3,301,250)], result)
+    report = ranks.collect_mint_holder_ranks(
+        MINT, P, 1000, 0, 100, rpc, lambda *_: ("ORDINARY", "fixture"),
+        expected_top_accounts={key(2): 400}, largest_slot=100,
+    )
+    assert report["status"] == "COMPLETE_SNAPSHOT" and report["source"] == "SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS"
+    assert [method for method, _ in rpc.requests] == [
+        ranks.INDEXED_HOLDER_METHOD, "getProgramAccounts", "getMultipleAccounts"]
+
+
+def test_holder_index_transport_requires_alchemy_and_exact_read_only_shape():
+    from mission_agent.meme import cluster
+
+    options = dict(mint=MINT, slot=100, limit=10_000, sortBy="balance_desc")
+    for endpoint, params in [
+        ("https://api.mainnet-beta.solana.com", options),
+        ("https://solana-mainnet.g.alchemy.com/v2/fixture", {**options, "slot": True}),
+        ("https://solana-mainnet.g.alchemy.com/v2/fixture", {**options, "limit": 1}),
+    ]:
+        def wire(*args, **kwargs):
+            pytest.fail("unauthorized transport call")
+        rpc = cluster.SolanaReadOnlyRPC(endpoint, fallback_endpoints=[], open_url=wire)
+        with pytest.raises(ValueError, match="INDEXED_HOLDER_QUERY_INVALID"):
+            rpc.call(ranks.INDEXED_HOLDER_METHOD, params)
+        assert not rpc.calls

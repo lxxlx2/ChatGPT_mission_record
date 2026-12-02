@@ -36,7 +36,7 @@ from .historical_accounts import (
     canonical_token_account, bind_seeded_ata_transaction,
 )
 from .holder_ranks import (collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
-                           valid_paged_enumeration_query, HolderRankSourceError, MAX_RESPONSE_BYTES,
+                           valid_paged_enumeration_query, valid_indexed_holder_query, INDEXED_HOLDER_METHOD, HolderRankSourceError, MAX_RESPONSE_BYTES,
                            TOKEN_2022_PROGRAM)
 
 DEFAULT_RPC = "https://api.mainnet.solana.com"
@@ -278,7 +278,7 @@ class RpcCache:
 
 
 class SolanaReadOnlyRPC:
-    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getBlock","getTokenAccountsByOwner"}
+    ALLOWED={"getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getAccountInfo","getSignaturesForAddress","getTransaction","getProgramAccounts","getBlock","getTokenAccountsByOwner",INDEXED_HOLDER_METHOD}
     RETRYABLE_HTTP={403,429,500,502,503,504}
 
     def __init__(
@@ -313,6 +313,8 @@ class SolanaReadOnlyRPC:
         self.endpoint=self.endpoints[0]
         self.supports_paged_holder_scan=(len(self.endpoints)==1
                                         and (urlsplit(self.endpoint).hostname or "").endswith(".alchemy.com"))
+        self.supports_indexed_holder_snapshot=(len(self.endpoints)==1
+            and urlsplit(self.endpoint).hostname=="solana-mainnet.g.alchemy.com")
         # The shipped transport must reject redirects before any second wire request.
         # Injected open_url is for controlled offline testing only.
         self.open_url=open_url if open_url is not None else urllib.request.build_opener(_NoRPCRedirectHandler()).open
@@ -449,6 +451,9 @@ class SolanaReadOnlyRPC:
                     or params[1]!=CA_BLOCK_SIGNATURE_OPTIONS or params[1]["rewards"] is not False
                     or type(params[1]["maxSupportedTransactionVersion"]) is not int):
                 raise ValueError("CA_FINALIZED_BLOCK_SIGNATURE_QUERY_INVALID")
+        indexed_holder_scan=method==INDEXED_HOLDER_METHOD
+        if indexed_holder_scan and (not self.supports_indexed_holder_snapshot or not valid_indexed_holder_query(params)):
+            raise ValueError("INDEXED_HOLDER_QUERY_INVALID")
         pool_discovery_query=False
         holder_scan=False
         if method=="getProgramAccounts":
@@ -471,7 +476,7 @@ class SolanaReadOnlyRPC:
         body=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode()
         last_error=None
         null_seen=0
-        max_attempts=max(6,len(self.endpoints)*3)
+        max_attempts=1 if indexed_holder_scan else max(6,len(self.endpoints)*3)
         for attempt in range(max_attempts):
             self._check_job_budget()
             endpoint=self._next_endpoint()
@@ -496,7 +501,7 @@ class SolanaReadOnlyRPC:
                 self._last_wire_succeeded=False
                 self.last_wire_error_code=None
                 with self.open_url(req,timeout=timeout) as response:
-                    if holder_scan or pool_discovery_query:
+                    if holder_scan or pool_discovery_query or indexed_holder_scan:
                         from .pool_vaults import MAX_RPC_BYTES
                         limit=MAX_RPC_BYTES if pool_discovery_query else MAX_RESPONSE_BYTES
                         payload=response.read(limit+1)

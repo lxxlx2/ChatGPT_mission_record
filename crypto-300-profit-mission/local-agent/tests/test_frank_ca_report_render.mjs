@@ -2069,6 +2069,12 @@ test('verified ordinary Top10 projects the same ranked wallets in its headline a
     wallets.slice(0,10).map(({owner})=>owner));
   assert.equal(h.element('cluster-holder-basis').textContent,'普通钱包 · 排除已识别特殊地址');
 
+  const indexed={...ranks,source:'ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'};
+  render(indexed);
+  assert.match(panel.innerHTML,/普通钱包 · 排除已识别特殊地址/);
+  render({...indexed,supply_slot:99});
+  assert.doesNotMatch(panel.innerHTML,/普通钱包 · 排除已识别特殊地址/);
+
   const overridePrefix=change=>({...proof,prefix:{[key]:{...proof.prefix[key],...change}}});
   const staleMayhem=overridePrefix({owners_scanned:12,excluded_owners:[pool,cex]});
   for (const change of [

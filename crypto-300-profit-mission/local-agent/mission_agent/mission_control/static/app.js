@@ -2410,7 +2410,9 @@ let clusterHolderView='all';
 
 function clusterRankedOwners(report) {
   const ranks=report.holder_rankings;
-  return ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)!==null &&
+  return ranks?.status==='COMPLETE_SNAPSHOT' &&
+    (ranks.source!=='ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT' || ranks.snapshot_slot===ranks.supply_slot) &&
+    holderRankSupplyBasis(ranks)!==null &&
     !independentSlotConflict(report,ranks.snapshot_slot) && Array.isArray(ranks.owners) && ranks.owners.length
     ? ranks.owners : null;
 }
@@ -2430,7 +2432,8 @@ function holderSnapshotConflict(report,slot) {
 
 function clusterHolderSnapshotMatches(report,rows) {
   const ranks=report.holder_rankings;
-  if (!rows || ranks?.source!=='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' || !seriesAddress(report.mint) ||
+  const acceptedSources=['SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS','ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'];
+  if (!rows || !acceptedSources.includes(ranks?.source) || !seriesAddress(report.mint) ||
       ranks.mint!==report.mint || ranks.top20_reconciled===false || ranks.nonzero_owner_count!==rows.length ||
       !clusterNarrativeDigest(ranks.response_sha256) || holderSnapshotConflict(report,ranks.snapshot_slot)) return false;
   const supply=tokenU64(ranks.supply_raw);
