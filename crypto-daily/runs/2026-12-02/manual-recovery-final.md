@@ -1,0 +1,5 @@
+# 2026-12-02 manual recovery final (ICT)
+- Origin: user-requested manual recovery, not autonomous execution. Scheduled 09:20 run 1202805c-53c0-8327-ad40-bd4a5cc027d0 reported completed at 09:22:39 but no run final, no automatic research and no Sent message at 09:26.
+- Recovery: 13-section report; actual Sent ID 1a234991ab9b79d2 at 09:32:58 ICT, recipient verified, full Gmail body read back. Canonical reports/daily/2026/2026-12/2026-12-02.md commit 231f4243b367776d397a1ce2eb7f18d45d95c02e; Git body equals Sent body.
+- Manifest: delivery-manifest/2026-12-02.md commit 0ee975afcf1440ba93ee41454e7ea3c9955740d6. Prior seven daily Sent/Git bodies 7/7 equal. Binance manual overnight research included; Blessed Trust text verified in Sent. Official spot and derivatives snapshots retrieved during manual recovery.
+- Acceptance: MANUAL_RECOVERY_SENT_VERIFIED; PARTIAL_COVERAGE; full machine semantic gate/CI not proven; autonomous delivery NOT proven. No duplicate at 10:20/11:20 if current Sent/canonical match. No schedule or scope change.
