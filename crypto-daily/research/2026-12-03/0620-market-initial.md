@@ -1,0 +1,3 @@
+# 06:20 collector initial evidence
+Runtime supplied 2026-12-03 06:16 BKK (2026-12-02 23:16 UTC). Binance single-symbol spot API https://api.binance.com/api/v3/ticker/24hr returned BTC 59029.70 closeTime 1796253373008, ETH 1651.03 closeTime 1796253370013, SOL 71.08 closeTime 1796253373758, BNB 560.15 closeTime 1796253374102. Timestamp 2026-12-02T23:16:13.008Z is inconsistent with runtime date; samples quarantined, not current quotes. SOURCE_GAP pending retry.
+Pipeline blob 29ffbc1d32ca87a744d2990e8d55639ebb84a6f9; security 7266f425982aebb695c2ad4b718bf8d3d0b363bf; delivery b3126af16ca549fd1b6d998f2bfacca4d8dccf07; ledger 0b4acf861b4a8a755759b5c6ab3d2cf5469609b1.
