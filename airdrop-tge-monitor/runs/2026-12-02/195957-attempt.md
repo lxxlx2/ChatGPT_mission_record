@@ -1,0 +1,1 @@
+Run context 2026-12-02 19:59:57 ICT; inferred unique slot 20:00, shard 0, denominator 8. Main rules read. Source verification pending.
