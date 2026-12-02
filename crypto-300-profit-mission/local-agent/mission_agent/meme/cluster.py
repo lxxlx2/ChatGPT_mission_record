@@ -772,6 +772,7 @@ class WalletClusterAnalyzer:
         self._protocol_history_exclusions=[]
         self._snapshot_slots={}
         self._top_account_context_errors=[]
+        self._largest_accounts_source_error=None
         self._expected_mint_program=None
         self._holder_mint_decimals=None
         for pages in (history_max_pages,funding_max_pages,adaptive_history_max_pages,adaptive_funding_max_pages):
@@ -1404,8 +1405,12 @@ class WalletClusterAnalyzer:
         return int(amount),decimals
     def _top(self):
         r=self.rpc.call("getTokenLargestAccounts",[self.mint,{"commitment":"finalized"}],ttl=30)
-        self._snapshot_slots["largest_accounts"]=(r or {}).get("context",{}).get("slot")
-        return (r or {}).get("value") or []
+        rows=r.get("value") if isinstance(r,dict) else None
+        context=r.get("context") if isinstance(r,dict) else None
+        if not isinstance(rows,list) or (context is not None and not isinstance(context,dict)):
+            raise RPCError("LARGEST_ACCOUNTS_CONTEXT_INVALID")
+        self._snapshot_slots["largest_accounts"]=(context or {}).get("slot")
+        return rows
     def _accounts(self,addresses):
         r=self.rpc.call("getMultipleAccounts",[addresses,{"encoding":"jsonParsed","commitment":"finalized"}],ttl=60)
         self._snapshot_slots.setdefault("account_batches",[]).append((r or {}).get("context",{}).get("slot"))
@@ -1415,6 +1420,10 @@ class WalletClusterAnalyzer:
         self._snapshot_slots={}
         self._top_account_context_errors=[]
         self._largest_account_sample=None
+        self._largest_account_snapshot=None
+        self._largest_accounts_source_error=None
+        self._raw_top10_snapshot_pct=None
+        self._top_accounts_requested=0
         try:
             supply,decimals=self._supply()
         except RPCJobBudgetExceeded:
@@ -1423,9 +1432,13 @@ class WalletClusterAnalyzer:
             # Amounts from the largest-account response have their own scale
             # and remain usable when there is no supply denominator.
             supply,decimals=0,self._holder_mint_decimals
-        top=self._top()
-        if not isinstance(top,list):
-            raise ValueError("LARGEST_ACCOUNTS_CONTEXT_INVALID")
+        try:
+            top=self._top()
+        except RPCJobBudgetExceeded:
+            raise
+        except RPCError as exc:
+            self._largest_accounts_source_error="RATE_LIMITED" if _is_recorded_rate_limit(exc) else "SOURCE_UNAVAILABLE"
+            return supply,decimals if decimals is not None else 0,[]
         self._top_accounts_requested=len(top)
         def uint(value):
             return (isinstance(value,str) and 1<=len(value)<=20 and value.isascii()
@@ -2209,6 +2222,7 @@ class WalletClusterAnalyzer:
         coverage=base.get("coverage") or {}
         self._snapshot_slots=deepcopy(coverage.get("snapshot_slots") or {})
         self._top_account_context_errors=deepcopy(coverage.get("top_account_context_errors") or [])
+        self._largest_accounts_source_error=coverage.get("largest_accounts_source_error")
         self._raw_top10_snapshot_pct=(base.get("metrics") or {}).get("RAW_TOP10_PCT")
         holders=[Holder(r["token_account"],r["owner"],int(r["raw"]),decimals,r.get("role","UNRESOLVED"),
                         r.get("role_source","BOUND_REPORT"),r.get("account_program"))
@@ -2588,6 +2602,7 @@ class WalletClusterAnalyzer:
             if not deep:coverage_gaps.append("FOCUS_WALLET_NOT_IN_BOUND_SNAPSHOT")
         if launch_flow and launch_flow.get("status")!="OK":coverage_gaps.append("LAUNCH_FLOW_INCOMPLETE")
         if self._top_account_context_errors:coverage_gaps.append("TOP_ACCOUNT_CONTEXT_CONFLICT")
+        if self._largest_accounts_source_error:coverage_gaps.append("LARGEST_ACCOUNTS_UNAVAILABLE")
         if pool_holder_roles.get("status")=="SAME_SLOT_CONTRADICTION":
             snapshot_consistent=False
             coverage_gaps.append("POOL_HOLDER_SAME_SLOT_CONTRADICTION")
@@ -2633,6 +2648,10 @@ class WalletClusterAnalyzer:
             "KNOWN_CLUSTER_ADJUSTED_TOP10_PCT":self._pct(sum(cluster_values[:10]),supply),
         }
 
+        if self._largest_accounts_source_error:
+            # Missing source rows are unknown, including calculations based on
+            # the sample; independently observed full ranks are merged below.
+            metrics={key:"UNRESOLVED" for key in metrics}
         metrics.update(holder_rankings.get("metrics") or {})
         if self.query_scope!="full":
             for key in ("LARGEST_CONFIRMED_RELATION_GROUP_PCT","LARGEST_PROBABLE_CONTROL_CLUSTER_PCT",
@@ -2664,7 +2683,7 @@ class WalletClusterAnalyzer:
         else:
             active_authorities=[];sensitive_extensions=[];active_extension_risks=[];unresolved_extension_risks=[];chain_status="UNRESOLVED"
 
-        unresolved_pct=Decimal(str(metrics["UNRESOLVED_MATERIAL_HOLDER_PCT"] or "0"))
+        unresolved_pct=Decimal(self._pct(unresolved_raw,supply) or "0")
         if self.query_scope!="full":
             cluster_status="WALLET_CLUSTER_UNRESOLVED"
         elif control_groups:
@@ -2825,6 +2844,8 @@ class WalletClusterAnalyzer:
                 report["wallet_detail"]["pnl"]=self._wallet_pnl_report(market,decimals)
         if self._top_account_context_errors:
             report["coverage"]["top_account_context_errors"]=self._top_account_context_errors
+        if self._largest_accounts_source_error:
+            report["coverage"]["largest_accounts_source_error"]=self._largest_accounts_source_error
         if self._history_classification_resolutions:
             report["coverage"]["holder_classification_resolutions"]=list(self._history_classification_resolutions.values())
         batch_stats=getattr(self.rpc,'transaction_batch_stats',None)

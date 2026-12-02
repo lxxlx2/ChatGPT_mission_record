@@ -2614,10 +2614,17 @@ function clusterVisibleTopHolders(report,accounts) {
   return sample ? {...sample,rows:sample.rows.slice(0,10)} : null;
 }
 
+function holderLargestAccountsFailure(report) {
+  const error=report.coverage?.largest_accounts_source_error;
+  if (error==='RATE_LIMITED') return '来源限流';
+  if (error==='SOURCE_UNAVAILABLE') return '持仓读取失败';
+  return '';
+}
+
 function holderTopUnavailableNote(report) {
   const ranks=report.holder_rankings;
   if (holderEvidenceConflict(report,ranks?.snapshot_slot)) return '持仓数据冲突';
-  return ranks?.source_error==='RATE_LIMITED' ? '全量限流' : '';
+  return holderLargestAccountsFailure(report) || (ranks?.source_error==='RATE_LIMITED' ? '全量限流' : '');
 }
 
 function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
@@ -2677,7 +2684,8 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
     return '<tr><td>'+esc(ranked || top ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
       clusterHolderAddress(report,row.owner)+'</td><td>'+esc(amount)+'</td><td>'+(unavailableShare ? '—' : clusterMetricValue(row.supply_pct))+'</td><td>'+
       role+'</td><td>'+acquisition+'</td></tr>';
-  }).join('') || '<tr><td colspan="6" class="empty">暂无持有人数据</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="empty">'+
+    esc(holderLargestAccountsFailure(report) || '暂无持有人数据')+'</td></tr>';
   const pages=$('cluster-holder-pages');
   if (pages) {
     pages.hidden=holders.length<=clusterHolderPageSize;

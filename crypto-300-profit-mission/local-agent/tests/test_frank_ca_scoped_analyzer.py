@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from mission_agent.meme.cluster import ACQUISITION_FUNDING_SCOPE, RPCError, WalletClusterAnalyzer
+from mission_agent.meme.cluster import ACQUISITION_FUNDING_SCOPE, RPCError, RPCJobBudgetExceeded, WalletClusterAnalyzer
 from test_meme_owner_account_history import A, B, MINT, T1, T2, TB, TZ, analyzer
 from test_meme_holder_ranks import account, key, P
 from test_meme_wallet_cluster import snapshot_analyzer
@@ -583,6 +583,76 @@ def test_supply_failure_preserves_all_verified_holdings_without_percentages(scop
     assert result["metrics"]["RAW_TOP10_PCT"] is None
     assert result["largest_account_sample"]["decimals"]==0
     assert a.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getMultipleAccounts"]
+
+
+@pytest.mark.parametrize("scope", ["overview", "full"])
+@pytest.mark.parametrize("failure,expected", [
+    ("HTTP_429", "RATE_LIMITED"),
+    ("RPC_RATE_LIMITED", "RATE_LIMITED"),
+    ("RPC_FAILED", "SOURCE_UNAVAILABLE"),
+    ("invalid_shape", "SOURCE_UNAVAILABLE"),
+    ("empty", None),
+])
+def test_largest_accounts_failure_preserves_other_report_fields(scope, failure, expected, monkeypatch):
+    from mission_agent.meme import launch_flow
+
+    review = snapshot_analyzer()
+    review.query_scope = scope
+    market = {"status": "OK", "price_usd": "0.002"}
+    review.market_snapshot = Mock(return_value=market)
+    flow = {"status": "OK", "summary": {"first_buyers": {"count": 3}}}
+    collect = Mock(return_value=flow)
+    monkeypatch.setattr(launch_flow, "collect_launch_flow", collect)
+    review.read_launch_flow = scope == "full"
+    review.read_launch_identity = scope == "full"
+    review.launch_snapshot = Mock(return_value={})
+    original = review.rpc.call
+
+    def call(method, params, ttl=0):
+        if method != "getTokenLargestAccounts":
+            return original(method, params, ttl)
+        review.rpc.methods.append(method)
+        if failure in {"invalid_shape", "empty"}:
+            return {"context": {"slot": 100}, "value": {} if failure == "invalid_shape" else []}
+        raise RPCError(failure)
+
+    review.rpc.call = call
+    result = review.analyze()
+
+    assert result["supply_raw"] == "1000"
+    assert result["market"] == market
+    assert result["token_profile"]["status"] == "OK"
+    assert result["holders"] == [] and "largest_account_sample" not in result
+    assert result["coverage"].get("largest_accounts_source_error") == expected
+    assert ("LARGEST_ACCOUNTS_UNAVAILABLE" in result["coverage"]["gaps"]) == (expected is not None)
+    assert result["metrics"]["RAW_TOP10_PCT"] == "UNRESOLVED"
+    if expected:
+        assert result["metrics"]["KNOWN_EX_LP_TOP10_PCT"] == "UNRESOLVED"
+    if scope == "full":
+        assert result["launch_flow"] == flow
+        collect.assert_called_once()
+    else:
+        collect.assert_not_called()
+    assert review.rpc.methods == ["getTokenSupply", "getTokenLargestAccounts"]
+
+
+def test_largest_accounts_failure_keeps_independently_read_full_ranking():
+    review = snapshot_analyzer()
+    review._top = Mock(side_effect=RPCError("HTTP_429"))
+    ranks = {"requested": True, "status": "COMPLETE_SNAPSHOT",
+             "metrics": {"GLOBAL_OWNER_TOP10_PCT": "100.00"}}
+    review._holder_ranks = Mock(return_value=ranks)
+    result = review.analyze()
+    assert result["coverage"]["largest_accounts_source_error"] == "RATE_LIMITED"
+    assert result["holder_rankings"] == ranks
+    assert result["metrics"]["GLOBAL_OWNER_TOP10_PCT"] == "100.00"
+
+
+def test_largest_accounts_does_not_swallow_terminal_job_budget():
+    review = snapshot_analyzer()
+    review._top = Mock(side_effect=RPCJobBudgetExceeded("RPC_JOB_TIME_BUDGET_EXHAUSTED"))
+    with pytest.raises(RPCJobBudgetExceeded, match="RPC_JOB_TIME_BUDGET_EXHAUSTED"):
+        review.analyze()
 
 
 def test_largest_account_sample_preserves_every_valid_provider_row_when_supply_is_unavailable():

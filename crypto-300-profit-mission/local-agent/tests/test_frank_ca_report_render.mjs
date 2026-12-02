@@ -1920,6 +1920,34 @@ test('throttled holder rankings display a sample without leaking internal errors
   assert.doesNotMatch(h.element('cluster-holders').innerHTML,/SECRET|last-verified-cursor|99\.8765/);
 });
 
+test('largest-account lookup problems have distinct holder states and preserve verified results',()=>{
+  const h=harness(), panel=h.element('cluster-quick-check'), body=h.element('cluster-holders');
+  const report={...fixture,query_scope:'overview',ca_job_id:jobId,supply_raw:'1000'};
+  const render=(error,options={})=>h.context.renderClusterReport({
+    ...report,coverage:{gaps:[],largest_accounts_source_error:error},...options,
+  });
+  render('RATE_LIMITED');
+  assert.ok(panel.innerHTML.includes('<dt>前十持仓</dt><dd>无数据</dd><small>来源限流</small>'));
+  assert.ok(body.innerHTML.includes('来源限流'));
+  assert.doesNotMatch(panel.innerHTML,/查看持仓明细/);
+  render('SOURCE_UNAVAILABLE');
+  assert.ok(panel.innerHTML.includes('<dt>前十持仓</dt><dd>无数据</dd><small>持仓读取失败</small>'));
+  assert.ok(body.innerHTML.includes('持仓读取失败'));
+
+  const owner='7'.repeat(32);
+  const ranks={status:'COMPLETE_SNAPSHOT',snapshot_slot:100,supply_slot:100,supply_raw:'1000',
+    owners:[{owner,raw:'1000',supply_pct:'100.0000'}]};
+  render('RATE_LIMITED',{query_scope:'full',holder_rankings:ranks});
+  assert.ok(panel.innerHTML.includes('<dt>前十持仓</dt><dd>100%</dd><small>含池</small>'));
+  assert.ok(panel.innerHTML.includes('查看持仓明细'));
+  assert.ok(body.innerHTML.includes('data-cluster-owner="'+owner+'"'));
+
+  render('https://private.invalid/SECRET');
+  assert.ok(panel.innerHTML.includes('<dt>前十持仓</dt><dd>无数据</dd>'));
+  assert.doesNotMatch(panel.innerHTML+body.innerHTML,/SECRET|来源限流|持仓读取失败/);
+  assert.equal(h.requests.filter(request=>request.method==='POST').length,0);
+});
+
 test('compact CA indicators distinguish a holder sample, verified opening counts and missing data',()=>{
   const h=harness(), c=h.context;
   const panel=h.element('cluster-quick-check');
