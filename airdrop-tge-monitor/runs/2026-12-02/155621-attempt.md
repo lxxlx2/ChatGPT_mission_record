@@ -1,0 +1,1 @@
+Run context 2026-12-02 15:56:21 ICT; nearest slot 16:00 inferred, shard 0, no explicit scheduled_for. Git rules read; source verification pending.
