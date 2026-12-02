@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import time
+from datetime import datetime
 from agent import DATA, utc
 from mail import enqueue
 from liquidity import retry_delay
@@ -20,6 +21,60 @@ RECHECK_SECONDS=900
 # Official 0.9.1 release uses SDK 0.12.1 and admits runtime 1014039.
 # https://github.com/flop-labs/network/commit/942db04ae9cf3fed442190d824f4f8da6508a751
 REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5'))
+
+
+def pending_agent_retry_ready(fetch, grant, wallet, now):
+    """Narrow exception for an already persisted unknown grant on a degraded
+    aggregate service. Fresh official lane evidence is required; never creates
+    a new nonce, changes eligibility, bypasses rate limits, or relaxes reserve.
+    """
+    try:
+        if (not isinstance(grant,dict) or grant.get('status') not in
+                ('SAME_NONCE_RECONCILIATION_PENDING','OUTCOME_UNKNOWN_PRECOMMITTED')
+                or grant.get('address')!=wallet or grant.get('genesis')!=GENESIS
+                or grant.get('tx_hash') or not isinstance(grant.get('nonce'),str)
+                or not re.fullmatch(r'(0|[1-9][0-9]{0,18})',grant['nonce'])
+                or type(grant.get('retry_at')) is not int or now<grant['retry_at']):
+            return False
+        chain=json.loads(fetch('https://faucet.flop.network/chain'))
+        limits=json.loads(fetch('https://faucet.flop.network/limits'))
+        health=json.loads(fetch('https://faucet.flop.network/health'))
+        def fresh(stamp):
+            t=datetime.fromisoformat(stamp.replace('Z','+00:00'))
+            return t.tzinfo is not None and -30<=now-t.timestamp()<=300
+        d=health['dependencies']; funding=d['funding']; f=limits['faucet']
+        cs=limits['claimService']; a=f['agent']
+        def integer(v):
+            if type(v) not in (str,int) or not re.fullmatch(r'[0-9]{1,30}',str(v)):
+                raise ValueError('BAD_LIMIT')
+            return int(v)
+        return bool(
+            chain['network']=='testnet' and chain['genesisHash']==GENESIS
+            and limits['network']=='testnet' and cs['genesisHash']==GENESIS
+            and cs['indexerReady'] is True and limits['stale'] is False
+            and fresh(limits['asOf']) and limits['signingHeld'] is False
+            and f['status']=='open' and f['funded'] is True
+            and a['claimPath']=='/v1/testnet/agent-claims'
+            and a['rolloverRequiresSpend'] is True and integer(a['refillFlop'])==10
+            and integer(a['rolling24HourCapFlop'])==10
+            and integer(a['cooldownSeconds'])==86400
+            and integer(f['dailyCap']['remainingFlop'])>=10
+            and integer(f['balanceFlop'])>=integer(f['minBalanceFlop'])+10
+            and health['live'] is True and health['connected'] is True
+            and health['status']=='degraded' and health['ready'] is False
+            and health['signer']==f['signer']
+            and re.fullmatch(r'[1-9A-HJ-NP-Za-km-z]{42,55}',f['signer'])
+            and d['signer']['ok'] is True and d['indexer']['ok'] is True
+            and d['indexer']['details']['binding']['genesis']==GENESIS
+            and type(d['indexer']['details']['validUntil']) is int
+            and d['indexer']['details']['validUntil']>now*1000
+            and d['ip_classification']['ok'] is True and d['signing']['held'] is False
+            and funding['ok'] is False and funding['stale'] is False
+            and fresh(funding['asOf']) and funding['faucet']['status']=='open'
+            and funding['sponsor']['miner']['status']=='daily_limit_reached'
+            and funding['sponsor']['validator']['status']=='automatic_full')
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return False
 
 
 def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain_reader=None):
@@ -220,6 +275,13 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         reason=response.get('reason') or response.get('code')
         if isinstance(reason,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',reason):
             attempt['reason']=reason
+        # Store only bounded non-secret structured response fields for future
+        # classification. A busy reason alone never proves a terminal refusal.
+        attempt['last_response_fields']={}
+        for field in ('status','outcome','reason','code','action','retryAfterSeconds','retry_after_seconds'):
+            value=response.get(field)
+            if type(value) is int and 0<=value<=10**9 or isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',value):
+                attempt['last_response_fields'][field]=value
         reported=response.get('status') or response.get('outcome')
         if isinstance(reported,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}',reported):
             attempt['reported_status']=reported

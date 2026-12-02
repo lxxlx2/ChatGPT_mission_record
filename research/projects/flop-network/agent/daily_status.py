@@ -83,9 +83,16 @@ def render(kv,mail,rows,errors,live):
     claim=kv.get("faucet_claim_status","未核实")
     reason=kv.get("faucet_claim_reason","")
     when=kv.get("faucet_claim_retry_at","")
-    try:when=datetime.fromtimestamp(int(when),BKK).strftime("%m-%d %H:%M:%S")
-    except (ValueError,TypeError,OverflowError):when="未核实"
-    print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；下次重试 "+when if claim!="CHAIN_FINALIZED" else ""))
+    try:
+        retry=datetime.fromtimestamp(int(when),BKK)
+        when=retry.strftime("%m-%d %H:%M:%S")
+        retry_text=("重试已到期 "+when if retry<=datetime.now(BKK) else "下次重试 "+when)
+    except (ValueError,TypeError,OverflowError,OSError):retry_text="重试时间未核实"
+    gate=kv.get("faucet_claim_gate","未核实")
+    if gate=="BLOCKED_OR_BACKOFF":gate="领取门禁阻塞或等待退避"
+    elif gate=="EXISTING_NONCE_LANE_READY":gate="原 nonce 专属通道核验通过"
+    elif gate=="AGGREGATE_READY":gate="整体门禁通过"
+    print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；"+retry_text+"；"+gate if claim!="CHAIN_FINALIZED" else ""))
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))

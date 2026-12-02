@@ -347,8 +347,20 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
             if row:
                 eligible=claim_eligible({**grant,'key':key},json.loads(row[0] or '{}').get('chain_evidence'),clock())
+        # Aggregate degraded funding can include unrelated sponsor saturation.
+        # Keep the ordinary gate and reserve policy intact; only an existing
+        # due unknown nonce may use fresh lane-specific recovery evidence.
+        aggregate_ready=ready
+        recovery_ready=(not ready and get(c,'faucet_ready')=='false'
+                        and get(c,'faucet_matches_rpc')=='true'
+                        and get(c,'faucet_indexer_ready')=='true'
+                        and get(c,'faucet_signing_held')=='false'
+                        and faucet.pending_agent_retry_ready(fetch,grant,wallet,clock()))
+        ready=bool(ready or recovery_ready)
+        put(c,'faucet_claim_gate','AGGREGATE_READY' if aggregate_ready else
+            'EXISTING_NONCE_LANE_READY' if recovery_ready else 'BLOCKED_OR_BACKOFF')
         priority=claim_priority(grant,ready,eligible,clock())
-        result=run_scored(c,wallet,allow_new=not priority,faucet_ready=ready)
+        result=run_scored(c,wallet,allow_new=not priority,faucet_ready=aggregate_ready)
         if result is not None:return status(c,result)
     # A grant's balance is not a receipt. Recheck the same nonce on the existing
     # ledger until a transaction can be independently verified.

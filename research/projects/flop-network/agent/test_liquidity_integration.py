@@ -31,6 +31,55 @@ class Integration(unittest.TestCase):
         with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial') as req:
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:1000),'WAITING_GRANT_FINALITY_OR_FAUCET')
             sr.assert_called_once_with(self.c,W,allow_new=True,faucet_ready=False);req.assert_not_called()
+    def degraded_fixture(self):
+        stamp='1970-01-01T00:16:40Z'
+        chain={'network':'testnet','genesisHash':G}
+        limits={'network':'testnet','stale':False,'asOf':stamp,'signingHeld':False,
+                'claimService':{'genesisHash':G,'indexerReady':True},
+                'faucet':{'status':'open','funded':True,'signer':M,'balanceFlop':'100000',
+                          'minBalanceFlop':'5000','dailyCap':{'remainingFlop':'100'},
+                          'agent':{'claimPath':'/v1/testnet/agent-claims','rolloverRequiresSpend':True,
+                                   'refillFlop':10,'rolling24HourCapFlop':10,'cooldownSeconds':86400}}}
+        health={'live':True,'connected':True,'status':'degraded','ready':False,'signer':M,
+                'dependencies':{'signer':{'ok':True},
+                                'indexer':{'ok':True,'details':{'binding':{'genesis':G},'validUntil':1100000}},
+                                'ip_classification':{'ok':True},'signing':{'held':False},
+                                'funding':{'ok':False,'stale':False,'asOf':stamp,'faucet':{'status':'open'},
+                                           'sponsor':{'miner':{'status':'daily_limit_reached'},
+                                                      'validator':{'status':'automatic_full'}}}}}
+        return {'chain':chain,'limits':limits,'health':health}
+    def test_due_existing_nonce_recovers_despite_sponsor_saturation(self):
+        cycle.put(self.c,'faucet_ready','false')
+        fixture=self.degraded_fixture()
+        fetch=lambda url:json.dumps(fixture[url.rsplit('/',1)[-1]]) if url!=cycle.GUIDE else ''
+        with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial',return_value={'status':'SAME_NONCE_RECONCILIATION_PENDING'}) as req:
+            self.assertEqual(cycle.run_tick(self.c,fetch,clock=lambda:1000),'WAITING_GRANT_FINALITY')
+            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=False)
+            req.assert_called_once()
+        self.assertEqual(cycle.get(self.c,'faucet_claim_gate'),'EXISTING_NONCE_LANE_READY')
+        self.assertEqual(json.loads(cycle.get(self.c,self.pending))['nonce'],'123')
+    def test_degraded_gate_fails_closed(self):
+        grant=json.loads(cycle.get(self.c,self.pending))
+        for name,mutate in (
+            ('signer',lambda f:f['health']['dependencies']['signer'].update(ok=False)),
+            ('indexer',lambda f:f['health']['dependencies']['indexer'].update(ok=False)),
+            ('expiry',lambda f:f['health']['dependencies']['indexer']['details'].update(validUntil=999999)),
+            ('held',lambda f:f['limits'].update(signingHeld=True)),
+            ('identity',lambda f:f['chain'].update(genesisHash='0x'+'b'*64)),
+            ('stale',lambda f:f['limits'].update(stale=True)),
+            ('old',lambda f:f['limits'].update(asOf='1970-01-01T00:00:00Z')),
+            ('cap',lambda f:f['limits']['faucet']['dailyCap'].update(remainingFlop='9')),
+            ('pool',lambda f:f['limits']['faucet'].update(funded=False)),
+            ('lane',lambda f:f['limits']['faucet'].update(status='closed')),
+            ('unknown sponsor state',lambda f:f['health']['dependencies']['funding']['sponsor']['miner'].update(status='unknown'))):
+            with self.subTest(name=name):
+                fixture=self.degraded_fixture();mutate(fixture)
+                fetch=lambda url:json.dumps(fixture[url.rsplit('/',1)[-1]])
+                self.assertFalse(faucet.pending_agent_retry_ready(fetch,grant,W,1000))
+        fixture=self.degraded_fixture()
+        fetch=lambda url:json.dumps(fixture[url.rsplit('/',1)[-1]])
+        for bad in (None,{**grant,'retry_at':1001},{**grant,'nonce':'bad'},{**grant,'tx_hash':H},{**grant,'status':'CHAIN_FINALIZED'},{**grant,'address':M}):
+            self.assertFalse(faucet.pending_agent_retry_ready(fetch,bad,W,1000))
     def test_active_reconciles_before_due_claim(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()
