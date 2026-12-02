@@ -1,0 +1,1 @@
+Run context 2026-12-02 12:57:39 ICT; nearest slot 13:00 inferred; shard 1 (6). Registry and current read; source verification pending.
