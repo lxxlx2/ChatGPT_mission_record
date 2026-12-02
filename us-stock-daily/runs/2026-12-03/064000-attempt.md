@@ -1,0 +1,1 @@
+2026-12-03 06:35 ICT; nearest slot 06:40 (scheduled_for absent). Git rules fetched; pending GET returned 404. Reconstructing source evidence. No email in prebuild slot.
