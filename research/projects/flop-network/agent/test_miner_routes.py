@@ -25,7 +25,7 @@ class MinerRoutesTests(unittest.TestCase):
         row['endpoint']='https://127.0.0.1'
         self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
         row['endpoint']=a['endpoint'];row['min_escrow_flop']='4'
-        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        self.assertTrue(discover(fetch=fetch,now=1000)[0][0]['high_budget_verified'])
     def test_multi_operator_feed_and_rejection_evidence(self):
         a=CATALOG[6]
         doc={'data':[{'id':a['model'],'x-flop':{'price_sources':[{'miner_address':a['miner'],'expires_at':87400,'effective_at':900}]}}]}
@@ -58,10 +58,10 @@ class MinerRoutesTests(unittest.TestCase):
         track['successRate24h']=0.2
         self.assertTrue(discover(fetch=fetch,now=1000)[0][0]['recovery_ready'])
         track['settled1h']=0
-        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        self.assertFalse(discover(fetch=fetch,now=1000)[0][0]['recovery_ready'])
         track['settled1h']=2
         row['waiting']=1
-        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        self.assertTrue(discover(fetch=fetch,now=1000)[0][0]['live_terms'])
         row['waiting']=0
         row['ready']=False
         self.assertEqual(discover(fetch=fetch,now=1000)[0],[])

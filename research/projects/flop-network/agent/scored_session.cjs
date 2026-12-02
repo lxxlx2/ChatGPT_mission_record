@@ -25,6 +25,33 @@ function save(j){
  fs.writeFileSync(tmp,JSON.stringify(j),{mode:0o600});
  fs.renameSync(tmp,filename);
 }
+async function checkRoute(j,acct,id){
+  // Same reviewed endpoint/account catalog used by Python discovery. Remote
+  // directory data alone cannot authorize any new signed destination.
+  const reviewed=JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8'));
+  const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&(x.models||[x.model]).includes(j.model));
+  if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
+  const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
+   BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
+  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw)||raw(j.budget_raw)>5000000000000000000n)throw Error('MINIMUM_ESCROW');
+  if(raw(j.budget_raw)>3500000000000000000n&&(
+    j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true||
+    raw(j.minimum_raw)<=3500000000000000000n))throw Error('HIGH_BUDGET_NOT_VERIFIED');
+  const dns=require('node:dns').promises;
+  const host=new URL(j.endpoint).hostname;
+  const ips=await dns.lookup(host,{all:true});
+  // The catalog only uses operator-published IPv4 endpoints. Refuse local,
+  // reserved and IPv6 addresses rather than trusting any directory redirect.
+  if(!ips.length||ips.some(({address:a,family})=>{
+   if(family!==4)return true;
+   const [x,y,z]=a.split('.').map(Number);
+   return x===0||x===10||x===127||x>=224||x===169&&y===254||x===172&&y>=16&&y<=31||
+    x===192&&(y===168||y===0||y===2)||x===100&&y>=64&&y<=127||x===198&&(y===18||y===19||y===51&&z===100)||x===203&&y===0&&z===113;
+  }))throw Error('ENDPOINT_NONPUBLIC_DNS');
+  const proof=await fetch(j.endpoint+'/session/info-proof',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:crypto.randomBytes(32).toString('hex'),version:2}),signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('PROOF_HTTP');return r.json()});
+  if(proof.ready!==true||('0x'+String(proof.genesis_hash).replace(/^0x/,'')).toLowerCase()!==GENESIS||('0x'+String(proof.account_id).replace(/^0x/,'')).toLowerCase()!==acct(j.miner).toLowerCase()||proof.model_identity?.requested_slug!==j.model||!HEX.test('0x'+String(proof.model_identity?.model_hash).replace(/^0x/,'')))throw Error('PROOF_IDENTITY_OR_MODEL');
+
+}
 async function main(){
  const api=mode==='run'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  try{
@@ -39,6 +66,16 @@ async function main(){
    if(cfg?.deployment?.instruments?.[0]?.toLowerCase()!==ASSET)throw Error('AGENT_ASSET_NOT_VERIFIED');
    const v=await at.query.assets.account(ASSET,id.address), a=await at.query.system.account(id.address);
    return {at,height,nonce:a.nonce.toString(),free:a.data.free.toString(),reserved:a.data.reserved.toString(),voucher:v.isSome?v.unwrap().balance.toString():'0'};
+  }
+  if(mode==='probe'){
+   const candidates=JSON.parse(filename);
+   if(!Array.isArray(candidates)||candidates.length>6)throw Error('PROBE_LIMIT');
+   // Public anonymous proof only, no keystore, signer, channel or transaction.
+   const results=await Promise.all(candidates.map(async j=>{
+    try{await checkRoute(j,acct,id);return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:true}}
+    catch(e){return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'PROBE_UNAVAILABLE'}}
+   }));
+   out({ok:true,results});return;
   }
   let s=await snap();
   if(mode==='balance'){out({ok:true,height:s.height,voucher_raw:s.voucher,free_raw:s.free,nonce:s.nonce});return}
@@ -104,31 +141,8 @@ async function main(){
    const e=await s.at.query.computeChannel.channels(cid);
    if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   }
-  // Same reviewed endpoint/account catalog used by Python discovery. Remote
-  // directory data alone cannot authorize any new signed destination.
-  const reviewed=JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8'));
-  const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&(x.models||[x.model]).includes(j.model));
-  if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
-  const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
-   BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
-  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
-  if(raw(j.budget_raw)>3500000000000000000n&&(
-    j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||
-    raw(j.minimum_raw)<=3500000000000000000n||j.recovery_ready!==true||j.operator_ready!==true||
-    typeof j.settled1h!=='number'||j.settled1h<=0||j.waiting!==0))throw Error('HIGH_BUDGET_NOT_VERIFIED');
-  const dns=require('node:dns').promises;
-  const host=new URL(j.endpoint).hostname;
-  const ips=await dns.lookup(host,{all:true});
-  // The catalog only uses operator-published IPv4 endpoints. Refuse local,
-  // reserved and IPv6 addresses rather than trusting any directory redirect.
-  if(!ips.length||ips.some(({address:a,family})=>{
-   if(family!==4)return true;
-   const [x,y,z]=a.split('.').map(Number);
-   return x===0||x===10||x===127||x>=224||x===169&&y===254||x===172&&y>=16&&y<=31||
-    x===192&&(y===168||y===0||y===2)||x===100&&y>=64&&y<=127||x===198&&(y===18||y===19||y===51&&z===100)||x===203&&y===0&&z===113;
-  }))throw Error('ENDPOINT_NONPUBLIC_DNS');
-  const proof=await fetch(j.endpoint+'/session/info-proof',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:crypto.randomBytes(32).toString('hex'),version:2}),signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('PROOF_HTTP');return r.json()});
-  if(proof.ready!==true||('0x'+String(proof.genesis_hash).replace(/^0x/,'')).toLowerCase()!==GENESIS||('0x'+String(proof.account_id).replace(/^0x/,'')).toLowerCase()!==acct(j.miner).toLowerCase()||proof.model_identity?.requested_slug!==j.model||!HEX.test('0x'+String(proof.model_identity?.model_hash).replace(/^0x/,'')))throw Error('PROOF_IDENTITY_OR_MODEL');
+  if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
+  await checkRoute(j,acct,id);
   // SDK performs its own calibration, finalized channel and receipt verification.
   await cryptoWaitReady();
   for(const n of ['agent-key.json','agent-password'])if(fs.statSync(path.join(d,n)).mode&0o077)throw Error('KEY_PERMISSIONS');

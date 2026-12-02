@@ -193,16 +193,48 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # one prior session settled. Keep history as the tie-breaker.
     if loader:
         candidates.sort(key=miner_routes.quality_key)
-    route=None
+    affordable=[]
     for candidate in candidates:
         limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP
         budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'],limit=limit)
         if budget:
-            route={**candidate,'minimum_raw':str(candidate['minimum_raw']),'budget_raw':str(budget)}
-            break
-    if route is None:
+            affordable.append({**candidate,'minimum_raw':str(candidate['minimum_raw']),'budget_raw':str(budget)})
+    if not affordable:
         put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
         return None
+    route=affordable[0]
+    if call is child:
+        # Probe at most six reviewed miners on the existing tick before creating
+        # any payment intent. Unavailable endpoints do not consume the on-chain
+        # failure budget; each failed probe gets a 15-minute cooldown.
+        now=time.time()
+        try:cool=json.loads(get(c,'miner_probe_cooldown','{}'))
+        except (ValueError,TypeError):cool={}
+        if not isinstance(cool,dict):cool={}
+        cool={k:v for k,v in cool.items() if type(v) in (int,float) and now<v<=now+900}
+        batch=[x for x in affordable if x['endpoint'] not in cool][:6]
+        if not batch:
+            put(c,'miner_probe_status','ALL_IN_COOLDOWN')
+            return state('SCORED_NO_LIVE_ROUTE')
+        req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms')} for x in batch]
+        probed=call('scored_session.cjs',['probe',json.dumps(req,separators=(',',':'))],60)
+        if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
+            put(c,'miner_probe_status','PROBE_UNAVAILABLE')
+            return state('SCORED_NO_LIVE_ROUTE')
+        result_map={(x.get('miner'),x.get('endpoint'),x.get('model')):x for x in probed['results'] if isinstance(x,dict)}
+        passed=[]
+        report=[]
+        for x in batch:
+            r=result_map.get((x['miner'],x['endpoint'],x['model']),{})
+            ok=r.get('ok') is True
+            report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
+            if ok:passed.append({**x,'live_probe_verified':True})
+            else:cool[x['endpoint']]=now+900
+        put(c,'miner_probe_cooldown',json.dumps(cool))
+        put(c,'miner_probe_report',json.dumps(report))
+        put(c,'miner_probe_status','READY' if passed else 'NO_READY_PROOF')
+        if not passed:return state('SCORED_NO_LIVE_ROUTE')
+        route=passed[0]
     put(c,'scored_selected_miner',route['miner'])
     put(c,'scored_selected_endpoint',route['endpoint'])
     put(c,'scored_selected_minimum_raw',route['minimum_raw'])

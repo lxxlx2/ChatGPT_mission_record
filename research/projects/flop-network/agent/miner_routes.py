@@ -122,10 +122,10 @@ def metric(row,keys):
 
 def quality_key(r):
     # Fresh settlement first; historic rate remains an ordering signal.
-    return (not r.get('recovery_ready',False),r.get('waiting') is None,r.get('waiting') or 0,
-            r.get('success_rate') is None,-(r.get('success_rate') or 0),
-            -(r.get('settled1h') or 0),r.get('in_progress') is None,
-            r.get('in_progress') or 0,r['minimum_raw'])
+    return (not r.get('live_terms',False),not r.get('recovery_ready',False),
+            not r.get('operator_ready',False),r.get('waiting') is None,r.get('waiting') or 0,
+            -(r.get('settled1h') or 0),r.get('success_rate') is None,-(r.get('success_rate') or 0),
+            r.get('in_progress') is None,r.get('in_progress') or 0,r['minimum_raw'])
 
 def discover(*,fetch=fetch_json,now=None,wallet=None):
     now=time.time() if now is None else now
@@ -194,21 +194,17 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         idle_now=bool(loads) and max(loads)==0
         recovery_ready=(supply is not None and bool(observed) and ready_now
                         and recent_paid and idle_now)
-        low_rate=bool(rates) and min(rates)<0.7
-        if low_rate and not recovery_ready:
-            reject('LOW_RATE_NO_RECENT_READY_SETTLEMENT')
-            excluded[-1].update(success_rate=min(rates),settled1h=min(recent) if recent else None,
-                                operator_waiting=max(loads) if loads else None,ready_now=ready_now,
-                                minimum_flop=str(Decimal(floor)/liquidity.UNIT))
-            continue
-        high_budget_verified=(floor>liquidity.CAP and recovery_ready)
+        # Rolling indexer rates, recent settlements and queued work are ranking
+        # signals, not authorization. A funded Testnet buyer can try a ready
+        # reviewed endpoint even when the rest of the network is recovering.
+        # Require a current official quote and exact live minimum for any route
+        # without the old trusted fallback. Direct proof is checked before payment.
+        live_terms=(supply is not None and bool(observed) and bool(operator) and bool(models))
+        if not live_terms and (not item['legacy'] or floor>liquidity.CAP or (rates and min(rates)<0.7)):
+            reject('LIVE_TERMS_UNVERIFIED');continue
+        high_budget_verified=(floor>liquidity.CAP and live_terms)
         if floor>liquidity.CAP and not high_budget_verified:
-            reject('HIGH_BUDGET_QUALITY_UNVERIFIED')
-            excluded[-1].update(success_rate=min(rates) if rates else None,
-                                settled1h=min(recent) if recent else None,
-                                operator_waiting=max(loads) if loads else None,ready_now=ready_now,
-                                minimum_flop=str(Decimal(floor)/liquidity.UNIT))
-            continue
+            reject('HIGH_BUDGET_QUALITY_UNVERIFIED');continue
         busy=[metric(r,('in_progress','inProgress')) for r in operator]
         busy=[x for x in busy if x is not None]
         # No unknown score is promoted to a proven success. Local history is
@@ -216,7 +212,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
                            live_minimum=bool(observed),quote_verified=supply is not None,
                            high_budget_verified=high_budget_verified,
-                           recovery_ready=recovery_ready,operator_ready=ready_now,
+                           recovery_ready=recovery_ready,operator_ready=ready_now,live_terms=live_terms,
                            settled1h=min(recent) if recent else None,
                            success_rate=min(rates) if rates else None,
                            waiting=max(loads) if loads else None,
