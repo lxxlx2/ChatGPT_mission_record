@@ -99,6 +99,13 @@ def render(kv,mail,rows,errors,live):
             r=json.loads(kv["miner_discovery_report"])
             print("矿工发现："+str(r.get("gateway","未核实"))+"；候选 "+str(r.get("eligible","未核实"))+" / "+str(r.get("reviewed_pairs","未核实"))+"；最近扫描 "+local_time(kv.get("miner_discovery_at")))
         except (ValueError,TypeError,AttributeError):pass
+    if kv.get("miner_probe_status"):
+        print("矿工握手："+kv["miner_probe_status"])
+    if kv.get("channel_scan_report"):
+        try:
+            scan=json.loads(kv["channel_scan_report"])
+            print("通道扫描："+("完整" if scan.get("complete") is True else "发现未关闭通道" if scan.get("open_found") is True else str(scan.get("code") or "未完成"))+"；页数 "+str(scan.get("pages") or 0)+"；链上通道 "+str(scan.get("scanned") or 0)+"；本钱包 "+str(scan.get("count") if scan.get("count") is not None else "未核实"))
+        except (ValueError,TypeError,AttributeError):pass
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))

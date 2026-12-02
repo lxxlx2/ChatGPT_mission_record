@@ -78,6 +78,46 @@ async function main(){
    out({ok:true,results});return;
   }
   let s=await snap();
+  if(mode==='channels'){
+   // The CLI's unpaged whole-map query times out as Testnet grows.
+   // Read bounded pages at one finalized hash, never treat a partial scan as complete.
+   if(filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
+   const store=s.at.query.computeChannel.channels;
+   if(typeof store.entriesPaged!=='function')throw Error('PAGED_QUERY_UNAVAILABLE');
+   const started=Date.now(), size=256, maxPages=1500;
+   let cursor, pages=0, scanned=0, own=[];
+   try{
+    for(;;){
+     if(pages>=maxPages||Date.now()-started>240000)throw Error('CHANNEL_SCAN_LIMIT');
+     const entries=await store.entriesPaged({args:[],pageSize:size,...(cursor?{startKey:cursor}:{})});
+     if(!Array.isArray(entries)||entries.length>size)throw Error('CHANNEL_PAGE_SCHEMA');
+     pages++;
+     if(!entries.length)break;
+     for(const [key,value] of entries){
+      const next=key.toHex();
+      if(cursor&&next<=cursor)throw Error('CHANNEL_PAGE_ORDER');
+      cursor=next;scanned++;
+      if(!value.isSome)throw Error('CHANNEL_PAGE_MISSING_VALUE');
+      const ch=value.unwrap().toJSON();
+      if(typeof ch.agent!=='string'||!ch.state||typeof ch.state!=='object')throw Error('CHANNEL_PAGE_STATE');
+      if(acct(ch.agent)!==acct(id.address))continue;
+      const cid=key.args[0].toHex();
+      if(!HEX.test(cid))throw Error('CHANNEL_PAGE_ID');
+      own.push({channel_id:cid,state:ch.state});
+      // A single verified nonterminal channel is enough to block new payment.
+      if(!has(ch.state,'closed')){
+       out({ok:true,complete:false,open_found:true,pages,scanned,channels:own,height:s.height,nonce:s.nonce});return;
+      }
+      if(own.length>1000)throw Error('CHANNEL_SCAN_OWN_LIMIT');
+     }
+     if(entries.length<size)break;
+    }
+    out({ok:true,complete:true,open_found:false,pages,scanned,count:own.length,channels:own,height:s.height,nonce:s.nonce});
+   }catch(e){
+    out({ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'CHANNEL_SCAN_RPC_ERROR',pages,scanned}); 
+   }
+   return;
+  }
   if(mode==='balance'){out({ok:true,height:s.height,voucher_raw:s.voucher,free_raw:s.free,nonce:s.nonce});return}
   const j=JSON.parse(fs.readFileSync(filename,'utf8'));
   if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
@@ -135,6 +175,7 @@ async function main(){
   const minimumRemaining=raw(j.minimum_remaining_raw);
   if(minimumRemaining<750000000000000000n||raw(j.budget_raw)<=0n||raw(j.budget_raw)>5000000000000000000n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
+  if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
   if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   for(const cid of j.previous_channels){
    if(!HEX.test(cid))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');

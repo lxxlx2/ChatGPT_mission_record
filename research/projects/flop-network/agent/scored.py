@@ -239,13 +239,29 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_selected_endpoint',route['endpoint'])
     put(c,'scored_selected_minimum_raw',route['minimum_raw'])
     # Do not launch unless every prior manual channel is independently closed.
-    # The existing CLI's list was proven to include open escrow despite reserved=0.
+    # A finalized paginated read replaces the CLI's unbounded whole-map query.
+    scan_nonce=None
+    if call is child:
+        put(c,'scored_status','SCORED_CHANNEL_SCAN_RUNNING')
+        put(c,'channel_scan_report',json.dumps({'code':'RUNNING'}))
+        channels=call('scored_session.cjs',['channels',wallet],300)
+        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce')}))
+        if channels.get('ok') is not True:return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        if channels.get('open_found') is True:return state('SCORED_EXTERNAL_CHANNEL_OPEN')
+        if channels.get('complete') is not True or not isinstance(channels.get('nonce'),str) or not channels['nonce'].isdigit():return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        scan_nonce=channels['nonce']
+    else:
+        # Preserve the offline injected transport contract.
+        try:
+            p=subprocess.run([cli,'--network','testnet','channel','list','--agent',wallet,'--include-closed','--json'],capture_output=True,text=True,timeout=60,check=True)
+            channels=json.loads(p.stdout)
+        except (OSError,ValueError,KeyError,subprocess.SubprocessError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
     try:
-        p=subprocess.run([cli,'--network','testnet','channel','list','--agent',wallet,'--include-closed','--json'],capture_output=True,text=True,timeout=60,check=True)
-        channels=json.loads(p.stdout)
-        if channels['count']!=len(channels['channels']) or any('closed' not in x['state'] for x in channels['channels']):return state('SCORED_EXTERNAL_CHANNEL_OPEN')
-    except (OSError,ValueError,KeyError,subprocess.SubprocessError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        if channels['count']!=len(channels['channels']):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        if any('closed' not in x['state'] for x in channels['channels']):return state('SCORED_EXTERNAL_CHANNEL_OPEN')
+    except (TypeError,KeyError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
     j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+liquidity.FEE),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
+    if scan_nonce is not None:j['channel_scan_nonce']=scan_nonce
     p=folder/('attempt-'+str(time.time_ns())+'.json')
     with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:json.dump(j,out)
 
