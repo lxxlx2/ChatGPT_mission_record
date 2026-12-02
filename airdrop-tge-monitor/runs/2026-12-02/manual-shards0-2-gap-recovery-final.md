@@ -1,0 +1,20 @@
+# 2026-12-02 manual Shard 0/2 gap review (ICT)
+- Origin: user-requested manual recovery. Not a scheduled final; do not advance automatic coverage or current pointer. At 09:26 Shard0 pointer Dec1 12:00, Shard2 Dec1 10:00; Dec2 missing finals include Shard0/2 slots. Shard1 09:00 partial final 1/6 dated full sources, 0/6 complete issuer+rights. Last verified complete Oct10 07:52:16 ICT unchanged.
+- Reviewed original 15 projects, no added scope. Public sources:
+  - Block Stranding https://presale.blockstranding.com/ inaccessible body; SOURCE_GAP.
+  - Base https://www.base.org/blog Dec1 Bankr product news, not evidence of Base token entitlement.
+  - OpenSea https://opensea.io/blog latest listed Nov13; no verified new entitlement from this index.
+  - Polymarket https://help.polymarket.com/en/articles/13364250-does-polymarket-have-a-token June24 FAQ; not proof of absence of later announcements.
+  - Perena https://perena.org/ undated product page; no dated rights evidence.
+  - TurboFlow https://turboflow.xyz/ inaccessible body; SOURCE_GAP.
+  - Makina https://makina.finance/incentives incentives page, no verified dated conversion.
+  - Rho https://rho.trading/blog last listed Aug31.
+  - Relay https://support.relay.link/articles/6473502570-when-will-you-have-a-token existing no-token statement.
+  - Titan https://titan.exchange/pro wallet-connect page, no dated entitlement proof.
+  - Reya https://coinlist.co/reya historical terms, listing TBA, 50% TGE then 6-month linear vest; no independently verified new date.
+  - 01/N1 https://www.nullstudios.com/blog/n1-01 July8 acquisition, separate Echo original investment settlement unconfirmed.
+  - Figure https://www.figure.ai/news last listed Sep30; no new verified IPO.
+  - Pond https://joinpond.ai/blog readable index, not proof of new rights.
+  - Oh Baby Games https://www.ohbabygames.com/news iframe only; SOURCE_GAP.
+- Public page content reached for 12/15; no claim of comprehensive source check. Full issuer+personal rights verified 0/15. Targeted life/work inbound subject searches since Nov30 returned zero matching IDs, not exhaustive. Known-events and registry read. No verified actionable delta, no email; absence of evidence is not evidence of no updates.
+- Result PARTIAL_ONLY, historical missing scheduled finals remain. No task/schedule/scope changes; no current pointer advancement.
