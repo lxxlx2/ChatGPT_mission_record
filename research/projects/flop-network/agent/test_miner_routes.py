@@ -8,6 +8,7 @@ class MinerRoutesTests(unittest.TestCase):
         self.assertEqual(quotes(doc,1000),{(a,'qwen/qwen3-8b')})
         self.assertEqual(quotes(doc,1100),set())
         self.assertIsNone(quotes({'data':[{'id':'x'}]},1000))
+        self.assertIsNone(quotes({'data':[{'id':'x','x-flop':{'price_sources':[{'unrecognized':a,'expires_at':1100}]}}]},1000))
     def test_approved_pair_minimum_and_quality(self):
         a=CATALOG[6]
         doc={'data':[{'id':a['model'],'x-flop':{'price_sources':[{'miner':a['miner'],'expires_at':1100}]}}]}

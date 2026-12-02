@@ -60,18 +60,21 @@ def expires(v,now):
 def quotes(doc,now):
     """Return None on unrecognized schema, empty set on verified empty supply."""
     if not isinstance(doc,dict) or not isinstance(doc.get('data'),list):return None
-    found=set();recognized=False
+    found=set();recognized=False;quote_count=0;address_count=0
     for row in doc['data'][:200]:
         if not isinstance(row,dict) or not isinstance(row.get('id'),str):continue
         x=row.get('x-flop')
         if not isinstance(x,dict) or not isinstance(x.get('price_sources'),list):continue
         recognized=True
         for q in x['price_sources'][:5000]:
+            quote_count+=1
             if not isinstance(q,dict):continue
             a=addr(q)
+            if a:address_count+=1
             if a and expires(q.get('expires_at'),now) and q.get('source') not in ('devnet-nominal','nominal'):
                 found.add((a,row['id'].lower()))
-    return found if recognized else None
+    # Distinguish a truly empty listing from an unsupported address schema.
+    return found if recognized and (not quote_count or address_count) else None
 
 def rows(doc):
     # Explicit containers only. Never execute links, commands or arbitrary keys.
@@ -155,7 +158,20 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
     output.sort(key=lambda r:(r['waiting'] is None,r['waiting'] or 0,
                  r['success_rate'] is None,-(r['success_rate'] or 0),
                  r['in_progress'] is None,r['in_progress'] or 0,r['minimum_raw']))
+    # Key names only: diagnostics for adapting a changing public JSON schema,
+    # without echoing source text, credentials, or untrusted command strings.
+    def keys(items):
+        return sorted({k for r in items[:3] for k in r if isinstance(k,str) and re.fullmatch(r'[A-Za-z0-9_-]{1,60}',k)})[:60]
+    gw=docs['gateway']
+    sample=[]
+    if isinstance(gw,dict) and isinstance(gw.get('data'),list):
+        for row in gw['data'][:3]:
+            if not isinstance(row,dict):continue
+            x=row.get('x-flop')
+            if isinstance(x,dict) and isinstance(x.get('price_sources'),list):
+                sample.extend(q for q in x['price_sources'][:3] if isinstance(q,dict))
     return output,{'gateway':'VERIFIED_SCHEMA' if supply is not None else 'UNVERIFIED_SCHEMA_OR_UNAVAILABLE',
+                   'gateway_quote_keys':keys(sample),'source_keys':{k:keys(v) for k,v in directory.items()},
                    'source_rows':{k:len(v) for k,v in directory.items()},
                    'reviewed_pairs':len(CATALOG),'unreviewed_pairs_observed':len(discovered),'eligible':len(output)}
 

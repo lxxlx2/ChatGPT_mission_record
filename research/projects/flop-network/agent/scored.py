@@ -197,7 +197,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     for candidate in candidates:
         budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'])
         if budget:
-            route={**candidate,'budget_raw':str(budget)}
+            route={**candidate,'minimum_raw':str(candidate['minimum_raw']),'budget_raw':str(budget)}
             break
     if route is None:
         put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
