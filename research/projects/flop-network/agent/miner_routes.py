@@ -120,6 +120,13 @@ def metric(row,keys):
             except (ValueError,OverflowError):pass
     return None
 
+def quality_key(r):
+    # Fresh settlement first; historic rate remains an ordering signal.
+    return (not r.get('recovery_ready',False),r.get('waiting') is None,r.get('waiting') or 0,
+            r.get('success_rate') is None,-(r.get('success_rate') or 0),
+            -(r.get('settled1h') or 0),r.get('in_progress') is None,
+            r.get('in_progress') or 0,r['minimum_raw'])
+
 def discover(*,fetch=fetch_json,now=None,wallet=None):
     now=time.time() if now is None else now
     urls={'gateway':GATEWAY,**FEEDS}
@@ -168,20 +175,40 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         if floor>liquidity.LIVE_CAP:reject('MINIMUM_EXCEEDS_CAP');continue
         rates=[metric(r,('success_rate_24h','successRate24h','success_rate','successRate')) for r in track]
         rates=[x for x in rates if x is not None and x<=1]
-        if rates and min(rates)<0.7:reject('LOW_REPORTED_SUCCESS');continue
-        loads=[metric(r,('waiting','pendingAck')) for r in operator+track]
+        # The directory's rolling 24h rate includes earlier outages; use
+        # recent paid settlement and current operator capacity to identify
+        # recovery. Never treat a low/unknown rate alone as evidence of readiness.
+        loads=[metric(r,('waiting','pendingAck')) for r in operator]
         loads=[x for x in loads if x is not None]
         recent=[metric(r,('settled1h',)) for r in track]
         recent=[x for x in recent if x is not None]
         free_slots=[metric(r,('freeSlots','free_slots','capacity_free_slots')) for r in operator]
         free_slots=[x for x in free_slots if x is not None]
         if free_slots and min(free_slots)<=0:reject('OPERATOR_NOT_READY');continue
-        high_budget_verified=(floor>liquidity.CAP and supply is not None and bool(observed)
-                              and bool(rates) and min(rates)>=0.7
-                              and bool(recent) and min(recent)>0
-                              and bool(loads) and max(loads)==0
-                              and any(r.get('ready') is True for r in operator))
-        if floor>liquidity.CAP and not high_budget_verified:reject('HIGH_BUDGET_QUALITY_UNVERIFIED');continue
+        ready_now=any(r.get('ready') is True for r in operator) or (
+            bool(operator) and bool(loads) and max(loads)==0 and
+            bool(free_slots) and min(free_slots)>0)
+        # A recent settlement is an indexer observation, not our own finalized
+        # Voucher evidence. Keep the actual SDK proof and chain checks mandatory.
+        recent_paid=bool(recent) and min(recent)>0
+        idle_now=bool(loads) and max(loads)==0
+        recovery_ready=(supply is not None and bool(observed) and ready_now
+                        and recent_paid and idle_now)
+        low_rate=bool(rates) and min(rates)<0.7
+        if low_rate and not recovery_ready:
+            reject('LOW_RATE_NO_RECENT_READY_SETTLEMENT')
+            excluded[-1].update(success_rate=min(rates),settled1h=min(recent) if recent else None,
+                                operator_waiting=max(loads) if loads else None,ready_now=ready_now,
+                                minimum_flop=str(Decimal(floor)/liquidity.UNIT))
+            continue
+        high_budget_verified=(floor>liquidity.CAP and recovery_ready)
+        if floor>liquidity.CAP and not high_budget_verified:
+            reject('HIGH_BUDGET_QUALITY_UNVERIFIED')
+            excluded[-1].update(success_rate=min(rates) if rates else None,
+                                settled1h=min(recent) if recent else None,
+                                operator_waiting=max(loads) if loads else None,ready_now=ready_now,
+                                minimum_flop=str(Decimal(floor)/liquidity.UNIT))
+            continue
         busy=[metric(r,('in_progress','inProgress')) for r in operator]
         busy=[x for x in busy if x is not None]
         # No unknown score is promoted to a proven success. Local history is
@@ -189,13 +216,12 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
                            live_minimum=bool(observed),quote_verified=supply is not None,
                            high_budget_verified=high_budget_verified,
+                           recovery_ready=recovery_ready,operator_ready=ready_now,
                            settled1h=min(recent) if recent else None,
                            success_rate=min(rates) if rates else None,
                            waiting=max(loads) if loads else None,
                            in_progress=max(busy) if busy else None))
-    output.sort(key=lambda r:(r['waiting'] is None,r['waiting'] or 0,
-                 r['success_rate'] is None,-(r['success_rate'] or 0),
-                 r['in_progress'] is None,r['in_progress'] or 0,r['minimum_raw']))
+    output.sort(key=quality_key)
     # Key names only: diagnostics for adapting a changing public JSON schema,
     # without echoing source text, credentials, or untrusted command strings.
     def keys(items):

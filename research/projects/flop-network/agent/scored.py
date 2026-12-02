@@ -192,7 +192,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # Known busy routes should not outrank a free alternative merely because
     # one prior session settled. Keep history as the tie-breaker.
     if loader:
-        candidates.sort(key=lambda r:(r.get('waiting') is None,r.get('waiting') or 0))
+        candidates.sort(key=miner_routes.quality_key)
     route=None
     for candidate in candidates:
         limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP

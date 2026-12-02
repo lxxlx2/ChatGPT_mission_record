@@ -55,10 +55,17 @@ class MinerRoutesTests(unittest.TestCase):
         self.assertEqual(routes[0]['model'],model)
         self.assertEqual(routes[0]['minimum_raw'],45*UNIT//10)
         self.assertTrue(routes[0]['high_budget_verified'])
-        for key,value in [('settled1h',0),('successRate24h',0.69),('waiting',1)]:
-            old=track[key];track[key]=value
-            self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
-            track[key]=old
+        track['successRate24h']=0.2
+        self.assertTrue(discover(fetch=fetch,now=1000)[0][0]['recovery_ready'])
+        track['settled1h']=0
+        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        track['settled1h']=2
+        row['waiting']=1
+        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        row['waiting']=0
+        row['ready']=False
+        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        row['ready']=True
         row['minEscrowFlop']='5.1'
         self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
     def test_fallback_and_updated_tensor_floor(self):

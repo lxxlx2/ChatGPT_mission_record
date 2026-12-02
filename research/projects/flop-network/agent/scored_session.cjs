@@ -114,7 +114,7 @@ async function main(){
   if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
   if(raw(j.budget_raw)>3500000000000000000n&&(
     j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||
-    raw(j.minimum_raw)<=3500000000000000000n||typeof j.success_rate!=='number'||j.success_rate<0.7||
+    raw(j.minimum_raw)<=3500000000000000000n||j.recovery_ready!==true||j.operator_ready!==true||
     typeof j.settled1h!=='number'||j.settled1h<=0||j.waiting!==0))throw Error('HIGH_BUDGET_NOT_VERIFIED');
   const dns=require('node:dns').promises;
   const host=new URL(j.endpoint).hostname;
