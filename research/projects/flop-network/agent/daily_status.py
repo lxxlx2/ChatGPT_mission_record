@@ -67,10 +67,14 @@ def render(kv,mail,rows,errors,live):
         print("可用余额："+amount(live["free_raw"])+" FLOP（链上已确认）")
     else:
         print("积分："+amount(kv.get("scored_voucher_raw"))+" Voucher（本地旧记录，实时查询失败）")
-        print("可用余额："+kv.get("wallet_free_flop","未核实")+" FLOP（本地旧记录）")
+        old=kv.get("wallet_free_flop")
+        if old in (None,"UNVERIFIED"):old=kv.get("wallet_last_known_free_flop","未核实")
+        print("可用余额："+old+" FLOP（本地旧记录，最后成功观测 "+local_time(kv.get("wallet_last_known_at"))+"）")
     scored=kv.get("scored_status")
     mode=kv.get("execution_mode")
-    state=mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
+    blocked_network=kv.get("cycle_status") in ("WAITING_CHAIN_FINALITY","WAITING_PINNED_TESTNET","CURRENT_NETWORK_OBSERVATION_FAILED","CYCLE_CHECK_FAILED")
+    state=kv.get("cycle_status") if blocked_network and mode!="SCORED_SESSION_SUBMITTING" else mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
+    STATES.update({"WAITING_CHAIN_FINALITY":"等待官方 RPC 最终区块","WAITING_PINNED_TESTNET":"等待测试网身份核验","CURRENT_NETWORK_OBSERVATION_FAILED":"当前网络观测失败","CYCLE_CHECK_FAILED":"业务检查失败"})
     STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:
@@ -98,6 +102,7 @@ def render(kv,mail,rows,errors,live):
         print("续领资格："+("已核验" if kv.get("faucet_refill_eligible")=="true" else "未满足或未核实")+"；冷却截止 "+due.strftime("%m-%d %H:%M:%S")+("（已到期）" if due<=datetime.now(BKK) else ""))
     except (ValueError,TypeError,OverflowError,OSError):pass
     print("领取门禁："+gate+"；"+kv.get("faucet_gate_detail","未核实")+"；续领池剩余 "+kv.get("faucet_refill_pool_remaining","未核实")+" FLOP")
+    print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
     print("领取健康："+kv.get("faucet_health","未核实")+"；累计请求："+kv.get("faucet_claim_attempt_count","未核实"))
     if kv.get("miner_discovery_report"):
         try:

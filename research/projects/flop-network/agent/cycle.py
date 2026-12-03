@@ -316,11 +316,29 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     put(c,'faucet_refill_eligible','false')
     put(c,'faucet_gate_detail','CHECKING')
     put(c,'faucet_refill_due_epoch','UNVERIFIED')
+    # Recover historical finalized grant/spend eligibility for diagnostics only,
+    # even if this tick cannot establish live finality. Never submit from cache.
+    wallet=get(c,'wallet_address')
+    if isinstance(wallet,str) and ADDRESS.fullmatch(wallet):
+        key=faucet.active_claim_key(c,wallet)
+        grant_raw=get(c,key)
+        grant=json.loads(grant_raw) if grant_raw else None
+        if grant and grant.get('status')=='CHAIN_FINALIZED' and grant.get('address')==wallet and grant.get('genesis')==GENESIS and integer(grant.get('timestamp_ms')) is not None:
+            put(c,'faucet_refill_due_epoch',int(grant['timestamp_ms'])//1000+COOLDOWN)
+            aid='cycle-'+hashlib.sha256(key.encode()).hexdigest()[:24]
+            row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
+            if row and claim_eligible({**grant,'key':key},json.loads(row[0] or '{}').get('chain_evidence'),clock()):
+                put(c,'faucet_refill_eligible','true')
     if get(c,'rpc_genesis_matches_expected')!='true' or get(c,'observed_genesis')!=GENESIS or get(c,'rpc_reachable')!='true' or get(c,'profile_status')!='live':
+        put(c,'faucet_claim_gate','BLOCKED_OR_BACKOFF')
+        put(c,'faucet_gate_detail','PINNED_TESTNET_UNVERIFIED')
         return status(c,'WAITING_PINNED_TESTNET')
     # Read a separate finalized head even during faucet downtime.
     height=integer(get(c,'finalized_height'))
-    if not height:return status(c,'WAITING_CHAIN_FINALITY')
+    if not height:
+        put(c,'faucet_claim_gate','BLOCKED_OR_BACKOFF')
+        put(c,'faucet_gate_detail','CHAIN_FINALITY_UNVERIFIED')
+        return status(c,'WAITING_CHAIN_FINALITY')
     try:
         guide=fetch(GUIDE)
         scoring=score_state(guide,height)
@@ -387,6 +405,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             'VERIFIED_REFILL_LANE_READY' if eligible_lane_ready else 'BLOCKED_OR_BACKOFF')
         detail=('AGGREGATE_READY' if aggregate_ready else
                 'REFILL_POOL_INSUFFICIENT_OR_UNVERIFIED' if not refill_pool_ok else
+                'INDEXER_NOT_READY' if get(c,'faucet_indexer_ready')!='true' else
+                'SIGNING_HELD_OR_UNVERIFIED' if get(c,'faucet_signing_held')!='false' else
                 lane_report.get('reason') or ('COOLDOWN_OR_SPEND_NOT_VERIFIED' if grant and grant.get('status')=='CHAIN_FINALIZED' and not eligible else
                 'CRITICAL_GATE_OR_BACKOFF'))
         put(c,'faucet_gate_detail',detail)

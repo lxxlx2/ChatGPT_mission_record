@@ -91,7 +91,8 @@ def observe(c,*,folder=None,clock=time.time,call=None):
                 and get(c,'faucet_claim_gate')=='BLOCKED_OR_BACKOFF'):
             put(c,'faucet_health','REFILL_GATE_BLOCKED')
             alert(c,'claim:'+claim_identity,'FAUCET_REFILL_GATE_BLOCKED',
-                  '已核验续领资格且逾期至少15分钟，尚未提交新一轮请求；门禁：'+get(c,'faucet_gate_detail','UNVERIFIED'))
+                  '历史最终确认记录满足本地续领条件且逾期至少15分钟，尚未提交新一轮请求；实时门禁：'+get(c,'faucet_gate_detail','UNVERIFIED')+'；官方索引器：'+get(c,'faucet_indexer_ready','UNVERIFIED'))
+            return status('FAUCET_REFILL_GATE_BLOCKED','新一轮续领阻塞；上轮消费上限不能视为当前正常。')
         # No active scored session can explain the missed signing deadline.
         if nonce.isdigit() and pending and claim!='CLI_FINALIZED_REPORTED' and retry_due:
             put(c,'faucet_health','RETRY_OVERDUE')

@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from urllib.parse import urlparse
 import zoneinfo
 
@@ -103,10 +104,22 @@ def clear_error(conn):
 def _json_response(url):
     req=Request(url,headers={'User-Agent':'flop-local-gate/0.1',
                              'Accept':'text/html,application/json'})
-    with urlopen(req,timeout=HTTP_TIMEOUT) as response:
-        if response.status != 200:
-            raise RuntimeError('STATUS_HTTP_NOT_200')
-        return response.read(700000).decode('utf-8',errors='replace')
+    try:
+        with urlopen(req,timeout=HTTP_TIMEOUT) as response:
+            if response.status != 200:
+                raise ValueError('STATUS_HTTP_NOT_200')
+            return response.read(700000).decode('utf-8',errors='replace')
+    except HTTPError as exc:
+        # Official health deliberately reports HTTP 503 with structured JSON
+        # when an unrelated dependency degrades. Read evidence, not readiness.
+        # Do not accept other 503 endpoints, HTML, or a contradictory ready body.
+        if url!='https://faucet.flop.network/health' or exc.code!=503:raise
+        with exc:
+            body=exc.read(700000).decode('utf-8',errors='replace')
+        value=json.loads(body)
+        if not isinstance(value,dict) or value.get('ready') is not False or value.get('status')!='degraded' or not isinstance(value.get('dependencies'),dict):
+            raise ValueError('FAUCET_HEALTH_503_UNVERIFIED')
+        return body
 
 def official_testnet_state(fetch=_json_response):
     """Parse official operator status, not marketing text or script metadata."""
@@ -233,7 +246,7 @@ def rpc_finality_observation(expected_genesis):
     script=r"""
 const w=new WebSocket('wss://testnet.flop.network');
 const pending=new Map(); let id=0;
-const timer=setTimeout(()=>process.exit(2),12000);
+const timer=setTimeout(()=>process.exit(2),25000);
 function rpc(method,params=[]){
   return new Promise((resolve,reject)=>{
     const i=++id; pending.set(i,{resolve,reject});
@@ -248,29 +261,34 @@ w.addEventListener('message',e=>{
 w.addEventListener('error',()=>process.exit(2));
 w.addEventListener('open',async()=>{
   try {
-    const genesis=await rpc('chain_getBlockHash',[0]);
-    const finalized=await rpc('chain_getFinalizedHead');
+    const [genesis,finalized]=await Promise.all([rpc('chain_getBlockHash',[0]),rpc('chain_getFinalizedHead')]);
     const header=await rpc('chain_getHeader',[finalized]);
     console.log(JSON.stringify({genesis,finalized,number:header.number}));
     clearTimeout(timer); w.close(); process.exit(0);
   } catch { process.exit(2); }
 });
 """
-    try:
-        cp=subprocess.run([node,'-e',script],capture_output=True,text=True,timeout=16,check=False)
-        if cp.returncode: return https_finality_observation(expected_genesis)
-        item=json.loads(cp.stdout)
-        if not isinstance(item,dict) or item.get('genesis')!=expected_genesis:
-            return None
-        head=item.get('finalized')
-        number=item.get('number')
-        if not isinstance(head,str) or not re.fullmatch(r'0x[0-9a-fA-F]{64}',head):
-            return None
-        if not isinstance(number,str) or not re.fullmatch(r'0x[0-9a-fA-F]+',number):
-            return None
-        return {'hash':head.lower(),'height':int(number,16)}
-    except (OSError,ValueError,TypeError,subprocess.SubprocessError):
-        return https_finality_observation(expected_genesis)
+    # Two bounded WS attempts and one official HTTPS fallback, only when a
+    # transport/query fails. Never substitute explorer best head or cached data.
+    for attempt in range(2):
+        try:
+            cp=subprocess.run([node,'-e',script],capture_output=True,text=True,timeout=29,check=False)
+            if cp.returncode==0:
+                item=json.loads(cp.stdout)
+                if isinstance(item,dict) and item.get('genesis') is not None and item['genesis']!=expected_genesis:
+                    return None
+                if isinstance(item,dict) and item.get('genesis')==expected_genesis:
+                    head=item.get('finalized'); number=item.get('number')
+                    if (isinstance(head,str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',head)
+                            and isinstance(number,str) and re.fullmatch(r'0x[0-9a-fA-F]+',number) and int(number,16)>0):
+                        return {'hash':head.lower(),'height':int(number,16)}
+        except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+            pass
+        if attempt==0:
+            final=https_finality_observation(expected_genesis)
+            if final and final['height']>0:return final
+            time.sleep(2)
+    return None
 
 
 def cli_network_status(*, finality_probe=rpc_finality_observation):
@@ -319,12 +337,12 @@ def cli_network_status(*, finality_probe=rpc_finality_observation):
         return blocked('UNKNOWN_TESTNET_PROFILE')
     if not obs['rpc_reachable'] or rpc.get('matches_expected') is not True:
         return blocked('RPC_NOT_REACHABLE_AND_PINNED')
-    if not obs['faucet_reachable'] or faucet.get('ready') is not True or faucet.get('matches_rpc') is not True:
-        return blocked('FAUCET_NOT_READY_OR_GENESIS_MISMATCH')
     if not genesis:
         return blocked('GENESIS_NOT_VERIFIED')
     if not obs['settlement_ready']:
         return blocked('CHAIN_FINALITY_NOT_VERIFIED')
+    if not obs['faucet_reachable'] or faucet.get('ready') is not True or faucet.get('matches_rpc') is not True:
+        return blocked('FAUCET_NOT_READY_OR_GENESIS_MISMATCH')
     return {**obs,'ready':True,'genesis':genesis}
 
 
