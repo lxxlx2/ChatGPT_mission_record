@@ -1938,7 +1938,7 @@ test('largest-account lookup problems have distinct holder states and preserve v
   const ranks={status:'COMPLETE_SNAPSHOT',snapshot_slot:100,supply_slot:100,supply_raw:'1000',
     owners:[{owner,raw:'1000',supply_pct:'100.0000'}]};
   render('RATE_LIMITED',{query_scope:'full',holder_rankings:ranks});
-  assert.ok(panel.innerHTML.includes('<dt>前十持仓</dt><dd>100%</dd><small>含池</small>'));
+  assert.ok(panel.innerHTML.includes('<dt>前十持仓</dt><dd>100%</dd><small>按钱包余额</small>'));
   assert.ok(panel.innerHTML.includes('查看持仓明细'));
   assert.ok(body.innerHTML.includes('data-cluster-owner="'+owner+'"'));
 
@@ -2094,6 +2094,17 @@ test('verified ordinary Top10 projects the same ranked wallets in its headline a
   }
   render({...ranks,role_sufficient_top10:staleMayhem});
   assert.match(panel.innerHTML,/<small>排除已核实池 · 排除 Mayhem 金库<\/small>/);
+});
+
+test('an unresolved identity never puts an already identified protocol vault back into the top ten',()=>{
+  const h=harness();
+  const owners=['2','3','4'].map((digit,i)=>({
+    owner:digit.repeat(32),raw:['600','300','100'][i],role:['UNKNOWN','PROTOCOL_VAULT','EOA'][i],
+  }));
+  const ranks={status:'COMPLETE_SNAPSHOT',snapshot_slot:100,supply_slot:100,supply_raw:'1000',owners};
+  const top=h.context.clusterVisibleTopHolders({...fixture,decimals:0,supply_raw:'1000',holder_rankings:ranks});
+  assert.deepEqual(Array.from(top.rows,row=>row.owner),[owners[0].owner,owners[2].owner]);
+  assert.equal(top.basis,'排除已核实池');
 });
 
 test('verified ordinary holder projection includes all wallets when fewer than ten are present',()=>{
@@ -2307,8 +2318,8 @@ test('holder valuation multiplies exact raw units before formatting, and require
     return body.innerHTML;
   };
   const exact=render(base);
-  assert.match(exact,/<td>≈\$1K<\/td><td>1%<\/td>/);
-  assert.match(exact,/<td>≈\$1\.01K<\/td><td>1%<\/td>/);
+  assert.match(exact,/<td>≈\$1K<\/td><td>0\.049%<\/td>/);
+  assert.match(exact,/<td>≈\$1\.01K<\/td><td>0\.049%<\/td>/);
   assert.match(render({...base,market:{...base.market,price_usd:'0.001'},decimals:9,holders:[
     {...base.holders[0],raw:'18446744073709551615'},
   ]}),/<td>≈\$18\.45M<\/td>/);
@@ -2319,12 +2330,24 @@ test('holder valuation multiplies exact raw units before formatting, and require
     {main_pair:{...base.market.main_pair,base_address:tradePeer}},
   ]) {
     const missing=render({...base,market:{...base.market,...patch}});
-    assert.match(missing,/<td>—<\/td><td>1%<\/td>/);
+    assert.match(missing,/<td>—<\/td><td>0\.049%<\/td>/);
     assert.doesNotMatch(missing,/≈\$/);
   }
   for (const decimals of [undefined,-1,256,'0']) {
-    assert.match(render({...base,decimals}),/<td>—<\/td><td>1%<\/td>/);
+    assert.match(render({...base,decimals}),/<td>—<\/td><td>0\.049%<\/td>/);
   }
   const template=readFileSync(new URL('../mission_agent/mission_control/static/index.html',import.meta.url),'utf8');
   assert.match(template,/<th>持币金额<\/th><th>占比<\/th>/);
+});
+
+test('saved positive holder balances whose stored share is zero retain small percentages',()=>{
+  const h=harness();
+  const sample={...fixture,supply_raw:'928017949912159',holders:[
+    {owner:'3'.repeat(32),raw:'423801663',supply_pct:'0.0000'},
+    {owner:'4'.repeat(32),raw:'0',supply_pct:'0.0000'}]};
+  h.context.renderClusterReport(sample);
+  assert.match(h.element('cluster-holders').innerHTML,/0\.000046%/);
+  assert.match(h.element('cluster-holders').innerHTML,/>0%<\/td>/);
+  h.context.renderClusterReport({...sample,supply_raw:null});
+  assert.doesNotMatch(h.element('cluster-holders').innerHTML,/%/);
 });

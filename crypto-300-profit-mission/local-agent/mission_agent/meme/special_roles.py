@@ -6,8 +6,7 @@ role evidence; exact known-exclusion arithmetic is separately scoped.
 """
 import hashlib
 import json
-from decimal import Decimal,localcontext,ROUND_HALF_EVEN
-from .holder_ranks import valid_pubkey,DEFAULT_SPECIAL,ORDINARY_ROLES
+from .holder_ranks import holder_percent,valid_pubkey,DEFAULT_SPECIAL,ORDINARY_ROLES
 from .holder_binary import collect_holder_binary_check,verified_holder_mass
 from .pool_programs import decode_pool
 from .pool_vaults import PoolSourceError,_slot
@@ -17,13 +16,6 @@ LP_ROLES={'LP','AMM_POOL','PROTOCOL_VAULT'}
 
 
 def digest(value):return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-
-
-def percent(raw,supply):
-    if not supply:return 'UNRESOLVED'
-    with localcontext() as ctx:
-        ctx.prec=80;ctx.rounding=ROUND_HALF_EVEN
-        return str((Decimal(raw)*100/Decimal(supply)).quantize(Decimal('0.0001')))
 
 
 def registry_role(mint,account,owner,slot,registry):
@@ -73,7 +65,7 @@ def role_coverage(records,check,exact):
         'observed_account_count':len(records),'observed_raw':str(sum(totals.values())),
         **{k:str(v) for k,v in totals.items()},'unknown_positive_account_count':unknown_accounts,
         'unknown_nonzero_owner_count':sum(int(o['unknown_role_raw'])>0 for o in owners),
-        'unknown_pct_of_mint_supply':percent(totals['unknown_role_raw'],int(check['mint_supply_raw'])) if exact else 'UNRESOLVED',
+        'unknown_pct_of_mint_supply':holder_percent(totals['unknown_role_raw'],int(check['mint_supply_raw'])) if exact else 'UNRESOLVED',
         'all_special_roles_normalized':False,'owners':owners}
 
 
@@ -127,8 +119,8 @@ def derive_special_ranks(mint,check,pools,registry=None):
         ok=mass and not out['conflicts'];remaining=supply-deducted
         out['metrics'][name]={'status':'EXACT_KNOWN_EXCLUSION_ARITHMETIC' if ok else 'UNRESOLVED',
             'deducted_raw':str(deducted),'remaining_raw':str(remaining) if mass else 'UNRESOLVED',
-            'top10_raw':str(top) if ok else 'UNRESOLVED','top10_pct_of_mint_supply':percent(top,supply) if ok else 'UNRESOLVED',
-            'top10_pct_of_remaining':percent(top,remaining) if ok else 'UNRESOLVED',
+            'top10_raw':str(top) if ok else 'UNRESOLVED','top10_pct_of_mint_supply':holder_percent(top,supply) if ok else 'UNRESOLVED',
+            'top10_pct_of_remaining':holder_percent(top,remaining) if ok else 'UNRESOLVED',
             'unknown_role_raw':str(unknown),'registry_attributed_raw':str(claimed),
             'eligible_owner_count':len(owners) if ok else None,
             'owners':[{'owner':o,'raw':str(n)} for o,n in owners] if ok else [],
@@ -341,7 +333,6 @@ def sufficient_top10_exclusions(ranks,special_roles=None):
     owners=ranks.get('owners') or [];pools=set(ranks.get('verified_pool_authorities') or [])
     supply=int(ranks.get('supply_raw') or 0)
     if supply<=0:return None
-    from decimal import Decimal
     out={'method':'TOP10_PREFIX_ROLE_SUFFICIENT_SAME_ENUMERATION','metrics':{},'prefix':{}}
     for name,excl in (('GLOBAL_EX_LP_OWNER_TOP10_PCT',LP_ROLES|{MAYHEM_VAULT_ROLE}),('GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT',special)):
         total=0;counted=0;scanned=0;blocker=None;excluded=[]
@@ -354,7 +345,7 @@ def sufficient_top10_exclusions(ranks,special_roles=None):
                 total+=int(row['raw']);counted+=1;continue
             blocker={'owner':row.get('owner'),'role':role};break
         ok=blocker is None and (counted==10 or scanned==len(owners))
-        out['metrics'][name]=str((Decimal(total)*100/Decimal(supply)).quantize(Decimal('0.0001'))) if ok else 'UNRESOLVED'
+        out['metrics'][name]=holder_percent(total,supply) if ok else 'UNRESOLVED'
         out['prefix'][name]={'owners_scanned':scanned,'excluded_owners':excluded,'blocker':blocker}
     return out
 

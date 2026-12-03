@@ -35,7 +35,7 @@ from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
     canonical_token_account, bind_seeded_ata_transaction,
 )
-from .holder_ranks import (collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
+from .holder_ranks import (JUPITER_LIQUIDITY_AUTHORITY, hylo_vault_authorities, holder_percent, collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
                            valid_paged_enumeration_query, observed_self_authority_pool, on_ed25519_curve, valid_indexed_holder_query, INDEXED_HOLDER_METHOD, HolderRankSourceError, MAX_RESPONSE_BYTES,
                            TOKEN_2022_PROGRAM)
 
@@ -1176,6 +1176,10 @@ class WalletClusterAnalyzer:
 
     def _role(self,address,account_info):
         if address==MAYHEM_SOL_VAULT:return MAYHEM_VAULT_ROLE,MAYHEM_VAULT_ROLE_SOURCE
+        if address == JUPITER_LIQUIDITY_AUTHORITY:
+            return "PROTOCOL_VAULT", "JUPITER_LEND_LIQUIDITY_PDA"
+        if address in hylo_vault_authorities(self.mint):
+            return "PROTOCOL_VAULT", "HYLO_COLLATERAL_VAULT_PDA"
         explicit=self._entry(address)
         if explicit:return explicit.get("role","UNRESOLVED"),explicit.get("source","LOCAL_REGISTRY")
         launch=getattr(self,"_launch_roles",{}).get(address)
@@ -1494,7 +1498,7 @@ class WalletClusterAnalyzer:
             }
         raw_top10=top[:10]
         self._raw_top10_snapshot_pct=(
-            str((Decimal(sum(int(x["amount"]) for x in raw_top10))*100/Decimal(supply)).quantize(Decimal("0.01")))
+            holder_percent(sum(int(x["amount"]) for x in raw_top10),supply,min_places=2)
             if supply>0 and raw_top10 and all(str(x.get("amount","")).isdigit() for x in raw_top10)
             else None
         )
@@ -2087,7 +2091,7 @@ class WalletClusterAnalyzer:
             if sum(counts.values())>=3:self._edge(*pair,"REPEATED_SYNC_BEHAVIOR","MULTI_TX",counts=dict(counts))
     @staticmethod
     def _pct(raw,supply):
-        return None if supply<=0 else str((Decimal(raw)*Decimal(100)/Decimal(supply)).quantize(Decimal("0.0001")))
+        return None if supply<=0 else holder_percent(raw,supply)
     def _identity_and_narrative(self):
         token_profile=self.token_profile()
         self._expected_mint_program=(token_profile.get("program_id")

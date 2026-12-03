@@ -8,7 +8,7 @@ import hashlib
 import json
 import time
 from functools import lru_cache
-from .holder_ranks import valid_pubkey,PROGRAMS,MAX_ACCOUNTS
+from .holder_ranks import valid_pubkey,PROGRAMS
 from .pool_programs import CPMM,AMM_V4,LAYOUTS,stored_bump_authority,decode_pool
 from .pool_vaults import _key,_slot,PoolSourceError,MAX_RPC_BYTES
 
@@ -54,7 +54,7 @@ def collect_global_pool_hints(mint,source,rpc):
     rows=source.get('accounts') if isinstance(source,dict) else None
     slot=source.get('snapshot_slot') if isinstance(source,dict) else None
     sha=source.get('response_sha256') if isinstance(source,dict) else None
-    if not isinstance(source,dict) or source.get('requested') is not True or source.get('mint')!=mint or not valid_pubkey(mint) or not isinstance(source.get('program_id'),str) or source.get('program_id') not in PROGRAMS or type(slot) is not int or slot<=0 or not isinstance(sha,str) or len(sha)!=64 or any(c not in '0123456789abcdef' for c in sha) or not isinstance(rows,list) or not 1<=len(rows)<=MAX_ACCOUNTS or type(source.get('account_count')) is not int or source.get('account_count')!=len(rows):
+    if not isinstance(source,dict) or source.get('requested') is not True or source.get('mint')!=mint or not valid_pubkey(mint) or not isinstance(source.get('program_id'),str) or source.get('program_id') not in PROGRAMS or type(slot) is not int or slot<=0 or not isinstance(sha,str) or len(sha)!=64 or any(c not in '0123456789abcdef' for c in sha) or not isinstance(rows,list) or not rows or type(source.get('account_count')) is not int or source.get('account_count')!=len(rows):
         return {**out,'reason':'ENUMERATION_UNVERIFIED'}
     accounts={};owners=set()
     for row in rows:

@@ -807,6 +807,8 @@ class ClusterJobManager:
                                json.dumps(marker, sort_keys=True))
             if scope == "overview":
                 _atomic_write_text(out / "latest-overview-job.txt", job_id)
+            elif scope == "opening":
+                _atomic_write_text(out / f"opening-{report['base_job_id']}.txt", job_id)
             if checkpoint is not None:checkpoint.finish("DONE")
             # Marker is the irreversible success boundary. No later failure
             # may turn a committed result into a persisted ERROR.
@@ -823,6 +825,17 @@ class ClusterJobManager:
                     # This optional export cannot revoke the DONE commit.
                     pass
         except CheckpointError as exc:
+            if str(exc) == "CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED" and checkpoint is not None:
+                # Release the lease before exposing the resume button. begin()
+                # replays committed pages and retries only the failed cursor.
+                checkpoint.finish("PAUSED")
+                checkpoint.close()
+                checkpoint = None
+                paused = self._paused_job(job_id)
+                if paused is not None:
+                    with self.lock:
+                        self.jobs[job_id].update(paused)
+                    return
             if self._saved_job_report(job_id) is not None:
                 with self.lock:
                     job = self.jobs[job_id]
@@ -1092,9 +1105,17 @@ class ClusterJobManager:
         if job_id is None and not path.is_file():
             try:
                 overview_id = path.with_name("latest-overview-job.txt").read_text()
-                saved = self._saved_job_report(overview_id)
-                if saved is not None and saved["mint"] == mint and saved.get("query_scope") == "overview":
-                    return saved
+                base = self._saved_job_report_with_digest(overview_id)
+                if base and base[0]["mint"] == mint and base[0].get("query_scope") == "overview":
+                    try:
+                        opening_id = path.with_name(f"opening-{overview_id}.txt").read_text()
+                        opening = self._saved_job_report(opening_id)
+                    except (OSError, UnicodeError):
+                        opening = None
+                    if (opening and opening["mint"] == mint and opening.get("query_scope") == "opening"
+                            and opening.get("base_job_id") == overview_id and opening.get("base_report_sha256") == base[1]):
+                        return opening
+                    return base[0]
             except OSError:
                 pass
             return None

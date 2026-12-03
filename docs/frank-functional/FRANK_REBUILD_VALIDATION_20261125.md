@@ -1115,3 +1115,31 @@ Chrome 隔离回读核对「りくくん」正常样本前十（31.72% 与十行
 修复沿用原 Alchemy Key，先试指定槽位接口。只有余额合计等于同槽供应量才认定全部正余额已取得，否则沿用原全量路径。实际完整尽调没有为持仓枚举调用原 429 方法。用概览已保存的账户原件回放，主池只能通过实际池布局和对应金库的归属确认。离曲线代币账户只有在链上记录显示它自身就是本币账户的持有权限时才从普通钱包榜排除。 [Alchemy 指定槽位接口](https://www.alchemy.com/docs/chains/solana/solana-api-endpoints/get-token-holders-at-slot)
 
 另从成熟币组随机抽取未查过的 PYTH（`HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3`），抽样市值约 $392.6M，约 29.95 万持有人。指定槽位接口约 2.74 秒返回 10,000 个账户，覆盖供应量 98.5497%。在余额已高于全部未覆盖余额的 13 个地址中，只能核实 9 个普通钱包。这组证据未闭合普通钱包前十，仍需可取得完整持仓或能证明剩余余额不会改变前十的来源路径。完整实源排名适用范围未通过大币场景验收，当前 8766 未切换。
+
+
+<a id="cbbtc-holder-acceptance"></a>
+
+### 2026-12-03 大币持仓分页和断点恢复
+
+从七枚未测过的大市值代币中随机抽中 Solana cbBTC，Mint 为 `cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij`。在内置浏览器提交一次概览并打开「查开盘与持仓」。主 RPC 沿本次返回的八个游标读至第九页。调试和最终界面复核复用了同一批保存原件。首次数据采集和随后修复后的浏览器回放分别记录。
+
+槽位 476924177。索引返回 80,520 行，其中一个代币账户出现两次，列有不同的所有者和余额。只复核涉及这两位所有者的四个本币账户，逐一确认最后交易时点并剔除两条零余额记录。最终得到 80,517 个正余额代币账户，归并为 79,814 个持有人地址。余额合计 3,102.64064602 cbBTC，与该槽的供应量一致。
+
+独立从九页原件复算后，逐行核对了报告中的 80,517 个账户、79,814 个钱包，以及内置浏览器显示的十行地址、金额和占比。普通钱包前十合计 1,531.02118921 cbBTC，占供应量 49.35%。按余额顺序检查到第 17 个地址，排除两个协议金库、四个有链上池证据的 Orca 地址和一个已登记交易所地址。Jupiter Lend 和 Hylo 金库按协议地址推导规则识别，适用于其他 Mint。[Jupiter Lend IDL](https://github.com/jup-ag/jupiter-lend/blob/7960a14a5a760abc41db3ed1395dc5cb56a1f8db/target/idl/liquidity.json) · [Hylo 地址推导](https://github.com/hylo-so/sdk/blob/c4a75b1af11a6a35aa1ae2402fc076af6ccd8263/hylo-idl/src/pda.rs)
+
+| 排名 | 钱包 | 余额（cbBTC） | 页面持币金额 | 页面占比 |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | `9DrvZvyWh1HuAoZxvYWMvkf2XCzryCpGgHqrMjyDWpmo` | 650.81333393 | ≈$35.53M | 20.98% |
+| 2 | `BbHG9GvPActFGogv3iNrpDAj4qpXr8t3jF16uGxXcKci` | 591.59001031 | ≈$32.29M | 19.067% |
+| 3 | `DEyNTagKtspx7b6eZHBvwMmFVKmmJLvCaM1mZNzu39Qm` | 86.92530175 | ≈$4.74M | 2.8% |
+| 4 | `43DbAvKxhXh1oSxkJSqGosNw3HpBnmsWiak6tB5wpecN` | 63.58547181 | ≈$3.47M | 2.049% |
+| 5 | `GyTLCfpmwSqE1zQVRtghASZexDjmEVHuYXuhnfwWLYxM` | 35.27589149 | ≈$1.93M | 1.14% |
+| 6 | `DdZR6zRFiUt4S5mg7AV1uKB2z1f1WzcNYCaTEEWPAuby` | 26.41890238 | ≈$1.44M | 0.85% |
+| 7 | `AgsYPSd9jQZEpbTMsvBWKdiAux3eyghdSY355QVHH9Hs` | 22.14765457 | ≈$1.21M | 0.71% |
+| 8 | `6YUFuGBJEvdnn9DXKJscdX1KieCF1poUbRpGEDVcqrcL` | 19.89395113 | ≈$1.09M | 0.64% |
+| 9 | `J3wSkQQRR4xDya7uY9S3UM1Y84oKbFZh8eUHM8qu6vk5` | 19.29702993 | ≈$1.05M | 0.62% |
+| 10 | `sUoZLtUYHQSVPfkQRpaYKaBqxWbUs1rn72EZC6YUdVd` | 15.07364191 | ≈$822.8K | 0.49% |
+
+保存原件回放另核对了一份完整单页的 1,611 个账户和原 PYTH 首批 10,000 行的游标。旧报告按原始余额重新计算后，有 1,749 个正余额条目可显示原先被舍成零的小额占比。离线断点用例在第二页报错后恢复，三次传输分别是首、次、次页。200,001 个账户的分批输入全部进入汇总。
+
+本机保存的最终持仓报告 SHA-256 为 `59229e4aab36e16fc8da7ecda5c10916baecc3aede4210775707c66b65b46c92`。历史回读沿用原概览与持仓报告的对应关系。

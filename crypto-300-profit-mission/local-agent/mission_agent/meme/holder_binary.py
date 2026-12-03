@@ -10,7 +10,7 @@ import json
 import re
 import time
 from decimal import Decimal,localcontext,ROUND_HALF_EVEN
-from .holder_ranks import valid_pubkey,PROGRAMS,LEGACY_TOKEN_PROGRAM,MAX_ACCOUNTS
+from .holder_ranks import holder_percent,valid_pubkey,PROGRAMS,LEGACY_TOKEN_PROGRAM
 from .pool_vaults import _data,_layout,_mint,_key,_option,PoolSourceError
 
 MAX_FULL_ACCOUNTS=99
@@ -70,7 +70,7 @@ def collect_holder_binary_check(mint,source,rpc,*,max_full_accounts=MAX_FULL_ACC
          'method':'SAME_RPC_BINARY_ACCOUNT_DECODE','source_metrics_before_check':{}}
     if not isinstance(source,dict) or source.get('requested') is not True:return {**out,'status':'NOT_REQUESTED','reason':'NO_ENUMERATION'}
     rows=source.get('accounts');program=source.get('program_id');slot=source.get('snapshot_slot');d=source.get('decimals')
-    if source.get('mint')!=mint or not valid_pubkey(mint) or program not in PROGRAMS or type(slot) is not int or slot<=0 or type(d) is not int or not 0<=d<=255 or not isinstance(rows,list) or not 1<=len(rows)<=MAX_ACCOUNTS or type(source.get('account_count')) is not int or source['account_count']!=len(rows) or not isinstance(source.get('response_sha256'),str) or not re.fullmatch('[0-9a-f]{64}',source['response_sha256']):
+    if source.get('mint')!=mint or not valid_pubkey(mint) or program not in PROGRAMS or type(slot) is not int or slot<=0 or type(d) is not int or not 0<=d<=255 or not isinstance(rows,list) or not rows or type(source.get('account_count')) is not int or source['account_count']!=len(rows) or not isinstance(source.get('response_sha256'),str) or not re.fullmatch('[0-9a-f]{64}',source['response_sha256']):
         return {**out,'reason':'ENUMERATION_UNVERIFIED'}
     seen=set()
     for row in rows:
@@ -142,11 +142,7 @@ def collect_holder_binary_check(mint,source,rpc,*,max_full_accounts=MAX_FULL_ACC
         out['token_2022_mass_semantics']='NO_WITHHELD_FEE_OR_CONFIDENTIAL_EXTENSION' if t22_ok else 'MASS_AFFECTING_EXTENSION_OR_UNPARSED'
     complete=t22_ok and all_valid and supply>0 and total==supply and "WRAPPED_NATIVE_ACCOUNT" not in flags
     reason=None if complete else 'TOKEN_2022_MASS_SEMANTICS_UNVERIFIED' if not t22_ok else 'NATIVE_BALANCE_MASS_UNVERIFIED' if 'WRAPPED_NATIVE_ACCOUNT' in flags else 'UNVERIFIED_BINARY_ACCOUNTS' if not all_valid else 'ZERO_SUPPLY' if supply==0 else 'SUPPLY_MASS_NOT_RECONCILED'
-    def pct(raw):
-        if not complete:return 'UNRESOLVED'
-        with localcontext() as ctx:
-            ctx.prec=80;ctx.rounding=ROUND_HALF_EVEN
-            return str((Decimal(raw)*100/Decimal(supply)).quantize(Decimal('0.0001')))
+    def pct(raw):return holder_percent(raw,supply) if complete else 'UNRESOLVED'
     owners=[{'owner':o,'raw':str(v),'observed_account_count':counts[o],'supply_pct':pct(v)} for o,v in sorted(balances.items(),key=lambda x:(-x[1],x[0]))]
     out.update(status='RECONCILED_NONZERO_BALANCE_MASS' if complete else 'OBSERVED_SAMPLE_ONLY',reason=reason,
                full_positive_mass_reconciled=complete,all_selected_accounts_decoded=all_valid,
@@ -187,4 +183,4 @@ def verified_holder_mass(check,mint):
     with localcontext() as ctx:
         ctx.prec=80;ctx.rounding=ROUND_HALF_EVEN
         top=str((Decimal(sum(v for _,v in expected[:10]))*100/Decimal(supply)).quantize(Decimal('0.0001')))
-    return check.get('owner_top10_pct')==top
+    return check.get('owner_top10_pct') in (top, holder_percent(sum(v for _,v in expected[:10]), supply))

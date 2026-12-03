@@ -194,7 +194,14 @@ def test_opening_scope_requires_exact_completed_overview_and_is_saved_separately
         assert manager.get(opening)["status"] == "DONE"
         report = manager.latest(MINT, opening)
         assert report["query_scope"] == "opening" and report["base_job_id"] == overview
-        assert manager.latest(MINT)["ca_job_id"] == overview
+        assert manager.latest(MINT)["ca_job_id"] == opening
+        assert manager.latest(MINT, overview)["ca_job_id"] == overview
+        newer = manager.submit(MINT, scope="overview")["job_id"]
+        manager.jobs[newer]["future"].result(timeout=5)
+        assert manager.latest(MINT)["ca_job_id"] == newer
+        # A stale pointer to an opening from the previous base must be ignored.
+        (manager.report_root / MINT / f"opening-{newer}.txt").write_text(opening)
+        assert manager.latest(MINT)["ca_job_id"] == newer
         assert "opening" in manager._scope_executors
     finally:
         manager.shutdown()

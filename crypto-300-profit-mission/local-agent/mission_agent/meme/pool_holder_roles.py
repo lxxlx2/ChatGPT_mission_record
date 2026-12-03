@@ -4,9 +4,8 @@ PumpSwap Pool program/discriminator/target-vault identity was decoded by
 pool_vaults using pump-public-docs IDL blob d907b16a91f035aeb3c3182bfa0972a91bf23a86.
 No I/O, role-registry edits, heuristics by DEX name, or historical backfill.
 """
-from decimal import Decimal,localcontext,ROUND_HALF_EVEN
 import re
-from .holder_ranks import valid_pubkey,PROGRAMS
+from .holder_ranks import holder_percent,valid_pubkey,PROGRAMS
 from .holder_binary import _uint,verified_holder_mass
 from .pool_vaults import PROGRAM
 from .pool_programs import SUPPORTED_PROGRAMS
@@ -87,14 +86,9 @@ def build_pool_holder_roles(mint,ranks,pool):
     if before<vault or supply<vault:return {**out,'status':'SAME_SLOT_CONTRADICTION','reason':'POOL_HOLDER_SAME_SLOT_CONTRADICTION','conflicts':['VAULT_EXCEEDS_RECONCILED_OWNER_BALANCE']}
     after=before-vault;balances[t['authority']]=after
     owners=sorted(((o,v) for o,v in balances.items() if v),key=lambda x:(-x[1],x[0]));remaining=supply-vault;top=sum(v for _,v in owners[:10])
-    def pct(raw,denominator):
-        if not denominator:return 'UNRESOLVED'
-        with localcontext() as ctx:
-            ctx.prec=80;ctx.rounding=ROUND_HALF_EVEN
-            return str((Decimal(raw)*100/Decimal(denominator)).quantize(Decimal('0.0001')))
     out.update(metric_status='SINGLE_VAULT_DEDUCTION_ONLY',reason=None,mint_supply_raw=str(supply),remaining_raw=str(remaining),
                pool_owner_raw_before=str(before),pool_owner_raw_after=str(after),top10_raw_after=str(top),
-               top10_pct_of_mint_supply=pct(top,supply),top10_pct_of_remaining=pct(top,remaining),
+               top10_pct_of_mint_supply=holder_percent(top,supply),top10_pct_of_remaining=holder_percent(top,remaining),
                owners_after=[{'owner':o,'raw':str(v)} for o,v in owners])
     return out
 

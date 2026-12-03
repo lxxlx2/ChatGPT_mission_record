@@ -6,13 +6,12 @@ same-slot positive-balance index. No signer or order flow.
 """
 import hashlib
 import json
-from decimal import Decimal
+from functools import lru_cache
 
 LEGACY_TOKEN_PROGRAM='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 TOKEN_2022_PROGRAM='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 PROGRAMS={LEGACY_TOKEN_PROGRAM,TOKEN_2022_PROGRAM}
 MAX_RESPONSE_BYTES=64*1024*1024
-MAX_ACCOUNTS=200000
 INDEXED_HOLDER_LIMIT=10_000
 INDEXED_HOLDER_METHOD='getTokenHoldersAtSlot'
 INDEXED_HOLDER_SOURCE='ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'
@@ -23,6 +22,17 @@ DEFAULT_SPECIAL={'LP','AMM_POOL','PROTOCOL_VAULT','ESCROW','VESTING','LOCK','BUR
 
 class HolderRankSourceError(ValueError):
     pass
+
+
+def holder_percent(raw, supply, min_places=4):
+    """Decimal percentage from integer units. 48 places separate u64 ratios
+    even near a display rounding boundary. Keep four places for old readers."""
+    if supply <= 0:
+        return 'UNRESOLVED'
+    scaled = raw * 100 * 10**48 // supply
+    integer, fraction = divmod(scaled, 10**48)
+    digits = str(fraction).zfill(48).rstrip('0').ljust(min_places, '0')
+    return f'{integer}.{digits}'
 
 
 def valid_pubkey(value):
@@ -36,7 +46,8 @@ def valid_pubkey(value):
 
 
 def valid_indexed_holder_query(params):
-    return (isinstance(params,dict) and set(params)=={'mint','slot','limit','sortBy'}
+    return (isinstance(params,dict) and {'mint','slot','limit','sortBy'} <= params.keys() <= {'mint','slot','limit','sortBy','pageKey'}
+            and ('pageKey' not in params or _valid_cursor(params['pageKey']))
             and valid_pubkey(params['mint']) and _slot(params['slot'])
             and type(params['limit']) is int and params['limit']==INDEXED_HOLDER_LIMIT
             and params['sortBy']=='balance_desc')
@@ -153,6 +164,22 @@ def find_program_address(seeds,program):
     raise ValueError('PDA_NOT_FOUND')
 
 
+# Mainnet program IDs and PDA seeds from the Jupiter Lend liquidity IDL and
+# hylo-so/sdk's hylo-idl/src/pda.rs. Compare the actual SPL account owner.
+JUPITER_LEND_PROGRAM = 'jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC'
+HYLO_EXCHANGE_PROGRAM = 'HYEXCHtHkBagdStcJCp3xbbb9B7sdMdWXFNj6mdsG4hn'
+JUPITER_LIQUIDITY_AUTHORITY = find_program_address([b'liquidity'], JUPITER_LEND_PROGRAM)[0]
+
+
+@lru_cache(maxsize=128)
+def hylo_vault_authorities(mint):
+    if not valid_pubkey(mint):
+        return frozenset()
+    mint_bytes = b58decode32(mint)
+    return frozenset(find_program_address([seed, mint_bytes], HYLO_EXCHANGE_PROGRAM)[0]
+                     for seed in (b'vault_auth', b'exo_vault_auth', b'usdc_vault_auth'))
+
+
 def _slot(value):return type(value) is int and value>0
 
 
@@ -198,7 +225,7 @@ def _paged_holder_envelope(rpc,program,cfg,first,max_accounts):
             raise HolderRankSourceError('ENVELOPE_INVALID')
         if snapshot_slot is None:snapshot_slot=slot
         slots_match &= slot==snapshot_slot
-        if len(records)+len(value)>max_accounts:raise HolderRankSourceError('ACCOUNT_LIMIT')
+        if max_accounts is not None and len(records)+len(value)>max_accounts:raise HolderRankSourceError('ACCOUNT_LIMIT')
         records.extend(value)
         cursor=page.get('pageKey')
         if cursor is None:break
@@ -210,7 +237,7 @@ def _paged_holder_envelope(rpc,program,cfg,first,max_accounts):
     return {'context':{'slot':snapshot_slot},'value':records}
 
 
-def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=MAX_ACCOUNTS,ttl=0):
+def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=None,ttl=0):
     if (not valid_pubkey(mint) or program not in PROGRAMS
             or type(decimals) is not int or not 0<=decimals<=255):
         raise HolderRankSourceError('IDENTITY_INVALID')
@@ -226,7 +253,7 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     records=result['value'];snapshot_slot=result['context']['slot']
     if snapshot_slot<cfg.get('minContextSlot',1):
         raise HolderRankSourceError('ENVELOPE_INVALID')
-    if len(records)>max_accounts:raise HolderRankSourceError('ACCOUNT_LIMIT')
+    if max_accounts is not None and len(records)>max_accounts:raise HolderRankSourceError('ACCOUNT_LIMIT')
     seen=set();accounts=[]
     for row in records:
         if not isinstance(row,dict) or not valid_pubkey(row.get('pubkey')) or row['pubkey'] in seen:raise HolderRankSourceError('ACCOUNT_ROW_INVALID')
@@ -237,64 +264,169 @@ def read_mint_account_set(mint,program,decimals,minimum_slot,rpc,*,max_accounts=
     return snapshot_slot,accounts,enumeration_hash
 
 
-def _read_indexed_positive_accounts(mint,decimals,supply,slot,rpc,*,max_accounts):
+def _resolve_indexed_owner_conflicts(by_address, affected_owners, mint, program, decimals, slot, rpc):
+    """A reassigned account can leave stale entries on both owners' other accounts."""
+    addresses = sorted(address for address, row in by_address.items() if row['owner'] in affected_owners)
+    receipt = hashlib.sha256()
+    corrected = 0
+    for offset in range(0, len(addresses), 100):
+        batch = addresses[offset:offset + 100]
+        result = rpc.call('getMultipleAccounts', [batch, {
+            'encoding': 'jsonParsed', 'commitment': 'finalized', 'minContextSlot': slot}], ttl=0)
+        context = result.get('context') if isinstance(result, dict) else None
+        state_slot = context.get('slot') if isinstance(context, dict) else None
+        states = result.get('value') if isinstance(result, dict) else None
+        if not _slot(state_slot) or state_slot < slot or not isinstance(states, list) or len(states) != len(batch):
+            raise HolderRankSourceError('INDEXED_HOLDER_ACCOUNT_CONFLICT')
+        receipt.update(json.dumps([batch, result], sort_keys=True, separators=(',', ':')).encode())
+        for address, account in zip(batch, states):
+            if state_slot > slot:
+                # Read the state first. Its latest finalized transaction must predate
+                # the snapshot even on the node answering the second request.
+                latest = rpc.call('getSignaturesForAddress', [address, {
+                    'commitment': 'finalized', 'minContextSlot': state_slot, 'limit': 1}], ttl=0)
+                tx = latest[0] if isinstance(latest, list) and len(latest) == 1 else None
+                if (not isinstance(tx, dict) or not _slot(tx.get('slot')) or tx['slot'] > slot
+                        or not isinstance(tx.get('signature'), str) or not tx['signature']
+                        or tx.get('confirmationStatus', 'finalized') != 'finalized'):
+                    raise HolderRankSourceError('INDEXED_HOLDER_ACCOUNT_CONFLICT')
+                receipt.update(json.dumps([address, latest], sort_keys=True, separators=(',', ':')).encode())
+            if account is None:
+                raw, owner = 0, None
+            else:
+                raw, owner = decode_holder_token_account(account, mint, program, decimals)
+            old = by_address[address]
+            if raw == 0:
+                del by_address[address]
+                corrected += 1
+            elif old['owner'] != owner or int(old['raw']) != raw:
+                old.update(owner=owner, raw=str(raw))
+                corrected += 1
+    return {'accounts_checked': len(addresses), 'rows_replaced_or_removed': corrected,
+            'response_sha256': receipt.hexdigest()}
+
+
+def _read_indexed_positive_accounts(mint,program,decimals,supply,slot,rpc,*,max_accounts):
     params={'mint':mint,'slot':slot,'limit':INDEXED_HOLDER_LIMIT,'sortBy':'balance_desc'}
-    result=rpc.call(INDEXED_HOLDER_METHOD,params,ttl=0)
-    if (not isinstance(result,dict) or result.get('mint')!=mint or type(result.get('slot')) is not int
-            or result['slot']!=slot or result.get('sortBy')!='balance_desc'):
-        raise HolderRankSourceError('INDEXED_HOLDER_CONTEXT_INVALID')
-    rows=result.get('holders')
-    if not isinstance(rows,list) or not 0<len(rows)<=min(INDEXED_HOLDER_LIMIT,max_accounts):
-        raise HolderRankSourceError('INDEXED_HOLDER_ROWS_INVALID')
-    seen=set()
-    accounts=[]
-    total=0
-    previous=supply
-    for row in rows:
-        address=row.get('holder') if isinstance(row,dict) else None
-        owner=row.get('owner') if isinstance(row,dict) else None
-        amount=row.get('balanceRaw') if isinstance(row,dict) else None
-        if (not valid_pubkey(address) or address in seen or not valid_pubkey(owner)
-                or not isinstance(amount,str) or not 1<=len(amount)<=20
-                or not amount.isascii() or not amount.isdigit()):
-            raise HolderRankSourceError('INDEXED_HOLDER_ROW_INVALID')
-        raw=int(amount)
-        if not 0<raw<=previous:
-            raise HolderRankSourceError('INDEXED_HOLDER_ORDER_INVALID')
-        total+=raw
-        previous=raw
-        seen.add(address)
-        accounts.append({'token_account':address,'owner':owner,'raw':str(raw),'decimals':decimals})
-    # The index caps rows. Equality to the observed same-slot positive mass
-    # proves that omitted accounts have no positive balance.
-    if total!=supply:
+    from .cluster import RPCError, RPCJobBudgetExceeded
+    from .job_checkpoint import CheckpointError
+
+    by_address = {}
+    page_hashes = []
+    seen_cursors = set()
+    affected_owners = set()
+    previous = 2**64 - 1
+    while True:
+        try:
+            result = rpc.call(INDEXED_HOLDER_METHOD, params, ttl=0)
+        except RPCJobBudgetExceeded:
+            raise
+        except RPCError as exc:
+            # The job journal contains the prior pages. Stop here so its
+            # ordinary resume path retries this exact cursor, not a fresh scan.
+            if page_hashes and getattr(rpc, 'checkpoint', None) is not None:
+                raise CheckpointError('CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED') from exc
+            raise
+        if (not isinstance(result, dict) or result.get('mint') != mint
+                or not _slot(result.get('slot')) or result['slot'] != slot
+                or result.get('sortBy') != 'balance_desc'):
+            raise HolderRankSourceError('INDEXED_HOLDER_CONTEXT_INVALID')
+        rows = result.get('holders')
+        cursor = result.get('pageKey')
+        if not isinstance(rows, list) or len(rows) > INDEXED_HOLDER_LIMIT or (not rows and cursor is not None):
+            raise HolderRankSourceError('INDEXED_HOLDER_ROWS_INVALID')
+        for row in rows:
+            address = row.get('holder') if isinstance(row, dict) else None
+            owner = row.get('owner') if isinstance(row, dict) else None
+            amount = row.get('balanceRaw') if isinstance(row, dict) else None
+            if (not valid_pubkey(address) or not valid_pubkey(owner)
+                    or not isinstance(amount, str) or not 1 <= len(amount) <= 20
+                    or not amount.isascii() or not amount.isdigit()):
+                raise HolderRankSourceError('INDEXED_HOLDER_ROW_INVALID')
+            raw = int(amount)
+            saved = by_address.get(address)
+            if saved is not None:
+                if saved['owner'] != owner or saved['raw'] != str(raw):
+                    if not 0 < raw <= previous:
+                        raise HolderRankSourceError('INDEXED_HOLDER_ORDER_INVALID')
+                    affected_owners.update((saved['owner'], owner))
+                    previous = raw
+                continue
+            if not 0 < raw <= previous:
+                raise HolderRankSourceError('INDEXED_HOLDER_ORDER_INVALID')
+            previous = raw
+            by_address[address] = {'token_account': address, 'owner': owner,
+                                   'raw': str(raw), 'decimals': decimals}
+        if max_accounts is not None and len(by_address) > max_accounts:
+            raise HolderRankSourceError('ACCOUNT_LIMIT')
+        page_hashes.append(hashlib.sha256(json.dumps(result,sort_keys=True,separators=(',',':')).encode()).hexdigest())
+        if cursor is None:
+            break
+        if not _valid_cursor(cursor) or cursor in seen_cursors:
+            raise HolderRankSourceError('INDEXED_HOLDER_CURSOR_INVALID')
+        if not rpc.supports_indexed_holder_snapshot:
+            # Older jobs may have already journalled their fallback GPA after
+            # the first index page. Keep that recorded sequence replayable.
+            raise HolderRankSourceError('INDEXED_HOLDER_LEGACY_ROUTE')
+        seen_cursors.add(cursor)
+        params = {**params, 'pageKey': cursor}
+
+    resolution = None
+    if affected_owners:
+        try:
+            resolution = _resolve_indexed_owner_conflicts(by_address, affected_owners, mint, program, decimals, slot, rpc)
+        except RPCJobBudgetExceeded:
+            raise
+        except RPCError as exc:
+            if getattr(rpc, 'checkpoint', None) is not None:
+                raise CheckpointError('CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED') from exc
+            raise
+    if sum(int(row['raw']) for row in by_address.values()) != supply:
         raise HolderRankSourceError('INDEXED_HOLDER_SUPPLY_MISMATCH')
-    digest=hashlib.sha256(json.dumps(result,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-    return slot,accounts,digest
+    # Preserve the original single-page receipt and bind multi-page evidence
+    # to every raw response in cursor order.
+    digest = page_hashes[0] if len(page_hashes) == 1 else hashlib.sha256(''.join(page_hashes).encode()).hexdigest()
+    if resolution:
+        digest = hashlib.sha256((digest + resolution['response_sha256']).encode()).hexdigest()
+    return (slot, list(by_address.values()), digest), len(page_hashes), resolution
 
 
-def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=MAX_ACCOUNTS,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None,top10_roles_only=False):
+def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=None,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None,top10_roles_only=False):
     if type(supply) is not int or not 0<=supply<=2**64-1 or type(decimals) is not int or not 0<=decimals<=255:raise HolderRankSourceError('SUPPLY_INVALID')
     if not valid_pubkey(mint) or program not in PROGRAMS:
         raise HolderRankSourceError('IDENTITY_INVALID')
+    from .cluster import RPCError, RPCJobBudgetExceeded
     source='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS'
     snapshot=None
+    indexed_pages=None
+    resolution=None
+    indexed_error=None
     if supply>0 and _slot(supply_slot) and getattr(rpc,'supports_indexed_holder_snapshot',False) is True:
-        from .cluster import RPCError,RPCJobBudgetExceeded
         try:
-            indexed=_read_indexed_positive_accounts(mint,decimals,supply,supply_slot,rpc,max_accounts=max_accounts)
+            indexed,page_count,resolution=_read_indexed_positive_accounts(mint,program,decimals,supply,supply_slot,rpc,max_accounts=max_accounts)
             if largest_slot==supply_slot and expected_top_accounts is not None:
                 observed={row['token_account']:int(row['raw']) for row in indexed[1]}
                 if any(observed.get(address,0)!=raw for address,raw in expected_top_accounts.items()):
                     raise HolderRankSourceError('TOP20_RECONCILIATION_MISMATCH')
             snapshot=indexed
+            indexed_pages=page_count
             source=INDEXED_HOLDER_SOURCE
         except RPCJobBudgetExceeded:
             raise
-        except (RPCError,HolderRankSourceError):
+        except HolderRankSourceError as exc:
+            indexed_error = exc
+        except RPCError:
             pass
     if snapshot is None:
-        snapshot=read_mint_account_set(mint,program,decimals,supply_slot,rpc,max_accounts=max_accounts,ttl=30)
+        try:
+            snapshot=read_mint_account_set(mint,program,decimals,supply_slot,rpc,max_accounts=max_accounts,ttl=30)
+        except RPCJobBudgetExceeded:
+            raise
+        except RPCError as exc:
+            if indexed_error is not None:
+                raise indexed_error from exc
+            raise
+        resolution=None
     snapshot_slot,accounts,enumeration_hash=snapshot
     balances={};counts={};nonzero=0;account_balances={}
     for account in accounts:
@@ -357,7 +489,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
     if top_reconciled is False:reason='TOP20_RECONCILIATION_MISMATCH'
     role_complete=(bool(owner_ids) and normalization_declared is True and len(roles)==len(owner_ids) and all(s==snapshot_slot for s in role_slots)
                    and all(role in special_roles or role in ORDINARY_ROLES for role,_ in roles.values()))
-    def pct(raw):return str((Decimal(raw)*100/Decimal(supply)).quantize(Decimal('0.0001'))) if complete else 'UNRESOLVED'
+    def pct(raw):return holder_percent(raw,supply) if complete else 'UNRESOLVED'
     owners=[]
     for owner,raw in ranked_balances:
         role,role_source=roles.get(owner,('UNRESOLVED','OUTSIDE_TOP10_ROLE_PREFIX'))
@@ -379,6 +511,8 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             'source':source,'mint':mint,'program_id':program,
             'snapshot_slot':snapshot_slot,'supply_slot':supply_slot,'supply_bracket':supply_bracket,'encoding':'indexed_positive_accounts' if source==INDEXED_HOLDER_SOURCE else 'base64','largest_slot':largest_slot,'top20_reconciled':top_reconciled,'owner_metadata_slots':role_slots,
             'response_sha256':enumeration_hash,
+            **({'source_page_count':indexed_pages} if indexed_pages is not None else {}),
+            **({'indexed_account_reconciliation':resolution} if resolution else {}),
             'owner_pool_hints':pool_hints,'verified_pool_authorities':sorted(all_pool_authorities),'verified_pool_exclusion_scope':'SELF_AUTHORITY_POOLS_BOUND_IN_THIS_ENUMERATION_OTHER_POOLS_CEX_LOCKS_STAY_INCLUDED','owner_pool_discovery':{'scope':'SELF_AUTHORITY_POOL_OWNERS_NOT_GLOBAL_AUTHORITY_REVERSE_LOOKUP',
                 'retained_hints':len(pool_hints),'hints_not_selected':0,'max_hints':None,'additional_rpc_calls':0},
             'owner_role_scope':'TOP10_PREFIX' if top10_roles_only else 'ALL_POSITIVE_OWNERS',

@@ -612,8 +612,10 @@ def test_incomplete_or_conflicting_index_falls_back_to_current_full_source(defec
         expected_top_accounts={key(2): 400}, largest_slot=100,
     )
     assert report["status"] == "COMPLETE_SNAPSHOT" and report["source"] == "SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS"
-    assert [method for method, _ in rpc.requests] == [
-        ranks.INDEXED_HOLDER_METHOD, "getProgramAccounts", "getMultipleAccounts"]
+    expected = [ranks.INDEXED_HOLDER_METHOD]
+    if defect == "duplicate":
+        expected.append("getMultipleAccounts")
+    assert [method for method, _ in rpc.requests] == expected + ["getProgramAccounts", "getMultipleAccounts"]
 
 
 def test_holder_index_transport_requires_alchemy_and_exact_read_only_shape():
@@ -658,3 +660,113 @@ def test_self_owned_off_curve_token_account_has_proved_special_role():
     on_curve = "6hSjCsmRARbo6nszzGUN8L8j86JWprnqQXKSBfQeNDc4"
     info["owner"] = on_curve
     assert view._role(on_curve, {"value":parsed})[0] == "TOKEN_ACCOUNT_OWNER_UNRESOLVED"
+
+
+def test_indexed_pages_resume_failed_cursor_and_merge_split_owner(tmp_path):
+    import io
+    import json
+    from mission_agent.meme.cluster import SolanaReadOnlyRPC
+    from mission_agent.meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointError
+
+    rows = indexed_result()['holders']
+    pages = {None: {**indexed_result(), 'holders': rows[:2], 'pageKey': 'next'},
+             'next': {**indexed_result(), 'holders': rows[1:], 'pageKey': None}}
+    wire = []
+
+    def read(request, timeout):
+        body = json.loads(request.data)
+        assert body['method'] == ranks.INDEXED_HOLDER_METHOD
+        params = body['params']
+        assert ranks.valid_indexed_holder_query(params)
+        cursor = params.get('pageKey')
+        wire.append(cursor)
+        response = ({'error': {'code': -32005, 'message': 'temporarily unavailable'}}
+                    if wire == [None, 'next'] else {'result': pages[cursor]})
+        return io.BytesIO(json.dumps(response).encode())
+
+    job = {'job_id': 'a'*32, 'mint': MINT, 'preset': 'standard', 'created_at': 1}
+    JobCheckpoint.create(tmp_path, job, 'fixture', {'max_wire_attempts': None, 'max_elapsed_seconds': None})
+    for resumed in (False, True):
+        cp = JobCheckpoint(tmp_path, job['job_id'])
+        cp.begin('fixture')
+        base = SolanaReadOnlyRPC('https://solana-mainnet.g.alchemy.com/v2/fixture',
+            fallback_endpoints=[], open_url=read, min_interval=0)
+        rpc = CheckpointRPC(cp, base)
+        def run_index():
+            return ranks.collect_mint_holder_ranks(MINT,P,1000,0,100,rpc,lambda *_:('ORDINARY','fixture'),
+                owner_reader=lambda owners,slot:{'context':{'slot':slot}, 'value':[None]*len(owners)})
+        try:
+            if not resumed:
+                with pytest.raises(CheckpointError, match='HOLDER_PAGE_INTERRUPTED'):
+                    run_index()
+                cp.finish('PAUSED')
+            else:
+                result = run_index()
+                assert result['nonzero_owner_count'] == 2
+                assert result['account_count'] == 3
+                assert [(row['owner'],row['raw']) for row in result['owners']] == [(key(301),'600'),(key(302),'400')]
+                cp.assert_can_publish()
+        finally:
+            cp.close()
+    assert wire == [None, 'next', 'next']
+
+
+def test_index_pages_have_no_aggregate_account_cap():
+    count=200_001
+    class LargeIndex:
+        supports_indexed_holder_snapshot=True
+        def call(self, method, params, ttl=0):
+            start=int(params.get('pageKey', '0'))
+            end=min(start+ranks.INDEXED_HOLDER_LIMIT,count)
+            return {'mint':MINT,'slot':100,'sortBy':'balance_desc',
+                    'holders':[{'holder':key(n+1),'owner':MINT,'balanceRaw':'1'} for n in range(start,end)],
+                    'pageKey':str(end) if end<count else None}
+    result=ranks.collect_mint_holder_ranks(MINT,P,count,0,100,LargeIndex(),lambda *_:('ORDINARY','fixture'),
+        owner_reader=lambda owners,slot:{'context':{'slot':slot}, 'value':[None]})
+    assert result['account_count']==count and result['nonzero_owner_count']==1
+    assert result['owners'][0]['raw']==str(count)
+
+
+@pytest.mark.parametrize('later_change', [False, True])
+def test_reassigned_index_account_checks_only_the_related_owners_at_snapshot(later_change):
+    # Former owners can keep stale balances on their other token accounts.
+    rows = [{'holder':key(a),'owner':key(o),'balanceRaw':str(raw)}
+            for a,o,raw in [(1,41,500),(2,42,300),(3,43,200),(4,42,80),(4,43,60),(5,43,40)]]
+    first = {**indexed_result(), 'holders':rows[:4], 'pageKey':'tail'}
+    tail = {**indexed_result(), 'holders':rows[4:]}
+    original = [account(1,41,500), account(2,42,300), account(3,43,200)]
+    calls=[]
+    class ChangedOwners:
+        supports_indexed_holder_snapshot=True
+        def call(self, method, params, ttl=0):
+            calls.append((method,params))
+            if method==ranks.INDEXED_HOLDER_METHOD: return tail if 'pageKey' in params else first
+            if method=='getProgramAccounts': return {'context':{'slot':100},'value':original}
+            if method=='getMultipleAccounts':
+                assert params[0]==[key(n) for n in (2,3,4,5)]
+                return {'context':{'slot':150},'value':[original[1]['account'],original[2]['account'],None,account(5,44,0)['account']]}
+            assert method=='getSignaturesForAddress'
+            assert params[1]=={'commitment':'finalized','minContextSlot':150,'limit':1}
+            return [{'slot':101 if later_change else 90,'signature':'fixture','confirmationStatus':'finalized'}]
+    report=ranks.collect_mint_holder_ranks(MINT,P,1000,0,100,ChangedOwners(),lambda *_:('ORDINARY','fixture'),
+        owner_reader=lambda owners,slot:{'context':{'slot':slot},'value':[None]*len(owners)})
+    assert report['total_raw']=='1000' and report['nonzero_owner_count']==3
+    assert report['source']==('SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' if later_change else ranks.INDEXED_HOLDER_SOURCE)
+    if not later_change:
+        assert report['indexed_account_reconciliation']['accounts_checked']==4
+        assert report['indexed_account_reconciliation']['rows_replaced_or_removed']==2
+        assert report['source_page_count']==2
+        assert [p[0] for m,p in calls if m=='getSignaturesForAddress']==[key(n) for n in (2,3,4,5)]
+
+
+def test_vault_authorities_match_protocol_derivations_not_nearby_wallets():
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    mint='cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij'
+    jupiter='7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z'
+    hylo='7mxHjVnX6BdWo9Zv4t67ZSKkqpe98PNXV9Afgi9n8Cmy'
+    view=WalletClusterAnalyzer(mint,rpc=None)
+    assert view._role(jupiter,{})==('PROTOCOL_VAULT','JUPITER_LEND_LIQUIDITY_PDA')
+    assert view._role(hylo,{})==('PROTOCOL_VAULT','HYLO_COLLATERAL_VAULT_PDA')
+    other=WalletClusterAnalyzer(MINT,rpc=None)
+    assert other._role(hylo,{})[0]=='UNRESOLVED'
+    assert other._role(key(23),{'value':{'owner':ranks.JUPITER_LEND_PROGRAM}})[0]!='PROTOCOL_VAULT'
