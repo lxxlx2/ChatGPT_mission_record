@@ -84,11 +84,11 @@ async function main(){
    if(filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
    const store=s.at.query.computeChannel.channels;
    if(typeof store.entriesPaged!=='function')throw Error('PAGED_QUERY_UNAVAILABLE');
-   const started=Date.now(), size=256, maxPages=1500;
+   const started=Date.now(), size=256, maxPages=4096;
    let cursor, pages=0, scanned=0, own=[];
    try{
     for(;;){
-     if(pages>=maxPages||Date.now()-started>240000)throw Error('CHANNEL_SCAN_LIMIT');
+     if(pages>=maxPages||Date.now()-started>600000)throw Error('CHANNEL_SCAN_LIMIT');
      const entries=await store.entriesPaged({args:[],pageSize:size,...(cursor?{startKey:cursor}:{})});
      if(!Array.isArray(entries)||entries.length>size)throw Error('CHANNEL_PAGE_SCHEMA');
      pages++;
@@ -110,7 +110,8 @@ async function main(){
       }
       if(own.length>1000)throw Error('CHANNEL_SCAN_OWN_LIMIT');
      }
-     if(entries.length<size)break;
+     // Only an empty page proves exhaustion; a short page may be partial.
+     // The cursor must strictly advance on every nonempty page.
     }
     out({ok:true,complete:true,open_found:false,pages,scanned,count:own.length,channels:own,height:s.height,nonce:s.nonce});
    }catch(e){
