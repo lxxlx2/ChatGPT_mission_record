@@ -678,7 +678,7 @@ def tick(*, fetch=_json_response, cli_status=cli_network_status, execution=do_di
             'observed_genesis':get(conn,'observed_genesis'),
             'rpc_genesis_matches_expected':network_check_completed and get(conn,'rpc_genesis_matches_expected')=='true'
                 and get(conn,'rpc_reachable')=='true'
-                and get(conn,'profile_status')=='live'})
+                and get(conn,'profile_status') in ('live','active','launched')})
         if network_check_completed and now()>=LAUNCH_UTC and mail_preflight and mail_preflight[0]=='SENT_VERIFIED':
             from cycle import run_tick
             try:

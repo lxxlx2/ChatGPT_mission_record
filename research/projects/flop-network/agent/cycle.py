@@ -329,9 +329,17 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
             if row and claim_eligible({**grant,'key':key},json.loads(row[0] or '{}').get('chain_evidence'),clock()):
                 put(c,'faucet_refill_eligible','true')
-    if get(c,'rpc_genesis_matches_expected')!='true' or get(c,'observed_genesis')!=GENESIS or get(c,'rpc_reachable')!='true' or get(c,'profile_status')!='live':
+    # Match the network observer's accepted official active profile states.
+    # Keep the independent Genesis pin and explicit CLI match mandatory.
+    profile=get(c,'profile_status','UNVERIFIED')
+    failures=[]
+    if get(c,'rpc_reachable')!='true':failures.append('RPC_NOT_REACHABLE')
+    if get(c,'observed_genesis')!=GENESIS:failures.append('OBSERVED_GENESIS_NOT_PINNED')
+    if get(c,'rpc_genesis_matches_expected')!='true':failures.append('CLI_GENESIS_MATCH_NOT_TRUE')
+    if profile not in ('live','active','launched'):failures.append('PROFILE_NOT_ACTIVE')
+    if failures:
         put(c,'faucet_claim_gate','BLOCKED_OR_BACKOFF')
-        put(c,'faucet_gate_detail','PINNED_TESTNET_UNVERIFIED')
+        put(c,'faucet_gate_detail',' / '.join(failures))
         return status(c,'WAITING_PINNED_TESTNET')
     # Read a separate finalized head even during faucet downtime.
     height=integer(get(c,'finalized_height'))

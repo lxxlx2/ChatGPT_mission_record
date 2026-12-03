@@ -103,6 +103,7 @@ def render(kv,mail,rows,errors,live):
     except (ValueError,TypeError,OverflowError,OSError):pass
     print("领取门禁："+gate+"；"+kv.get("faucet_gate_detail","未核实")+"；续领池剩余 "+kv.get("faucet_refill_pool_remaining","未核实")+" FLOP")
     print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；调度最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
+    print("身份核验：profile "+kv.get("profile_status","未核实")+"；CLI genesis match "+kv.get("rpc_genesis_matches_expected","未核实")+"；observed genesis "+kv.get("observed_genesis","未核实"))
     if live and str(live.get("height","")).isdigit():
         print("余额实时核验区块："+str(live["height"]))
     if kv.get("faucet_claim_gate")=="CHECKING":
