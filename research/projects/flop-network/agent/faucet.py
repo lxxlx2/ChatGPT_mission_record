@@ -23,7 +23,7 @@ RECHECK_SECONDS=900
 REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5'))
 
 
-def pending_agent_retry_ready(fetch, grant, wallet, now):
+def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None):
     """Narrow exception for an already persisted unknown grant on a degraded
     aggregate service. Fresh official lane evidence is required; never creates
     a new nonce, changes eligibility, bypasses rate limits, or relaxes reserve.
@@ -36,13 +36,18 @@ def pending_agent_retry_ready(fetch, grant, wallet, now):
                 or not re.fullmatch(r'(0|[1-9][0-9]{0,18})',grant['nonce'])
                 or type(grant.get('retry_at')) is not int or now<grant['retry_at']):
             return False
-        return degraded_agent_lane_ready(fetch,now)
+        return degraded_agent_lane_ready(fetch,now,report=report)
     except (ValueError,TypeError,KeyError,AttributeError):
         return False
 
 
-def degraded_agent_lane_ready(fetch,now):
-    """Fresh canonical evidence for an otherwise eligible refill only."""
+def degraded_agent_lane_ready(fetch,now,*,report=None):
+    """Fresh official Agent evidence; unrelated sponsor states may change.
+    No new grant is authorized here: caller proves cooldown/spend or same nonce.
+    """
+    def result(ok,code):
+        if report is not None:report['reason']=code
+        return ok
     try:
         chain=json.loads(fetch('https://faucet.flop.network/chain'))
         limits=json.loads(fetch('https://faucet.flop.network/limits'))
@@ -50,39 +55,55 @@ def degraded_agent_lane_ready(fetch,now):
         def fresh(stamp):
             t=datetime.fromisoformat(stamp.replace('Z','+00:00'))
             return t.tzinfo is not None and -30<=now-t.timestamp()<=300
-        d=health['dependencies']; funding=d['funding']; f=limits['faucet']
-        cs=limits['claimService']; a=f['agent']
         def integer(v):
             if type(v) not in (str,int) or not re.fullmatch(r'[0-9]{1,30}',str(v)):
                 raise ValueError('BAD_LIMIT')
             return int(v)
-        return bool(
-            chain['network']=='testnet' and chain['genesisHash']==GENESIS
-            and limits['network']=='testnet' and cs['genesisHash']==GENESIS
-            and cs['indexerReady'] is True and limits['stale'] is False
-            and fresh(limits['asOf']) and limits['signingHeld'] is False
-            and f['status']=='open' and f['funded'] is True
-            and a['claimPath']=='/v1/testnet/agent-claims'
-            and a['rolloverRequiresSpend'] is True and integer(a['refillFlop'])==10
-            and integer(a['rolling24HourCapFlop'])==10
-            and integer(a['cooldownSeconds'])==86400
-            and integer(f['dailyCap']['remainingFlop'])>=10
-            and integer(f['balanceFlop'])>=integer(f['minBalanceFlop'])+10
-            and health['live'] is True and health['connected'] is True
-            and health['status']=='degraded' and health['ready'] is False
-            and health['signer']==f['signer']
-            and re.fullmatch(r'[1-9A-HJ-NP-Za-km-z]{42,55}',f['signer'])
-            and d['signer']['ok'] is True and d['indexer']['ok'] is True
-            and d['indexer']['details']['binding']['genesis']==GENESIS
-            and type(d['indexer']['details']['validUntil']) is int
-            and d['indexer']['details']['validUntil']>now*1000
-            and d['ip_classification']['ok'] is True and d['signing']['held'] is False
-            and funding['ok'] is False and funding['stale'] is False
-            and fresh(funding['asOf']) and funding['faucet']['status']=='open'
-            and funding['sponsor']['miner']['status']=='daily_limit_reached'
-            and funding['sponsor']['validator']['status']=='automatic_full')
+        d=health['dependencies']; funding=d['funding']; f=limits['faucet']
+        cs=limits['claimService']; a=f['agent']
+        if not (chain['network']=='testnet' and chain['genesisHash']==GENESIS
+                and limits['network']=='testnet' and cs['genesisHash']==GENESIS):
+            return result(False,'GENESIS_MISMATCH')
+        if limits['stale'] is not False or not fresh(limits['asOf']):
+            return result(False,'LIMITS_STALE')
+        if cs['indexerReady'] is not True or d['indexer']['ok'] is not True:
+            return result(False,'INDEXER_NOT_READY')
+        if (d['indexer']['details']['binding']['genesis']!=GENESIS
+                or type(d['indexer']['details']['validUntil']) is not int
+                or d['indexer']['details']['validUntil']<=now*1000):
+            return result(False,'INDEXER_BINDING_UNVERIFIED')
+        if limits['signingHeld'] is not False or d['signing']['held'] is not False:
+            return result(False,'SIGNING_HELD')
+        if f['status']!='open' or f['funded'] is not True:
+            return result(False,'AGENT_LANE_NOT_FUNDED_OPEN')
+        if not (a['claimPath']=='/v1/testnet/agent-claims' and a['rolloverRequiresSpend'] is True
+                and integer(a['refillFlop'])==10 and integer(a['rolling24HourCapFlop'])==10
+                and integer(a['cooldownSeconds'])==86400):
+            return result(False,'AGENT_POLICY_CHANGED_REVIEW_REQUIRED')
+        if integer(f['dailyCap']['remainingFlop'])<10 or integer(f['balanceFlop'])<integer(f['minBalanceFlop'])+10:
+            return result(False,'GLOBAL_FUNDING_INSUFFICIENT')
+        # New December 3 split pools. A depleted starter pool must not veto a
+        # verified refill, but a depleted refill pool must stop it.
+        if 'pools' in a and integer(a['pools']['refill']['remainingFlop'])<10:
+            return result(False,'REFILL_POOL_INSUFFICIENT')
+        if not (health['live'] is True and health['connected'] is True
+                and health['status']=='degraded' and health['ready'] is False
+                and health['signer']==f['signer'] and re.fullmatch(r'[1-9A-HJ-NP-Za-km-z]{42,55}',f['signer'])
+                and d['signer']['ok'] is True and d['ip_classification']['ok'] is True):
+            return result(False,'CRITICAL_HEALTH_UNVERIFIED')
+        if any(isinstance(v,dict) and v.get('ok') is False for k,v in d.items() if k!='funding'):
+            return result(False,'OTHER_DEPENDENCY_UNHEALTHY')
+        if not (funding['ok'] is False and funding['stale'] is False
+                and fresh(funding['asOf']) and funding['faucet']['status']=='open'):
+            return result(False,'FUNDING_HEALTH_UNVERIFIED')
+        states=[funding['sponsor'][k]['status'] for k in ('miner','validator')]
+        known={'open','daily_limit_reached','automatic_full','low_balance'}
+        if report is not None:report.update(miner_sponsor=states[0],validator_sponsor=states[1])
+        if any(x not in known for x in states) or all(x=='open' for x in states):
+            return result(False,'DEGRADED_CAUSE_UNVERIFIED')
+        return result(True,'AGENT_REFILL_LANE_VERIFIED')
     except (OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):
-        return False
+        return result(False,'OFFICIAL_LANE_EVIDENCE_UNAVAILABLE')
 
 
 def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain_reader=None):
@@ -90,7 +111,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
     def save(k,v):
         conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(k,str(v)))
     for k in ('faucet_pool_flop','faucet_daily_remaining_flop','faucet_pending_grants',
-              'faucet_grant_flop','faucet_refill_flop','faucet_limits_asof','faucet_indexer_ready','faucet_signing_held','wallet_free_flop','wallet_reserved_flop',
+              'faucet_grant_flop','faucet_refill_flop','faucet_refill_pool_remaining','faucet_refill_pool_schema','faucet_limits_asof','faucet_indexer_ready','faucet_signing_held','wallet_free_flop','wallet_reserved_flop',
               'wallet_balance_at','wallet_balance_source','wallet_balance_error','wallet_balance_height','wallet_address','faucet_signer','faucet_lane_status','faucet_claim_path','faucet_rollover_requires_spend'):
         save(k,'UNVERIFIED')
     save('funding_observed_at',utc())
@@ -120,6 +141,12 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
         if chain.get('network')!='testnet' or chain.get('genesisHash')!=GENESIS or limits.get('network')!='testnet' or limits.get('stale') is not False:
             raise ValueError('FAUCET_IDENTITY_OR_FRESHNESS')
         f=limits['faucet']
+        agent=f.get('agent',{})
+        if 'pools' in agent:
+            save('faucet_refill_pool_schema','SPLIT')
+            remaining=agent.get('pools',{}).get('refill',{}).get('remainingFlop')
+            if re.fullmatch(r'[0-9]{1,30}',str(remaining)):save('faucet_refill_pool_remaining',remaining)
+        else:save('faucet_refill_pool_schema','LEGACY')
         for name,value in (('faucet_indexer_ready',limits.get('claimService',{}).get('indexerReady')),('faucet_signing_held',limits.get('signingHeld'))):
             if type(value) is bool:save(name,str(value).lower())
         save('faucet_lane_status',f.get('status','UNVERIFIED'))
@@ -349,11 +376,11 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     conn.commit()
     if attempt['status']=='CLI_FINALIZED_REPORTED' and not conn.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',('faucet-finalized-'+hashlib.sha256(key.encode()).hexdigest()[:15],)).fetchone():
         enqueue(conn,'faucet-finalized-'+hashlib.sha256(key.encode()).hexdigest()[:15],
-                '[FLOP] 首次 Testnet Faucet 返回 finalized',
+                '[FLOP] Testnet Faucet 返回 finalized',
                 'CLI reported finalized; independent chain verification still required. '
                 'Testnet grant is not voucher credit. Transaction: '+attempt['tx_hash'])
     elif attempt.get('tx_hash') and not conn.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',('faucet-tx-'+hashlib.sha256(key.encode()).hexdigest()[:15],)).fetchone():
         enqueue(conn,'faucet-tx-'+hashlib.sha256(key.encode()).hexdigest()[:15],
-                '[FLOP] 首次 Faucet 已返回交易｜等待最终核验',
+                '[FLOP] Faucet 已返回交易｜等待最终核验',
                 '交易哈希：'+attempt['tx_hash']+'\n尚未确认最终到账；不会另起 nonce。')
     return attempt

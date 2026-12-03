@@ -82,6 +82,16 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         alert(c,'multiple:'+','.join(x[1].name for x in active),'MULTIPLE_UNKNOWN','存在多个未结清会话；需要核账。')
         return status('MULTIPLE_UNKNOWN')
     if not active:
+        # A finalized old grant can mask a blocked new claim; detect a verified
+        # due refill even before any new nonce has been allocated.
+        try:due_epoch=int(get(c,'faucet_refill_due_epoch',''))
+        except (ValueError,TypeError):due_epoch=0
+        if (claim=='CHAIN_FINALIZED' and due_epoch>0 and stamp-due_epoch>=900
+                and get(c,'faucet_refill_eligible')=='true'
+                and get(c,'faucet_claim_gate')=='BLOCKED_OR_BACKOFF'):
+            put(c,'faucet_health','REFILL_GATE_BLOCKED')
+            alert(c,'claim:'+claim_identity,'FAUCET_REFILL_GATE_BLOCKED',
+                  '已核验续领资格且逾期至少15分钟，尚未提交新一轮请求；门禁：'+get(c,'faucet_gate_detail','UNVERIFIED'))
         # No active scored session can explain the missed signing deadline.
         if nonce.isdigit() and pending and claim!='CLI_FINALIZED_REPORTED' and retry_due:
             put(c,'faucet_health','RETRY_OVERDUE')

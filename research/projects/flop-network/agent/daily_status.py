@@ -93,6 +93,11 @@ def render(kv,mail,rows,errors,live):
     elif gate=="EXISTING_NONCE_LANE_READY":gate="原 nonce 专属通道核验通过"
     elif gate=="AGGREGATE_READY":gate="整体门禁通过"
     print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；"+retry_text+"；"+gate if claim!="CHAIN_FINALIZED" else ""))
+    try:
+        due=datetime.fromtimestamp(int(kv.get("faucet_refill_due_epoch","")),BKK)
+        print("续领资格："+("已核验" if kv.get("faucet_refill_eligible")=="true" else "未满足或未核实")+"；冷却截止 "+due.strftime("%m-%d %H:%M:%S")+("（已到期）" if due<=datetime.now(BKK) else ""))
+    except (ValueError,TypeError,OverflowError,OSError):pass
+    print("领取门禁："+gate+"；"+kv.get("faucet_gate_detail","未核实")+"；续领池剩余 "+kv.get("faucet_refill_pool_remaining","未核实")+" FLOP")
     print("领取健康："+kv.get("faucet_health","未核实")+"；累计请求："+kv.get("faucet_claim_attempt_count","未核实"))
     if kv.get("miner_discovery_report"):
         try:
