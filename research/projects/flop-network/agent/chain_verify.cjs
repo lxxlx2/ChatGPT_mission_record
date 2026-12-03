@@ -19,7 +19,9 @@ async function main(){
     const height=(await api.rpc.chain.getHeader(head)).number.toNumber();
     if(q.kind==='finality'){
       if(!HASH.test(head.toHex())||!Number.isSafeInteger(height)||height<=0)throw Error('FINALITY_UNVERIFIED');
-      return {ok:true,genesis:PIN,finalized:true,hash:head.toHex(),height};
+      const spec=(await api.rpc.state.getRuntimeVersion(head)).specVersion.toNumber();
+      const liveSpec=api.runtimeVersion.specVersion.toNumber();
+      return {ok:true,genesis:PIN,finalized:true,hash:head.toHex(),height,spec_version:spec,live_spec_version:liveSpec};
     }
     if(q.kind==='balance'){
       const at=await api.at(head);

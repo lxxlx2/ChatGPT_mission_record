@@ -103,12 +103,13 @@ def render(kv,mail,rows,errors,live):
     except (ValueError,TypeError,OverflowError,OSError):pass
     print("领取门禁："+gate+"；"+kv.get("faucet_gate_detail","未核实")+"；续领池剩余 "+kv.get("faucet_refill_pool_remaining","未核实")+" FLOP")
     print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；调度最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
-    print("身份核验：profile "+kv.get("profile_status","未核实")+"；CLI genesis match "+kv.get("rpc_genesis_matches_expected","未核实")+"；observed genesis "+kv.get("observed_genesis","未核实"))
+    print("身份核验：profile "+kv.get("profile_status","未核实")+"；来源 "+kv.get("rpc_identity_source","未核实")+"；genesis match "+kv.get("rpc_genesis_matches_expected","未核实")+"；observed genesis "+kv.get("observed_genesis","未核实"))
+    print("CLI原始观测：RPC "+kv.get("cli_rpc_reachable","未核实")+"；genesis match "+kv.get("cli_genesis_match","未核实")+"；Faucet链绑定 "+kv.get("cli_faucet_matches_rpc","未核实"))
     if live and str(live.get("height","")).isdigit():
         print("余额实时核验区块："+str(live["height"]))
     if kv.get("faucet_claim_gate")=="CHECKING":
         print("领取检查：正在检查或尚未写入本轮终态；不代表已提交领取。")
-    print("领取健康："+kv.get("faucet_health","未核实")+"；累计请求："+kv.get("faucet_claim_attempt_count","未核实"))
+    print("领取健康："+kv.get("faucet_health","未核实")+"；本轮请求："+kv.get("faucet_claim_attempt_count","未核实"))
     if kv.get("miner_discovery_report"):
         try:
             r=json.loads(kv["miner_discovery_report"])

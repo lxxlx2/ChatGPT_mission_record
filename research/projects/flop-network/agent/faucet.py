@@ -23,7 +23,7 @@ RECHECK_SECONDS=900
 REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5'))
 
 
-def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None):
+def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None, allow_healthy=False):
     """Narrow exception for an already persisted unknown grant on a degraded
     aggregate service. Fresh official lane evidence is required; never creates
     a new nonce, changes eligibility, bypasses rate limits, or relaxes reserve.
@@ -36,12 +36,12 @@ def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None):
                 or not re.fullmatch(r'(0|[1-9][0-9]{0,18})',grant['nonce'])
                 or type(grant.get('retry_at')) is not int or now<grant['retry_at']):
             return False
-        return degraded_agent_lane_ready(fetch,now,report=report)
+        return degraded_agent_lane_ready(fetch,now,report=report,allow_healthy=allow_healthy)
     except (ValueError,TypeError,KeyError,AttributeError):
         return False
 
 
-def degraded_agent_lane_ready(fetch,now,*,report=None):
+def degraded_agent_lane_ready(fetch,now,*,report=None,allow_healthy=False):
     """Fresh official Agent evidence; unrelated sponsor states may change.
     No new grant is authorized here: caller proves cooldown/spend or same nonce.
     """
@@ -64,6 +64,8 @@ def degraded_agent_lane_ready(fetch,now,*,report=None):
         if not (chain['network']=='testnet' and chain['genesisHash']==GENESIS
                 and limits['network']=='testnet' and cs['genesisHash']==GENESIS):
             return result(False,'GENESIS_MISMATCH')
+        if allow_healthy and cs.get('rpc') not in ('wss://testnet.flop.network','wss://testnet.flop.network/'):
+            return result(False,'CLAIM_SERVICE_RPC_BINDING_UNVERIFIED')
         if limits['stale'] is not False or not fresh(limits['asOf']):
             return result(False,'LIMITS_STALE')
         if cs['indexerReady'] is not True or d['indexer']['ok'] is not True:
@@ -87,13 +89,17 @@ def degraded_agent_lane_ready(fetch,now,*,report=None):
         if 'pools' in a and integer(a['pools']['refill']['remainingFlop'])<10:
             return result(False,'REFILL_POOL_INSUFFICIENT')
         if not (health['live'] is True and health['connected'] is True
-                and health['status']=='degraded' and health['ready'] is False
                 and health['signer']==f['signer'] and re.fullmatch(r'[1-9A-HJ-NP-Za-km-z]{42,55}',f['signer'])
                 and d['signer']['ok'] is True and d['ip_classification']['ok'] is True):
             return result(False,'CRITICAL_HEALTH_UNVERIFIED')
         if any(isinstance(v,dict) and v.get('ok') is False for k,v in d.items() if k!='funding'):
             return result(False,'OTHER_DEPENDENCY_UNHEALTHY')
-        if not (funding['ok'] is False and funding['stale'] is False
+        if (allow_healthy and health['ready'] is True and funding['ok'] is True
+                and funding['stale'] is False and fresh(funding['asOf'])
+                and funding['faucet']['status']=='open'):
+            return result(True,'AGENT_REFILL_LANE_VERIFIED')
+        if not (health['status']=='degraded' and health['ready'] is False
+                and funding['ok'] is False and funding['stale'] is False
                 and fresh(funding['asOf']) and funding['faucet']['status']=='open'):
             return result(False,'FUNDING_HEALTH_UNVERIFIED')
         states=[funding['sponsor'][k]['status'] for k in ('miner','validator')]

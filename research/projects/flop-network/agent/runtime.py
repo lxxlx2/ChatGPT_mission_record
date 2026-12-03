@@ -332,19 +332,44 @@ def cli_network_status(*, finality_probe=rpc_finality_observation):
          'faucet_reachable':faucet.get('reachable') is True,
          'faucet_ready':faucet.get('ready'),'faucet_matches_rpc':faucet.get('matches_rpc'),
          'finalized_head':None,'finalized_height':None,'settlement_ready':False}
-    # Do not query any user-overridden endpoint or assume identity from DNS.
-    if obs['rpc_reachable'] and genesis and rpc.get('url') in ('wss://testnet.flop.network','wss://testnet.flop.network/') and rpc.get('overridden') is False:
+    # Preserve the literal CLI observations separately from independently
+    # verified network evidence. Never reinterpret an explicit mismatch.
+    obs.update(cli_rpc_reachable=obs['rpc_reachable'],
+               cli_genesis_match=rpc.get('matches_expected'),
+               cli_observed_genesis=genesis,
+               cli_faucet_matches_rpc=faucet.get('matches_rpc'),
+               rpc_identity_source='CLI')
+    canonical=rpc.get('url') in ('wss://testnet.flop.network','wss://testnet.flop.network/') and rpc.get('overridden') is False
+    if obs['rpc_reachable'] and genesis and canonical:
         final=finality_probe(genesis)
         if final:
             obs.update(finalized_head=final['hash'],finalized_height=final['height'],
                        settlement_ready=final['height']>0)
+    elif (canonical and profile in ('live','active','launched') and genesis is None
+            and not any(rpc.get(k) is not None for k in ('genesis_hash','genesisHash','genesis'))
+            and rpc.get('matches_expected') is None):
+        # Missing observation during intermittent CLI RPC failure is not a
+        # mismatch. Independently query the fixed, previously reviewed chain.
+        from cycle import chain_check
+        from faucet import GENESIS
+        ev=chain_check('finality',{})
+        if (ev.get('ok') is True and ev.get('genesis')==GENESIS and ev.get('finalized') is True
+                and isinstance(ev.get('hash'),str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',ev['hash'])
+                and type(ev.get('height')) is int and ev['height']>0
+                and ev.get('spec_version')==1014042 and ev.get('live_spec_version')==1014042
+                and rpc.get('spec_version') in (None,1014042,'1014042')):
+            obs.update(rpc_reachable=True,rpc_genesis_matches_expected=True,observed_genesis=GENESIS,
+                       rpc_spec_version=1014042,finalized_head=ev['hash'].lower(),
+                       finalized_height=ev['height'],settlement_ready=True,
+                       rpc_identity_source='PINNED_FINALIZED_RPC') 
+            genesis=GENESIS
     def blocked(reason):
         return {**obs,'ready':False,'reason':reason}
     if profile=='planned':
         return blocked('OFFICIAL_PROFILE_PLANNED')
     if profile not in ('live','active','launched'):
         return blocked('UNKNOWN_TESTNET_PROFILE')
-    if not obs['rpc_reachable'] or rpc.get('matches_expected') is not True:
+    if not obs['rpc_reachable'] or obs['rpc_genesis_matches_expected'] is not True:
         return blocked('RPC_NOT_REACHABLE_AND_PINNED')
     if not genesis:
         return blocked('GENESIS_NOT_VERIFIED')
@@ -387,7 +412,8 @@ def ready_to_send(conn, config=None, *, fetch=_json_response, cli_status=cli_net
     put(conn,'scoring_status',doc.get('scoring_status','UNVERIFIED'))
     for field in ('profile_status','rpc_reachable','rpc_genesis_matches_expected',
                   'observed_genesis','rpc_chain','rpc_spec_version','faucet_reachable',
-                  'faucet_ready','faucet_matches_rpc','finalized_head','finalized_height'):
+                  'faucet_ready','faucet_matches_rpc','finalized_head','finalized_height',
+                  'rpc_identity_source','cli_rpc_reachable','cli_genesis_match','cli_observed_genesis','cli_faucet_matches_rpc'):
         value=cli.get(field)
         put(conn,field,json.dumps(value,ensure_ascii=False) if value is None or isinstance(value,bool) else value)
     put(conn,'network_observed_at_utc',utc())

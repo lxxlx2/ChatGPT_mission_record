@@ -398,15 +398,33 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         remaining=integer(get(c,'faucet_refill_pool_remaining'))
         refill_pool_ok=pool!='SPLIT' or (remaining is not None and remaining>=10)
         if not refill_pool_ok:ready=False
+        # An independent live pinned RPC observation does not prove the
+        # Faucet is ready. Require fresh direct official service evidence for
+        # an existing refill/nonce, and do not override an explicit mismatch.
+        independent=get(c,'rpc_identity_source')=='PINNED_FINALIZED_RPC'
+        if independent:ready=False
         aggregate_ready=ready
         lane_report={}
-        lane_candidate=refill_pool_ok and (not ready and get(c,'faucet_ready')=='false'
-                        and get(c,'faucet_matches_rpc')=='true'
-                        and get(c,'faucet_indexer_ready')=='true'
-                        and get(c,'faucet_signing_held')=='false')
-        recovery_ready=bool(lane_candidate and faucet.pending_agent_retry_ready(fetch,grant,wallet,clock(),report=lane_report))
+        lane_candidate=refill_pool_ok and not ready and (
+                        (get(c,'faucet_ready')=='false' and get(c,'faucet_matches_rpc')=='true')
+                        or (independent and get(c,'cli_faucet_matches_rpc') in ('true','null'))) and (
+                        get(c,'faucet_indexer_ready')=='true' and get(c,'faucet_signing_held')=='false')
+        # The independent lane requires a prior finalized grant; never use
+        # this recovery path to initialize another wallet.
+        if independent:
+            prefix=faucet.base_claim_key(wallet)
+            prior_finalized=False
+            for gk,gv in c.execute("SELECT key,value FROM kv WHERE key LIKE ?",(prefix+'%',)):
+                if gk==key or not (gk==prefix or re.fullmatch(re.escape(prefix)+r'-cycle-[1-9][0-9]{0,9}',gk)):continue
+                try:
+                    prev=json.loads(gv)
+                    if verified_eligibility(gk,prev):prior_finalized=True;break
+                except (ValueError,TypeError,KeyError,AttributeError):continue
+            if not (eligible or fresh_refill or prior_finalized):lane_candidate=False
+        kwargs={'report':lane_report,'allow_healthy':True} if independent else {'report':lane_report}
+        recovery_ready=bool(lane_candidate and faucet.pending_agent_retry_ready(fetch,grant,wallet,clock(),**kwargs))
         eligible_lane_ready=bool(lane_candidate and not recovery_ready and (eligible or fresh_refill)
-                                 and faucet.degraded_agent_lane_ready(fetch,clock(),report=lane_report))
+                                 and faucet.degraded_agent_lane_ready(fetch,clock(),**kwargs))
         ready=bool(ready or recovery_ready or eligible_lane_ready)
         put(c,'faucet_claim_gate','AGGREGATE_READY' if aggregate_ready else
             'EXISTING_NONCE_LANE_READY' if recovery_ready else
