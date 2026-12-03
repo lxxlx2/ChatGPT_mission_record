@@ -102,7 +102,11 @@ def render(kv,mail,rows,errors,live):
         print("续领资格："+("已核验" if kv.get("faucet_refill_eligible")=="true" else "未满足或未核实")+"；冷却截止 "+due.strftime("%m-%d %H:%M:%S")+("（已到期）" if due<=datetime.now(BKK) else ""))
     except (ValueError,TypeError,OverflowError,OSError):pass
     print("领取门禁："+gate+"；"+kv.get("faucet_gate_detail","未核实")+"；续领池剩余 "+kv.get("faucet_refill_pool_remaining","未核实")+" FLOP")
-    print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
+    print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；调度最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
+    if live and str(live.get("height","")).isdigit():
+        print("余额实时核验区块："+str(live["height"]))
+    if kv.get("faucet_claim_gate")=="CHECKING":
+        print("领取检查：正在检查或尚未写入本轮终态；不代表已提交领取。")
     print("领取健康："+kv.get("faucet_health","未核实")+"；累计请求："+kv.get("faucet_claim_attempt_count","未核实"))
     if kv.get("miner_discovery_report"):
         try:
@@ -130,9 +134,12 @@ def main():
         assert local_time("2026-11-30T18:17:21+00:00")=="12-01 01:17:21"
         print("STATUS_SELF_TEST_PASS")
         return
+    # Read the local scheduler snapshot after the potentially slow RPC request
+    # rather than displaying a pre-query cycle state beside a newer balance.
+    live=chain_balance()
     try:kv,mail=read_state();rows,errors=read_sessions()
     except (OSError,sqlite3.Error,ValueError,TypeError):
         print("FLOP 状态：本地记录读取失败；积分未核实")
         sys.exit(1)
-    render(kv,mail,rows,errors,chain_balance())
+    render(kv,mail,rows,errors,live)
 if __name__=="__main__":main()

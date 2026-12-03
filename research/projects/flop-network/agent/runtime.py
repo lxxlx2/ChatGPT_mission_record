@@ -285,6 +285,15 @@ w.addEventListener('open',async()=>{
         except (OSError,ValueError,TypeError,subprocess.SubprocessError):
             pass
         if attempt==0:
+            # Reuse the existing pinned Polkadot adapter, which reads finality
+            # successfully for wallet/settlement observations. No signer.
+            from cycle import chain_check
+            ev=chain_check('finality',{})
+            if (ev.get('ok') is True and ev.get('genesis')==expected_genesis
+                    and ev.get('finalized') is True and isinstance(ev.get('hash'),str)
+                    and re.fullmatch(r'0x[0-9a-fA-F]{64}',ev['hash'])
+                    and type(ev.get('height')) is int and ev['height']>0):
+                return {'hash':ev['hash'].lower(),'height':ev['height']}
             final=https_finality_observation(expected_genesis)
             if final and final['height']>0:return final
             time.sleep(2)

@@ -17,6 +17,10 @@ async function main(){
     if((await api.rpc.chain.getBlockHash(0)).toHex()!==PIN)throw Error('GENESIS_MISMATCH');
     const head=await api.rpc.chain.getFinalizedHead();
     const height=(await api.rpc.chain.getHeader(head)).number.toNumber();
+    if(q.kind==='finality'){
+      if(!HASH.test(head.toHex())||!Number.isSafeInteger(height)||height<=0)throw Error('FINALITY_UNVERIFIED');
+      return {ok:true,genesis:PIN,finalized:true,hash:head.toHex(),height};
+    }
     if(q.kind==='balance'){
       const at=await api.at(head);
       const {data}=await at.query.system.account(q.wallet);
