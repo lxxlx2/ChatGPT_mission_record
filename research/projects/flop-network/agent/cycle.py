@@ -369,20 +369,26 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     # Scored wallets must never silently fall through to the retired pilot.
     # CLI status can have a valid genesis/finality but omit the runtime version.
     # Independently prove both live and finalized spec on the pinned official
-    # RPC before restoring the reviewed runtime gate. No new runtime admission.
+    # RPC before restoring the reviewed runtime gate. SDK 0.15.0 and CLI
+    # 0.11.0 explicitly admit 1014047 (official Dec 4 releases).
     raw_spec=get(c,'rpc_spec_version','UNVERIFIED')
     put(c,'scored_runtime_cli_spec',raw_spec)
     put(c,'scored_runtime_source','CLI')
     put(c,'scored_runtime_finalized_spec','UNVERIFIED')
     put(c,'scored_runtime_live_spec','UNVERIFIED')
+    put(c,'scored_runtime_effective_spec','UNVERIFIED')
     scored_mode=raw_spec=='1014042'
+    if scored_mode:put(c,'scored_runtime_effective_spec',raw_spec)
     if not scored_mode and get(c,'scored_enabled')=='true':
         ev=verifier('finality',{})
         if isinstance(ev,dict) and ev.get('ok') is True and ev.get('genesis')==GENESIS and ev.get('finalized') is True and valid_hash(ev.get('hash')) and type(ev.get('height')) is int and ev['height']>=height:
             put(c,'scored_runtime_source','PINNED_FINALIZED_RPC')
             put(c,'scored_runtime_finalized_spec',ev.get('spec_version','UNVERIFIED'))
             put(c,'scored_runtime_live_spec',ev.get('live_spec_version','UNVERIFIED'))
-            if ev.get('spec_version')==1014042 and ev.get('live_spec_version')==1014042:
+            if (ev.get('spec_version') in (1014042,1014047)
+                    and ev.get('live_spec_version')==ev.get('spec_version')
+                    and (raw_spec in ('UNVERIFIED','null','None','') or raw_spec==str(ev['spec_version']))):
+                put(c,'scored_runtime_effective_spec',ev['spec_version'])
                 put(c,'finalized_head',ev['hash'].lower())
                 put(c,'finalized_height',ev['height'])
                 scored_mode=True

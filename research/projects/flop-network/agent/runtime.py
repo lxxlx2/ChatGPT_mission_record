@@ -356,10 +356,10 @@ def cli_network_status(*, finality_probe=rpc_finality_observation):
         if (ev.get('ok') is True and ev.get('genesis')==GENESIS and ev.get('finalized') is True
                 and isinstance(ev.get('hash'),str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',ev['hash'])
                 and type(ev.get('height')) is int and ev['height']>0
-                and ev.get('spec_version')==1014042 and ev.get('live_spec_version')==1014042
-                and rpc.get('spec_version') in (None,1014042,'1014042')):
+                and ev.get('spec_version') in (1014042,1014047) and ev.get('live_spec_version')==ev.get('spec_version')
+                and rpc.get('spec_version') in (None,ev.get('spec_version'),str(ev.get('spec_version')))):
             obs.update(rpc_reachable=True,rpc_genesis_matches_expected=True,observed_genesis=GENESIS,
-                       rpc_spec_version=1014042,finalized_head=ev['hash'].lower(),
+                       rpc_spec_version=ev['spec_version'],finalized_head=ev['hash'].lower(),
                        finalized_height=ev['height'],settlement_ready=True,
                        rpc_identity_source='PINNED_FINALIZED_RPC') 
             genesis=GENESIS

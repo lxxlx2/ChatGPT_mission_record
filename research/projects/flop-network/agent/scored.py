@@ -83,7 +83,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if get(c,'scored_enabled','false')!='true':
         put(c,'scored_status','SCORED_PILOT_NOT_ENABLED');return None
     cli=shutil.which('flop')
-    if not cli or subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip()!='0.10.5':
+    version=subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip() if cli else ''
+    put(c,'scored_cli_version',version or 'UNVERIFIED')
+    effective=get(c,'scored_runtime_effective_spec',get(c,'rpc_spec_version','1014042'))
+    if version not in (('0.11.0',) if effective=='1014047' else ('0.10.5','0.11.0')):
         return state('SCORED_CLI_VERSION_REQUIRED')
     if c.execute('SELECT 1 FROM session_attempts WHERE chain_verified=0 LIMIT 1').fetchone():
         return state('SCORED_LEGACY_RECONCILIATION_REQUIRED')
@@ -288,5 +291,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if current['state']=='PRECOMMITTED' and result.get('ok') is not True:
         current.update(state='PRECHECK_FAILED',phase_at_epoch=time.time(),reason=result.get('code','PRECHECK_UNAVAILABLE'))
         tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
+        if str(current.get('reason','')).startswith('FEE_'):
+            put(c,'scored_fee_report',json.dumps(current.get('fee_check',{'code':current['reason']}),sort_keys=True))
+            return state('SCORED_FEE_PREFLIGHT_BLOCKED')
         return state('SCORED_PRECHECK_FAILED')
+    if current.get('fee_check'):put(c,'scored_fee_report',json.dumps(current['fee_check'],sort_keys=True))
     return state('SCORED_RECONCILIATION_PENDING')

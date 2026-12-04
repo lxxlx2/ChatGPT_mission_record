@@ -15,6 +15,18 @@ const hex=x=>typeof x==='string'?x:(x&&'0x'+Buffer.from(x).toString('hex'));
 const out=o=>console.log(JSON.stringify(o,(_,v)=>typeof v==='bigint'?v.toString():v));
 const req=createRequire(fs.realpathSync(cli)),sdkreq=createRequire(req.resolve('@flop-labs/sdk'));
 const sdk=req('@flop-labs/sdk');
+function sdkVersion(){
+ let dir=path.dirname(fs.realpathSync(req.resolve('@flop-labs/sdk')));
+ for(;;){
+  const manifest=path.join(dir,'package.json');
+  if(fs.existsSync(manifest)){
+   const p=JSON.parse(fs.readFileSync(manifest,'utf8'));
+   if(p.name==='@flop-labs/sdk')return p.version;
+  }
+  const parent=path.dirname(dir);if(parent===dir)break;dir=parent;
+ }
+ return null;
+}
 const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
 const {Keyring}=deps('@polkadot/keyring');
@@ -55,13 +67,17 @@ async function checkRoute(j,acct,id){
 async function main(){
  const api=mode==='run'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  try{
-  if(api.genesisHash.toHex()!==GENESIS||api.runtimeVersion.specVersion.toNumber()!==1014042)throw Error('NETWORK_OR_RUNTIME');
+  const liveSpec=api.runtimeVersion.specVersion.toNumber();
+  if(api.genesisHash.toHex()!==GENESIS||![1014042,1014047].includes(liveSpec))throw Error('NETWORK_OR_RUNTIME');
+  if(mode==='run'&&liveSpec===1014047&&sdkVersion()!=='0.15.0')throw Error('SDK_VERSION_REQUIRED');
   const id=JSON.parse(fs.readFileSync(path.join(d,'agent-identity.json'),'utf8'));
   if(id.purpose!=='FLOP_TESTNET_ONLY')throw Error('IDENTITY');
   const acct=x=>api.createType('AccountId',x).toHex();
   async function snap(){
    const head=await api.rpc.chain.getFinalizedHead(), at=await api.at(head);
    const height=(await api.rpc.chain.getHeader(head)).number.toNumber();
+   const spec=(await api.rpc.state.getRuntimeVersion(head)).specVersion.toNumber();
+   if(![1014042,1014047].includes(spec)||(mode==='run'&&spec!==liveSpec))throw Error('FINALIZED_RUNTIME_UNVERIFIED');
    const cfg=(await at.query.retainedBootstrap.configuration()).toJSON();
    if(cfg?.deployment?.instruments?.[0]?.toLowerCase()!==ASSET)throw Error('AGENT_ASSET_NOT_VERIFIED');
    const v=await at.query.assets.account(ASSET,id.address), a=await at.query.system.account(id.address);
@@ -191,12 +207,55 @@ async function main(){
   const pair=new Keyring({type:'sr25519'}).addFromJson(JSON.parse(fs.readFileSync(path.join(d,'agent-key.json'),'utf8')));
   pair.decodePkcs8(fs.readFileSync(path.join(d,'agent-password'),'utf8').trim());
   if(acct(pair.address)!==acct(id.address))throw Error('SIGNER_MISMATCH');
+  // Official beforeOpen(method,args) hook is called before funding. Quote
+  // exact prospective open and both expiry recovery calls. Dummy channel IDs
+  // are used only for paymentInfo. These are estimates, not hard fee caps.
+  let feeApproved=liveSpec===1014042, feeReject=null;
+  async function beforeOpen(method,args){
+   if(liveSpec!==1014047)return;
+   try{
+    if(method!=='forceOpen'||!Array.isArray(args))throw Error('FEE_OPEN_METHOD_UNVERIFIED');
+    const dummy='0x'+'00'.repeat(32);
+    const [opening,expiry,timeout,best]=await Promise.all([
+     api.tx.computeChannel[method](...args).paymentInfo(id.address,{nonce:s.nonce}),
+     api.tx.computeChannel.expireForceOpen(dummy).paymentInfo(id.address),
+     api.tx.computeChannel.timeout(dummy).paymentInfo(id.address),
+     api.query.system.account(id.address)
+    ]);
+    const openFee=raw(opening.partialFee.toString()), expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
+    if(openFee<=0n||expireFee<=0n||timeoutFee<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
+    const recovery=expireFee>timeoutFee?expireFee:timeoutFee;
+    const baseFee=250000000000000000n;
+    const requiredFee=2n*(openFee+recovery)>baseFee?2n*(openFee+recovery):baseFee;
+    const floor=minimumRemaining-baseFee;
+    const bestFree=raw(best.data.free.toString()), free=bestFree<raw(s.free)?bestFree:raw(s.free);
+    j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
+    if(best.nonce.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');
+    if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
+    feeApproved=true;save(j);
+   }catch(e){
+    feeReject=/^FEE_[A-Z_]+$/.test(e.message)?e.message:'FEE_QUOTE_UNVERIFIED';
+    j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
+    throw Error(feeReject);
+   }
+  }
   j.state='SDK_STARTED';j.before_nonce=s.nonce;j.before_voucher=s.voucher;save(j);
-  const result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
+  let result;
+  try{
+   result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
-   maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',
-   onPrepared:async intent=>{const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
+   maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
+   onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
    onVerified:async receipt=>{j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}});
+  }catch(e){
+   // Only an explicit documented pre-broadcast hook rejection, with no
+   // prepared channel, can return to the unsigned precommit.
+   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel){
+    j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
+    throw Error(feeReject);
+   }
+   throw e;
+  }
   j.state='SDK_RETURNED';j.reported_tx=hex(result.settleTx||result.settlement?.txHash);if(typeof result.reply==='string')j.reply=result.reply.slice(0,16000);save(j);
   out({ok:true,state:j.state,channel:j.channel,reported_tx:j.reported_tx});
  }finally{await api.disconnect()}
