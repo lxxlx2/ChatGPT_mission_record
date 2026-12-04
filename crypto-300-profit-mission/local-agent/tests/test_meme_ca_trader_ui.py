@@ -81,7 +81,7 @@ def test_ca_ui_has_independent_fast_view_and_disclosed_technical_evidence():
     assert "renderClusterPreview(job);" in js
     preview = js.split("function renderClusterPreview(job)", 1)[1].split("function clusterErrorMessage", 1)[0]
     assert "trade_confirmed" not in preview
-    assert all(label in preview for label in ("参考价", "市值", "权限"))
+    assert all(label in preview for label in ("参考价", "市值", "合约检查"))
     assert 'data-view="buys"' in html and 'data-view="cluster"' in html
     assert 'data-view="signals"' not in html and 'id="signals-view"' in html
 
