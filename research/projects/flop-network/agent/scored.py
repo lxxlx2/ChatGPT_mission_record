@@ -157,11 +157,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_refill_at_risk',str(risk).lower())
     if spent>=liquidity.GRANT_CAP or len(successes)>=len(TASKS):
         put(c,'scored_status','SCORED_GRANT_SPEND_LIMIT');return None
-    # Keep existing failure ceilings independent of directory availability.
-    if not liquidity.choose(ROUTES,done+failed,time.time()) and sum(
-            0<=time.time()-float(x.get('phase_at_epoch',x['created']))<86400
-            for x in failed)>=4:
-        put(c,'scored_status','SCORED_FAILURE_BUDGET_REACHED');return None
+    # Unsigned prechecks do not consume the chain-exposed 24-hour budget.
+    # Preserve the four paid failures and two total per 30-minute ceilings.
+    policy=liquidity.failure_policy(failed,time.time())
+    put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
+    if policy['blocked']:
+        return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else 'SCORED_FAILURE_COOLDOWN')
     balance=call('scored_session.cjs',['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
@@ -186,13 +187,22 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             put(c,'miner_discovery_status','NO_ELIGIBLE_LIVE_ROUTE')
             return state('SCORED_NO_LIVE_ROUTE')
     else:live=ROUTES
+    policy=liquidity.failure_policy(failed,time.time())
+    put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
     if not candidates:
-        put(c,'scored_status','SCORED_FAILURE_BUDGET_REACHED');return None
+        return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else
+                     'SCORED_FAILURE_COOLDOWN' if policy['blocked'] else 'SCORED_ROUTE_QUARANTINE')
     # Known busy routes should not outrank a free alternative merely because
     # one prior session settled. Keep history as the tie-breaker.
     if loader:
-        candidates.sort(key=miner_routes.quality_key)
+        # Fresh proof/settlements remain primary; among comparably healthy
+        # candidates prefer a miner with our own verified prior settlement.
+        verified_miners={x.get('miner') for x in done}
+        def rank(x):
+            q=miner_routes.quality_key(x)
+            return (*q[:3],x.get('miner') not in verified_miners,*q[3:])
+        candidates.sort(key=rank)
     affordable=[]
     for candidate in candidates:
         limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP

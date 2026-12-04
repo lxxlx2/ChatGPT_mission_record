@@ -1,5 +1,5 @@
 import unittest
-from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants
+from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants,failure_policy
 
 class LiquidityTests(unittest.TestCase):
     def test_current_balance_pending_refill(self):
@@ -65,9 +65,21 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(choose(routes,[success],100)[0]['miner'],'b')
         self.assertEqual(choose(routes,[success,failure],100)[0]['miner'],'a')
         self.assertEqual(choose(routes,[success,failure,{**failure,'miner':'a'}],100),[])
-        self.assertEqual(choose(routes,[success,failure],2000)[0]['miner'],'b')
+        self.assertEqual(choose(routes,[success,failure],2000)[0]['miner'],'a')
+        self.assertEqual(choose(routes,[success,failure],21621)[0]['miner'],'b')
         self.assertEqual(choose(routes,[failure]*4,100),[])
         self.assertTrue(choose(routes,[failure]*4,90000))
+    def test_unsigned_prechecks_do_not_exhaust_paid_budget(self):
+        now=50000
+        failures=[{'miner':str(i),'state':'REFUNDED','created':now-7200-i*3600} for i in range(3)]
+        pre={'miner':'pre','state':'PRECHECK_FAILED','created':now-4000}
+        policy=failure_policy(failures+[pre],now)
+        self.assertEqual(policy['paid_24h'],3)
+        self.assertEqual(policy['precheck_24h'],1)
+        self.assertFalse(policy['blocked'])
+        self.assertTrue(choose([{'miner':'fresh'}],failures+[pre],now))
+        self.assertTrue(failure_policy(failures+[{**pre,'channel':'unknown'}],now)['blocked'])
+        self.assertTrue(failure_policy([{'miner':'a','state':'PRECHECK_FAILED','created':now-100},{'miner':'b','state':'PRECHECK_FAILED','created':now-200}],now)['blocked'])
     def test_verified_cadence_resets_after_gap(self):
         h=3600*1000;t=1000000
         self.assertEqual(consecutive_grants([t,t+24*h,t+48*h,t+72*h]),4)

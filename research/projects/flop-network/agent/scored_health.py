@@ -106,9 +106,11 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if state in ('SCORED_RESERVE_HOLD','SCORED_GRANT_SPEND_LIMIT','SCORED_CLAIM_PRIORITY'):
             put(c,'scored_health_idle_since','')
             return status(state,'正常资金保护或领取优先；不视为推理停滞。')
+        if state in ('SCORED_FAILURE_COOLDOWN','SCORED_ROUTE_QUARANTINE'):
+            return status(state,'有限退避或矿工隔离；每个原有 tick 重新评估，不消耗新付款预算。')
         if state in BLOCKERS:
             # Budget exhaustion is intentionally persistent and must not silently roll.
-            alert(c,identity,state,'执行器报告阻塞：'+state)
+            alert(c,identity,state,'执行器报告阻塞：'+state+'；失败预算与恢复时间：'+get(c,'scored_failure_report','UNVERIFIED'))
             return status(state)
         if latest and latest[2]['state']=='PRECHECK_FAILED':
             x=latest[2]

@@ -110,6 +110,13 @@ def render(kv,mail,rows,errors,live):
     if kv.get("faucet_claim_gate")=="CHECKING":
         print("领取检查：正在检查或尚未写入本轮终态；不代表已提交领取。")
     print("领取健康："+kv.get("faucet_health","未核实")+"；本轮请求："+kv.get("faucet_claim_attempt_count","未核实"))
+    if kv.get("scored_failure_report"):
+        try:
+            r=json.loads(kv["scored_failure_report"])
+            retry=r.get("next_allowed_epoch",0)
+            retry_text=("；下次预算开放 "+datetime.fromtimestamp(float(retry),BKK).strftime("%m-%d %H:%M:%S")) if retry else ""
+            print("失败预算：链上失败 "+str(r.get("paid_24h","未核实"))+"/4（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"/2；隔离矿工 "+str(len(r.get("quarantine",{})))+retry_text)
+        except (ValueError,TypeError,AttributeError,OverflowError,OSError):pass
     if kv.get("miner_discovery_report"):
         try:
             r=json.loads(kv["miner_discovery_report"])

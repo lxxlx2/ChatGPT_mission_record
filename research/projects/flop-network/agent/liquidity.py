@@ -65,16 +65,40 @@ def retry_delay(response,attempts=1):
     return retry
 
 
-def choose(routes,history,now):
-    """Allowlisted candidates only. Prefer last successful route, avoid failures.
-    At most four failed attempts in a rolling 24h, two per rolling 30 min.
-    Existing active/unknown journal is handled before invoking this function.
+def failure_policy(history,now):
+    """Distinguish definitely unsigned prechecks from chain-exposed failures.
+    Keep four paid/refunded failures per rolling 24h and two total failures
+    per rolling 30m. A precheck cannot create a channel or spend fees.
+    Anything ambiguous is counted against the paid ceiling.
     """
-    def age(x):return now-float(x.get('phase_at_epoch',x['created']))
-    recent=[x for x in history if x.get('state') in ('REFUNDED','PRECHECK_FAILED') and 0<=age(x)<86400]
-    if len(recent)>=4:return []
-    if sum(age(x)<1800 for x in recent)>=2:return []
-    recent_failed={x.get('miner') for x in recent if age(x)<1800}
+    recent=[]
+    for x in history:
+        if x.get('state') not in ('REFUNDED','PRECHECK_FAILED'):continue
+        stamp=float(x.get('phase_at_epoch',x['created']))
+        if 0<=now-stamp<86400:
+            unpaid=x['state']=='PRECHECK_FAILED' and not x.get('channel')
+            recent.append((stamp,x,unpaid))
+    paid=sorted(t for t,x,u in recent if not u)
+    short=sorted(t for t,x,u in recent if now-t<1800)
+    deadlines=[]
+    if len(paid)>=4:deadlines.append(paid[-4]+86400)
+    if len(short)>=2:deadlines.append(short[-2]+1800)
+    # Failed funded channels stay quarantined longer than unsigned failures.
+    # Recheck other reviewed miners rather than repeatedly selecting the same.
+    quarantine={}
+    for t,x,u in recent:
+        until=t+(3600 if u else 21600)
+        if until>now and x.get('miner'):
+            quarantine[x['miner']]=max(quarantine.get(x['miner'],0),until)
+    return {'paid_24h':len(paid),'precheck_24h':sum(u for t,x,u in recent),
+            'all_30m':len(short),'next_allowed_epoch':max(deadlines,default=0),
+            'quarantine':quarantine,'blocked':bool(deadlines)}
+
+
+def choose(routes,history,now):
+    """Reviewed routes only; bounded failure recovery and route isolation."""
+    policy=failure_policy(history,now)
+    if policy['blocked']:return []
     successes=[x for x in history if x.get('state')=='VOUCHER_VERIFIED']
-    last=max(successes,key=lambda x:float(x['created']),default={}).get('miner')
-    return sorted((x for x in routes if x['miner'] not in recent_failed),key=lambda x:0 if x['miner']==last else 1)
+    last=max(successes,key=lambda x:float(x.get('phase_at_epoch',x['created'])),default={}).get('miner')
+    return sorted((x for x in routes if x['miner'] not in policy['quarantine']),key=lambda x:0 if x['miner']==last else 1)
