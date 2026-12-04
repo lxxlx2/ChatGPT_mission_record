@@ -4,6 +4,8 @@
 
 现有分支 `codex/frank-rebuild-spec-20261122`。2026-12-04 本机 8766 已运行 Dashboard `fcb29caa73a21eafe13966d4c275f12eb96aa246`。切换前后的 30 份历史报告、25 个检查点和 34 笔买入记录均已核对。Scanner 继续由原进程运行，RPC 配置已核对。
 
+**2026-12-05 待本机发布。** 同槽钱包盈亏、狙击窗口独立计数、后续尽调保留已核开盘信息的修复已推送至 `8757ffd11`。新离线样例经本地 HTTP 入口提交概览、开盘、完整尽调和指定钱包任务。开盘榜 70 人，狙击 79 人，部分尽调保留了原开盘报告的来源与时间。两买一卖在同一槽，均价 3 SOL/币，已实现 +32 SOL，参考未实现 +3 SOL。另一个钱包缺卖出实收，只有已实现值留空。统一离线回归 1,189 项 Python、181 项 Node 通过。内置浏览器验收待完成，8766 当前运行上列 `fcb29caa7`。[修复与测试](https://github.com/lxxlx2/ChatGPT_mission_record/commit/8757ffd11077e50190e772a1264b5aadfe6aaf0d) · [CI](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/47392523313)
+
 **钱包原件完整性和合约检查已上线。** 内置浏览器在 8766 从历史入口读回了 CRAWLNET 完整尽调。另用已安装的同版程序在隔离环境打开三个新造报告，核对了权限与缺证并存、旧报告资料不齐和关闭权限已撤销时的实际显示。 [本轮部署与核对](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md#contract-replay-20261204)
 
 **主线部分完成。前十持仓分页已上线。** 使用原免费 Alchemy，内置浏览器读回 cbBTC 持有人总数 79,814、普通钱包前十占比 49.35% 和十行明细。每行地址、余额及展示值均用保存原件核对。其他主线缺口包括同槽钱包成本、叙事浮窗、非 Pump 开盘覆盖、狙击漏计、部分尽调覆盖已核开盘，以及自然买入的入列耗时和应发邮件实收。 [主线问题与验收复核](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md)
