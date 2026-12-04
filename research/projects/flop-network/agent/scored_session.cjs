@@ -172,7 +172,13 @@ async function main(){
         discard();out({ok:false,code:'CHANNEL_SCAN_FINAL_RECHECK_FAILED',...report()});return;
        }
       }
-      discard();
+      // Preserve the cursor at the end of this exact snapshot. If an
+      // unsigned fee/preflight rejection leaves the account nonce unchanged,
+      // the next locked tick can re-read the empty page and recheck all
+      // closures without repeating the map scan. The existing age, canonical
+      // hash, wallet, runtime, nonce and fresh recheck gates still apply.
+      // A completed flag alone never authorizes payment.
+      persist();
       out({ok:true,complete:true,open_found:false,...report({pages:scan.pages+1,height:fresh.height}),channels:scan.own});return;
      }
      let cursor=scan.cursor, own=scan.own.slice(), scanned=scan.scanned;
