@@ -145,6 +145,11 @@ async function main(){
    if(pending.some(x=>x.hash.toHex()===original.tx.toLowerCase()))throw Error('ORIGINAL_STILL_PENDING');
   }
   const nonce=retry?original.nonce:finalNonce;
+  if(api.runtimeVersion.specVersion.toNumber()===1014047){
+   const [info,best]=await Promise.all([tx.paymentInfo(identity.address,{nonce}),api.query.system.account(identity.address)]);
+   const fee=raw(info.partialFee.toString());
+   if(fee<=0n||best.nonce.toString()!==nonce||raw(best.data.free.toString())<2n*fee)throw Error('RECOVERY_FEE_RESERVE_UNVERIFIED_OR_INSUFFICIENT');
+  }
   await tx.signAsync(pair,{nonce,era:128});
   const target=retry?retryJournal:journal;
   fs.writeFileSync(target,JSON.stringify({channel:cid,tx:tx.hash.toHex(),nonce,state:'SUBMISSION_UNKNOWN',height:latest.height,era:128,previous_tx:retry?original.tx:null}),{flag:'wx',mode:0o600});

@@ -88,7 +88,7 @@ def failure_policy(history,now):
     quarantine={}
     for t,x,u in recent:
         until=t+(3600 if u else 21600)
-        if until>now and x.get('miner'):
+        if until>now and x.get('miner') and not (u and str(x.get('reason','')).startswith('FEE_')):
             quarantine[x['miner']]=max(quarantine.get(x['miner'],0),until)
     return {'paid_24h':len(paid),'precheck_24h':sum(u for t,x,u in recent),
             'all_30m':len(short),'next_allowed_epoch':max(deadlines,default=0),

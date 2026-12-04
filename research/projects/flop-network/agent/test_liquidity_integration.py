@@ -25,6 +25,14 @@ class Integration(unittest.TestCase):
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999,verifier=lambda kind,data:evidence),'SCORED_RECONCILIATION_PENDING')
             sr.assert_called_once()
         self.assertEqual(cycle.get(self.c,'scored_runtime_source'),'PINNED_FINALIZED_RPC')
+    def test_official_new_runtime_requires_matching_live_and_final_spec(self):
+        cycle.put(self.c,'rpc_spec_version','1014047')
+        evidence={'ok':True,'genesis':G,'finalized':True,'hash':H,'height':480001,
+                  'spec_version':1014047,'live_spec_version':1014047}
+        with patch.object(scored,'run_scored',return_value='SCORED_RECONCILIATION_PENDING') as sr:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999,verifier=lambda kind,data:evidence),'SCORED_RECONCILIATION_PENDING')
+            sr.assert_called_once()
+        self.assertEqual(cycle.get(self.c,'scored_runtime_effective_spec'),'1014047')
     def test_unknown_runtime_does_not_enter_retired_legacy_or_pay(self):
         cycle.put(self.c,'rpc_spec_version','1014043')
         evidence={'ok':True,'genesis':G,'finalized':True,'hash':H,'height':480001,
