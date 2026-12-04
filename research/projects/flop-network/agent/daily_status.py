@@ -72,9 +72,10 @@ def render(kv,mail,rows,errors,live):
         print("可用余额："+old+" FLOP（本地旧记录，最后成功观测 "+local_time(kv.get("wallet_last_known_at"))+"）")
     scored=kv.get("scored_status")
     mode=kv.get("execution_mode")
-    blocked_network=kv.get("cycle_status") in ("WAITING_CHAIN_FINALITY","WAITING_PINNED_TESTNET","CURRENT_NETWORK_OBSERVATION_FAILED","CYCLE_CHECK_FAILED")
+    blocked_network=kv.get("cycle_status") in ("WAITING_CHAIN_FINALITY","WAITING_PINNED_TESTNET","CURRENT_NETWORK_OBSERVATION_FAILED","CYCLE_CHECK_FAILED","SCORED_RUNTIME_REVIEW_REQUIRED","WAITING_VERIFIED_TESTNET_MINER_MODEL")
     state=kv.get("cycle_status") if blocked_network and mode!="SCORED_SESSION_SUBMITTING" else mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
     STATES.update({"WAITING_CHAIN_FINALITY":"等待官方 RPC 最终区块","WAITING_PINNED_TESTNET":"等待测试网身份核验","CURRENT_NETWORK_OBSERVATION_FAILED":"当前网络观测失败","CYCLE_CHECK_FAILED":"业务检查失败"})
+    STATES.update({'SCORED_RUNTIME_REVIEW_REQUIRED':'Runtime 兼容性待核验，停止付款','WAITING_VERIFIED_TESTNET_MINER_MODEL':'旧推理流程阻塞','SCORED_FAILURE_COOLDOWN':'短期失败退避','SCORED_ROUTE_QUARANTINE':'等待其他可用矿工'})
     STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:
@@ -105,14 +106,17 @@ def render(kv,mail,rows,errors,live):
     print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；调度最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
     print("身份核验：profile "+kv.get("profile_status","未核实")+"；来源 "+kv.get("rpc_identity_source","未核实")+"；genesis match "+kv.get("rpc_genesis_matches_expected","未核实")+"；observed genesis "+kv.get("observed_genesis","未核实"))
     print("CLI原始观测：RPC "+kv.get("cli_rpc_reachable","未核实")+"；genesis match "+kv.get("cli_genesis_match","未核实")+"；Faucet链绑定 "+kv.get("cli_faucet_matches_rpc","未核实"))
+    print("Runtime核验：CLI "+kv.get("rpc_spec_version","未核实")+"；计分门禁来源 "+kv.get("scored_runtime_source","未核实")+"；独立最终版本 "+kv.get("scored_runtime_finalized_spec","未核实")+"；独立实时版本 "+kv.get("scored_runtime_live_spec","未核实"))
+    print("业务循环："+kv.get("cycle_status","未核实"))
     if live and str(live.get("height","")).isdigit():
         print("余额实时核验区块："+str(live["height"]))
     if kv.get("faucet_claim_gate")=="CHECKING":
         print("领取检查：正在检查或尚未写入本轮终态；不代表已提交领取。")
     print("领取健康："+kv.get("faucet_health","未核实")+"；本轮请求："+kv.get("faucet_claim_attempt_count","未核实"))
-    if kv.get("scored_failure_report"):
+    if not errors:
         try:
-            r=json.loads(kv["scored_failure_report"])
+            import liquidity,time
+            r=liquidity.failure_policy(rows,time.time())
             retry=r.get("next_allowed_epoch",0)
             retry_text=("；下次预算开放 "+datetime.fromtimestamp(float(retry),BKK).strftime("%m-%d %H:%M:%S")) if retry else ""
             print("失败预算：链上失败 "+str(r.get("paid_24h","未核实"))+"/4（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"/2；隔离矿工 "+str(len(r.get("quarantine",{})))+retry_text)

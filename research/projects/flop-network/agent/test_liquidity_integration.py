@@ -17,6 +17,21 @@ class Integration(unittest.TestCase):
         cycle.put(self.c,self.key,json.dumps({'status':'CHAIN_FINALIZED','address':W,'genesis':G,'block_number':10,'timestamp_ms':1000000}))
         cycle.put(self.c,self.pending,json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','address':W,'genesis':G,'nonce':'123','retry_at':1000}))
     def tearDown(self):self.c.close()
+    def test_missing_cli_runtime_recovers_only_reviewed_finalized_runtime(self):
+        cycle.put(self.c,'rpc_spec_version','null')
+        evidence={'ok':True,'genesis':G,'finalized':True,'hash':H,'height':480001,
+                  'spec_version':1014042,'live_spec_version':1014042}
+        with patch.object(scored,'run_scored',return_value='SCORED_RECONCILIATION_PENDING') as sr:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999,verifier=lambda kind,data:evidence),'SCORED_RECONCILIATION_PENDING')
+            sr.assert_called_once()
+        self.assertEqual(cycle.get(self.c,'scored_runtime_source'),'PINNED_FINALIZED_RPC')
+    def test_unknown_runtime_does_not_enter_retired_legacy_or_pay(self):
+        cycle.put(self.c,'rpc_spec_version','1014043')
+        evidence={'ok':True,'genesis':G,'finalized':True,'hash':H,'height':480001,
+                  'spec_version':1014042,'live_spec_version':1014043}
+        with patch.object(scored,'run_scored') as sr,patch.object(cycle,'submit') as sub,patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:1000,verifier=lambda kind,data:evidence),'SCORED_RUNTIME_REVIEW_REQUIRED')
+            sr.assert_not_called();sub.assert_not_called();req.assert_not_called()
     def test_due_claim_first(self):
         with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial',return_value={'status':'SAME_NONCE_BACKOFF'}) as req:
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:1000),'WAITING_GRANT_FINALITY')

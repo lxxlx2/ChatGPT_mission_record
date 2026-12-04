@@ -366,7 +366,31 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
            and ADDRESS.fullmatch(get(c,'faucet_signer','')) is not None
            and (get(c,'faucet_grant_flop')=='10' or get(c,'faucet_refill_flop')=='10') and integer(get(c,'faucet_daily_remaining_flop')) is not None
            and int(get(c,'faucet_daily_remaining_flop'))>=10)
-    scored_mode=get(c,'rpc_spec_version')=='1014042'
+    # Scored wallets must never silently fall through to the retired pilot.
+    # CLI status can have a valid genesis/finality but omit the runtime version.
+    # Independently prove both live and finalized spec on the pinned official
+    # RPC before restoring the reviewed runtime gate. No new runtime admission.
+    raw_spec=get(c,'rpc_spec_version','UNVERIFIED')
+    put(c,'scored_runtime_cli_spec',raw_spec)
+    put(c,'scored_runtime_source','CLI')
+    put(c,'scored_runtime_finalized_spec','UNVERIFIED')
+    put(c,'scored_runtime_live_spec','UNVERIFIED')
+    scored_mode=raw_spec=='1014042'
+    if not scored_mode and get(c,'scored_enabled')=='true':
+        ev=verifier('finality',{})
+        if isinstance(ev,dict) and ev.get('ok') is True and ev.get('genesis')==GENESIS and ev.get('finalized') is True and valid_hash(ev.get('hash')) and type(ev.get('height')) is int and ev['height']>=height:
+            put(c,'scored_runtime_source','PINNED_FINALIZED_RPC')
+            put(c,'scored_runtime_finalized_spec',ev.get('spec_version','UNVERIFIED'))
+            put(c,'scored_runtime_live_spec',ev.get('live_spec_version','UNVERIFIED'))
+            if ev.get('spec_version')==1014042 and ev.get('live_spec_version')==1014042:
+                put(c,'finalized_head',ev['hash'].lower())
+                put(c,'finalized_height',ev['height'])
+                scored_mode=True
+        if not scored_mode:
+            put(c,'faucet_claim_gate','BLOCKED_OR_BACKOFF')
+            put(c,'faucet_gate_detail','SCORED_RUNTIME_REVIEW_REQUIRED')
+            put(c,'scored_status','SCORED_RUNTIME_REVIEW_REQUIRED')
+            return status(c,'SCORED_RUNTIME_REVIEW_REQUIRED')
     if scored_mode:
         ready=ready and get(c,'faucet_indexer_ready')=='true' and get(c,'faucet_signing_held')=='false'
         from scored import run_scored

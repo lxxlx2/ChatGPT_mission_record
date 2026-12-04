@@ -14,7 +14,7 @@ from mail import enqueue,init
 
 TERMINAL={'VOUCHER_VERIFIED','REFUNDED','PRECHECK_FAILED'}
 BLOCKERS={
-    'SCORED_CLI_VERSION_REQUIRED','SCORED_LEGACY_RECONCILIATION_REQUIRED',
+    'SCORED_CLI_VERSION_REQUIRED','SCORED_RUNTIME_REVIEW_REQUIRED','SCORED_LEGACY_RECONCILIATION_REQUIRED',
     'SCORED_NO_VERIFIED_GRANT','SCORED_JOURNAL_IDENTITY_MISMATCH',
     'SCORED_MULTIPLE_UNKNOWN','SCORED_REFUND_RECONCILIATION_REQUIRED',
     'SCORED_FAILURE_BUDGET_REACHED','SCORED_EXTERNAL_CHANNEL_OPEN',
@@ -110,7 +110,8 @@ def observe(c,*,folder=None,clock=time.time,call=None):
             return status(state,'有限退避或矿工隔离；每个原有 tick 重新评估，不消耗新付款预算。')
         if state in BLOCKERS:
             # Budget exhaustion is intentionally persistent and must not silently roll.
-            alert(c,identity,state,'执行器报告阻塞：'+state+'；失败预算与恢复时间：'+get(c,'scored_failure_report','UNVERIFIED'))
+            detail=('；CLI Runtime：'+get(c,'scored_runtime_cli_spec','UNVERIFIED')+'；独立最终/实时版本：'+get(c,'scored_runtime_finalized_spec','UNVERIFIED')+'/'+get(c,'scored_runtime_live_spec','UNVERIFIED')) if state=='SCORED_RUNTIME_REVIEW_REQUIRED' else '；失败预算与恢复时间：'+get(c,'scored_failure_report','UNVERIFIED')
+            alert(c,identity,state,'执行器报告阻塞：'+state+detail)
             return status(state)
         if latest and latest[2]['state']=='PRECHECK_FAILED':
             x=latest[2]
