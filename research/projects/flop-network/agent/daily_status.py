@@ -75,7 +75,7 @@ def render(kv,mail,rows,errors,live):
     blocked_network=kv.get("cycle_status") in ("WAITING_CHAIN_FINALITY","WAITING_PINNED_TESTNET","CURRENT_NETWORK_OBSERVATION_FAILED","CYCLE_CHECK_FAILED","SCORED_RUNTIME_REVIEW_REQUIRED","WAITING_VERIFIED_TESTNET_MINER_MODEL")
     state=kv.get("cycle_status") if blocked_network and mode!="SCORED_SESSION_SUBMITTING" else mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
     STATES.update({"WAITING_CHAIN_FINALITY":"等待官方 RPC 最终区块","WAITING_PINNED_TESTNET":"等待测试网身份核验","CURRENT_NETWORK_OBSERVATION_FAILED":"当前网络观测失败","CYCLE_CHECK_FAILED":"业务检查失败"})
-    STATES.update({'SCORED_RUNTIME_REVIEW_REQUIRED':'Runtime 兼容性待核验，停止付款','WAITING_VERIFIED_TESTNET_MINER_MODEL':'旧推理流程阻塞','SCORED_FAILURE_COOLDOWN':'短期失败退避','SCORED_ROUTE_QUARANTINE':'等待其他可用矿工','SCORED_FEE_PREFLIGHT_BLOCKED':'手续费预检阻塞，未付款'})
+    STATES.update({'SCORED_RUNTIME_REVIEW_REQUIRED':'Runtime 兼容性待核验，停止付款','WAITING_VERIFIED_TESTNET_MINER_MODEL':'旧推理流程阻塞','SCORED_FAILURE_COOLDOWN':'短期失败退避','SCORED_ROUTE_QUARANTINE':'等待其他可用矿工','SCORED_FEE_PREFLIGHT_BLOCKED':'手续费预检阻塞，未付款','SCORED_CHANNEL_SCAN_CHECKPOINTED':'通道扫描已保存断点，未付款'})
     STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:
@@ -136,7 +136,7 @@ def render(kv,mail,rows,errors,live):
     if kv.get("channel_scan_report"):
         try:
             scan=json.loads(kv["channel_scan_report"])
-            print("通道扫描："+("完整" if scan.get("complete") is True else "发现未关闭通道" if scan.get("open_found") is True else str(scan.get("code") or "未完成"))+"；页数 "+str(scan.get("pages") or 0)+"；链上通道 "+str(scan.get("scanned") or 0)+"；本钱包 "+str(scan.get("count") if scan.get("count") is not None else "未核实"))
+            print("通道扫描："+("完整" if scan.get("complete") is True else "发现未关闭通道" if scan.get("open_found") is True else str(scan.get("code") or "未完成"))+"；页数 "+str(scan.get("pages") or 0)+"；链上通道 "+str(scan.get("scanned") or 0)+"；本钱包 "+str(scan.get("count") if scan.get("count") is not None else "未核实")+("；已断点续扫" if scan.get("resumed") else "")+"；快照区块 "+str(scan.get("height") or "未核实"))
         except (ValueError,TypeError,AttributeError):pass
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")

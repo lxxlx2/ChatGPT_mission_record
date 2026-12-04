@@ -19,7 +19,7 @@ BLOCKERS={
     'SCORED_MULTIPLE_UNKNOWN','SCORED_REFUND_RECONCILIATION_REQUIRED',
     'SCORED_FAILURE_BUDGET_REACHED','SCORED_EXTERNAL_CHANNEL_OPEN',
     'SCORED_BALANCE_LOW','SCORED_JOURNAL_EVIDENCE_INVALID',
-    'SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE',
+    'SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE','SCORED_CHANNEL_LIST_UNVERIFIED',
 }
 def alert(c,incident,code,detail):
     key='business-'+code+'-'+hashlib.sha256(incident.encode()).hexdigest()[:24]
@@ -106,12 +106,15 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if state in ('SCORED_RESERVE_HOLD','SCORED_GRANT_SPEND_LIMIT','SCORED_CLAIM_PRIORITY'):
             put(c,'scored_health_idle_since','')
             return status(state,'正常资金保护或领取优先；不视为推理停滞。')
+        if state=='SCORED_CHANNEL_SCAN_CHECKPOINTED':
+            return status(state,'全量扫描未结束，已保留最终快照断点；禁止付款。')
         if state in ('SCORED_FAILURE_COOLDOWN','SCORED_ROUTE_QUARANTINE'):
             return status(state,'有限退避或矿工隔离；每个原有 tick 重新评估，不消耗新付款预算。')
         if state in BLOCKERS:
             # Budget exhaustion is intentionally persistent and must not silently roll.
             detail=('；CLI Runtime：'+get(c,'scored_runtime_cli_spec','UNVERIFIED')+'；独立最终/实时版本：'+get(c,'scored_runtime_finalized_spec','UNVERIFIED')+'/'+get(c,'scored_runtime_live_spec','UNVERIFIED')) if state=='SCORED_RUNTIME_REVIEW_REQUIRED' else '；失败预算与恢复时间：'+get(c,'scored_failure_report','UNVERIFIED')
             if state=='SCORED_FEE_PREFLIGHT_BLOCKED':detail='；手续费预检：'+get(c,'scored_fee_report','UNVERIFIED')
+            if state=='SCORED_CHANNEL_LIST_UNVERIFIED':detail='；通道扫描：'+get(c,'channel_scan_report','UNVERIFIED')
             alert(c,identity,state,'执行器报告阻塞：'+state+detail)
             return status(state)
         if latest and latest[2]['state']=='PRECHECK_FAILED':

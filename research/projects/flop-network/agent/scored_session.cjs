@@ -81,7 +81,7 @@ async function main(){
    const cfg=(await at.query.retainedBootstrap.configuration()).toJSON();
    if(cfg?.deployment?.instruments?.[0]?.toLowerCase()!==ASSET)throw Error('AGENT_ASSET_NOT_VERIFIED');
    const v=await at.query.assets.account(ASSET,id.address), a=await at.query.system.account(id.address);
-   return {at,height,nonce:a.nonce.toString(),free:a.data.free.toString(),reserved:a.data.reserved.toString(),voucher:v.isSome?v.unwrap().balance.toString():'0'};
+   return {at,head:head.toHex(),spec,height,nonce:a.nonce.toString(),free:a.data.free.toString(),reserved:a.data.reserved.toString(),voucher:v.isSome?v.unwrap().balance.toString():'0'};
   }
   if(mode==='probe'){
    const candidates=JSON.parse(filename);
@@ -95,20 +95,87 @@ async function main(){
   }
   let s=await snap();
   if(mode==='channels'){
-   // The CLI's unpaged whole-map query times out as Testnet grows.
-   // Read bounded pages at one finalized hash, never treat a partial scan as complete.
    if(filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
-   const store=s.at.query.computeChannel.channels;
-   if(typeof store.entriesPaged!=='function')throw Error('PAGED_QUERY_UNAVAILABLE');
-   const started=Date.now(), size=256, maxPages=4096;
-   let cursor, pages=0, scanned=0, own=[];
+   // Only the existing locked scheduler calls this mode. Store a private
+   // local checkpoint, bound to wallet, chain, runtime, finalized hash and nonce.
+   // Never combine pages from different storage snapshots.
+   const checkpoint=path.join(d,'channel-scan-checkpoint-v1.json');
+   const size=256, started=Date.now(), maxAge=7200000;
+   let scan={version:1,genesis:GENESIS,wallet:id.address,head:s.head,height:s.height,spec:s.spec,
+             nonce:s.nonce,created:started,cursor:null,pages:0,scanned:0,own:[]};
+   let resumed=false, store=s.at.query.computeChannel.channels;
+   function persist(){
+    const tmp=checkpoint+'.tmp';
+    fs.writeFileSync(tmp,JSON.stringify(scan),{mode:0o600});
+    fs.renameSync(tmp,checkpoint);
+   }
+   function discard(){if(fs.existsSync(checkpoint))fs.unlinkSync(checkpoint);}
+   const report=(extra={})=>({pages:scan.pages,scanned:scan.scanned,count:scan.own.length,
+       height:scan.height,nonce:scan.nonce,resumed,snapshot:scan.head,...extra});
    try{
-    for(;;){
-     if(pages>=maxPages||Date.now()-started>600000)throw Error('CHANNEL_SCAN_LIMIT');
-     const entries=await store.entriesPaged({args:[],pageSize:size,...(cursor?{startKey:cursor}:{})});
+    if(fs.existsSync(checkpoint)){
+     let old;
+     try{old=JSON.parse(fs.readFileSync(checkpoint,'utf8'));}catch(e){old=null}
+     const valid=old&&old.version===1&&old.genesis===GENESIS&&old.wallet===id.address&&
+       old.spec===s.spec&&old.nonce===s.nonce&&HEX.test(old.head||'')&&
+       Number.isSafeInteger(old.height)&&old.height>0&&old.height<=s.height&&
+       Number.isSafeInteger(old.created)&&started>=old.created&&started-old.created<=maxAge&&
+       Number.isSafeInteger(old.pages)&&old.pages>=0&&Number.isSafeInteger(old.scanned)&&
+       old.scanned>=0&&old.scanned<=old.pages*size&&old.scanned<=10000000&&
+       ((old.scanned===0&&old.cursor===null)||(old.scanned>0&&/^0x[0-9a-f]+$/i.test(old.cursor||'')))&&
+       Array.isArray(old.own)&&old.own.length<=1000&&old.own.length<=old.scanned&&
+       new Set(old.own.map(x=>x.channel_id)).size===old.own.length&&
+       old.own.every(x=>HEX.test(x.channel_id||'')&&has(x.state,'closed'));
+     if(valid){
+      // Reprove the saved snapshot against the canonical finalized chain.
+      // RPC failure leaves checkpoint intact. Explicit mismatch discards it.
+      const hash=(await api.rpc.chain.getBlockHash(old.height)).toHex();
+      if(hash===old.head){
+       const at=await api.at(old.head);
+       const a=await at.query.system.account(id.address);
+       const spec=(await api.rpc.state.getRuntimeVersion(old.head)).specVersion.toNumber();
+       if(a.nonce.toString()===old.nonce&&spec===old.spec){
+        scan=old;store=at.query.computeChannel.channels;resumed=true;
+       }else discard();
+      }else discard();
+     }else discard();
+    }
+    if(typeof store.entriesPaged!=='function')throw Error('PAGED_QUERY_UNAVAILABLE');
+    persist();
+    // Limit work per tick, not cumulative pages across the same snapshot.
+    // Save only fully validated pages; never advance cursor on a partial decode.
+    for(let n=0;;n++){
+     if(n>=4096||Date.now()-started>480000){
+      persist();out({ok:false,code:'CHANNEL_SCAN_CHECKPOINTED',...report()});return;
+     }
+     let entries;
+     for(let retry=0;retry<2;retry++){
+      try{
+       entries=await store.entriesPaged({args:[],pageSize:size,...(scan.cursor?{startKey:scan.cursor}:{})});
+       break;
+      }catch(e){
+       if(retry===1||Date.now()-started>420000)throw e;
+       await new Promise(r=>setTimeout(r,1500));
+      }
+     }
      if(!Array.isArray(entries)||entries.length>size)throw Error('CHANNEL_PAGE_SCHEMA');
-     pages++;
-     if(!entries.length)break;
+     if(!entries.length){
+      // An empty page proves exhaustion. Recheck current finalized nonce and
+      // each wallet channel before returning; run repeats all nonce checks.
+      const fresh=await snap();
+      if(fresh.nonce!==scan.nonce||fresh.spec!==scan.spec){
+       discard();out({ok:false,code:'CHANNEL_SCAN_NONCE_OR_RUNTIME_CHANGED',...report()});return;
+      }
+      for(const x of scan.own){
+       const e=await fresh.at.query.computeChannel.channels(x.channel_id);
+       if(!e.isSome||acct(e.unwrap().toJSON().agent)!==acct(id.address)||!has(e.unwrap().toJSON().state,'closed')){
+        discard();out({ok:false,code:'CHANNEL_SCAN_FINAL_RECHECK_FAILED',...report()});return;
+       }
+      }
+      discard();
+      out({ok:true,complete:true,open_found:false,...report({pages:scan.pages+1,height:fresh.height}),channels:scan.own});return;
+     }
+     let cursor=scan.cursor, own=scan.own.slice(), scanned=scan.scanned;
      for(const [key,value] of entries){
       const next=key.toHex();
       if(cursor&&next<=cursor)throw Error('CHANNEL_PAGE_ORDER');
@@ -118,20 +185,23 @@ async function main(){
       if(typeof ch.agent!=='string'||!ch.state||typeof ch.state!=='object')throw Error('CHANNEL_PAGE_STATE');
       if(acct(ch.agent)!==acct(id.address))continue;
       const cid=key.args[0].toHex();
-      if(!HEX.test(cid))throw Error('CHANNEL_PAGE_ID');
+      if(!HEX.test(cid)||own.some(x=>x.channel_id===cid))throw Error('CHANNEL_PAGE_ID');
       own.push({channel_id:cid,state:ch.state});
-      // A single verified nonterminal channel is enough to block new payment.
       if(!has(ch.state,'closed')){
-       out({ok:true,complete:false,open_found:true,pages,scanned,channels:own,height:s.height,nonce:s.nonce});return;
+       discard();
+       out({ok:true,complete:false,open_found:true,...report({pages:scan.pages+1,scanned,count:own.length}),channels:own});return;
       }
       if(own.length>1000)throw Error('CHANNEL_SCAN_OWN_LIMIT');
      }
-     // Only an empty page proves exhaustion; a short page may be partial.
-     // The cursor must strictly advance on every nonempty page.
+     scan={...scan,cursor,own,scanned,pages:scan.pages+1};
+     if(scan.pages%16===0)persist();
     }
-    out({ok:true,complete:true,open_found:false,pages,scanned,count:own.length,channels:own,height:s.height,nonce:s.nonce});
    }catch(e){
-    out({ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'CHANNEL_SCAN_RPC_ERROR',pages,scanned}); 
+    // Resume from the last fully verified page (at most 15 pages replayed
+    // after process death). Preserve prior disk checkpoint if resume failed
+    // before the historical snapshot could be independently re-established.
+    if(resumed||!fs.existsSync(checkpoint))persist();
+    out({ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'CHANNEL_SCAN_RPC_ERROR',...report()});
    }
    return;
   }

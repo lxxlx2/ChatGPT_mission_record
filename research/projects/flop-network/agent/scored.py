@@ -260,8 +260,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'scored_scan_started_epoch',str(time.time()))
         put(c,'channel_scan_report',json.dumps({'code':'RUNNING'}))
         channels=call('scored_session.cjs',['channels',wallet],660)
-        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce')}))
-        if channels.get('ok') is not True:return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot')}))
+        if channels.get('ok') is not True:
+            return state('SCORED_CHANNEL_SCAN_CHECKPOINTED' if channels.get('code')=='CHANNEL_SCAN_CHECKPOINTED' else 'SCORED_CHANNEL_LIST_UNVERIFIED')
         if channels.get('open_found') is True:return state('SCORED_EXTERNAL_CHANNEL_OPEN')
         if channels.get('complete') is not True or not isinstance(channels.get('nonce'),str) or not channels['nonce'].isdigit():return state('SCORED_CHANNEL_LIST_UNVERIFIED')
         scan_nonce=channels['nonce']
