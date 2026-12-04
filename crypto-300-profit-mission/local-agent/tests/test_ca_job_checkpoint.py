@@ -663,7 +663,7 @@ def test_scoped_ca_jobs_use_bound_report_and_recover_without_overwriting_full(tm
     assert continued_report['query_scope'] == 'full'
     assert 'launch_flow' not in continued_report
     assert continued_report['overview_opening'] == {
-        'ca_job_id': overview['job_id'], 'observed_at': 20,
+        'ca_job_id': overview['job_id'], 'mint': MINT, 'observed_at': 20,
         'launch_flow': {'status': 'PARTIAL'}, 'quick_check': {'snipers': None},
     }
     assert manager.latest(MINT)['ca_job_id'] == continued['job_id']
@@ -712,3 +712,40 @@ def test_holder_source_route_resumes_recorded_legacy_or_indexed_sequence():
     assert wrapper.supports_indexed_holder_snapshot is True
     rpc.supports_indexed_holder_snapshot = False
     assert wrapper.supports_indexed_holder_snapshot is False
+
+
+def test_full_from_reopened_overview_keeps_its_own_opening_child(tmp_path, monkeypatch):
+    from mission_agent.mission_control import server
+
+    class NewReport:
+        def __init__(self, mint, **opts):
+            self.mint = mint
+            self.scope = opts["query_scope"]
+
+        def analyze(self):
+            flow = {"status": "OK", "summary": {"first_buyers": {"count": 19}}} if self.scope == "opening" else {"status": "PARTIAL"}
+            return {"schema_version": 2, "source": "SOLANA_FINALIZED_JSON_RPC", "mint": self.mint,
+                    "observed_at": 1890000025 if self.scope == "opening" else 1890000065,
+                    "coverage": {}, "holders": [], "metrics": {}, "assessment": {},
+                    "token_profile": {}, "limitations": [], "launch_flow": flow}
+
+    monkeypatch.setattr(server, "WalletClusterAnalyzer", NewReport)
+    manager = ClusterJobManager(tmp_path)
+    manager.executor.shutdown()
+    manager.executor = HoldingExecutor()
+    def run(scope, base=None):
+        job = manager.submit(MINT, scope=scope, base_job_id=base)
+        manager._run(job["job_id"])
+        assert manager.get(job["job_id"])["status"] == "DONE"
+        return manager.latest(MINT, job["job_id"])
+
+    overview = run("overview")
+    base = overview["ca_job_id"]
+    opening = run("opening", base)
+    full = run("full", base)
+    saved = full["overview_opening"]
+    assert saved["ca_job_id"] == opening["ca_job_id"] and saved["base_job_id"] == base
+    assert saved["base_report_sha256"] == full["base_report_sha256"]
+    assert saved["observed_at"] == opening["observed_at"]
+    assert saved["launch_flow"]["summary"]["first_buyers"]["count"] == 19
+    assert manager._opening_for_overview(overview, "0" * 64) is None

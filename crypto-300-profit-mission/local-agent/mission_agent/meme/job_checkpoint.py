@@ -472,13 +472,16 @@ class CheckpointRPC:
     def transaction_batch_stats(self):
         return dict(self.checkpoint.meta.get('transaction_batch_transport',{}))
 
+    def replays_request(self, method, params, *, ttl):
+        index = self.checkpoint.index
+        if index >= len(self.checkpoint.entries):
+            return False
+        expected = {'channel': 'rpc', 'operation': method, 'args': [params], 'kwargs': {'ttl': ttl}}
+        return self.checkpoint.entries[index]['request'] == expected
+
     def replays_transaction(self,signature,*,ttl):
         from .transaction_batch import OPTIONS
-        index=self.checkpoint.index
-        if index>=len(self.checkpoint.entries):
-            return False
-        expected={'channel':'rpc','operation':'getTransaction','args':[[signature,OPTIONS]],'kwargs':{'ttl':ttl}}
-        return self.checkpoint.entries[index]['request']==expected
+        return self.replays_request('getTransaction', [signature, OPTIONS], ttl=ttl)
 
     def prefetch_transactions(self,signatures,*,ttl):
         # A plan can include signatures beyond an early cutoff. During replay,

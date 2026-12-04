@@ -65,11 +65,9 @@ def test_fifo_uses_oldest_lots_for_sales_then_marks_remaining_quote_units():
     }
 
 
-@pytest.mark.parametrize("kind", ["incomplete", "same_slot", "balance_gap", "opening_balance"])
+@pytest.mark.parametrize("kind", ["incomplete", "balance_gap", "opening_balance"])
 def test_unknown_order_or_history_only_returns_known_transaction_facts(kind):
     events, complete = priced_events(), kind != "incomplete"
-    if kind == "same_slot":
-        events[1]["slot"] = events[0]["slot"]
     if kind == "balance_gap":
         events[-1]["balances"][0]["pre_raw"] += 1
     if kind == "opening_balance":
@@ -145,3 +143,109 @@ def test_internal_transfer_updates_account_continuity_without_creating_lots():
     assert len(result["transactions"]) == 1
     assert result["avg_cost"] == sol("1.5")
     assert result["unrealized"] == sol("1.8")
+
+def tied_trade(name, account, before, after, paid):
+    side = "BUY" if after > before else "SELL"
+    trade = event(31, before, after, side, ("SOL", 9, paid * 10**9) if paid else None, signature=name)
+    trade["balances"][0]["account"] = account
+    return trade
+
+
+def tied_snapshot(**accounts):
+    mapped = {{"a": ACCOUNT, "b": OTHER}[name]: value for name, value in accounts.items()}
+    return {"raw": sum(mapped.values()), "slot": 32, "observed_at": 133, "accounts": mapped}
+
+
+@pytest.mark.parametrize("missing", [None, "sale", "mark"])
+def test_tied_slot_unique_raw_chain_preserves_independent_costs(missing):
+    # FIFO consumes 150 from the 250 @ 4 SOL/coin lot, leaving 100 @ 4 and 200 @ 6.
+    rows = [tied_trade("z", ACCOUNT, 0, 250, 10),
+            tied_trade("a", ACCOUNT, 250, 450, 12),
+            tied_trade("s", ACCOUNT, 450, 300, None if missing == "sale" else 9)]
+    result = project([rows[2], rows[0], rows[1]], tied_snapshot(a=300),
+                     None if missing == "mark" else market(observed_at=133))
+    assert [tx["signature"] for tx in result["transactions"]] == ["z", "a", "s"]
+    assert result["avg_cost"]["value"].startswith("5.33333333")
+    assert result["realized"] == (None if missing == "sale" else sol(3))
+    assert result["unrealized"] == (None if missing == "mark" else sol("-8.8"))
+
+
+def test_same_slot_repeated_balance_has_only_one_complete_trail():
+    rows = [tied_trade("last", ACCOUNT, 0, 500, 10),
+            tied_trade("middle", ACCOUNT, 200, 0, 8),
+            tied_trade("start", ACCOUNT, 0, 200, 5)]
+    result = project(rows, tied_snapshot(a=500), market(observed_at=133))
+    assert [tx["signature"] for tx in result["transactions"]] == ["start", "middle", "last"]
+    assert (result["avg_cost"], result["realized"], result["unrealized"]) == (sol(2), sol(3), sol(2))
+
+
+def test_cross_account_same_slot_transfer_establishes_trade_order():
+    rows = [tied_trade("a-sale", OTHER, 140, 40, 4), event(31, 160, 20, signature="move"),
+            tied_trade("z-buy", ACCOUNT, 0, 160, 8)]
+    rows[1]["balances"].append({"account": OTHER, "pre_raw": 0, "post_raw": 140})
+    result = project(rows, tied_snapshot(a=20, b=40), market(observed_at=133))
+    assert [tx["signature"] for tx in result["transactions"]] == ["z-buy", "a-sale"]
+    assert (result["avg_cost"], result["realized"], result["unrealized"]) == (sol(5), sol(-1), sol("-1.56"))
+    rows[0]["balances"][0]["pre_raw"] += 1
+    gap = project(rows, tied_snapshot(a=20, b=40), market(observed_at=133))
+    assert gap["avg_cost"] is gap["realized"] is gap["unrealized"] is None
+
+
+@pytest.mark.parametrize("sold", [0, 100, 200])
+def test_independent_tied_buys_only_invalidate_fifo_fields_that_depend_on_lot_order(sold):
+    rows = [tied_trade("y", ACCOUNT, 0, 100, 2), tied_trade("b", OTHER, 0, 100, 7)]
+    if sold:
+        sale = event(32, 100, 0, "SELL", ("SOL", 9, 10 * 10**9))
+        if sold == 200:
+            sale["balances"].append({"account": OTHER, "pre_raw": 100, "post_raw": 0})
+        rows.append(sale)
+    snap = tied_snapshot(a=100 if sold == 0 else 0, b=0 if sold == 200 else 100)
+    result = project(rows, snap, market(observed_at=133))
+    if sold == 0:
+        assert result["avg_cost"] == sol("4.5") and result["unrealized"] == sol("-4.2")
+    elif sold == 100:
+        assert result["avg_cost"] is result["realized"] is result["unrealized"] is None
+    else:
+        assert result["realized"] == sol(1) and result["avg_cost"] is None
+
+
+def test_same_slot_reports_only_values_shared_by_every_valid_balance_order():
+    from itertools import permutations
+    from random import Random
+
+    rng = Random(344109)
+    unique = ambiguous = 0
+    fields = ("avg_cost", "realized", "unrealized")
+    for case in range(42):
+        accounts = {ACCOUNT: 0, OTHER: 0}
+        rows = []
+        for idx in range(5):
+            account = ACCOUNT if case % 6 == 0 else rng.choice(list(accounts))
+            old = accounts[account]
+            change = rng.choice([-1, 1]) if old and case % 6 else 1
+            new = old + change
+            rows.append(tied_trade(f"{case}-{idx}", account, old * 100, new * 100,
+                                   rng.choice([1, 2, 3, None])))
+            accounts[account] = new
+        snap = {"raw": sum(accounts.values()) * 100, "slot": 45, "observed_at": 200,
+                "accounts": {k: v * 100 for k, v in accounts.items()}}
+        candidates = []
+        for sequence in permutations(rows):
+            state = {ACCOUNT: 0, OTHER: 0}
+            for row in sequence:
+                b, = row["balances"]
+                if state[b["account"]] != b["pre_raw"]:
+                    break
+                state[b["account"]] = b["post_raw"]
+            else:
+                ordered = [dict(row, slot=31+n) for n, row in enumerate(sequence)]
+                candidates.append(project(ordered, snap, market(observed_at=200)))
+        assert candidates
+        unique += len(candidates) == 1
+        ambiguous += len(candidates) > 1
+        rng.shuffle(rows)
+        tied = project(rows, snap, market(observed_at=200))
+        for field in fields:
+            if len(candidates) == 1 or tied[field] is not None:
+                assert all(tied[field] == option[field] for option in candidates), (case, field)
+    assert unique and ambiguous

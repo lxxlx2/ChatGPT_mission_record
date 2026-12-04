@@ -2793,27 +2793,62 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
   clusterRefreshDetailActions();
 }
 
-function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,holderAction,missingTopNote,price) {
-  const q=quick || {};
-  const dev=q.dev;
+function openingCount(group) {
+  return Number.isSafeInteger(group?.count) && group.count>=0 ? group.count : null;
+}
+
+function openingSample(flow) {
+  if (flow?.status!=='PARTIAL' || flow.create?.create_instruction_observed!==true) return [];
+  return [flow.buyers,flow.unranked_cutoff_buyers].flatMap(rows=>Array.isArray(rows) ? rows : [])
+    .filter(row=>seriesAddress(row?.owner));
+}
+
+function openingMetric(snapshot,snipers) {
+  const flow=snapshot?.launch_flow;
+  const group=flow?.summary || snapshot?.quick_check || {};
+  const exact=snipers ? group.snipers : group.first_buyers;
+  const count=openingCount(exact);
+  const window=flow?.sniper_window;
+  let verified=flow?.status==='OK' || (!snipers && flow?.version===2 && flow.status==='PARTIAL' &&
+    openingCount(flow.summary?.first_buyers)!==null);
+  if (snipers && window) verified=window.status==='OK';
+  // Older reports counted only the ranked buyers. When the cutoff falls inside the
+  // sniper window, that value proves a lower bound, even on a finished report.
+  const lastRankedSlot=flow?.buyers?.at(-1)?.first_slot;
+  const legacyCapped=snipers && !window && openingCount(group.first_buyers)>=70 &&
+    !(Number.isSafeInteger(flow?.create?.slot) && Number.isSafeInteger(lastRankedSlot) &&
+      lastRankedSlot>flow.create.slot+3);
+  if (verified && count!==null && !legacyCapped) return {count,exact:true,group:exact};
+  const sample=new Set(openingSample(flow).filter(row=>!snipers || row.sniper===true).map(row=>row.owner));
+  let observed=sample.size;
+  if (legacyCapped && verified && count!==null) observed=Math.max(observed,count);
+  if (snipers && window?.status==='PARTIAL' && Number.isSafeInteger(window.verified_count)) {
+    observed=Math.max(observed,window.verified_count);
+  }
+  return {count:observed || null,exact:false};
+}
+
+function bestOpeningMetric(current,prior,snipers) {
+  const fresh=openingMetric(current,snipers);
+  if (!prior || fresh.exact) return {...fresh,snapshot:current};
+  const saved=openingMetric(prior,snipers);
+  if (saved.exact || (saved.count ?? -1)>(fresh.count ?? -1)) return {...saved,snapshot:prior};
+  return {...fresh,snapshot:current};
+}
+
+function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,holderAction,missingTopNote,price,selection) {
+  const current={launch_flow:flow,quick_check:quick};
+  const buyers=selection?.buyers || openingMetric(current,false);
+  const snipers=selection?.snipers || openingMetric(current,true);
+  const dev=quick?.dev;
   const pump=identity?.pump;
   const owner=pump?.status==='VERIFIED_CHAIN_STATE' ? pump.creator : dev?.creator;
   const hasPct=value=>value!=null && value!=='' && Number.isFinite(Number(value))
     && Number(value)>=0 && Number(value)<=100;
-  const count=row=>Number.isSafeInteger(row?.count) && row.count>=0 ? row.count : null;
-  const group=flow?.status==='OK' ? flow.summary || q : {};
-  const partial=flow?.status==='PARTIAL' && flow.create?.create_instruction_observed===true;
-  const samples=new Map();
-  if (partial) {
-    const verified=[flow.buyers,flow.unranked_cutoff_buyers].flatMap(rows=>Array.isArray(rows) ? rows : []);
-    for (const row of verified) {
-      if (seriesAddress(row?.owner)) samples.set(row.owner,row);
-    }
-  }
-  const sampledSnipers=[...samples.values()].filter(row=>row.sniper===true).length;
+  const group=buyers.exact ? flow?.summary || quick || {} : {};
   const metric=(label,value,note='',action='')=>'<div class="ca-risk-indicator"><dt>'+esc(label)+'</dt><dd>'+
     esc(value ?? '无数据')+'</dd>'+(note?'<small>'+esc(note)+'</small>':'')+action+'</div>';
-  const buyers=count(group.first_buyers), snipers=count(group.snipers), bundles=count(group.bundles);
+  const bundles=openingCount(group.bundles);
   const held=row=>hasPct(row?.current_pct) ? '现持有 '+pctText(row.current_pct) : '';
   const topCard=topHolders?.title
     ? '<div class="ca-risk-indicator"><dt>'+esc(topHolders.title)+'</dt><dd>'+
@@ -2826,11 +2861,19 @@ function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,hol
       }).join('')+
       '</dd><small>'+esc(topHolders.basis)+'</small>'+holderAction+'</div>'
     : metric('前十持仓',topHolders ? pctText(topHolders.share) : null,topHolders?.basis || missingTopNote,holderAction);
-  const cards=topCard+
-    metric('开盘买家',buyers!==null ? buyers+' 人' : samples.size ? samples.size+' 人' : null,
-      buyers!==null ? held(group.first_buyers) : samples.size ? '已核实样本' : '')+
-    metric('狙击',snipers!==null ? snipers+' 人' : sampledSnipers ? sampledSnipers+' 人' : null,
-      snipers!==null ? held(group.snipers) : sampledSnipers ? '已核实样本' : '')+
+  const openingCard=(label,item)=>{
+    const notes=[];
+    if (item.count!==null) {
+      if (item.exact) notes.push(held(item.group));
+      else notes.push('已核实样本');
+      if (selection?.prior && item.snapshot===selection.prior) {
+        const when=clusterKnownTime(item.snapshot.observed_at);
+        if (when) notes.push('开盘快照 '+when);
+      }
+    }
+    return metric(label,item.count===null ? null : item.count+' 人',notes.filter(Boolean).join(' · '));
+  };
+  const cards=topCard+openingCard('开盘买家',buyers)+openingCard('狙击',snipers)+
     metric('合约检查',contract.headline,contract.note);
   const devDetail=[
     hasPct(dev?.current_pct) ? '持有 '+pctText(dev.current_pct) : '',
@@ -2865,18 +2908,21 @@ function renderOpeningBuyerSales(sales,decimals) {
 }
 
 function renderClusterOpening(report,price=clusterHolderUsdPrice(report)) {
-  const prior=report.query_scope==='full' && report.overview_opening?.ca_job_id===report.base_job_id
-    ? report.overview_opening : null;
-  const view=report.quick_check || prior?.quick_check;
+  const saved=report.overview_opening;
+  const sameOverview=saved?.base_job_id===report.base_job_id && saved?.mint===report.mint &&
+    /^[0-9a-f]{64}$/.test(report.base_report_sha256 || '') && saved.base_report_sha256===report.base_report_sha256;
+  const prior=report.query_scope==='full' && /^[0-9a-f]{32}$/.test(report.base_job_id || '') &&
+    /^[0-9a-f]{32}$/.test(saved?.ca_job_id || '') && (saved.mint==null || saved.mint===report.mint) &&
+    (saved.ca_job_id===report.base_job_id || sameOverview) ? saved : null;
+  const buyers=bestOpeningMetric(report,prior,false);
+  const snipers=bestOpeningMetric(report,prior,true);
+  const flow=buyers.snapshot.launch_flow, view=buyers.snapshot.quick_check;
   const contract=clusterContractCheck(report.token_profile);
-  const flow=report.launch_flow || prior?.launch_flow;
-  const priorTime=prior ? clusterKnownTime(prior.observed_at) : '';
-  const priorNote=priorTime ? '<p class="cluster-quick-note">开盘快照 '+esc(priorTime)+'</p>' : '';
   const top=clusterVisibleTopHolders(report);
   const hasHolders=Boolean(top || clusterRankedOwners(report) || clusterQuantityRankedOwners(report) || report.holders?.length);
   const holderAction=hasHolders ? '<button class="ca-holder-shortcut" type="button" data-cluster-top-holders>查看持仓明细</button>' : '';
-  $('cluster-quick-check').innerHTML=priorNote+
-    renderClusterOpeningSummary(view,flow,report.launch_identity,contract,top,holderAction,top ? '' : holderTopUnavailableNote(report),price);
+  $('cluster-quick-check').innerHTML=renderClusterOpeningSummary(view,flow,report.launch_identity,contract,
+    top,holderAction,top ? '' : holderTopUnavailableNote(report),price,{buyers,snipers,prior});
   const rows=Array.isArray(flow?.buyers) ? flow.buyers : [];
   $('cluster-launch-buyers-details').hidden=!flow || flow.status==='NOT_REQUESTED';
   const panel=$('cluster-quick-check').closest?.('section');

@@ -353,6 +353,23 @@ class ClusterJobManager:
             raise CheckpointError("CA_BASE_REPORT_CHANGED")
         return saved[0]
 
+    def _opening_for_overview(self, overview, digest):
+        overview_id = overview["ca_job_id"]
+        if overview.get("query_scope") != "overview" or not self._valid_job_id(overview_id):
+            return None
+        try:
+            pointer = self.report_root / overview["mint"] / f"opening-{overview_id}.txt"
+            opening_id = pointer.read_text()
+        except (OSError, UnicodeError):
+            return None
+        if not self._valid_job_id(opening_id):
+            return None
+        opening = self._saved_job_report(opening_id)
+        if (opening and opening["mint"] == overview["mint"] and opening.get("query_scope") == "opening"
+                and opening.get("base_job_id") == overview_id and opening.get("base_report_sha256") == digest):
+            return opening
+        return None
+
     def submit(self, mint: str, preset: str = "standard", *, scope=None, owner=None, base_job_id=None) -> dict:
         mint = self.validate_mint(mint)
         if not isinstance(preset, str) or preset not in CLUSTER_PRESETS:
@@ -756,13 +773,20 @@ class ClusterJobManager:
             ).analyze()
             if query:
                 report.update(query)
-            if scope == "full" and base_report is not None and isinstance(base_report.get("launch_flow"), dict):
-                # Keep the opening evidence tied to its original observation.
-                # The full query's ranks and balances keep their own snapshot.
-                report["overview_opening"] = {
-                    "ca_job_id": base_report["ca_job_id"], "observed_at": base_report["observed_at"],
-                    "launch_flow": base_report["launch_flow"], "quick_check": base_report.get("quick_check"),
-                }
+            if scope == "full" and base_report is not None:
+                opening = base_report
+                child = self._opening_for_overview(base_report, query["base_report_sha256"])
+                if child is not None and isinstance(child.get("launch_flow"), dict):
+                    if (child["launch_flow"].get("status") == "OK"
+                            or (base_report.get("launch_flow") or {}).get("status") != "OK"):
+                        opening = child
+                if isinstance(opening.get("launch_flow"), dict):
+                    snapshot = {key: opening.get(key) for key in
+                                ("ca_job_id", "mint", "observed_at", "launch_flow", "quick_check")}
+                    if opening is child:
+                        snapshot.update(base_job_id=child["base_job_id"],
+                                        base_report_sha256=child["base_report_sha256"])
+                    report["overview_opening"] = snapshot
             if checkpoint is not None:
                 checkpoint.check_binding(self._checkpoint_binding(preset, query), wire_budget)
                 checkpoint.assert_can_publish()
@@ -1109,15 +1133,7 @@ class ClusterJobManager:
                 overview_id = path.with_name("latest-overview-job.txt").read_text()
                 base = self._saved_job_report_with_digest(overview_id)
                 if base and base[0]["mint"] == mint and base[0].get("query_scope") == "overview":
-                    try:
-                        opening_id = path.with_name(f"opening-{overview_id}.txt").read_text()
-                        opening = self._saved_job_report(opening_id)
-                    except (OSError, UnicodeError):
-                        opening = None
-                    if (opening and opening["mint"] == mint and opening.get("query_scope") == "opening"
-                            and opening.get("base_job_id") == overview_id and opening.get("base_report_sha256") == base[1]):
-                        return opening
-                    return base[0]
+                    return self._opening_for_overview(base[0], base[1]) or base[0]
             except OSError:
                 pass
             return None

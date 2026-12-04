@@ -608,7 +608,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     """Read the verified curve's finalized history, then classify its opening.
 
     The source is read to an explicit empty page. The parse stops only once the
-    first-70 question has sufficient evidence, including the entire cutoff slot.
+    first-70 cutoff slot and the independent sniper window have both been read.
     Full wallet history and the Scanner do not use this opening view.
     """
     pump = (launch or {}).get("pump") or {}
@@ -630,13 +630,13 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
                "current_pct": pct(current), "early_bought_raw": None, "status": "UNRESOLVED",
                "sell_status": "UNRESOLVED", "verified_sell": None,
                "scope": "CHAIN_VERIFIED_CREATOR; OPENING_WINDOW_TRADES"}
-    out = {"version": 1, "address": curve or mint, "address_kind": "PUMP_BONDING_CURVE" if verified else "MINT",
+    out = {"version": 2, "address": curve or mint, "address_kind": "PUMP_BONDING_CURVE" if verified else "MINT",
            "creator": creator, "dev": dev, "current_balance_source": (
                "COMPLETE_MINT_ENUMERATION" if known_balance else "UNRESOLVED"),
            "limits": {"buyers": MAX_BUYERS, "sniper_slots": SNIPER_SLOTS},
            "definitions": {"sniper": "BUY_WITHIN_3_SLOTS_AFTER_CREATE_EXCLUDING_CREATOR",
                            "bundle": "BUY_IN_CREATE_SLOT_OR_MULTIPLE_BUYERS_IN_ONE_TRANSACTION",
-                           "signal_scope": "BEHAVIOUR_SIGNAL_WITHIN_FIRST_BUYER_COHORT_NOT_CONTROL_PROOF",
+                           "signal_scope": "EARLY_TRADE_BEHAVIOUR_NOT_CONTROL_PROOF",
                            "purchase": "PUMP_PROGRAM_INSTRUCTION_AND_BOUND_TOKEN_TRANSFER",
                            "buyer": "ONCHAIN_TRADE_ACCOUNT"}}
     if not verified:
@@ -644,8 +644,14 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
 
     pages, parsed, previous_slot, before, seen = [], 0, None, None, set()
     out.update(signature_requests=0, signature_count=0, window_method="CURVE_CURSOR_TO_PROVIDER_EMPTY")
+    curve_slot = pump.get("slot")
+    anchored_slot = None
     while True:
         options = {"commitment": "finalized", "limit": SIGNATURE_PAGE}
+        if before is None and type(curve_slot) is int and curve_slot > 0:
+            replay = getattr(rpc, "replays_request", None)
+            if not callable(replay) or not replay("getSignaturesForAddress", [curve, options], ttl=300):
+                options["minContextSlot"] = anchored_slot = curve_slot
         if before is not None:
             options["before"] = before
         out["signature_requests"] += 1
@@ -665,8 +671,8 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         before = page[-1]["signature"]
     out["oldest_reach"] = "PROVIDER_EMPTY_PAGE"
     excluded = set(excluded_owners) | {curve}
-    create, cutoff, transaction_errors = None, None, 0
-    pre_creation_buys = []
+    create, cutoff = None, None
+    error_slots = Counter()
     buy_evidence = {}
     sales_by_owner = defaultdict(list)
     multi_buyer_txs = 0
@@ -680,7 +686,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
 
     for row in transactions():
         slot, signature = row["slot"], row["signature"]
-        if cutoff is not None and slot > cutoff and slot > create["slot"] + SNIPER_SLOTS:
+        if create is not None and cutoff is not None and slot > max(cutoff, create["slot"] + SNIPER_SLOTS):
             break
         if row["err"] is not None:
             continue
@@ -689,12 +695,12 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         except RPCJobBudgetExceeded:
             raise
         except Exception:
-            transaction_errors += 1
+            error_slots[slot] += 1
             continue
         try:
             actions = _opening_actions(tx, row, mint, curve)
         except OpeningEvidenceError:
-            transaction_errors += 1
+            error_slots[slot] += 1
             continue
         parsed += 1
         if progress is not None and parsed % 25 == 0:
@@ -718,28 +724,35 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             sales_by_owner[owner].append({"signature": signature, "slot": slot, "token_raw": str(amount)})
         if not tx_buyers:
             continue
-        if create is None:
-            pre_creation_buys.append(slot)
-            continue
         multi_buyer_txs += len(tx_buyers) > 1
         for owner, amount in tx_buyers.items():
-            if cutoff is not None and slot > cutoff:
-                continue
             buyer = buy_evidence.setdefault(owner, {"slot": slot, "purchases": [],
                                                      "bundle": False})
             if buyer["slot"] == slot:
                 buyer["purchases"].append((signature, amount, row.get("blockTime")))
-            buyer["bundle"] |= owner != creator and (slot == create["slot"] or len(tx_buyers) > 1)
+            if cutoff is None or slot <= cutoff:
+                buyer["bundle"] |= len(tx_buyers) > 1
         if cutoff is None and len(buy_evidence) >= MAX_BUYERS:
             cutoff = slot
 
+    transaction_errors = sum(error_slots.values())
     out.update(create=create, parsed_transactions=parsed, transaction_errors=transaction_errors,
                multi_buyer_transactions=multi_buyer_txs,
                parse_stop="BUYER_LIMIT" if cutoff is not None else "EARLIEST_TRANSACTIONS_EXHAUSTED")
-    if create is None or pre_creation_buys:
+    if create is None or any(b["slot"] < create["slot"] for b in buy_evidence.values()):
         return {**out, "status": "PARTIAL", "reason": "LAUNCH_CREATION_NOT_VERIFIED"}
 
-    tie_overflow = len(buy_evidence) > MAX_BUYERS
+    # A finalized address page can list same-slot buys before its creation
+    # record. The proved curve and mint bind these buys to the same launch.
+    start = create["slot"]
+    end = start + SNIPER_SLOTS
+    latest = pages[0][0]["slot"]
+    if anchored_slot is not None:
+        latest = max(latest, anchored_slot)
+    window_complete = bool(creator) and latest >= end and not any(start <= s <= end for s in error_slots)
+    ranked_errors = any(cutoff is None or s <= cutoff for s in error_slots)
+    ordered_buyers = [(o, e) for o, e in buy_evidence.items() if cutoff is None or e["slot"] <= cutoff]
+    tie_overflow = len(ordered_buyers) > MAX_BUYERS
     slot_counts = Counter(buyer["slot"] for buyer in buy_evidence.values())
     rank_by_slot = {}
     rank = 1
@@ -749,8 +762,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     ranked_cutoff = {}
     outside_cutoff = set()
     positions = {}
-    ordered_buyers = list(buy_evidence.items())
-    if tie_overflow and not transaction_errors:
+    if tie_overflow and not ranked_errors:
         cutoff_signatures = {row["signature"] for page in pages for row in page if row["slot"] == cutoff}
         order_evidence, positions = _finalized_cutoff_order(rpc, cutoff, cutoff_signatures)
         out["cutoff_order"] = order_evidence
@@ -772,8 +784,9 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             else:
                 order_evidence["status"] = "BOUNDARY_WITHIN_ONE_TRANSACTION"
 
-    result, tied, excluded_at_cutoff = [], [], []
-    for owner, evidence in ordered_buyers:
+    result, tied, excluded_at_cutoff, sniper_rows = [], [], [], []
+    after_ranked_window = [(o, e) for o, e in buy_evidence.items() if cutoff is not None and e["slot"] > cutoff]
+    for owner, evidence in ordered_buyers + after_ranked_window:
         slot, purchases = evidence["slot"], evidence["purchases"]
         if positions and slot == cutoff:
             purchases = sorted(purchases, key=lambda purchase: positions[purchase[0]])
@@ -782,20 +795,24 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         signature, first_amount, block_time = (
             purchases[0] if len(purchases) == 1 or (positions and slot == cutoff) else (None, None, None))
         current = current_balances.get(owner, 0) if known_balance else None
-        rows = tied if tie_overflow and slot == cutoff else excluded_at_cutoff if owner in outside_cutoff else result
-        buyer_rank = ranked_cutoff.get(owner, rank_by_slot[slot]) if not transaction_errors else None
+        buyer_rank = ranked_cutoff.get(owner, rank_by_slot[slot]) if not ranked_errors else None
         # Sales are proved opening trades, independent of the first buy's
         # ordering within its slot or any change in the current holding.
         verified_sales = [sale for sale in sales_by_owner.get(owner, ()) if sale["slot"] >= create["slot"]]
-        rows.append({"owner": owner, "rank": buyer_rank,
-                       "first_signature": signature, "first_signatures": [s for s, _, _ in purchases],
-                       "first_slot": slot, "first_block_time": block_time, "buy_count": len(purchases),
-                       "bought_raw": None if first_amount is None else str(first_amount),
-                       "verified_sales": verified_sales,
-                       "current_raw": None if current is None else str(current), "current_pct": pct(current),
-                       "status": holding_status(first_amount, current), "sol_outflow_lamports": None,
-                       "is_creator": owner == creator, "bundle": evidence["bundle"],
-                       "sniper": owner != creator and 0 <= slot - create["slot"] <= SNIPER_SLOTS})
+        row = {"owner": owner, "rank": buyer_rank,
+               "first_signature": signature, "first_signatures": [s for s, _, _ in purchases],
+               "first_slot": slot, "first_block_time": block_time, "buy_count": len(purchases),
+               "bought_raw": None if first_amount is None else str(first_amount),
+               "verified_sales": verified_sales,
+               "current_raw": None if current is None else str(current), "current_pct": pct(current),
+               "status": holding_status(first_amount, current), "sol_outflow_lamports": None,
+               "is_creator": owner == creator, "bundle": owner != creator and (slot == start or evidence["bundle"]),
+               "sniper": bool(creator) and owner != creator and start <= slot <= end}
+        if row["sniper"]:
+            sniper_rows.append(row)
+        if cutoff is None or slot <= cutoff:
+            rows = tied if tie_overflow and slot == cutoff else excluded_at_cutoff if owner in outside_cutoff else result
+            rows.append(row)
     if dev is not None:
         if dev["verified_sell"] is None and not transaction_errors:
             dev["sell_status"] = "NOT_OBSERVED_IN_READ_WINDOW"
@@ -811,9 +828,6 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     if tied:
         out["cutoff_slot"] = cutoff
         out["unranked_cutoff_buyers"] = tied
-    if transaction_errors or tie_overflow:
-        return {**out, "status": "PARTIAL", "reason": ("TRANSACTION_EVIDENCE_INCOMPLETE"
-                if transaction_errors else "BUYER_ORDER_AT_CUTOFF_UNRESOLVED")}
 
     def group(rows):
         held = sum(int(r["current_raw"]) for r in rows) if known_balance else None
@@ -822,6 +836,19 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
                 "current_raw": None if held is None else str(held), "current_pct": pct(held),
                 "cleared": sum(r["status"] == "CLEARED" for r in rows) if known_balance else None}
 
-    return {**out, "status": "OK", "reason": None,
-            "summary": {"first_buyers": group(result), "snipers": group([r for r in result if r["sniper"]]),
-                        "bundles": group([r for r in result if r["bundle"]])}}
+    out["sniper_window"] = {
+        "start_slot": start, "end_slot": end, "status": "OK" if window_complete else "PARTIAL",
+        "verified_count": len(sniper_rows) if creator else None,
+        "owners": sorted(row["owner"] for row in sniper_rows),
+    }
+    summary = {}
+    if window_complete:
+        summary["snipers"] = group(sniper_rows)
+    if not (ranked_errors or tie_overflow):
+        summary.update(first_buyers=group(result), bundles=group([r for r in result if r["bundle"]]))
+    if summary:
+        out["summary"] = summary
+    if transaction_errors or tie_overflow:
+        return {**out, "status": "PARTIAL", "reason": ("TRANSACTION_EVIDENCE_INCOMPLETE"
+                if transaction_errors else "BUYER_ORDER_AT_CUTOFF_UNRESOLVED")}
+    return {**out, "status": "OK", "reason": None}

@@ -599,7 +599,7 @@ def test_same_slot_crossing_cutoff_never_selects_by_rpc_order():
                   + [("either-a", 90, "buy", "candidate-a", 1), ("either-b", 90, "buy", "candidate-b", 1)])
     result = collect_launch_flow(MINT, Replay(txs), launch=LAUNCH)
     assert result["status"] == "PARTIAL" and result["reason"] == "BUYER_ORDER_AT_CUTOFF_UNRESOLVED"
-    assert len(result["buyers"]) == 69 and "summary" not in result
+    assert len(result["buyers"]) == 69 and set(result["summary"]) == {"snipers"}
     assert result["cutoff_slot"] == 90
     assert {row["owner"] for row in result["unranked_cutoff_buyers"]} == {"candidate-a", "candidate-b"}
 
@@ -743,7 +743,7 @@ def test_unverified_block_never_guesses_the_cutoff_member(block, evidence_status
     assert rpc.block_reads == [[90, CA_BLOCK_SIGNATURE_OPTIONS]]
     assert result["status"] == "PARTIAL" and result["reason"] == "BUYER_ORDER_AT_CUTOFF_UNRESOLVED"
     assert result["cutoff_order"]["status"] == evidence_status
-    assert "summary" not in result and len(result["buyers"]) == 69
+    assert set(result["summary"]) == {"snipers"} and len(result["buyers"]) == 69
     assert {row["owner"] for row in result["unranked_cutoff_buyers"]} == {"candidate-a", "candidate-b"}
 
 
@@ -764,7 +764,7 @@ def test_block_signature_cannot_split_two_buyers_inside_its_transaction():
     result = collect_launch_flow(MINT, rpc, launch=LAUNCH)
     assert rpc.block_reads == [[90, CA_BLOCK_SIGNATURE_OPTIONS]]
     assert result["cutoff_order"]["status"] == "BOUNDARY_WITHIN_ONE_TRANSACTION"
-    assert result["status"] == "PARTIAL" and "summary" not in result
+    assert result["status"] == "PARTIAL" and set(result["summary"]) == {"snipers"}
     assert len(result["buyers"]) == 69 and len(result["unranked_cutoff_buyers"]) == 2
 
 
@@ -897,3 +897,120 @@ def test_multi_hop_curve_buy_rejects_inconsistent_proof(mismatch):
         top.update(programId=PUMP_PROGRAM, accounts=[V3_MINT, V3_CURVE, V3_WALLET], data=discriminator("buy"))
     with pytest.raises(launch_flow.OpeningEvidenceError, match="^TRANSACTION_EVIDENCE_INCOMPLETE$"):
         launch_flow._opening_actions(tx, {"signature": "near-launch", "slot": 13}, V3_MINT, V3_CURVE)
+
+
+def test_finalized_sniper_window_includes_all_distinct_owners_past_opening_cutoff():
+    start = 9140
+    first = [f"early-{i}" for i in range(70)]
+    extra = [f"later-{i}" for i in range(13)]
+    rows = [("creation", start, "create", DEV, 0)]
+    rows.extend((f"early-tx-{i}", start + 1, "buy", owner, 2) for i, owner in enumerate(first))
+    rows.extend((f"extra-tx-{i}", start + 3, "buy", owner, 7) for i, owner in enumerate(extra))
+    rows.extend([("repeat", start + 3, "buy", first[6], 5),
+                 ("creator-order", start + 3, "buy", DEV, 3),
+                 ("pool-order", start + 3, "buy", "known-pool", 3),
+                 ("one-slot-late", start + 4, "buy", "late", 9)])
+    rpc = Replay(fixture(rows))
+    balances = {owner: 3 for owner in first + extra}
+    balances[extra[-1]] = 0
+    result = collect_launch_flow(MINT, rpc, launch=LAUNCH, excluded_owners={"known-pool"},
+                                 current_balances=balances, supply_raw=1000, prefetch_page_transactions=False)
+    assert result["status"] == "OK"
+    assert {row["owner"] for row in result["buyers"]} == set(first)
+    assert result["summary"]["first_buyers"]["count"] == 70
+    assert result["sniper_window"] == {"start_slot": start, "end_slot": start + 3,
+        "status": "OK", "verified_count": 83, "owners": sorted(first + extra)}
+    assert result["summary"]["snipers"] == {"count": 83, "bought_raw": "231", "bought_pct": "23.1000",
+        "current_raw": "246", "current_pct": "24.6000", "cleared": 1}
+    assert "one-slot-late" not in rpc.tx_reads
+
+
+@pytest.mark.parametrize("damaged_offset,exact_snipers,exact_ranks", [(1, False, False), (3, False, True), (6, True, False)])
+def test_counts_only_lose_precision_for_gaps_in_their_own_slots(monkeypatch, damaged_offset, exact_snipers, exact_ranks):
+    # With a first-70 cutoff before the gap, only the sniper window is affected.
+    # With a thin opening the same two cohorts extend to different end slots.
+    monkeypatch.setattr(launch_flow, "MAX_BUYERS", 2)
+    start = 6219
+    second_offset = 1 if damaged_offset == 3 else 8
+    rows = [("created", start, "create", DEV, 0), ("first", start + 1, "buy", "early", 8),
+            ("missing", start + damaged_offset, "buy", "missing", 7),
+            ("second", start + second_offset, "buy", "next", 4), ("late", start + 10, None, DEV, 0)]
+    rows.sort(key=lambda r: r[1])
+    txs = fixture(rows)
+    txs["missing"]["meta"].pop("err")
+    flow = collect_launch_flow(MINT, Replay(txs), launch=LAUNCH)
+    assert flow["status"] == "PARTIAL"
+    assert flow["sniper_window"]["status"] == ("OK" if exact_snipers else "PARTIAL")
+    assert flow["sniper_window"]["verified_count"] == (2 if second_offset == 1 else 1)
+    assert ("snipers" in flow.get("summary", {})) == exact_snipers
+    assert ("first_buyers" in flow.get("summary", {})) == exact_ranks
+
+
+def test_same_slot_list_order_does_not_remove_a_creation_slot_buyer():
+    rows = [("fill", 7311, "buy", "same-slot-owner", 19), ("new-curve", 7311, "create", DEV, 0),
+            ("third-slot", 7314, "buy", "boundary-owner", 11)]
+    flow = collect_launch_flow(MINT, Replay(fixture(rows)), launch=LAUNCH)
+    assert flow["sniper_window"]["owners"] == ["boundary-owner", "same-slot-owner"]
+    assert flow["summary"]["snipers"]["count"] == 2
+    assert flow["summary"]["bundles"]["count"] == 1
+
+
+def test_new_curve_without_finalized_end_can_only_show_observed_snipers():
+    rows = [("created", 6621, "create", DEV, 0), ("observed", 6622, "buy", "early", 1)]
+    for anchor, expected in [(6623, "PARTIAL"), (6624, "OK")]:
+        launch = {"pump": {**LAUNCH["pump"], "slot": anchor}}
+        flow = collect_launch_flow(MINT, Replay(fixture(rows)), launch=launch)
+        assert flow["sniper_window"]["status"] == expected
+        assert flow["sniper_window"]["verified_count"] == 1
+        assert ("snipers" in flow["summary"]) == (expected == "OK")
+
+
+def test_sniper_count_distinguishes_no_eligible_buyers_and_missing_creator():
+    rows = [("born", 7910, "create", DEV, 0), ("creator-only", 7911, "buy", DEV, 8),
+            ("outside", 7914, "buy", "late", 6)]
+    flow = collect_launch_flow(MINT, Replay(fixture(rows)), launch=LAUNCH)
+    assert flow["summary"]["snipers"]["count"] == 0
+    launch = {"pump": {**LAUNCH["pump"], "creator": None}}
+    flow = collect_launch_flow(MINT, Replay(fixture(rows)), launch=launch)
+    assert flow["sniper_window"]["status"] == "PARTIAL"
+    assert flow["sniper_window"]["verified_count"] is None
+    assert "snipers" not in flow["summary"]
+
+
+def test_unknown_rank_at_the_seventieth_seat_preserves_full_same_slot_sniper_count():
+    rows = [("created", 8200, "create", DEV, 0)]
+    rows.extend((f"fill-{i}", 8201, "buy", f"trader-{i}", 1) for i in range(74))
+    rows.append(("window-end", 8203, None, DEV, 0))
+    flow = collect_launch_flow(MINT, Replay(fixture(rows), block=None), launch=LAUNCH)
+    assert flow["reason"] == "BUYER_ORDER_AT_CUTOFF_UNRESOLVED"
+    assert set(flow["summary"]) == {"snipers"}
+    assert flow["summary"]["snipers"]["count"] == 74
+    assert flow["sniper_window"]["verified_count"] == len(flow["sniper_window"]["owners"]) == 74
+    assert len(flow["unranked_cutoff_buyers"]) == 74
+
+
+def test_sniper_end_only_uses_curve_slot_when_signature_head_was_anchored():
+    start = 772101
+    txs = fixture([("launch", start, "create", DEV, 0), ("sparse", start + 1, "buy", "trader", 12)])
+    launch = {"pump": {**LAUNCH["pump"], "slot": start + 40}}
+
+    class Head(Replay):
+        def __init__(self, legacy):
+            super().__init__(txs)
+            self.legacy = legacy
+            self.queries = []
+
+        def replays_request(self, method, params, *, ttl):
+            return self.legacy and method == "getSignaturesForAddress" and "minContextSlot" not in params[1]
+
+        def call(self, method, params, ttl):
+            if method == "getSignaturesForAddress":
+                self.queries.append(dict(params[1]))
+            return super().call(method, params, ttl)
+
+    for legacy in (True, False):
+        rpc = Head(legacy)
+        flow = collect_launch_flow(MINT, rpc, launch=launch)
+        assert rpc.queries[0].get("minContextSlot") == (None if legacy else start + 40)
+        assert flow["sniper_window"]["status"] == ("PARTIAL" if legacy else "OK")
+        assert flow["sniper_window"]["verified_count"] == 1

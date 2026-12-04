@@ -1,5 +1,8 @@
 """Observed target-token moves and gross FIFO metrics for one CA wallet."""
-from collections import Counter
+from bisect import bisect_right
+from collections import defaultdict
+from itertools import groupby
+from graphlib import CycleError, TopologicalSorter
 from decimal import Decimal, InvalidOperation, localcontext
 from fractions import Fraction
 
@@ -122,6 +125,175 @@ def _mark(market, mint, quote_mint, balance, events):
     return Fraction(precise), observed
 
 
+def _single_account_order(events, account, start, reverse):
+    # An account's before/after balances are directed edges. Hierholzer's
+    # traversal postpones dead ends, including a final buy after a round trip.
+    outgoing = defaultdict(list)
+    for event in reversed(events) if not reverse else events:
+        outgoing[event[3][account][0]].append(event)
+    stack = [(start, None)]
+    trail = []
+    while stack:
+        balance, event = stack[-1]
+        if outgoing[balance]:
+            next_event = outgoing[balance].pop()
+            stack.append((next_event[3][account][1], next_event))
+        else:
+            stack.pop()
+            if event is not None:
+                trail.append(event)
+    trail.reverse()
+    balance = start
+    for event in trail:
+        before, after = event[3][account]
+        if before != balance:
+            return None
+        balance = after
+    return trail if len(trail) == len(events) else None
+
+
+def _slot_order(events, balances):
+    by_account = defaultdict(list)
+    for event in events:
+        for account in event[3]:
+            by_account[account].append(event)
+
+    dependencies = TopologicalSorter()
+    any_local_tie = False
+    for account, edges in by_account.items():
+        start = balances.get(account, 0)
+        first = _single_account_order(edges, account, start, False)
+        if first is None:
+            return None, False
+        tied = first != _single_account_order(edges, account, start, True)
+        if len(by_account) == 1:
+            return first, tied
+        any_local_tie |= tied
+        if not tied:
+            previous = None
+            for event in first:
+                signature = event[0]
+                if previous is None:
+                    dependencies.add(signature)
+                else:
+                    dependencies.add(signature, previous)
+                previous = signature
+
+    if any_local_tie:
+        # The other accounts can resolve an ordering that one account alone
+        # cannot. Match the full joint transitions in this uncommon case.
+        first = _joint_account_order(events, balances, False)
+        return first, first is not None and first != _joint_account_order(events, balances, True)
+
+    try:
+        dependencies.prepare()
+    except CycleError:
+        return None, False
+    by_signature = {event[0]: event for event in events}
+    ordered = []
+    tied = False
+    while dependencies.is_active():
+        ready = dependencies.get_ready()
+        tied |= len(ready) > 1
+        ordered.extend(by_signature[signature] for signature in ready)
+        dependencies.done(*ready)
+    return ordered, tied
+
+
+def _joint_account_order(events, opening, reverse):
+    # Shared transactions must fit every involved account. A remaining set
+    # determines the current balance vector, irrespective of the prefix order.
+    # Memoize impossible suffixes and stop at the first complete witness.
+    sequence = list(reversed(events)) if reverse else events
+    balances = dict(opening)
+    dead = set()
+    choices = [iter(range(len(sequence)))]
+    path = []
+    remaining = (1 << len(sequence)) - 1
+    while choices:
+        for index in choices[-1]:
+            bit = 1 << index
+            if not remaining & bit or (remaining ^ bit) in dead:
+                continue
+            event = sequence[index]
+            if any(balances.get(key, 0) != before for key, (before, _) in event[3].items()):
+                continue
+            balances.update((key, after) for key, (_, after) in event[3].items())
+            path.append(index)
+            remaining ^= bit
+            if not remaining:
+                return [sequence[i] for i in path]
+            choices.append(iter(range(len(sequence))))
+            break
+        else:
+            dead.add(remaining)
+            choices.pop()
+            if path:
+                index = path.pop()
+                balances.update((key, before) for key, (before, _) in sequence[index][3].items())
+                remaining |= 1 << index
+    return None
+
+
+def _balance_order(events):
+    balances = {}
+    ordered = []
+    ambiguous = set()
+    for slot, rows in groupby(events, key=lambda event: event[1]):
+        block = list(rows)
+        if len(block) > 1:
+            block, tied = _slot_order(block, balances)
+            if block is None:
+                return None, set()
+            if tied:
+                ambiguous.add(slot)
+        for event in block:
+            if any(balances.get(key, 0) != before for key, (before, _) in event[3].items()):
+                return None, set()
+            balances.update((key, after) for key, (_, after) in event[3].items())
+        ordered.extend(block)
+    return ordered, ambiguous
+
+
+def _order_sensitive_metrics(events, ambiguous):
+    # FIFO leaves a suffix of acquisitions. A sale consumes an interval of the
+    # same sequence. A tied group can have a known total cost even when its
+    # individual lots cannot be ordered (e.g. two disjoint account purchases).
+    acquired = disposed = 0
+    sale_boundaries = []
+    tied_lots = []
+    mixed_exits = False
+    for slot, rows in groupby(events, key=lambda event: event[1]):
+        start = acquired
+        prices = set()
+        exit_types = set()
+        for _, _, _, _, delta, side, quote in rows:
+            if delta > 0:
+                acquired += delta
+                if slot in ambiguous:
+                    prices.add((quote[0], Fraction(quote[1], delta)) if side == "BUY" and quote else None)
+            elif delta < 0:
+                if slot in ambiguous:
+                    exit_types.add(side)
+                if side == "SELL":
+                    if sale_boundaries and sale_boundaries[-1] == disposed:
+                        sale_boundaries.pop()
+                    else:
+                        sale_boundaries.append(disposed)
+                    sale_boundaries.append(disposed - delta)
+                disposed -= delta
+        if len(prices) > 1:
+            tied_lots.append((start, acquired))
+        mixed_exits |= len(exit_types) > 1
+    remaining_uncertain = any(start < disposed < end for start, end in tied_lots)
+    realized_uncertain = mixed_exits
+    for start, end in tied_lots:
+        boundary = bisect_right(sale_boundaries, start)
+        if boundary < len(sale_boundaries) and sale_boundaries[boundary] < end:
+            realized_uncertain = True
+    return remaining_uncertain, realized_uncertain
+
+
 def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, balance, market=None):
     """Project verified wallet-boundary movements without imputing cost or time."""
     result = {"version": 1, "basis": BASIS, "owner": owner, "mint": mint, "balance": None,
@@ -144,6 +316,9 @@ def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, ba
         by_signature[signature] = event
     events = sorted((event for event in by_signature.values() if event is not None),
                     key=lambda event: (event[1], event[0]))
+    ordered, ambiguous = _balance_order(events) if valid else (None, set())
+    if ordered is not None:
+        events = ordered
     result["balance"] = _balance_snapshot(balance, events)
     for signature, slot, timestamp, _, delta, side, quote in events:
         if side is None:
@@ -155,16 +330,12 @@ def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, ba
         result["transactions"].append({"signature": signature, "slot": slot, "block_time": timestamp,
                                        "side": side, "token_raw": str(abs(delta)), "quote": amount})
 
-    changed_slots = Counter(event[1] for event in events if any(
-        before != after for before, after in event[3].values()
-    ))
-    if not valid or any(count > 1 for count in changed_slots.values()):
+    if ordered is None:
         return result
-
+    remaining_uncertain, realized_uncertain = (_order_sensitive_metrics(events, ambiguous)
+                                                if ambiguous else (False, False))
     fifo = Asset(mint, decimals)
     for signature, slot, _, accounts, delta, side, quote in events:
-        if any(fifo.accounts.get(account, 0) != before for account, (before, _) in accounts.items()):
-            return result
         fifo.accounts.update({account: after for account, (_, after) in accounts.items()})
         if delta > 0:
             currency, price = quote if side == "BUY" and quote is not None else (None, None)
@@ -192,10 +363,10 @@ def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, ba
             {account: raw for account, raw in fifo.accounts.items() if raw}
         ):
             return result
-    if fifo.sold and fifo.sold == fifo.covered and len(fifo.pnl_by_quote) == 1:
+    if not realized_uncertain and fifo.sold and fifo.sold == fifo.covered and len(fifo.pnl_by_quote) == 1:
         (asset, precision), value = next(iter(fifo.pnl_by_quote.items()))
         result["realized"] = _money(value / 10**precision, asset)
-    if snapshot is None or not fifo.quantity:
+    if snapshot is None or not fifo.quantity or remaining_uncertain:
         return result
     currencies = {lot.quote for lot in fifo.fifo if lot.cost is not None}
     if len(currencies) != 1 or any(lot.cost is None for lot in fifo.fifo):

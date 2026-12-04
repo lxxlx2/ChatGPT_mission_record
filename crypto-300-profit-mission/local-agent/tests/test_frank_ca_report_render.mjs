@@ -2435,3 +2435,63 @@ test('contract evidence UI: active finding and both saved uncertainty fields rem
   assert.equal(result.headline,'禁止转让');
   assert.equal(result.note,'扩展无法解析');
 });
+
+test('a partial follow-up keeps the verified opening table and its observation time across history reads',()=>{
+  const h=harness(), el=h.element('cluster-quick-check');
+  const parent='cc097dc47f56af33a4e7b5f42036f7c8';
+  const wallet='4'.repeat(32);
+  const saved={mint,ca_job_id:parent,observed_at:1784110325,launch_flow:{
+    status:'OK',summary:{first_buyers:{count:27},snipers:{count:8}},
+    buyers:[{owner:wallet,rank:1,bought_raw:'12845'}]}};
+  const report={...fixture,ca_job_id:jobId,query_scope:'full',base_job_id:parent,
+    overview_opening:saved,launch_flow:{status:'PARTIAL',buyers:[]},decimals:0};
+  h.context.renderClusterOpening(report);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 人/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>8 人/);
+  assert.equal((el.innerHTML.match(/开盘快照/g)||[]).length,2);
+  assert.match(h.element('cluster-launch-buyers').innerHTML,/12845/);
+  const fresh={status:'PARTIAL',sniper_window:{status:'OK',verified_count:0},summary:{snipers:{count:0}}};
+  h.context.renderClusterOpening({...report,launch_flow:fresh});
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 人/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>0 人/);
+  assert.equal((el.innerHTML.match(/开盘快照/g)||[]).length,1);
+  for (const different of [{mint:'9'.repeat(32)},{ca_job_id:jobId}]) {
+    h.context.renderClusterOpening({...report,overview_opening:{...saved,...different}});
+    assert.match(el.innerHTML,/开盘买家<\/dt><dd>无数据/);
+    assert.doesNotMatch(h.element('cluster-launch-buyers').innerHTML,/12845/);
+  }
+  const old={...saved};
+  delete old.mint;
+  h.context.renderClusterOpening({...report,overview_opening:old});
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 人/);
+});
+
+test('independent sniper evidence can exceed a legacy capped cohort, with a partial count labelled as a sample',()=>{
+  const h=harness(), el=h.element('cluster-quick-check');
+  const parent='19caf76e4bf249dc992b2159a552dda1';
+  const legacy={status:'OK',create:{slot:192},summary:{first_buyers:{count:70},snipers:{count:69}},
+    buyers:[{owner:'6'.repeat(32),rank:70,first_slot:193}]};
+  const report={...fixture,query_scope:'full',base_job_id:parent,
+    overview_opening:{ca_job_id:parent,mint,observed_at:1784110325,launch_flow:legacy},
+    launch_flow:{status:'PARTIAL',sniper_window:{status:'PARTIAL',verified_count:82}}};
+  h.context.renderClusterOpening(report);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>70 人/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>82 人<\/dd><small>已核实样本/);
+  h.context.renderClusterOpening({...report,launch_flow:legacy,query_scope:'opening'});
+  assert.match(el.innerHTML,/狙击<\/dt><dd>69 人<\/dd><small>已核实样本/);
+});
+
+test('full report from an overview admits its separately saved opening only with the verified parent digest',()=>{
+  const h=harness(), el=h.element('cluster-quick-check');
+  const base='a0'.repeat(16), child='3b'.repeat(16), digest='4e'.repeat(32);
+  const saved={mint,ca_job_id:child,base_job_id:base,base_report_sha256:digest,
+    launch_flow:{version:2,status:'OK',summary:{first_buyers:{count:22},snipers:{count:11}},
+      sniper_window:{status:'OK',verified_count:11}}};
+  const full={...fixture,query_scope:'full',base_job_id:base,base_report_sha256:digest,overview_opening:saved,
+    launch_flow:{version:2,status:'PARTIAL',summary:{first_buyers:{count:33}},sniper_window:{status:'PARTIAL',verified_count:4}}};
+  h.context.renderClusterOpening(full);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>33 人/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>11 人/);
+  h.context.renderClusterOpening({...full,base_report_sha256:'9d'.repeat(32)});
+  assert.match(el.innerHTML,/狙击<\/dt><dd>4 人<\/dd><small>已核实样本/);
+});
