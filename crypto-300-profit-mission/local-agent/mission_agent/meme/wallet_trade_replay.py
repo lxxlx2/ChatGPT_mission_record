@@ -12,8 +12,9 @@ from ..signals.classifier import classify, transaction_market_trades
 from .historical_accounts import HistoricalAccountEvidenceError
 from .history_classification import resolve_history_classification
 from .holder_ranks import valid_pubkey
-from .job_checkpoint import CheckpointError, JobCheckpoint
+from .job_checkpoint import CheckpointError, JobCheckpoint, canonical, digest
 from .wallet_pnl_evidence import wallet_movement
+from .wallet_trade_replay_baseline import REPLAY_BASELINE
 
 
 EXPECTED_FIELDS = ("side", "token_raw", "quote_mint", "quote_raw", "quote_decimals", "unresolved")
@@ -63,58 +64,106 @@ def _observed(tx, signature, mint, owner, decimals):
             "quote_decimals": quote_decimals, "unresolved": bool(movement and movement["unresolved"])}
 
 
-def replay_wallet_trades(manifest):
-    """Read only complete, hash-checked checkpoint records; never call an RPC."""
-    failures, counts, tested = [], Counter(), 0
+def _annotations_sha(case, expected):
+    identity = {key: case[key] for key in ("name", "family", "mint", "owner", "decimals")}
+    return digest(canonical({**identity, "transactions": expected}))
+
+
+def _coverage(cases, expectations):
+    names = {case["name"] for case in cases}
+    mismatched = []
+    for case, expected in zip(cases, expectations):
+        reference = REPLAY_BASELINE.get(case["name"])
+        if reference and (len(expected) != reference.transactions
+                          or _annotations_sha(case, expected) != reference.annotations_sha256):
+            mismatched.append(case["name"])
+    return {
+        "expected_groups": len(REPLAY_BASELINE),
+        "expected_transactions": sum(group.transactions for group in REPLAY_BASELINE.values()),
+        "supplied_groups": len(cases),
+        "supplied_transactions": sum(map(len, expectations)),
+        "missing_groups": sorted(REPLAY_BASELINE.keys() - names),
+        "extra_groups": sorted(names - REPLAY_BASELINE.keys()),
+        "mismatched_groups": sorted(mismatched),
+    }
+
+
+def _checkpoint_originals(case, expected):
+    originals = {}
+    with closing(JobCheckpoint(Path(case["checkpoint_root"]), case["job_id"], readonly=True)) as checkpoint:
+        if (checkpoint.meta["mint"] != case["mint"]
+                or checkpoint.meta.get("focus_owner", case["owner"]) != case["owner"]):
+            raise ValueError("REPLAY_CHECKPOINT_SCOPE_MISMATCH")
+        for entry in checkpoint.entries:
+            req = entry["request"]
+            if req["channel"] != "rpc" or req["operation"] != "getTransaction" or entry["outcome"] != "OK":
+                continue
+            signature = req["args"][0][0]
+            tx = entry["response"]
+            if signature not in expected or tx is None:
+                continue
+            if tx["transaction"]["signatures"][0] != signature:
+                raise ValueError("REPLAY_ORIGINAL_SIGNATURE_MISMATCH")
+            if signature in originals and originals[signature] != tx:
+                raise ValueError("CONTRADICTORY_REPLAY_ORIGINAL")
+            originals[signature] = tx
+    return originals
+
+
+def replay_wallet_trades(manifest, *, mode="complete"):
+    """Compare against immutable checkpoint reads. A targeted replay can only report PARTIAL or FAIL."""
+    failures, counts = [], Counter()
+    result = {"status": "FAIL", "mode": mode, "checked_transactions": 0}
     try:
+        if mode not in ("complete", "targeted"):
+            raise ValueError("INVALID_REPLAY_MODE")
         raw = Path(manifest).read_bytes()
         data = json.loads(raw)
-        if type(data.get("version")) is not int or data["version"] != 1 or not isinstance(data["cases"], list):
+        if (type(data.get("version")) is not int or data["version"] != 1
+                or not isinstance(data["cases"], list) or not data["cases"]):
             raise ValueError("INVALID_REPLAY_MANIFEST")
         cases = data["cases"]
         expectations = [_case_expectations(case) for case in cases]
         if len({case["name"] for case in cases}) != len(cases):
             raise ValueError("DUPLICATE_REPLAY_CASE")
-        positives = [(case, row) for case, expected in zip(cases, expectations)
-                     for row in expected.values() if row["side"]]
-        mints = {case["mint"] for case, _ in positives}
-        if (len(mints) < 2 or len({case["family"] for case, _ in positives}) < 2
-                or {row["side"] for _, row in positives} != {"BUY", "SELL"}
-                or not any(case["family"] == "pump-native" and row["side"] == "SELL" and row["quote_raw"]
-                           for case, row in positives)):
-            raise ValueError("INSUFFICIENT_REPLAY_MATRIX")
+        scoped_inputs = {(case["mint"], case["owner"], signature)
+                         for case, expected in zip(cases, expectations) for signature in expected}
+        if len(scoped_inputs) != sum(map(len, expectations)):
+            raise ValueError("DUPLICATE_REPLAY_TRANSACTION")
+        coverage = _coverage(cases, expectations)
+        result.update(coverage=coverage, manifest_sha256=sha256(raw).hexdigest())
+        if mode == "complete" and (coverage["missing_groups"] or coverage["extra_groups"] or coverage["mismatched_groups"]):
+            return {**result, "reason": "CA_WALLET_REPLAY_COVERAGE_MISMATCH"}
         for case, expected in zip(cases, expectations):
-            with closing(JobCheckpoint(Path(case["checkpoint_root"]), case["job_id"], readonly=True)) as checkpoint:
-                if (checkpoint.meta["mint"] != case["mint"]
-                        or checkpoint.meta.get("focus_owner", case["owner"]) != case["owner"]):
-                    raise ValueError("REPLAY_CHECKPOINT_SCOPE_MISMATCH")
-                originals = {}
-                for entry in checkpoint.entries:
-                    req = entry["request"]
-                    if req["channel"] != "rpc" or req["operation"] != "getTransaction" or entry["outcome"] != "OK":
-                        continue
-                    signature = req["args"][0][0]
-                    tx = entry["response"]
-                    if signature in expected and isinstance(tx, dict):
-                        if signature in originals and originals[signature] != tx:
-                            raise ValueError("CONTRADICTORY_REPLAY_ORIGINAL")
-                        originals[signature] = tx
+            try:
+                originals = _checkpoint_originals(case, expected)
+            except FileNotFoundError:
+                failures.append({"case": case["name"], "fields": ["checkpoint_missing"]})
+                continue
+            reference = REPLAY_BASELINE.get(case["name"])
+            if reference and len(expected) == reference.transactions and expected.keys() == originals.keys():
+                signatures = {signature: digest(canonical(tx)) for signature, tx in originals.items()}
+                if digest(canonical(signatures)) != reference.originals_sha256:
+                    failures.append({"case": case["name"], "fields": ["original_fingerprint"]})
+                    continue
             for signature, truth in expected.items():
-                counts[case["family"]] += 1
-                tested += 1
                 tx = originals.get(signature)
                 if tx is None:
                     bad = ["original"]
                 else:
                     try:
                         actual = _observed(tx, signature, case["mint"], case["owner"], case["decimals"])
+                        counts[case["family"]] += 1
+                        result["checked_transactions"] += 1
                         bad = [field for field in EXPECTED_FIELDS if actual[field] != truth[field]]
                     except HistoricalAccountEvidenceError:
                         bad = ["wallet_balance_evidence"]
                 if bad:
                     failures.append({"case": case["name"], "signature_suffix": signature[-8:], "fields": bad})
     except (OSError, ValueError, AttributeError, KeyError, TypeError, IndexError, CheckpointError, sqlite3.Error):
-        return {"status": "FAIL", "reason": "CA_WALLET_REPLAY_INPUT_REJECTED"}
-    return {"status": "FAIL" if failures else "PASS", "distinct_trade_mints": len(mints),
-            "checked_transactions": tested, "families": dict(counts), "mismatches": failures,
-            "manifest_sha256": sha256(raw).hexdigest()}
+        return {**result, "reason": "CA_WALLET_REPLAY_INPUT_REJECTED"}
+    trade_mints = {case["mint"] for case, expected in zip(cases, expectations)
+                   if any(tx["side"] for tx in expected.values())}
+    if not failures:
+        result["status"] = "PASS" if mode == "complete" else "PARTIAL"
+    return {**result, "distinct_trade_mints": len(trade_mints), "families": dict(counts), "mismatches": failures}

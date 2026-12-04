@@ -1,4 +1,4 @@
-name: Frank CA wallet regression
+name: Frank CA wallet offline fixtures
 
 on:
   push:
@@ -26,6 +26,7 @@ permissions:
 
 jobs:
   offline:
+    name: Python and Node fixtures only
     runs-on: ubuntu-latest
     timeout-minutes: 12
     defaults:
@@ -42,5 +43,23 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install -e '.[dev]'
-      - name: Run Frank fixtures without live data
-        run: python -B -m scripts.accept_frank_rebuild --source-sha "$GITHUB_SHA" --allow-partial
+      - name: Run Python and Node fixtures
+        run: python -B -m scripts.accept_frank_rebuild --source-sha "$GITHUB_SHA" --offline-fixtures-only > "$RUNNER_TEMP/frank-fixtures.json"
+      - name: Report checks run and omitted
+        if: always()
+        run: |
+          python - <<'PYREPORT'
+          import json
+          import os
+          from pathlib import Path
+
+          result = Path(os.environ["RUNNER_TEMP"], "frank-fixtures.json")
+          report = json.loads(result.read_text()) if result.exists() and result.stat().st_size else {}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print("## Frank offline fixtures", file=out)
+              for label in ("isolated_python", "isolated_node"):
+                  print(f"- {label}: {report.get(label, {}).get('status', 'NOT_RUN')}", file=out)
+              print(f"- Overall acceptance: {report.get('overall_acceptance', 'INCOMPLETE')}", file=out)
+              for label in report.get("not_run", []):
+                  print(f"- {label}: NOT_RUN", file=out)
+          PYREPORT

@@ -23,20 +23,20 @@ def matrix(tmp_path, monkeypatch):
                                     "created_at": 1., "focus_owner": owner}, "fixture", budgets)
         with closing(JobCheckpoint(root, job)) as checkpoint:
             checkpoint.begin("fixture", budgets)
-            checkpoint.invoke("rpc", "getTransaction", [[signature, {}]], {}, lambda: expected)
+            checkpoint.invoke("rpc", "getTransaction", [[signature, {}]], {}, lambda: {"transaction": {"signatures": [signature]}, "annotated": expected})
             checkpoint.finish("DONE")
         cases.append({"name": f"case-{n}", "family": family, "checkpoint_root": str(root),
                       "job_id": job, "mint": mint, "owner": owner, "decimals": 6,
                       "transactions": [{"signature": signature, **expected}]})
-    monkeypatch.setattr(replay, "_observed", lambda tx, *_: tx)
+    monkeypatch.setattr(replay, "_observed", lambda tx, *_: tx["annotated"])
     return tmp_path / "manifest.json", {"version": 1, "cases": cases}
 
 
 def test_two_ca_wallet_matrix_matches_bound_checkpoint_originals(matrix):
     path, data = matrix
     path.write_text(json.dumps(data))
-    result = replay.replay_wallet_trades(path)
-    assert result["status"] == "PASS"
+    result = replay.replay_wallet_trades(path, mode="targeted")
+    assert result["status"] == "PARTIAL"
     assert result["distinct_trade_mints"] == result["checked_transactions"] == 2
     assert result["families"] == {"pump-native": 1, "wrapped-sol": 1}
 
@@ -46,7 +46,7 @@ def test_saved_matrix_fails_for_incorrect_token_payment_or_missing_original(matr
     path, data = matrix
     data["cases"][0]["transactions"][0][field] = value
     path.write_text(json.dumps(data))
-    result = replay.replay_wallet_trades(path)
+    result = replay.replay_wallet_trades(path, mode="targeted")
     assert result["status"] == "FAIL"
     assert result["mismatches"][0]["fields"] == ["original" if field == "signature" else field]
 
@@ -54,7 +54,7 @@ def test_saved_matrix_fails_for_incorrect_token_payment_or_missing_original(matr
 def test_single_ca_and_wrong_wallet_scope_cannot_pass(matrix):
     path, data = matrix
     path.write_text(json.dumps({**data, "cases": data["cases"][:1]}))
-    assert replay.replay_wallet_trades(path)["reason"] == "CA_WALLET_REPLAY_INPUT_REJECTED"
+    assert replay.replay_wallet_trades(path)["reason"] == "CA_WALLET_REPLAY_COVERAGE_MISMATCH"
     data["cases"][0]["owner"] = _b58(bytes([8]) * 32)
     path.write_text(json.dumps(data))
-    assert replay.replay_wallet_trades(path)["reason"] == "CA_WALLET_REPLAY_INPUT_REJECTED"
+    assert replay.replay_wallet_trades(path, mode="targeted")["reason"] == "CA_WALLET_REPLAY_INPUT_REJECTED"

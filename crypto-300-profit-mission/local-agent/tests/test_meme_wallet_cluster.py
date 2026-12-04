@@ -278,7 +278,7 @@ def test_token2022_disabled_hook_and_active_delegate_are_distinguished():
     })
     assert hook["sensitive_extension_details"][0]["status"]=="INACTIVE"
     delegate=token2022_profile({
-        "extension":"permanentDelegate","state":{"delegate":"Delegate1111111111111111111111111111111"}
+        "extension":"permanentDelegate","state":{"delegate":"So11111111111111111111111111111111111111112"}
     })
     assert delegate["sensitive_extension_details"][0]["status"]=="ACTIVE_RISK"
 

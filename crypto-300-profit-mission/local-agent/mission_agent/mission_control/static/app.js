@@ -1811,8 +1811,8 @@ function pctText(value, missing='暂无') {
 
 function authorityText(value,status='OK') {
   if (status!=='OK') return '<span class="unresolved">未确认</span>';
-  if (value == null || value==='') return '<span class="ok-text">已撤销</span>';
-  if (value==='UNAVAILABLE') return '<span class="unresolved">未自动确认</span>';
+  if (value===null) return '<span class="ok-text">已撤销</span>';
+  if (!seriesAddress(value)) return '<span class="unresolved">未确认</span>';
   return '<code>' + esc(short(String(value),8,6)) + '</code>' + copyButton(String(value),'复制');
 }
 
@@ -1924,6 +1924,48 @@ function clusterProgressDetail(job) {
 }
 
 
+// The backend evaluates the parsed Mint once. Both report views show the same
+// findings, including unresolved extensions alongside known permissions.
+function clusterContractCheck(profile) {
+  profile=profile || {};
+  const active=[];
+  const gaps=[];
+  const rows=value=>Array.isArray(value) ? value : [];
+  if (seriesAddress(profile.mint_authority)) active.push('可增发');
+  if (seriesAddress(profile.freeze_authority)) active.push('可冻结账户');
+  const activeLabels=new Map([
+    ['MINT_CLOSE_AUTHORITY_ACTIVE','供给为零时可关闭铸币账户'],
+    ['NON_TRANSFERABLE','禁止转让'],
+    ['TRANSFER_FEE_ACTIVE_OR_MUTABLE','有转账费或保留调费权限'],
+    ['TRANSFER_HOOK_ACTIVE_OR_MUTABLE','转账钩子已启用或可更改'],
+    ['PERMANENT_DELEGATE_ACTIVE','有永久代理'],
+    ['PAUSABLE_ACTIVE_OR_MUTABLE','转账已暂停或可暂停'],
+    ['DEFAULT_ACCOUNT_STATE_FROZEN','新账户默认冻结'],
+    ['CONFIDENTIAL_TRANSFER_MUTABLE_AUTHORITY','保密转账配置可更改'],
+  ]);
+  for (const row of rows(profile.active_extension_risks)) {
+    active.push(activeLabels.get(row?.reason) || row?.name || '存在扩展风险');
+  }
+  for (const row of [...rows(profile.unresolved_extension_risks), ...rows(profile.unresolved_sensitive_extensions)]) {
+    switch (row?.reason) {
+      case 'MINT_CLOSE_AUTHORITY_UNVERIFIED': gaps.push('铸币账户关闭权限待核实'); break;
+      case 'EXTENSION_LIST_UNVERIFIED': gaps.push('扩展列表不完整'); break;
+      case 'EXTENSION_UNPARSEABLE': gaps.push('扩展无法解析'); break;
+      default: gaps.push(row?.name ? row.name+' 待核实' : '扩展待核实');
+    }
+  }
+  const status=profile.chain_permission_status;
+  const readable=(profile.token_status ?? profile.status)==='OK';
+  if (status==='RISK' && !active.length) active.push('存在活动权限或扩展风险');
+  const unique=items=>[...new Set(items)].join('、');
+  const findings=unique(active), pending=unique(gaps);
+  return {
+    headline:findings || (pending || !readable || status!=='PASS' ? '待核实' : '未见活动权限'),
+    note:pending,
+    findings,
+  };
+}
+
 function renderClusterPreview(job) {
   const node=$('cluster-preview');
   const p=job?.preview;
@@ -1932,11 +1974,7 @@ function renderClusterPreview(job) {
     return;
   }
   const known=p.token_status==='OK';
-  const authRisk=known && (p.mint_authority != null || p.freeze_authority != null);
-  const extRisks=(p.active_extension_risks || []).length;
-  const extUnknown=(p.unresolved_extension_risks || []).length;
-  const authority=known && (authRisk || extRisks) ? '存在活动权限或扩展风险'
-    : known && !extUnknown ? '已查权限无活动风险' : '';
+  const contract=clusterContractCheck(p);
   const ready=known && p.market_bound===true;
   const display=caDisplayIdentity(job.mint,p.launch_identity?.metadata,{mint:job.mint,name:p.name,symbol:p.symbol});
   const launch=p.launch_identity?.pump;
@@ -1952,10 +1990,10 @@ function renderClusterPreview(job) {
       '<code>'+esc(job.mint || '')+'</code>') +
     marketFacts +
     (launch?.status==='VERIFIED_CHAIN_STATE' ? fact('发行','Pump.fun') : '') +
-    (authority ? fact('权限',esc(authority)) : '') +
+    (!p.quick_check ? fact('合约检查',esc(contract.headline),esc(contract.note)) : '') +
     (Number.isSafeInteger(p.holder_count) ? fact('持有人',esc(p.holder_count)) : '') +
     '</div>' +
-    (p.quick_check ? renderClusterOpeningSummary(p.quick_check,p.launch_flow,p.launch_identity) : '');
+    (p.quick_check ? renderClusterOpeningSummary(p.quick_check,p.launch_flow,p.launch_identity,contract) : '');
   node.querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
 }
 
@@ -2755,7 +2793,7 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
   clusterRefreshDetailActions();
 }
 
-function renderClusterOpeningSummary(quick,flow,identity,topHolders,holderAction,missingTopNote,price) {
+function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,holderAction,missingTopNote,price) {
   const q=quick || {};
   const dev=q.dev;
   const pump=identity?.pump;
@@ -2776,9 +2814,6 @@ function renderClusterOpeningSummary(quick,flow,identity,topHolders,holderAction
   const metric=(label,value,note='',action='')=>'<div class="ca-risk-indicator"><dt>'+esc(label)+'</dt><dd>'+
     esc(value ?? '无数据')+'</dd>'+(note?'<small>'+esc(note)+'</small>':'')+action+'</div>';
   const buyers=count(group.first_buyers), snipers=count(group.snipers), bundles=count(group.bundles);
-  const contract={
-    PASS:'未见活动权限', RISK:'存在活动风险',
-  }[q.chain_permission_status];
   const held=row=>hasPct(row?.current_pct) ? '现持有 '+pctText(row.current_pct) : '';
   const topCard=topHolders?.title
     ? '<div class="ca-risk-indicator"><dt>'+esc(topHolders.title)+'</dt><dd>'+
@@ -2796,7 +2831,7 @@ function renderClusterOpeningSummary(quick,flow,identity,topHolders,holderAction
       buyers!==null ? held(group.first_buyers) : samples.size ? '已核实样本' : '')+
     metric('狙击',snipers!==null ? snipers+' 人' : sampledSnipers ? sampledSnipers+' 人' : null,
       snipers!==null ? held(group.snipers) : sampledSnipers ? '已核实样本' : '')+
-    metric('合约检查',contract);
+    metric('合约检查',contract.headline,contract.note);
   const devDetail=[
     hasPct(dev?.current_pct) ? '持有 '+pctText(dev.current_pct) : '',
     dev?.verified_sell ? '有已核实卖出' : '',
@@ -2832,9 +2867,8 @@ function renderOpeningBuyerSales(sales,decimals) {
 function renderClusterOpening(report,price=clusterHolderUsdPrice(report)) {
   const prior=report.query_scope==='full' && report.overview_opening?.ca_job_id===report.base_job_id
     ? report.overview_opening : null;
-  const view={...(report.quick_check || prior?.quick_check),
-    chain_permission_status:report.assessment?.chain_permission_status,
-  };
+  const view=report.quick_check || prior?.quick_check;
+  const contract=clusterContractCheck(report.token_profile);
   const flow=report.launch_flow || prior?.launch_flow;
   const priorTime=prior ? clusterKnownTime(prior.observed_at) : '';
   const priorNote=priorTime ? '<p class="cluster-quick-note">开盘快照 '+esc(priorTime)+'</p>' : '';
@@ -2842,7 +2876,7 @@ function renderClusterOpening(report,price=clusterHolderUsdPrice(report)) {
   const hasHolders=Boolean(top || clusterRankedOwners(report) || clusterQuantityRankedOwners(report) || report.holders?.length);
   const holderAction=hasHolders ? '<button class="ca-holder-shortcut" type="button" data-cluster-top-holders>查看持仓明细</button>' : '';
   $('cluster-quick-check').innerHTML=priorNote+
-    renderClusterOpeningSummary(view,flow,report.launch_identity,top,holderAction,top ? '' : holderTopUnavailableNote(report),price);
+    renderClusterOpeningSummary(view,flow,report.launch_identity,contract,top,holderAction,top ? '' : holderTopUnavailableNote(report),price);
   const rows=Array.isArray(flow?.buyers) ? flow.buyers : [];
   $('cluster-launch-buyers-details').hidden=!flow || flow.status==='NOT_REQUESTED';
   const panel=$('cluster-quick-check').closest?.('section');
@@ -3295,10 +3329,13 @@ function renderClusterReport(report) {
     ['冻结权限',profile.freeze_authority,profile.status],
     ['元数据更新权限',profile.metadata_update_authority,profile.metadata_update_authority_status==='CHAIN_PARSED' ? 'OK' : 'UNAVAILABLE'],
   ];
-  const risks=Array.isArray(profile.active_extension_risks) ? profile.active_extension_risks : [];
+  const contract=clusterContractCheck(profile);
+  const closeRevoked=profile.inactive_sensitive_extensions?.some(row=>row?.reason==='MINT_CLOSE_AUTHORITY_REVOKED');
   $('cluster-token-profile').innerHTML=permissions.map(([label,value,status])=>
     fact(label,authorityText(value,status))).join('')+
-    (risks.length ? fact('活动扩展风险',esc(risks.map(r=>r.name).filter(Boolean).join('、'))) : '');
+    (closeRevoked ? fact('铸币账户关闭权限','已撤销') : '')+
+    (contract.findings ? fact('权限与转账限制',esc(contract.findings)) : '')+
+    (contract.note ? fact('待核实的权限',esc(contract.note)) : '');
   const marketFacts=[];
   if (marketBound || reverse || poolReserves) {
     const pool=reverse?.pool_address || mainPair.pair_address;

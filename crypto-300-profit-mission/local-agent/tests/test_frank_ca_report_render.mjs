@@ -1954,7 +1954,8 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   const summary={first_buyers:{count:31},snipers:{count:0}};
   const report={
     ...fixture, supply_raw:'1000000', holders:[{owner:'7'.repeat(32),raw:'358325',role:'ORDINARY'}],
-    coverage:{gaps:[]}, assessment:{chain_permission_status:'PASS'},
+    coverage:{gaps:[]}, token_profile:{status:'OK',chain_permission_status:'PASS',
+      mint_authority:null,freeze_authority:null}, assessment:{chain_permission_status:'PASS'},
     launch_flow:{status:'OK',summary},
   };
   c.renderClusterOpening(report);
@@ -2350,4 +2351,87 @@ test('saved positive holder balances whose stored share is zero retain small per
   assert.match(h.element('cluster-holders').innerHTML,/>0%<\/td>/);
   h.context.renderClusterReport({...sample,supply_raw:null});
   assert.doesNotMatch(h.element('cluster-holders').innerHTML,/%/);
+});
+
+
+// Only synthetic profiles are used here. Each of the three render paths must
+// surface the same findings, even when unrelated launch counts are absent.
+const checkMint='DsKfuRzP41e8WUt6eQpfGX3MqRXmH2h9FqSnujaWzGtQ';
+const checkJob='c0430a6792e34c46b31b11911023a860';
+const row=(name,reason)=>({name,reason});
+const closeRisk=row('mintCloseAuthority','MINT_CLOSE_AUTHORITY_ACTIVE');
+const cannotTransfer=row('nonTransferable','NON_TRANSFERABLE');
+const unreadable=row('unparseableExtension','EXTENSION_UNPARSEABLE');
+for (const [title, fields, required, excluded] of [
+  ['retained close authority',{chain_permission_status:'RISK',active_extension_risks:[closeRisk]},
+    ['供给为零时可关闭铸币账户'],['未见活动权限']],
+  ['nontransferable with unreadable second extension',{chain_permission_status:'RISK',
+    active_extension_risks:[cannotTransfer],unresolved_sensitive_extensions:[unreadable]},
+    ['禁止转让','扩展无法解析'],['未见活动权限']],
+  ['two independent restrictions',{chain_permission_status:'RISK',active_extension_risks:[closeRisk,cannotTransfer]},
+    ['供给为零时可关闭铸币账户','禁止转让'],['未见活动权限']],
+  ['future extension with untrusted label',{chain_permission_status:'UNRESOLVED',
+    unresolved_sensitive_extensions:[row('Future<EXT>','EXTENSION_NOT_ASSESSED')]},
+    ['Future&lt;EXT&gt; 待核实'],['未见活动权限','Future<EXT>']],
+  ['no decoded list',{chain_permission_status:'UNRESOLVED',
+    unresolved_sensitive_extensions:[row('extensions','EXTENSION_LIST_UNVERIFIED')]},
+    ['扩展列表不完整'],['未见活动权限']],
+  ['revoked close authority',{chain_permission_status:'PASS',
+    inactive_sensitive_extensions:[row('mintCloseAuthority','MINT_CLOSE_AUTHORITY_REVOKED')]},
+    ['未见活动权限'],['供给为零时可关闭铸币账户']],
+  ['token mint and freeze active together',{chain_permission_status:'RISK',mint_authority:checkMint,freeze_authority:checkMint},
+    ['可增发','可冻结账户'],['未见活动权限']],
+  ['archive status unavailable',{},['待核实'],['未见活动权限']],
+]) {
+  test('contract evidence UI: '+title,async()=>{
+    const profile={status:'OK',mint_authority:null,freeze_authority:null,...fields};
+    const report={mint:checkMint,ca_job_id:checkJob,observed_at:1778765432,query_scope:'full',
+      token_profile:profile,assessment:{chain_permission_status:'PASS'},coverage:{},market:{},metrics:{},holders:[]};
+    const savedKey='local:mission-meme-cluster-reports-v1';
+    const saved=[{id:checkJob,mint:checkMint,name:'Synthetic permissions',observed_at:report.observed_at,scope:'full'}];
+    const h=harness({store:new Map([[savedKey,JSON.stringify(saved)]]),responseFor:async url=>
+      url==='/api/cluster-latest?mint='+checkMint+'&job_id='+checkJob
+        ? {ok:true,json:async()=>report} : {ok:true,json:async()=>({})}
+    });
+    const assertText=html=>{
+      for (const text of required) assert.ok(html.includes(text),text);
+      for (const text of excluded) assert.ok(!html.includes(text),text);
+    };
+    const preview={...profile,token_status:'OK',unresolved_extension_risks:profile.unresolved_sensitive_extensions};
+    for (const quick_check of [undefined,{first_buyers:{count:0}}]) {
+      h.context.renderClusterPreview({mint:checkMint,preview:{...preview,quick_check}});
+      const html=h.element('cluster-preview').innerHTML;
+      assertText(html);
+      assert.equal((html.match(/合约检查/g)||[]).length,1);
+    }
+    h.context.renderClusterReport(report);
+    assertText(h.element('cluster-quick-check').innerHTML);
+    await h.context.clusterReadSavedReport(checkJob);
+    assertText(h.element('cluster-quick-check').innerHTML);
+    assert.ok(h.requests.some(request=>request.url.includes('/api/cluster-latest?') && request.method==='GET'));
+    assert.equal(h.requests.filter(request=>request.method==='POST').length,0);
+    const detail=h.element('cluster-token-profile').innerHTML;
+    if (fields.inactive_sensitive_extensions) assert.match(detail,/铸币账户关闭权限<\/span><strong>已撤销/);
+    if (fields.unresolved_sensitive_extensions || fields.active_extension_risks) assertText(detail);
+  });
+}
+
+test('contract evidence UI: missing Mint is visible in first preview even with stale PASS',()=>{
+  const h=harness();
+  h.context.renderClusterPreview({mint:checkMint,query_scope:'overview',preview:{
+    token_status:'UNAVAILABLE',chain_permission_status:'PASS',
+  }});
+  const html=h.element('cluster-preview').innerHTML;
+  assert.match(html,/合约检查<\/span><strong>待核实/);
+  assert.doesNotMatch(html,/未见活动权限/);
+});
+
+test('contract evidence UI: active finding and both saved uncertainty fields remain visible',()=>{
+  const h=harness();
+  const result=h.context.clusterContractCheck({status:'OK',chain_permission_status:'RISK',
+    active_extension_risks:[cannotTransfer],
+    unresolved_extension_risks:[],unresolved_sensitive_extensions:[unreadable],
+  });
+  assert.equal(result.headline,'禁止转让');
+  assert.equal(result.note,'扩展无法解析');
 });

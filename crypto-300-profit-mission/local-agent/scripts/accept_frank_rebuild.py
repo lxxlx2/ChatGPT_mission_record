@@ -24,7 +24,9 @@ PYTHON_TESTS = (
     "tests/test_frank_rebuild_buys.py", "tests/test_frank_rebuild_delivery.py",
     "tests/test_frank_buy_latency_percentiles.py", "tests/test_frank_staged_person_scope.py",
     "tests/test_frank_rebuild_acceptance.py", "tests/test_frank_multiple_buys.py",
-    "tests/test_frank_acceptance_runner.py", "tests/test_frank_multi_buy_proof.py",
+    "tests/test_frank_acceptance_runner.py", "tests/test_frank_acceptance_scope.py",
+    "tests/test_frank_ca_wallet_trade_replay_coverage.py", "tests/test_frank_ca_contract_permission_coverage.py",
+    "tests/test_frank_multi_buy_proof.py",
     "tests/test_frank_activity_paging.py",
     "tests/test_frank_evidence_manifests.py", "tests/test_frank_archived_wallet_facts.py",
     "tests/test_frank_scanner_reconciliation.py", "tests/test_frank_wallet_reconciliation_v2.py",
@@ -161,6 +163,8 @@ def _wallet(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--offline-fixtures-only", action="store_true",
+                        help="Run and score only the Python and Node fixture suites")
     parser.add_argument("--allow-partial", action="store_true",
                         help="Exit zero after required offline checks; does not indicate release approval")
     parser.add_argument("--chrome", action="store_true", help="Require isolated Chrome with local Playwright")
@@ -169,6 +173,7 @@ def main(argv=None):
     parser.add_argument("--max-index-p95-seconds", type=float,
                         help="Apply an explicit SLA to complete timing samples from the supplied window")
     parser.add_argument("--ca-wallet-replay-manifest", type=Path, help="Annotated saved CA wallet checkpoints")
+    parser.add_argument("--ca-wallet-replay-mode", choices=("complete", "targeted"), default="complete")
     parser.add_argument("--require-ca-wallet-replay", action="store_true",
                         help="Require a multi-CA match before the scoped offline gate passes")
     parser.add_argument("--snapshot", type=Path)
@@ -185,6 +190,18 @@ def main(argv=None):
     window = (args.snapshot, args.snapshot_sha256, args.reference,
               args.reference_sha256, args.scanner_source_id)
     qualification = (args.qualifications, args.qualifications_sha256, args.qualification_as_of)
+    if args.offline_fixtures_only and (
+        args.allow_partial or args.chrome or args.require_wallet_window or args.require_ca_wallet_replay
+        or any(value is not None for value in (*window, *qualification, args.ca_wallet_replay_manifest,
+                                               args.buy_archive_root, args.buy_legacy_archive_root,
+                                               args.max_index_p95_seconds))
+        or args.ca_wallet_replay_mode != "complete"
+    ):
+        parser.error("--offline-fixtures-only runs just the Python and Node fixture suites")
+    if args.ca_wallet_replay_mode == "targeted" and (
+        args.ca_wallet_replay_manifest is None or args.require_ca_wallet_replay
+    ):
+        parser.error("targeted replay needs a manifest and cannot satisfy a required complete replay")
     if ((any(value is not None for value in window) and None in window)
             or (any(value is not None for value in qualification)
                 and (None in qualification or None in window))):
@@ -203,11 +220,28 @@ def main(argv=None):
 
     python = _pytest("-k", "not browser_default_entry", *PYTHON_TESTS)
     node = _run(("node", "--test", *NODE_TESTS), env=_fixture_env())
+    if args.offline_fixtures_only:
+        intact = _assert_revision(args.source_sha)
+        passed = intact and python["status"] == node["status"] == "PASS"
+        print(json.dumps({
+            "status": "PASS" if passed else "FAIL", "gate_scope": "OFFLINE_PYTHON_AND_NODE_FIXTURES",
+            "overall_acceptance": "PARTIAL" if passed else "FAIL",
+            "source_sha": args.source_sha, "source_intact": intact,
+            "isolated_python": python, "isolated_node": node,
+            "not_run": ["ca_wallet_replay", "supplied_wallet_window", "isolated_chrome",
+                        "live_ca_freshness_and_latency", "real_recipient_delivery"],
+            "release": {"status": "NO_GO", "reason": "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"},
+        }, sort_keys=True))
+        return 0 if passed else 1
     chrome = (_chrome() if args.chrome
               else {"status": "BLOCKED", "reason": "ISOLATED_CHROME_NOT_RUN"})
     wallet = _wallet(args)
-    ca_replay = (replay_wallet_trades(args.ca_wallet_replay_manifest) if args.ca_wallet_replay_manifest else
-                 {"status": "BLOCKED", "reason": "CA_WALLET_REPLAY_MANIFEST_REQUIRED"})
+    ca_replay = {"status": "BLOCKED", "reason": "CA_WALLET_REPLAY_MANIFEST_REQUIRED"}
+    if args.ca_wallet_replay_manifest is not None:
+        if args.ca_wallet_replay_mode == "targeted":
+            ca_replay = replay_wallet_trades(args.ca_wallet_replay_manifest, mode="targeted")
+        else:
+            ca_replay = replay_wallet_trades(args.ca_wallet_replay_manifest)
     buys = wallet.get("buy_admission", {})
     window_matched = (wallet["status"] == buys.get("status") == "MATCHED_WITHIN_SUPPLIED_WINDOW")
     wallet_has_expected_buy = (buys.get("counts") or {}).get("EXPECTED_IN", 0) > 0
@@ -228,7 +262,7 @@ def main(argv=None):
                 or ca_replay["status"] == "FAIL")
     required_evidence_missing = ((args.require_wallet_window and not (window_matched and wallet_has_expected_buy))
                                 or (args.require_ca_wallet_replay and ca_replay["status"] != "PASS")
-                                or sla["status"] == "BLOCKED")
+                                or ca_replay["status"] == "PARTIAL" or sla["status"] == "BLOCKED")
     report = {
         "status": "FAIL" if failures else "PARTIAL",
         "source_sha": args.source_sha, "source_intact": source_intact,

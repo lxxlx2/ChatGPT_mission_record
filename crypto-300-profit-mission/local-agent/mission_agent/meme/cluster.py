@@ -59,10 +59,12 @@ TOKEN_PROGRAMS = {
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
 }
-SENSITIVE_EXTENSION_WORDS = (
-    "transferfee","transferhook","permanentdelegate","pausable",
-    "confidentialtransfer","defaultaccountstate",
-)
+# These extensions describe metadata or group membership. Mint and transfer
+# controls are checked independently of metadata editing permissions.
+METADATA_EXTENSIONS = {
+    "metadatapointer", "tokenmetadata", "grouppointer", "groupmemberpointer",
+    "tokengroup", "tokengroupmember",
+}
 SPECIAL_ROLES = {
     "LP", "AMM_POOL", "PROTOCOL_VAULT", "ESCROW", "VESTING", "LOCK",
     "BURN", "SELF_OWNED_TOKEN_ACCOUNT", "CEX", "BRIDGE", "ROUTER", "PUBLIC_INFRA", "PUBLIC_PROGRAM", "MARKET_MAKER", MAYHEM_VAULT_ROLE,
@@ -71,19 +73,6 @@ DEV_ROLES = {"DEV", "CREATOR", "TREASURY"}
 
 def _extension_name(value):
     return str(value or "").lower().replace("_","").replace("-","")
-
-def _config_values(value, wanted):
-    found=[]
-    if isinstance(value,dict):
-        for key,child in value.items():
-            if _extension_name(key) in wanted:found.append(child)
-            found.extend(_config_values(child,wanted))
-    elif isinstance(value,list):
-        for child in value:found.extend(_config_values(child,wanted))
-    return found
-
-def _authority_active(value):
-    return value not in (None,"","11111111111111111111111111111111")
 
 def _decimal_value(value):
     try:
@@ -97,9 +86,9 @@ def _positive_number(value):
     return number is not None and number>0
 
 def _authority_state(value):
-    if value in (None,"","11111111111111111111111111111111"):
+    if value is None:
         return "REVOKED"
-    if isinstance(value,str):
+    if valid_pubkey(value) and value != SYSTEM_PROGRAM:
         return "ACTIVE"
     return "INVALID"
 
@@ -117,7 +106,7 @@ def _direct_alias_values(mapping, aliases):
     ]
 
 def _fee_schedule(config, schedule_name):
-    schedules=_config_values(config,{schedule_name})
+    schedules=_direct_alias_values(config,{schedule_name})
     if not schedules:
         return {"status":"INCOMPLETE"}
     if len(schedules)!=1 or not isinstance(schedules[0],dict):
@@ -143,20 +132,35 @@ def _fee_schedule(config, schedule_name):
 
 def _extension_risk(extension):
     if not isinstance(extension,dict):
-        return {"name":str(extension),"status":"UNRESOLVED","reason":"EXTENSION_CONFIG_UNAVAILABLE","config":extension}
+        return {"name":extension if isinstance(extension,str) else "UNKNOWN","status":"UNRESOLVED","reason":"EXTENSION_UNPARSEABLE","config":extension}
     name=extension.get("extension") or extension.get("type") or "UNKNOWN"
     normalized=_extension_name(name)
     config={k:v for k,v in extension.items() if k not in {"extension","type"}}
-    status="UNRESOLVED";reason="SENSITIVE_EXTENSION_STATE_UNRESOLVED"
-    authorities=_config_values(config,{"authority","transferfeeconfigauthority","withdrawwithheldauthority"})
-    active_authority=any(_authority_active(v) for v in authorities)
-    if "transferfee" in normalized:
-        config_authorities=_config_values(config,{"transferfeeconfigauthority"})
-        withdraw_authorities=_config_values(config,{"withdrawwithheldauthority"})
+    status="UNRESOLVED";reason="EXTENSION_NOT_ASSESSED"
+    state = config.get("state")
+    authorities = _direct_alias_values(state, {"authority"})
+    active_authority = any(_authority_state(v) == "ACTIVE" for v in authorities)
+    if normalized in METADATA_EXTENSIONS:
+        return None
+    if normalized in {"unknown", "unparseableextension", "uninitialized"} or not isinstance(name, str):
+        reason = "EXTENSION_UNPARSEABLE"
+    elif normalized == "mintcloseauthority":
+        reason = "MINT_CLOSE_AUTHORITY_UNVERIFIED"
+        if isinstance(state, dict) and "closeAuthority" in state:
+            authority = state["closeAuthority"]
+            if authority is None:
+                status, reason = "INACTIVE", "MINT_CLOSE_AUTHORITY_REVOKED"
+            elif valid_pubkey(authority) and authority != SYSTEM_PROGRAM:
+                status, reason = "ACTIVE_RISK", "MINT_CLOSE_AUTHORITY_ACTIVE"
+    elif normalized == "nontransferable":
+        status, reason = "ACTIVE_RISK", "NON_TRANSFERABLE"
+    elif normalized == "transferfeeconfig":
+        config_authorities= _direct_alias_values(state,{"transferfeeconfigauthority"})
+        withdraw_authorities= _direct_alias_values(state,{"withdrawwithheldauthority"})
         authority_values=config_authorities+withdraw_authorities
         authority_states=[_authority_state(v) for v in authority_values]
-        older=_fee_schedule(config,"oldertransferfee")
-        newer=_fee_schedule(config,"newertransferfee")
+        older= _fee_schedule(state,"oldertransferfee")
+        newer= _fee_schedule(state,"newertransferfee")
         positive_fee=any(
             schedule.get("status")=="VALID"
             and (schedule["basis_points"]>0 or schedule["maximum_fee"]>0)
@@ -165,7 +169,8 @@ def _extension_risk(extension):
         # A directly parseable positive fee elsewhere in an incomplete payload
         # is still sufficient to remain fail-closed as active risk.
         if not positive_fee:
-            raw_fee_values=_config_values(config,{"transferfeebasispoints","basispoints","maximumfee","maxfee"})
+            raw_fee_values = [value for schedule in _direct_alias_values(state, {"oldertransferfee", "newertransferfee"})
+                              for value in _direct_alias_values(schedule, {"transferfeebasispoints", "basispoints", "maximumfee", "maxfee"})]
             positive_fee=any(_positive_number(v) for v in raw_fee_values)
         if "ACTIVE" in authority_states or positive_fee:
             status="ACTIVE_RISK";reason="TRANSFER_FEE_ACTIVE_OR_MUTABLE"
@@ -191,9 +196,9 @@ def _extension_risk(extension):
                 reason="TRANSFER_FEE_CONFIG_INCOMPLETE"
             else:
                 reason="TRANSFER_FEE_CONFIG_INVALID"
-    elif "transferhook" in normalized:
-        hook_authorities=_config_values(config,{"authority"})
-        programs=_config_values(config,{"programid","programidpubkey"})
+    elif normalized == "transferhook":
+        hook_authorities= _direct_alias_values(state,{"authority"})
+        programs= _direct_alias_values(state,{"programid","programidpubkey"})
         authority_states=[_authority_state(v) for v in hook_authorities]
         program_states=[_authority_state(v) for v in programs]
         if "ACTIVE" in authority_states or "ACTIVE" in program_states:
@@ -208,30 +213,108 @@ def _extension_risk(extension):
             reason="TRANSFER_HOOK_CONFIG_INCOMPLETE"
         else:
             reason="TRANSFER_HOOK_CONFIG_INVALID"
-    elif "permanentdelegate" in normalized:
-        delegates=_config_values(config,{"delegate"})
-        if any(_authority_active(v) for v in delegates):
+    elif normalized == "permanentdelegate":
+        delegates= _direct_alias_values(state,{"delegate"})
+        if any(_authority_state(v) == "ACTIVE" for v in delegates):
             status="ACTIVE_RISK";reason="PERMANENT_DELEGATE_ACTIVE"
-        elif delegates:
+        elif delegates == [None]:
             status="INACTIVE";reason="PERMANENT_DELEGATE_REVOKED"
-    elif "pausable" in normalized:
-        paused=_config_values(config,{"paused","ispaused"})
-        if active_authority or any(v is True or str(v).lower()=="true" for v in paused):
+    elif normalized in {"pausableconfig", "pausable"}:
+        paused= _direct_alias_values(state,{"paused","ispaused"})
+        if active_authority or any(v is True for v in paused):
             status="ACTIVE_RISK";reason="PAUSABLE_ACTIVE_OR_MUTABLE"
-        elif authorities or paused:
+        elif authorities == [None] and len(paused) == 1 and paused[0] is False:
             status="INACTIVE";reason="PAUSABLE_NOT_PAUSED_AND_AUTHORITY_REVOKED"
-    elif "defaultaccountstate" in normalized:
-        states=[str(v).lower() for v in _config_values(config,{"state","accountstate"}) if v is not None]
-        if any("frozen" in v for v in states):
+    elif normalized == "defaultaccountstate":
+        states = _direct_alias_values(state, {"accountstate"})
+        if states == ["frozen"]:
             status="ACTIVE_RISK";reason="DEFAULT_ACCOUNT_STATE_FROZEN"
-        elif states and all("initialized" in v for v in states):
+        elif states == ["initialized"]:
             status="INACTIVE";reason="DEFAULT_ACCOUNT_STATE_INITIALIZED"
-    elif "confidentialtransfer" in normalized:
+    elif normalized in {"confidentialtransfermint", "confidentialtransferfeeconfig"}:
         if active_authority:
             status="ACTIVE_RISK";reason="CONFIDENTIAL_TRANSFER_MUTABLE_AUTHORITY"
         elif authorities:
             status="UNRESOLVED";reason="CONFIDENTIAL_TRANSFER_PRESENT_AUTHORITY_REVOKED_OTHER_STATE_UNRESOLVED"
     return {"name":str(name),"status":status,"reason":reason,"config":config}
+
+
+def _extension_list_gap():
+    return {"name": "extensions", "status": "UNRESOLVED",
+            "reason": "EXTENSION_LIST_UNVERIFIED", "config": None}
+
+
+def _permission_fields(profile, details):
+    active = [row for row in details if row["status"] == "ACTIVE_RISK"]
+    unresolved = [row for row in details if row["status"] == "UNRESOLVED"]
+    authorities = ("mint_authority", "freeze_authority")
+    flags = [key.upper() + "_ACTIVE" for key in authorities if valid_pubkey(profile.get(key))]
+    flags.extend("ACTIVE_EXTENSION:" + row["name"] + ":" + row["reason"] for row in active)
+    status = "PASS"
+    if flags:
+        status = "RISK"
+    elif (unresolved or profile.get("status") != "OK"
+          or any(key not in profile or (profile[key] is not None and not valid_pubkey(profile[key]))
+                 for key in authorities)):
+        status = "UNRESOLVED"
+    return {
+        "chain_permission_status": status,
+        "sensitive_extensions": [row["name"] for row in details],
+        "sensitive_extension_details": details, "active_extension_risks": active,
+        "inactive_sensitive_extensions": [row for row in details if row["status"] == "INACTIVE"],
+        "unresolved_sensitive_extensions": unresolved, "risk_flags": flags,
+    }
+
+
+def _saved_permission_profile(profile):
+    if "chain_permission_status" in profile:
+        return profile
+    details = []
+    is_extended = (profile.get("program_id") == TOKEN_2022_PROGRAM
+                   or profile.get("token_program") == "SPL Token-2022")
+    if is_extended:
+        # Previous profiles kept every extension name, but only retained
+        # configuration for the old set of sensitive extensions.
+        names = profile.get("extensions")
+        saved = profile.get("sensitive_extension_details", [])
+        valid_details = isinstance(saved, list) and all(
+            isinstance(row, dict) and isinstance(row.get("name"), str) for row in saved
+        )
+        configs = {row["name"]: row.get("config") for row in (saved if isinstance(saved, list) else [])
+                   if isinstance(row, dict) and isinstance(row.get("name"), str)}
+        valid_names = isinstance(names, list) and all(isinstance(name, str) for name in names)
+        if not valid_names or not valid_details or (not names and profile.get("mint_close_authority_excluded") is not True):
+            details.append(_extension_list_gap())
+        recorded_names = [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
+        for name in dict.fromkeys([*recorded_names, *configs]):
+            cfg = configs.get(name)
+            row = _extension_risk({**(cfg if isinstance(cfg, dict) else {}), "extension": name})
+            if row:
+                details.append(row)
+    elif (profile.get("token_program") != "SPL Token" and profile.get("program_id") not in TOKEN_PROGRAMS
+          or profile.get("extensions") or profile.get("sensitive_extension_details")):
+        details.append(_extension_list_gap())
+    return {**profile, **_permission_fields(profile, details)}
+
+
+def saved_report_permissions(report):
+    """Project historical contract evidence without changing the stored report."""
+    profile = report.get("token_profile")
+    if not isinstance(profile, dict) or "chain_permission_status" in profile:
+        return report
+    updated = _saved_permission_profile(profile)
+    assessment = dict(report.get("assessment") or {})
+    assessment.update(chain_permission_status=updated["chain_permission_status"],
+                      sensitive_extensions=updated["sensitive_extensions"],
+                      active_extension_risks=updated["active_extension_risks"],
+                      unresolved_extension_risks=updated["unresolved_sensitive_extensions"])
+    if updated["chain_permission_status"] == "RISK":
+        assessment["trading_status"] = "RISK / ACTIVE_CHAIN_PERMISSION"
+    elif updated["chain_permission_status"] == "UNRESOLVED":
+        assessment["trading_status"] = "WATCH / CHAIN_PERMISSION_UNRESOLVED"
+    return {**report, "assessment": assessment, "token_profile": updated}
+
+
 STRONG = {"COMMON_FUNDER_EOA", "BATCH_FUNDING", "COMMON_SIGNER", "COMMON_CONSOLIDATION"}
 BEHAVIOR = {"SYNC_BUY", "SYNC_SELL", "IDENTICAL_SIZE", "SAME_EXECUTION_PROGRAM", "REPEATED_SYNC_BEHAVIOR"}
 
@@ -1208,22 +1291,23 @@ class WalletClusterAnalyzer:
 
     def token_profile(self):
         source = "SOLANA_FINALIZED_JSON_RPC"
+        unavailable = {"status": "UNAVAILABLE", "source": source, "chain_permission_status": "UNRESOLVED"}
         try:
             result=self.rpc.call("getAccountInfo",[self.mint,{"encoding":"jsonParsed","commitment":"finalized"}],ttl=60)
         except RPCJobBudgetExceeded:
             raise
         except Exception as exc:
-            return {"status":"UNAVAILABLE","source":"SOLANA_FINALIZED_JSON_RPC","reason":type(exc).__name__}
+            return {**unavailable, "reason": type(exc).__name__}
         value = result.get("value") if isinstance(result, dict) else None
         if not isinstance(value, dict):
-            return {"status": "UNAVAILABLE", "source": source, "reason": "MINT_ACCOUNT_UNAVAILABLE"}
+            return {**unavailable, "reason": "MINT_ACCOUNT_UNAVAILABLE"}
         parsed=((value.get("data") or {}).get("parsed") or {}) if isinstance(value.get("data"),dict) else {}
         info = parsed.get("info") if isinstance(parsed, dict) else None
         program = value.get("owner")
         if (not isinstance(program, str) or program not in TOKEN_PROGRAMS
                 or value.get("executable") is not False or not isinstance(info, dict)
                 or parsed.get("type") != "mint"):
-            return {"status": "UNAVAILABLE", "source": source, "reason": "MINT_ACCOUNT_TYPE_UNVERIFIED"}
+            return {**unavailable, "reason": "MINT_ACCOUNT_TYPE_UNVERIFIED"}
         context = result.get("context")
         slot = context.get("slot") if isinstance(context, dict) else None
         decimals, supply = info.get("decimals"), info.get("supply")
@@ -1233,22 +1317,16 @@ class WalletClusterAnalyzer:
                 or int(supply) >= 2**64 or info.get("isInitialized") is not True
                 or any(key not in info or (info[key] is not None and not valid_pubkey(info[key]))
                        for key in authorities)):
-            return {"status": "UNAVAILABLE", "source": source, "reason": "MINT_STATE_UNVERIFIED"}
-        extensions = info.get("extensions", [])
-        if not isinstance(extensions, list):
-            return {"status": "UNAVAILABLE", "source": source, "reason": "MINT_EXTENSIONS_UNVERIFIED"}
-        # An extended Mint with an empty or unparseable extension list cannot
-        # rule out MintCloseAuthority. The program can close such a Mint at zero.
-        mint_close_authority_excluded = program != TOKEN_2022_PROGRAM or (
-            (value.get("space") == 82 and not extensions)
-            or (bool(extensions) and all(
-                isinstance(extension, dict)
-                and isinstance(extension.get("extension"), str)
-                and _extension_name(extension["extension"]) not in {
-                    "", "mintcloseauthority", "unparseableextension", "uninitialized",
-                }
-                for extension in extensions))
-        )
+            return {**unavailable, "reason": "MINT_STATE_UNVERIFIED"}
+        raw_extensions = info.get("extensions", [])
+        extensions = raw_extensions if isinstance(raw_extensions, list) else []
+        # JsonParsed may put space inside its data object as well as on the
+        # account. Only a base-size Mint can rule out extensions from size.
+        sizes = [obj["space"] for obj in (value, value["data"]) if "space" in obj]
+        base_size = bool(sizes) and all(type(size) is int and size == 82 for size in sizes)
+        missing_list = (not isinstance(raw_extensions, list)
+                        or (program == TOKEN_2022_PROGRAM and not extensions and not base_size)
+                        or (program != TOKEN_2022_PROGRAM and bool(extensions)))
         if program==TOKEN_2022_PROGRAM:token_program="SPL Token-2022"
         else:token_program="SPL Token"
         found_update, update_authority = False, None
@@ -1266,27 +1344,22 @@ class WalletClusterAnalyzer:
                 if found_update and isinstance(st.get("uri"), str) and len(st["uri"]) <= 512:
                     token_metadata = {"name": str(st.get("name") or "")[:64], "symbol": str(st.get("symbol") or "")[:32],
                                       "uri": st["uri"].strip(), "update_authority": authority, "mint": self.mint}
-        for extension in extensions:
-            if isinstance(extension,dict):
-                name=extension.get("extension") or extension.get("type")
-                if name:extension_names.append(str(name))
-                normalized=_extension_name(name)
-                if any(word in normalized for word in SENSITIVE_EXTENSION_WORDS):
-                    extension_details.append(_extension_risk(extension))
-            elif extension:
-                extension_names.append(str(extension))
-                normalized=_extension_name(extension)
-                if any(word in normalized for word in SENSITIVE_EXTENSION_WORDS):
-                    extension_details.append(_extension_risk(extension))
-        sensitive=[row["name"] for row in extension_details]
-        active_extension_risks=[row for row in extension_details if row["status"]=="ACTIVE_RISK"]
-        inactive_sensitive_extensions=[row for row in extension_details if row["status"]=="INACTIVE"]
-        unresolved_sensitive_extensions=[row for row in extension_details if row["status"]=="UNRESOLVED"]
-        risk_flags=[]
-        if info.get("mintAuthority"):risk_flags.append("MINT_AUTHORITY_ACTIVE")
-        if info.get("freezeAuthority"):risk_flags.append("FREEZE_AUTHORITY_ACTIVE")
-        risk_flags.extend("ACTIVE_EXTENSION:"+row["name"]+":"+row["reason"] for row in active_extension_risks)
-        return {
+        if missing_list:
+            extension_details.append(_extension_list_gap())
+        if program == TOKEN_2022_PROGRAM:
+            for extension in extensions:
+                name = (extension.get("extension") or extension.get("type")) if isinstance(extension, dict) else None
+                extension_names.append(name if isinstance(name, str) and name else "UNKNOWN")
+                detail = _extension_risk(extension)
+                if detail:
+                    extension_details.append(detail)
+        # An unidentified extension could mask a close authority. Bracketed
+        # supply checks require positive evidence that closure is impossible.
+        mint_close_authority_excluded = program != TOKEN_2022_PROGRAM or all(
+            row["reason"] not in {"MINT_CLOSE_AUTHORITY_ACTIVE", "MINT_CLOSE_AUTHORITY_UNVERIFIED",
+                                  "EXTENSION_LIST_UNVERIFIED", "EXTENSION_UNPARSEABLE", "EXTENSION_NOT_ASSESSED"}
+            for row in extension_details)
+        profile = {
             "status":"OK",
             "source":source,
             "slot":slot,
@@ -1301,14 +1374,9 @@ class WalletClusterAnalyzer:
             "metadata_update_authority":update_authority if found_update else "UNAVAILABLE",
             "metadata_update_authority_status":"CHAIN_PARSED" if found_update else "UNAVAILABLE",
             "extensions":extension_names,
-            "sensitive_extensions":sensitive,
-            "sensitive_extension_details":extension_details,
-            "active_extension_risks":active_extension_risks,
-            "inactive_sensitive_extensions":inactive_sensitive_extensions,
-            "unresolved_sensitive_extensions":unresolved_sensitive_extensions,
-            "risk_flags":risk_flags,
             "token_metadata":token_metadata,
         }
+        return {**profile, **_permission_fields(profile, extension_details)}
 
     def launch_snapshot(self,token_profile):
         """Pump.fun bonding curve/creator and on-chain metadata URI (3 reads max)."""
@@ -2264,7 +2332,7 @@ class WalletClusterAnalyzer:
                     ordinary=[int(owner["raw"]) for owner in ranked_owners if owner["role"] not in SPECIAL_ROLES]
                     rankings["metrics"]["GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"]=self._pct(sum(ordinary[:10]),supply)
         self._top_accounts_requested=coverage.get("top_accounts_requested",len(holders))
-        token_profile=evidence["token_profile"]
+        token_profile=_saved_permission_profile(evidence["token_profile"])
         self._expected_mint_program=token_profile.get("program_id") if token_profile.get("status")=="OK" else None
         return (token_profile,evidence["launch_identity"],evidence["market"],evidence["narrative"],
                 supply,decimals,holders,evidence["holder_rankings"],evidence["pool_vaults"],
@@ -2709,9 +2777,7 @@ class WalletClusterAnalyzer:
             sensitive_extensions=list(token_profile.get("sensitive_extensions") or [])
             active_extension_risks=list(token_profile.get("active_extension_risks") or [])
             unresolved_extension_risks=list(token_profile.get("unresolved_sensitive_extensions") or [])
-            if active_authorities or active_extension_risks:chain_status="RISK"
-            elif unresolved_extension_risks:chain_status="UNRESOLVED"
-            else:chain_status="PASS"
+            chain_status = _saved_permission_profile(token_profile)["chain_permission_status"]
         else:
             active_authorities=[];sensitive_extensions=[];active_extension_risks=[];unresolved_extension_risks=[];chain_status="UNRESOLVED"
 

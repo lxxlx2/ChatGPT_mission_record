@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness
+from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness, saved_report_permissions
 from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest
 from ..meme.market import DexScreenerMarketClient
 from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequestBudget
@@ -474,6 +474,8 @@ class ClusterJobManager:
                         "market_observed_at":reverse.get("observed_at") if reverse else market.get("observed_at"),
                         "launch_identity":deepcopy(details.get("launch_identity")),
                         "token_status":profile.get("status"),
+                        "token_program":profile.get("token_program"),
+                        "chain_permission_status":profile.get("chain_permission_status", "UNRESOLVED"),
                         "mint_authority":profile.get("mint_authority"),
                         "freeze_authority":profile.get("freeze_authority"),
                         "active_extension_risks":profile.get("active_extension_risks") or [],
@@ -2058,7 +2060,7 @@ class Handler(BaseHTTPRequestHandler):
                 report = self.state.cluster_jobs.latest(mint, job_id=job_id)
             except ValueError:
                 return self._json({"error":"INVALID_CLUSTER_REPORT_QUERY"},400)
-            return self._json(report if report is not None else {"error":"CLUSTER_REPORT_NOT_FOUND"}, 200 if report is not None else 404)
+            return self._json(saved_report_permissions(report) if report is not None else {"error":"CLUSTER_REPORT_NOT_FOUND"}, 200 if report is not None else 404)
         if path in {"/", "/index.html"}:
             return self._file(self.static_root / "index.html")
         if path.startswith("/static/"):

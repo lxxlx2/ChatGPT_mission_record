@@ -224,7 +224,7 @@ python -B -m scripts.accept_frank_rebuild --source-sha "$(git rev-parse HEAD)" \
   --allow-partial --require-ca-wallet-replay --ca-wallet-replay-manifest "$FRANK_CA_REPLAY_MANIFEST"
 ```
 
-在 `crypto-300-profit-mission/local-agent` 执行。清单每个案例绑定原检查点、钱包、Mint 和预期交易。原件缺失、交易方向或金额不符都使该步骤失败。GitHub 上同一入口自动跑可共享的离线夹具。实际原件保留本机，CI 不补查链。
+在 `crypto-300-profit-mission/local-agent` 执行。完整模式将各组的交易身份、预期值及检查点中的原件与已登记的基准摘要核对。定向诊断使用 `--ca-wallet-replay-mode targeted`，逐笔匹配后返回 `PARTIAL`。CI 使用 `--offline-fixtures-only`，摘要单列整体完成度和未运行的阶段。清单每个案例绑定原检查点、钱包、Mint 和预期交易。原件缺失、交易方向或金额不符都使该步骤失败。GitHub 上同一入口自动跑可共享的离线夹具。实际原件保留本机，CI 不补查链。
 
 页面分开显示已识别买卖、已读原件中未识别的本币变动和未核实的交易原件。签名历史未读全时就地标明。出现未知变动时，相应汇总保持空白。有了新的实际反例，先把原件加入回放，同类错误可在以后每次改动前复现。
 
