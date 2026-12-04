@@ -1,0 +1,8 @@
+# 12:20 collection initial receipt
+PIPELINE_CONTRACT blob 29ffbc1d32ca87a744d2990e8d55639ebb84a6f9
+Actual runtime clock: 2026-12-04T05:17:14.792Z
+Binance official BTCUSDT https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT
+Provider closeTime: 2026-12-04T05:17:12.013Z
+Raw retry: {"structuredContent":{"result":{"askPrice":"51688.02000000","askQty":"0.28182000","bidPrice":"51688.01000000","bidQty":"6.59836000","closeTime":1796361432013,"count":16856197,"firstId":6945197324,"highPrice":"58498.53000000","lastId":6962053520,"lastPrice":"51688.02000000","lastQty":"0.00242000","lowPrice":"50855.00000000","openPrice":"58470.57000000","openTime":1796275032013,"prevClosePrice":"58470.57000000","priceChange":"-6782.55000000","priceChangePercent":"-11.600","quoteVolume":"7300941087.08761760","symbol":"BTCUSDT","volume":"136459.06987000","weightedAvgPrice":"53502.79093975"}},"content":"{\"result\":{\"symbol\":\"BTCUSDT\",\"priceChange\":\"-6782.55000000\",\"priceChangePercent\":\"-11.600\",\"weightedAvgPrice\":\"53502.79093975\",\"prevClosePrice\":\"58470.57000000\",\"lastPrice\":\"51688.02000000\",\"lastQty\":\"0.00242000\",\"bidPrice\":\"51688.01000000\",\"bidQty\":\"6.59836000\",\"askPrice\":\"51688.02000000\",\"askQty\":\"0.28182000\",\"openPrice\":\"58470.57000000\",\"highPrice\":\"58498.53000000\",\"lowPrice\":\"50855.00000000\",\"volume\":\"136459.06987000\",\"quoteVolume\":\"7300941087.08761760\",\"openTime\":1796275032013,\"closeTime\":1796361432013,\"firstId\":6945197324,\"lastId\":6962053520,\"count\":16856197}}"}
+Timestamp must match scheduled 2026-12-04 Bangkok noon; otherwise SOURCE_GAP, not current quote.
+Gmail search returned today's Sent 1a23f04ae38cac8f; no send in collector phase.
