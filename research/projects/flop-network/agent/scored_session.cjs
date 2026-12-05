@@ -1,0 +1,339 @@
+// Existing encrypted Testnet identity only. Read-only inspection or one bounded
+// SDK force session. onPrepared persists public intent before broadcast.
+const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
+const {createRequire}=require('node:module');
+const {verifyRefund}=require('./scored_refund.cjs');
+const [cli,mode,filename]=process.argv.slice(2);
+const d=path.join(process.env.HOME,'.local/share/flop-agent');
+const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
+const ASSET='0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee';
+const HEX=/^0x[0-9a-f]{64}$/i;
+const norm=s=>String(s).replace(/[^a-z0-9]/gi,'').toLowerCase();
+const has=(o,k)=>o&&Object.prototype.hasOwnProperty.call(o,k);
+const raw=x=>{if(!/^(0x[0-9a-f]+|[0-9]+)$/i.test(String(x)))throw Error('BAD_AMOUNT');return BigInt(x)};
+const hex=x=>typeof x==='string'?x:(x&&'0x'+Buffer.from(x).toString('hex'));
+const out=o=>console.log(JSON.stringify(o,(_,v)=>typeof v==='bigint'?v.toString():v));
+const req=createRequire(fs.realpathSync(cli)),sdkreq=createRequire(req.resolve('@flop-labs/sdk'));
+const sdk=req('@flop-labs/sdk');
+function sdkVersion(){
+ let dir=path.dirname(fs.realpathSync(req.resolve('@flop-labs/sdk')));
+ for(;;){
+  const manifest=path.join(dir,'package.json');
+  if(fs.existsSync(manifest)){
+   const p=JSON.parse(fs.readFileSync(manifest,'utf8'));
+   if(p.name==='@flop-labs/sdk')return p.version;
+  }
+  const parent=path.dirname(dir);if(parent===dir)break;dir=parent;
+ }
+ return null;
+}
+const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
+const deps=createRequire(sdkreq.resolve('@polkadot/api'));
+const {Keyring}=deps('@polkadot/keyring');
+const {cryptoWaitReady}=deps('@polkadot/util-crypto');
+function save(j){
+ j.phase_at_epoch=Date.now()/1000;
+ const tmp=filename+'.tmp';
+ fs.writeFileSync(tmp,JSON.stringify(j),{mode:0o600});
+ fs.renameSync(tmp,filename);
+}
+async function checkRoute(j,acct,id){
+  // Same reviewed endpoint/account catalog used by Python discovery. Remote
+  // directory data alone cannot authorize any new signed destination.
+  const reviewed=JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8'));
+  const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&(x.models||[x.model]).includes(j.model));
+  if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
+  const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
+   BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
+  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw)||raw(j.budget_raw)>5000000000000000000n)throw Error('MINIMUM_ESCROW');
+  if(raw(j.budget_raw)>3500000000000000000n&&(
+    j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true||
+    raw(j.minimum_raw)<=3500000000000000000n))throw Error('HIGH_BUDGET_NOT_VERIFIED');
+  const dns=require('node:dns').promises;
+  const host=new URL(j.endpoint).hostname;
+  const ips=await dns.lookup(host,{all:true});
+  // The catalog only uses operator-published IPv4 endpoints. Refuse local,
+  // reserved and IPv6 addresses rather than trusting any directory redirect.
+  if(!ips.length||ips.some(({address:a,family})=>{
+   if(family!==4)return true;
+   const [x,y,z]=a.split('.').map(Number);
+   return x===0||x===10||x===127||x>=224||x===169&&y===254||x===172&&y>=16&&y<=31||
+    x===192&&(y===168||y===0||y===2)||x===100&&y>=64&&y<=127||x===198&&(y===18||y===19||y===51&&z===100)||x===203&&y===0&&z===113;
+  }))throw Error('ENDPOINT_NONPUBLIC_DNS');
+  const proof=await fetch(j.endpoint+'/session/info-proof',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge:crypto.randomBytes(32).toString('hex'),version:2}),signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('PROOF_HTTP');return r.json()});
+  if(proof.ready!==true||('0x'+String(proof.genesis_hash).replace(/^0x/,'')).toLowerCase()!==GENESIS||('0x'+String(proof.account_id).replace(/^0x/,'')).toLowerCase()!==acct(j.miner).toLowerCase()||proof.model_identity?.requested_slug!==j.model||!HEX.test('0x'+String(proof.model_identity?.model_hash).replace(/^0x/,'')))throw Error('PROOF_IDENTITY_OR_MODEL');
+
+}
+async function main(){
+ const api=mode==='run'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
+ try{
+  const liveSpec=api.runtimeVersion.specVersion.toNumber();
+  if(api.genesisHash.toHex()!==GENESIS||![1014042,1014047].includes(liveSpec))throw Error('NETWORK_OR_RUNTIME');
+  if(mode==='run'&&liveSpec===1014047&&sdkVersion()!=='0.15.0')throw Error('SDK_VERSION_REQUIRED');
+  const id=JSON.parse(fs.readFileSync(path.join(d,'agent-identity.json'),'utf8'));
+  if(id.purpose!=='FLOP_TESTNET_ONLY')throw Error('IDENTITY');
+  const acct=x=>api.createType('AccountId',x).toHex();
+  async function snap(){
+   const head=await api.rpc.chain.getFinalizedHead(), at=await api.at(head);
+   const height=(await api.rpc.chain.getHeader(head)).number.toNumber();
+   const spec=(await api.rpc.state.getRuntimeVersion(head)).specVersion.toNumber();
+   if(![1014042,1014047].includes(spec)||(mode==='run'&&spec!==liveSpec))throw Error('FINALIZED_RUNTIME_UNVERIFIED');
+   const cfg=(await at.query.retainedBootstrap.configuration()).toJSON();
+   if(cfg?.deployment?.instruments?.[0]?.toLowerCase()!==ASSET)throw Error('AGENT_ASSET_NOT_VERIFIED');
+   const v=await at.query.assets.account(ASSET,id.address), a=await at.query.system.account(id.address);
+   return {at,head:head.toHex(),spec,height,nonce:a.nonce.toString(),free:a.data.free.toString(),reserved:a.data.reserved.toString(),voucher:v.isSome?v.unwrap().balance.toString():'0'};
+  }
+  if(mode==='probe'){
+   const candidates=JSON.parse(filename);
+   if(!Array.isArray(candidates)||candidates.length>6)throw Error('PROBE_LIMIT');
+   // Public anonymous proof only, no keystore, signer, channel or transaction.
+   const results=await Promise.all(candidates.map(async j=>{
+    try{await checkRoute(j,acct,id);return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:true}}
+    catch(e){return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'PROBE_UNAVAILABLE'}}
+   }));
+   out({ok:true,results});return;
+  }
+  let s=await snap();
+  if(mode==='channels'){
+   if(filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
+   // Only the existing locked scheduler calls this mode. Store a private
+   // local checkpoint, bound to wallet, chain, runtime, finalized hash and nonce.
+   // Never combine pages from different storage snapshots.
+   const checkpoint=path.join(d,'channel-scan-checkpoint-v1.json');
+   const size=256, started=Date.now(), maxAge=7200000;
+   let scan={version:1,genesis:GENESIS,wallet:id.address,head:s.head,height:s.height,spec:s.spec,
+             nonce:s.nonce,created:started,cursor:null,pages:0,scanned:0,own:[]};
+   let resumed=false, store=s.at.query.computeChannel.channels;
+   function persist(){
+    const tmp=checkpoint+'.tmp';
+    fs.writeFileSync(tmp,JSON.stringify(scan),{mode:0o600});
+    fs.renameSync(tmp,checkpoint);
+   }
+   function discard(){if(fs.existsSync(checkpoint))fs.unlinkSync(checkpoint);}
+   const report=(extra={})=>({pages:scan.pages,scanned:scan.scanned,count:scan.own.length,
+       height:scan.height,nonce:scan.nonce,resumed,snapshot:scan.head,...extra});
+   try{
+    if(fs.existsSync(checkpoint)){
+     let old;
+     try{old=JSON.parse(fs.readFileSync(checkpoint,'utf8'));}catch(e){old=null}
+     const valid=old&&old.version===1&&old.genesis===GENESIS&&old.wallet===id.address&&
+       old.spec===s.spec&&old.nonce===s.nonce&&HEX.test(old.head||'')&&
+       Number.isSafeInteger(old.height)&&old.height>0&&old.height<=s.height&&
+       Number.isSafeInteger(old.created)&&started>=old.created&&started-old.created<=maxAge&&
+       Number.isSafeInteger(old.pages)&&old.pages>=0&&Number.isSafeInteger(old.scanned)&&
+       old.scanned>=0&&old.scanned<=old.pages*size&&old.scanned<=10000000&&
+       ((old.scanned===0&&old.cursor===null)||(old.scanned>0&&/^0x[0-9a-f]+$/i.test(old.cursor||'')))&&
+       Array.isArray(old.own)&&old.own.length<=1000&&old.own.length<=old.scanned&&
+       new Set(old.own.map(x=>x.channel_id)).size===old.own.length&&
+       old.own.every(x=>HEX.test(x.channel_id||'')&&has(x.state,'closed'));
+     if(valid){
+      // Reprove the saved snapshot against the canonical finalized chain.
+      // RPC failure leaves checkpoint intact. Explicit mismatch discards it.
+      const hash=(await api.rpc.chain.getBlockHash(old.height)).toHex();
+      if(hash===old.head){
+       const at=await api.at(old.head);
+       const a=await at.query.system.account(id.address);
+       const spec=(await api.rpc.state.getRuntimeVersion(old.head)).specVersion.toNumber();
+       if(a.nonce.toString()===old.nonce&&spec===old.spec){
+        scan=old;store=at.query.computeChannel.channels;resumed=true;
+       }else discard();
+      }else discard();
+     }else discard();
+    }
+    if(typeof store.entriesPaged!=='function')throw Error('PAGED_QUERY_UNAVAILABLE');
+    persist();
+    // Limit work per tick, not cumulative pages across the same snapshot.
+    // Save only fully validated pages; never advance cursor on a partial decode.
+    for(let n=0;;n++){
+     if(n>=4096||Date.now()-started>480000){
+      persist();out({ok:false,code:'CHANNEL_SCAN_CHECKPOINTED',...report()});return;
+     }
+     let entries;
+     for(let retry=0;retry<2;retry++){
+      try{
+       entries=await store.entriesPaged({args:[],pageSize:size,...(scan.cursor?{startKey:scan.cursor}:{})});
+       break;
+      }catch(e){
+       if(retry===1||Date.now()-started>420000)throw e;
+       await new Promise(r=>setTimeout(r,1500));
+      }
+     }
+     if(!Array.isArray(entries)||entries.length>size)throw Error('CHANNEL_PAGE_SCHEMA');
+     if(!entries.length){
+      // An empty page proves exhaustion. Recheck current finalized nonce and
+      // each wallet channel before returning; run repeats all nonce checks.
+      const fresh=await snap();
+      if(fresh.nonce!==scan.nonce||fresh.spec!==scan.spec){
+       discard();out({ok:false,code:'CHANNEL_SCAN_NONCE_OR_RUNTIME_CHANGED',...report()});return;
+      }
+      for(const x of scan.own){
+       const e=await fresh.at.query.computeChannel.channels(x.channel_id);
+       if(!e.isSome||acct(e.unwrap().toJSON().agent)!==acct(id.address)||!has(e.unwrap().toJSON().state,'closed')){
+        discard();out({ok:false,code:'CHANNEL_SCAN_FINAL_RECHECK_FAILED',...report()});return;
+       }
+      }
+      // Preserve the cursor at the end of this exact snapshot. If an
+      // unsigned fee/preflight rejection leaves the account nonce unchanged,
+      // the next locked tick can re-read the empty page and recheck all
+      // closures without repeating the map scan. The existing age, canonical
+      // hash, wallet, runtime, nonce and fresh recheck gates still apply.
+      // A completed flag alone never authorizes payment.
+      persist();
+      out({ok:true,complete:true,open_found:false,...report({pages:scan.pages+1,height:fresh.height}),channels:scan.own});return;
+     }
+     let cursor=scan.cursor, own=scan.own.slice(), scanned=scan.scanned;
+     for(const [key,value] of entries){
+      const next=key.toHex();
+      if(cursor&&next<=cursor)throw Error('CHANNEL_PAGE_ORDER');
+      cursor=next;scanned++;
+      if(!value.isSome)throw Error('CHANNEL_PAGE_MISSING_VALUE');
+      const ch=value.unwrap().toJSON();
+      if(typeof ch.agent!=='string'||!ch.state||typeof ch.state!=='object')throw Error('CHANNEL_PAGE_STATE');
+      if(acct(ch.agent)!==acct(id.address))continue;
+      const cid=key.args[0].toHex();
+      if(!HEX.test(cid)||own.some(x=>x.channel_id===cid))throw Error('CHANNEL_PAGE_ID');
+      own.push({channel_id:cid,state:ch.state});
+      if(!has(ch.state,'closed')){
+       discard();
+       out({ok:true,complete:false,open_found:true,...report({pages:scan.pages+1,scanned,count:own.length}),channels:own});return;
+      }
+      if(own.length>1000)throw Error('CHANNEL_SCAN_OWN_LIMIT');
+     }
+     scan={...scan,cursor,own,scanned,pages:scan.pages+1};
+     if(scan.pages%16===0)persist();
+    }
+   }catch(e){
+    // Resume from the last fully verified page (at most 15 pages replayed
+    // after process death). Preserve prior disk checkpoint if resume failed
+    // before the historical snapshot could be independently re-established.
+    if(resumed||!fs.existsSync(checkpoint))persist();
+    out({ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'CHANNEL_SCAN_RPC_ERROR',...report()});
+   }
+   return;
+  }
+  if(mode==='balance'){out({ok:true,height:s.height,voucher_raw:s.voucher,free_raw:s.free,nonce:s.nonce});return}
+  const j=JSON.parse(fs.readFileSync(filename,'utf8'));
+  if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
+  if(mode==='inspect'){
+   if(!HEX.test(j.channel||'')){
+    out({ok:true,state:'UNKNOWN_NO_CHANNEL',voucher_raw:s.voucher});return;
+   }
+   const e=await s.at.query.computeChannel.channels(j.channel);
+   if(!e.isSome){out({ok:true,state:'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce});return}
+   const c=e.unwrap().toJSON();
+   if(acct(c.agent)!==acct(id.address)||acct(c.miner)!==acct(j.miner))throw Error('CHANNEL_PARTIES');
+   let end=Number(c.openedAt)+Number(c.sla.maxDuration);
+   if(s.at.query.computeChannel.channelAuthoredOpenedAt){
+    const a=await s.at.query.computeChannel.channelAuthoredOpenedAt(j.channel);
+    const n=a.isSome!==undefined?(a.isSome?Number(a.unwrap().toString()):0):Number(a.toString());
+    if(!Number.isSafeInteger(n))throw Error('BAD_AUTHORED_HEIGHT');
+    end=Math.max(end,n+Number(c.sla.maxDuration));
+   }
+   if(!has(c.state,'closed')){
+    const pending=c.state?.pendingAck;
+    if(pending)end=Number(pending.ackDeadline);
+    out({ok:true,state:pending?'PENDING_ACK':has(c.state,'open')?'OPEN':'OTHER',height:s.height,deadline:end,
+      zero_output:c.transcriptRef===null&&raw(c.lockedComputeConsumed)===0n,voucher_raw:s.voucher});return;
+   }
+   let lo=Number(c.openedAt),hi=s.height;
+   while(lo<hi){
+    const mid=Math.floor((lo+hi)/2), a=await api.at(await api.rpc.chain.getBlockHash(mid)), v=await a.query.computeChannel.channels(j.channel);
+    if(v.isSome&&has(v.unwrap().toJSON().state,'closed'))hi=mid;else lo=mid+1;
+   }
+   const bh=await api.rpc.chain.getBlockHash(lo), a=await api.at(bh), b=await api.rpc.chain.getBlock(bh);
+   const events=await a.query.system.events();
+   const terminal=events.filter(x=>x.phase.isApplyExtrinsic&&norm(x.event.section)==='computechannel'&&['settled','timedoutrefunded','forceopenexpired'].includes(norm(x.event.method))&&String(x.event.data[0]).toLowerCase()===j.channel.toLowerCase());
+   if(terminal.length!==1){out({ok:true,state:'CLOSED_UNVERIFIED',voucher_raw:s.voucher});return}
+   const t=terminal[0], ix=t.phase.asApplyExtrinsic.toNumber(), ev=events.filter(x=>x.phase.isApplyExtrinsic&&x.phase.asApplyExtrinsic.toNumber()===ix);
+   if(!ev.some(x=>norm(x.event.section)==='system'&&norm(x.event.method)==='extrinsicsuccess'))throw Error('TERMINAL_NOT_SUCCESS');
+   const fields=x=>Object.fromEntries(x.meta.fields.map((f,i)=>[norm(f.name.isSome?f.name.unwrap().toString():''),x.data[i]]));
+   let issued=0n,paid=0n;
+   for(const x of ev){
+    if(norm(x.event.section)==='assets'&&norm(x.event.method)==='issued'){
+     const v=x.event.data;
+     if(String(v[0]).toLowerCase()===ASSET&&acct(v[1])===acct(id.address))issued+=raw(v[2].toString());
+    }
+   }
+   const tx=b.block.extrinsics[ix].hash.toHex(), type=norm(t.event.method);
+   if(type==='settled'){
+    const z=fields(t.event);
+    paid=raw(z.minerpaid.toString());
+    if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||raw(c.escrow)>raw(j.budget_raw)||issued!==raw(c.escrow))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
+   }else{
+    verifyRefund({type,terminal:t.event.data.toJSON(),events:ev.map(x=>({section:x.event.section,method:x.event.method,data:x.event.data.toJSON()})),channel:j.channel,wallet:id.address,miner:j.miner,escrow:c.escrow,budget:j.budget_raw,zeroOutput:c.transcriptRef===null&&raw(c.lockedComputeConsumed)===0n,issued,acct});
+   }
+   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free});return;
+  }
+  if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
+  const minimumRemaining=raw(j.minimum_remaining_raw);
+  if(minimumRemaining<750000000000000000n||raw(j.budget_raw)<=0n||raw(j.budget_raw)>5000000000000000000n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
+  if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
+  if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
+  if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+  for(const cid of j.previous_channels){
+   if(!HEX.test(cid))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+   const e=await s.at.query.computeChannel.channels(cid);
+   if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+  }
+  if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
+  await checkRoute(j,acct,id);
+  // SDK performs its own calibration, finalized channel and receipt verification.
+  await cryptoWaitReady();
+  for(const n of ['agent-key.json','agent-password'])if(fs.statSync(path.join(d,n)).mode&0o077)throw Error('KEY_PERMISSIONS');
+  const pair=new Keyring({type:'sr25519'}).addFromJson(JSON.parse(fs.readFileSync(path.join(d,'agent-key.json'),'utf8')));
+  pair.decodePkcs8(fs.readFileSync(path.join(d,'agent-password'),'utf8').trim());
+  if(acct(pair.address)!==acct(id.address))throw Error('SIGNER_MISMATCH');
+  // Official beforeOpen(method,args) hook is called before funding. Quote
+  // exact prospective open and both expiry recovery calls. Dummy channel IDs
+  // are used only for paymentInfo. These are estimates, not hard fee caps.
+  let feeApproved=liveSpec===1014042, feeReject=null;
+  async function beforeOpen(method,args){
+   if(liveSpec!==1014047)return;
+   try{
+    if(method!=='forceOpen'||!Array.isArray(args))throw Error('FEE_OPEN_METHOD_UNVERIFIED');
+    const dummy='0x'+'00'.repeat(32);
+    const [opening,expiry,timeout,best]=await Promise.all([
+     api.tx.computeChannel[method](...args).paymentInfo(id.address,{nonce:s.nonce}),
+     api.tx.computeChannel.expireForceOpen(dummy).paymentInfo(id.address),
+     api.tx.computeChannel.timeout(dummy).paymentInfo(id.address),
+     api.query.system.account(id.address)
+    ]);
+    const openFee=raw(opening.partialFee.toString()), expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
+    if(openFee<=0n||expireFee<=0n||timeoutFee<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
+    const recovery=expireFee>timeoutFee?expireFee:timeoutFee;
+    const baseFee=250000000000000000n;
+    const requiredFee=2n*(openFee+recovery)>baseFee?2n*(openFee+recovery):baseFee;
+    const floor=minimumRemaining-baseFee;
+    const bestFree=raw(best.data.free.toString()), free=bestFree<raw(s.free)?bestFree:raw(s.free);
+    j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
+    if(best.nonce.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');
+    if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
+    feeApproved=true;save(j);
+   }catch(e){
+    feeReject=/^FEE_[A-Z_]+$/.test(e.message)?e.message:'FEE_QUOTE_UNVERIFIED';
+    j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
+    throw Error(feeReject);
+   }
+  }
+  j.state='SDK_STARTED';j.before_nonce=s.nonce;j.before_voucher=s.voucher;save(j);
+  let result;
+  try{
+   result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
+   chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
+   maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
+   onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
+   onVerified:async receipt=>{j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}});
+  }catch(e){
+   // Only an explicit documented pre-broadcast hook rejection, with no
+   // prepared channel, can return to the unsigned precommit.
+   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel){
+    j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
+    throw Error(feeReject);
+   }
+   throw e;
+  }
+  j.state='SDK_RETURNED';j.reported_tx=hex(result.settleTx||result.settlement?.txHash);if(typeof result.reply==='string')j.reply=result.reply.slice(0,16000);save(j);
+  out({ok:true,state:j.state,channel:j.channel,reported_tx:j.reported_tx});
+ }finally{await api.disconnect()}
+}
+main().then(()=>process.exit(0)).catch(e=>{out({ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'SDK_OR_RPC_ERROR'});process.exit(1)});

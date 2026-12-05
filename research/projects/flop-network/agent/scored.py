@@ -1,0 +1,300 @@
+"""Bounded scored Testnet sessions in the existing tick, with durable intent.
+No new scheduler or identity. Failed/unknown channels never count as spend.
+"""
+import hashlib,json,os,signal,subprocess,shutil,time
+from decimal import Decimal
+from pathlib import Path
+from agent import DATA,utc
+import faucet
+import liquidity
+import miner_routes
+from cycle import get,put,emit,GENESIS,UNIT
+
+# Fixed reviewed endpoint/identity pairs; per-session proof still mandatory.
+# Operator reports #1884 comments 7283757475 and 7284141588. Prefer our verified route.
+ROUTES=(
+    dict(miner='5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4',endpoint='https://edge-16.f.tensormesh.app',model='qwen/qwen3-8b',minimum_raw=950000000000000000),
+    dict(miner='5FhWcieMmxQTPShrMwvirtjgDzYL8KSYg9bfimcgZG17RPkp',endpoint='https://m7.138-201-203-184.sslip.io',model='qwen/qwen3-8b',minimum_raw=3500000000000000000),
+    dict(miner='5FNcP6DJeVoxipbzDsv77sHPQQnB93JcRK4yWnA4857pnJhU',endpoint='https://miner08.95-216-35-23.sslip.io',model='qwen/qwen3-8b',minimum_raw=950000000000000000),
+    dict(miner='5CLZPDADxCbkvpVnYRb4yCQ5KX7VbzCeqnGZyHwruzB4YTjF',endpoint='https://miner02.95-216-35-23.sslip.io',model='qwen/qwen3-8b',minimum_raw=950000000000000000),
+)
+TASKS=(
+    'Review the current inference and refill reliability evidence. Identify the next three engineering checks and prioritize them.',
+    'Produce a concise incident triage checklist for the observed refund and unconfirmed claim states. Distinguish evidence from hypotheses.',
+    'Audit the current reserve and expenditure constraints. Explain which invariant should prevent an unsafe next payment.',
+    'Propose concrete verification cases for finalized settlement, duplicate claim handling and an interrupted client, based on the current measurements.',
+    'Summarize the agent operational state for the next handoff. List only the remaining actionable blockers.',
+    'Review the latest change in settled spending and recommend what chain evidence should be retained for audit.',
+    'Assess the observed miner failure frequency and recommend a conservative availability and latency check.',
+    'Explain which current observed values establish successful compute, and which still require independent confirmation.',
+    'Draft a compact end-of-cycle reliability report including known successes, failures and next verification.',
+    'Check the distinction between local ledger state and finalized chain data and identify a missing reconciliation test.',
+)
+def research_prompt(c,task,free,spent,grants,failures):
+    # Only bounded public testnet operational measurements; no credentials, address,
+    # local paths, email text, prior model output, or private user content.
+    claim=get(c,'faucet_claim_status','UNVERIFIED')
+    if claim not in ('CHAIN_FINALIZED','SAME_NONCE_RECONCILIATION_PENDING','REFUSED_NO_AUTO_RETRY','CLI_FINALIZED_REPORTED','OUTCOME_UNKNOWN_PRECOMMITTED','NOT_ATTEMPTED_OR_NOT_RECORDED'):claim='UNVERIFIED'
+    data=dict(finalized_free_raw=str(free),verified_scored_spent_raw=str(spent),verified_grants=grants,observed_failed_attempts=failures,claim_status=claim)
+    return TASKS[task]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note; do not invent missing evidence.'
+def child(script,args,timeout):
+    cli=shutil.which('flop');node=shutil.which('node')
+    if not cli or not node:raise ValueError('CLI_MISSING')
+    env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
+    p=subprocess.Popen([node,str(Path(__file__).with_name(script)),cli,*map(str,args)],env=env,
+      stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+    try:out,_=p.communicate(timeout=timeout)
+    except (subprocess.TimeoutExpired,KeyboardInterrupt):
+        os.killpg(p.pid,signal.SIGTERM)
+        try:p.wait(timeout=10)
+        except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+        return {'ok':False,'code':'PROCESS_TIMEOUT'}
+    for line in reversed(out.splitlines()):
+        try:
+            v=json.loads(line)
+            if isinstance(v,dict) and 'ok' in v:return v
+        except ValueError:pass
+    return {'ok':False,'code':'NO_STRUCTURED_RESULT'}
+def record_verified(c,j,ev):
+    """Preserve earlier unscored evidence, associate scored spend with its grant."""
+    if ev.get('state')!='VOUCHER_VERIFIED' or ev.get('channel')!=j.get('channel') or not isinstance(ev.get('tx'),str) or int(ev['issued_raw'])<=0 or int(ev['spent_raw'])<=0 or int(ev['spent_raw'])>int(j['budget_raw']):
+        raise ValueError('INVALID_SCORED_EVIDENCE')
+    g=json.loads(get(c,j['grant_key'],'null'))
+    if not g or g.get('status')!='CHAIN_FINALIZED' or g.get('address')!=j['wallet'] or g.get('genesis')!=GENESIS or int(ev['block'])<=int(g['block_number']):
+        raise ValueError('SCORED_GRANT_MISMATCH')
+    aid='cycle-'+hashlib.sha256(j['grant_key'].encode()).hexdigest()[:24]
+    old=c.execute('SELECT chain_tx FROM session_attempts WHERE attempt_id=?',(aid,)).fetchone()
+    if old and old[0]!=ev['tx']:aid='scored-'+j['channel'][2:]
+    rec={'grant_key':j['grant_key'],'channel':j['channel'],'tx_hash':ev['tx'],'route':{'endpoint':j['endpoint'],'model':j['model']},'chain_evidence':{**ev,'finalized':True,'genesis':GENESIS,'wallet':j['wallet'],'miner':j['miner'],'grant_key':j['grant_key'],'block_number':ev['block'],'tx_hash':ev['tx']}}
+    c.execute("""INSERT OR IGNORE INTO session_attempts
+       (attempt_id,phase,started_utc,ended_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified,final_spent_flop,chain_tx)
+       VALUES (?,?,?,?,?,?,?,?,?,1,?,?)""",(aid,'DIRECT_CHAIN_VERIFIED',utc(),utc(),j['wallet'],GENESIS,j['miner'],str(Decimal(j['budget_raw'])/UNIT),json.dumps(rec),str(Decimal(ev['spent_raw'])/UNIT),ev['tx']))
+    c.commit()
+    row=c.execute('SELECT chain_verified,chain_tx FROM session_attempts WHERE attempt_id=?',(aid,)).fetchone()
+    if not row or row[0]!=1 or row[1]!=ev['tx']:raise ValueError('SCORED_LEDGER_CONFLICT')
+    put(c,'last_verified_session_utc',utc())
+    emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
+
+def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
+    """Reconcile first, then bounded serial research while preserving refill runway."""
+    def state(s):
+        put(c,'scored_status',s)
+        return s
+    if get(c,'scored_enabled','false')!='true':
+        put(c,'scored_status','SCORED_PILOT_NOT_ENABLED');return None
+    cli=shutil.which('flop')
+    version=subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip() if cli else ''
+    put(c,'scored_cli_version',version or 'UNVERIFIED')
+    effective=get(c,'scored_runtime_effective_spec',get(c,'rpc_spec_version','1014042'))
+    if version not in (('0.11.0',) if effective=='1014047' else ('0.10.5','0.11.0')):
+        return state('SCORED_CLI_VERSION_REQUIRED')
+    if c.execute('SELECT 1 FROM session_attempts WHERE chain_verified=0 LIMIT 1').fetchone():
+        return state('SCORED_LEGACY_RECONCILIATION_REQUIRED')
+    key=faucet.active_claim_key(c,wallet)
+    # Resolve the newest independently finalized grant without moving the active nonce.
+    grants=[];grant_times=[]
+    for k,v in c.execute("SELECT key,value FROM kv WHERE key LIKE ?",(faucet.base_claim_key(wallet)+'%',)):
+        try:g=json.loads(v)
+        except ValueError:continue
+        if g.get('status')=='CHAIN_FINALIZED' and g.get('address')==wallet and g.get('genesis')==GENESIS:
+            grants.append((int(g['block_number']),k))
+            stamp=g.get('timestamp_ms')
+            grant_times.append(int(stamp) if str(stamp).isdigit() else None)
+    if not grants:
+        put(c,'scored_status','SCORED_NO_VERIFIED_GRANT')
+        return None
+    grant_key=max(grants)[1]
+    folder=DATA/'scored-sessions';folder.mkdir(mode=0o700,exist_ok=True)
+    paths=sorted(folder.glob('attempt-*.json'))
+    active=[];done=[];failed=[]
+    for p in paths:
+        j=json.loads(p.read_text())
+        if j.get('wallet')!=wallet or j.get('genesis')!=GENESIS:return state('SCORED_JOURNAL_IDENTITY_MISMATCH')
+        if j.get('state')=='VOUCHER_VERIFIED':done.append(j)
+        elif j.get('state') in ('REFUNDED','PRECHECK_FAILED'):failed.append(j)
+        else:active.append((p,j))
+    if len(active)>1:return state('SCORED_MULTIPLE_UNKNOWN')
+    if active:
+        p,j=active[0]
+        ev=call('scored_session.cjs',['inspect',p],90)
+        if not ev.get('ok'):return state('SCORED_CHAIN_RECONCILIATION_PENDING')
+        put(c,'scored_voucher_raw',ev.get('voucher_raw','UNVERIFIED'))
+        put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
+        st=ev.get('state')
+        if st in ('REFUNDED','VOUCHER_VERIFIED'):
+
+            if st=='VOUCHER_VERIFIED':record_verified(c,j,ev)
+            j.update(state=st,evidence=ev,phase_at_epoch=time.time())
+            tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
+            return state('SCORED_'+st)
+        if st in ('OPEN','PENDING_ACK') and ev.get('zero_output') is True and int(ev['height'])>int(ev['deadline'])+16:
+            # Existing single-channel refund tool uses the same wallet journal and
+            # bounded nonce recovery; the outer runtime already holds the lock.
+            journal=DATA/('recovery-'+j['channel'].lower()+'.json')
+            if Path(str(journal)+'.retry.json').exists():return state('SCORED_REFUND_RECONCILIATION_REQUIRED')
+            if journal.exists():
+                old=json.loads(journal.read_text())
+                if int(ev['height'])-int(old['height'])<256:return state('SCORED_REFUND_BACKOFF')
+            flag='--retry-expired-same-nonce' if journal.exists() else '--refund-expired'
+            call('recover_channel.cjs',[j['channel'],flag],190)
+            return state('SCORED_REFUND_RECHECK_NEXT_TICK')
+        return state('SCORED_'+str(st))
+    # Existing active/unknown sessions always took the reconciliation path above.
+    # The caller may give a due claim or receipt priority over starting a session.
+    if not allow_new:
+        put(c,'scored_status','SCORED_CLAIM_PRIORITY')
+        return None
+    successes=[x for x in done if x.get('grant_key')==grant_key]
+    spent=0
+    for x in successes:
+        ev=x.get('evidence',{})
+        if ev.get('state')!='VOUCHER_VERIFIED' or ev.get('channel')!=x.get('channel') or int(ev.get('spent_raw','0'))<=0 or int(ev.get('spent_raw','0'))>int(x['budget_raw']):
+            return state('SCORED_JOURNAL_EVIDENCE_INVALID')
+        spent+=int(ev['spent_raw'])
+    put(c,'scored_grant_spent_raw',spent)
+    risk=key!=grant_key or not faucet_ready
+    cadence=liquidity.consecutive_grants(grant_times)
+    put(c,'scored_grant_cadence',cadence)
+    floor=liquidity.reserve(cadence,risk)
+    put(c,'scored_reserve_raw',floor)
+    put(c,'scored_refill_at_risk',str(risk).lower())
+    if spent>=liquidity.GRANT_CAP or len(successes)>=len(TASKS):
+        put(c,'scored_status','SCORED_GRANT_SPEND_LIMIT');return None
+    # Unsigned prechecks do not consume the chain-exposed 24-hour budget.
+    # Preserve the four paid failures and two total per 30-minute ceilings.
+    policy=liquidity.failure_policy(failed,time.time())
+    put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
+    if policy['blocked']:
+        return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else 'SCORED_FAILURE_COOLDOWN')
+    balance=call('scored_session.cjs',['balance','unused'],60)
+    if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
+    put(c,'scored_voucher_raw',balance['voucher_raw'])
+    put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
+    free=int(balance['free_raw'])
+    if not liquidity.plan(free,spent,cadence,risk,950000000000000000):
+        put(c,'scored_status','SCORED_RESERVE_HOLD');return None
+    # The production transport discovers from the reviewed public sources.
+    # Offline injected SDK calls remain network-free unless explicitly supplied
+    # a fixture route loader.
+    loader=route_loader or (miner_routes.discover if call is child else None)
+    if loader:
+        try:
+            live,report=loader(wallet=wallet)
+        except (OSError,ValueError,TypeError,KeyError):
+            put(c,'miner_discovery_status','DISCOVERY_FAILED')
+            return state('SCORED_NO_LIVE_ROUTE')
+        put(c,'miner_discovery_status',report['gateway'])
+        put(c,'miner_discovery_report',json.dumps(report,sort_keys=True))
+        put(c,'miner_discovery_at',utc())
+        if not live:
+            put(c,'miner_discovery_status','NO_ELIGIBLE_LIVE_ROUTE')
+            return state('SCORED_NO_LIVE_ROUTE')
+    else:live=ROUTES
+    policy=liquidity.failure_policy(failed,time.time())
+    put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
+    candidates=liquidity.choose(live,done+failed,time.time())
+    if not candidates:
+        return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else
+                     'SCORED_FAILURE_COOLDOWN' if policy['blocked'] else 'SCORED_ROUTE_QUARANTINE')
+    # Known busy routes should not outrank a free alternative merely because
+    # one prior session settled. Keep history as the tie-breaker.
+    if loader:
+        # Fresh proof/settlements remain primary; among comparably healthy
+        # candidates prefer a miner with our own verified prior settlement.
+        verified_miners={x.get('miner') for x in done}
+        def rank(x):
+            q=miner_routes.quality_key(x)
+            return (*q[:3],x.get('miner') not in verified_miners,*q[3:])
+        candidates.sort(key=rank)
+    affordable=[]
+    for candidate in candidates:
+        limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP
+        budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'],limit=limit)
+        if budget:
+            affordable.append({**candidate,'minimum_raw':str(candidate['minimum_raw']),'budget_raw':str(budget)})
+    if not affordable:
+        put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
+        return None
+    route=affordable[0]
+    if call is child:
+        # Probe at most six reviewed miners on the existing tick before creating
+        # any payment intent. Unavailable endpoints do not consume the on-chain
+        # failure budget; each failed probe gets a 15-minute cooldown.
+        now=time.time()
+        try:cool=json.loads(get(c,'miner_probe_cooldown','{}'))
+        except (ValueError,TypeError):cool={}
+        if not isinstance(cool,dict):cool={}
+        cool={k:v for k,v in cool.items() if type(v) in (int,float) and now<v<=now+900}
+        batch=[x for x in affordable if x['endpoint'] not in cool][:6]
+        if not batch:
+            put(c,'miner_probe_status','ALL_IN_COOLDOWN')
+            return state('SCORED_NO_LIVE_ROUTE')
+        req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms')} for x in batch]
+        probed=call('scored_session.cjs',['probe',json.dumps(req,separators=(',',':'))],60)
+        if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
+            put(c,'miner_probe_status','PROBE_UNAVAILABLE')
+            return state('SCORED_NO_LIVE_ROUTE')
+        result_map={(x.get('miner'),x.get('endpoint'),x.get('model')):x for x in probed['results'] if isinstance(x,dict)}
+        passed=[]
+        report=[]
+        for x in batch:
+            r=result_map.get((x['miner'],x['endpoint'],x['model']),{})
+            ok=r.get('ok') is True
+            report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
+            if ok:passed.append({**x,'live_probe_verified':True})
+            else:cool[x['endpoint']]=now+900
+        put(c,'miner_probe_cooldown',json.dumps(cool))
+        put(c,'miner_probe_report',json.dumps(report))
+        put(c,'miner_probe_status','READY' if passed else 'NO_READY_PROOF')
+        if not passed:return state('SCORED_NO_LIVE_ROUTE')
+        route=passed[0]
+    put(c,'scored_selected_miner',route['miner'])
+    put(c,'scored_selected_endpoint',route['endpoint'])
+    put(c,'scored_selected_minimum_raw',route['minimum_raw'])
+    # Do not launch unless every prior manual channel is independently closed.
+    # A finalized paginated read replaces the CLI's unbounded whole-map query.
+    scan_nonce=None
+    if call is child:
+        put(c,'scored_status','SCORED_CHANNEL_SCAN_RUNNING')
+        put(c,'execution_mode','SCORED_CHANNEL_SCAN_RUNNING')
+        put(c,'scored_scan_started_epoch',str(time.time()))
+        put(c,'channel_scan_report',json.dumps({'code':'RUNNING'}))
+        channels=call('scored_session.cjs',['channels',wallet],660)
+        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot')}))
+        if channels.get('ok') is not True:
+            return state('SCORED_CHANNEL_SCAN_CHECKPOINTED' if channels.get('code')=='CHANNEL_SCAN_CHECKPOINTED' else 'SCORED_CHANNEL_LIST_UNVERIFIED')
+        if channels.get('open_found') is True:return state('SCORED_EXTERNAL_CHANNEL_OPEN')
+        if channels.get('complete') is not True or not isinstance(channels.get('nonce'),str) or not channels['nonce'].isdigit():return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        scan_nonce=channels['nonce']
+    else:
+        # Preserve the offline injected transport contract.
+        try:
+            p=subprocess.run([cli,'--network','testnet','channel','list','--agent',wallet,'--include-closed','--json'],capture_output=True,text=True,timeout=60,check=True)
+            channels=json.loads(p.stdout)
+        except (OSError,ValueError,KeyError,subprocess.SubprocessError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+    try:
+        if channels['count']!=len(channels['channels']):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        if any('closed' not in x['state'] for x in channels['channels']):return state('SCORED_EXTERNAL_CHANNEL_OPEN')
+    except (TypeError,KeyError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+liquidity.FEE),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
+    if scan_nonce is not None:j['channel_scan_nonce']=scan_nonce
+    p=folder/('attempt-'+str(time.time_ns())+'.json')
+    with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:json.dump(j,out)
+
+    put(c,'scored_status','SCORED_SESSION_SUBMITTING')
+    put(c,'execution_mode','SCORED_SESSION_SUBMITTING')
+    put(c,'scored_submit_started_epoch',str(time.time()))
+    result=call('scored_session.cjs',['run',p],2100)
+    current=json.loads(p.read_text())
+    put(c,'scored_last_sdk_result',str(result.get('code') or result.get('state') or 'UNVERIFIED')[:100])
+    # Before SDK_STARTED the script cannot sign or open. The child has exited (or its process group was killed). An unchanged
+    # precommit means SDK was never called. Later stages stay unknown.
+    if current['state']=='PRECOMMITTED' and result.get('ok') is not True:
+        current.update(state='PRECHECK_FAILED',phase_at_epoch=time.time(),reason=result.get('code','PRECHECK_UNAVAILABLE'))
+        tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
+        if str(current.get('reason','')).startswith('FEE_'):
+            put(c,'scored_fee_report',json.dumps(current.get('fee_check',{'code':current['reason']}),sort_keys=True))
+            return state('SCORED_FEE_PREFLIGHT_BLOCKED')
+        return state('SCORED_PRECHECK_FAILED')
+    if current.get('fee_check'):put(c,'scored_fee_report',json.dumps(current['fee_check'],sort_keys=True))
+    return state('SCORED_RECONCILIATION_PENDING')
