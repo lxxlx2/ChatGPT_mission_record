@@ -1,5 +1,9 @@
 # Crypto Daily Automatic Runtime
 
+## 2026-12-05 publisher empty-execution regression
+The Dec5 08:20 prebuild and 09:20 publisher ended with no Dec5 research or run final and no Sent. At ordinary/prebuild entry, immediately fetch actual first required market/source evidence and persist it; do not stop after discovering tools. At publisher/recovery entry, query exact Bangkok date Sent subject and canonical path; if both missing, read current/previous research or build from actual primary sources, then complete all existing content gates and send/readback/archive. A missing research directory or pending draft is a recovery input gap, never an instruction to return. Preserve existing source breadth, monthly report branch, dedupe, all acceptance gates and original schedule. Read long Git rules in bounded parts and retain all applicable clauses; do not allow combined output truncation to silently end the run. Save honest terminal evidence even when blocked; never claim scheduler completed as business success. Empty ChatGPT output for all outcomes. No new task. This is a targeted workflow repair, not proof of autonomous recovery.
+
+
 > ACTIVE EXECUTION TIME (2026-10-10 user authorization): HH:20 at 00,03,06,08,09,10,11,12,16,20 Asia/Bangkok. Ordinary collector hours=00,03,06,12,16,20; 08 prebuild, 09 primary, 10/11 recovery. This directive overrides earlier :10/:00/every-hour material below, without changing scope, tasks or content/delivery gates.
 
 
