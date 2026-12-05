@@ -188,7 +188,8 @@ def main():
             cycles = list(wallet_cycles.values())
             health['wallet_scan_failures'] = len(wallet_failures)
             health['new_signatures'] = sum(c['new_signatures'] for c in cycles)
-            if categories and cycles:
+            # Keyless classification resumes from committed trades, including during a wallet RPC outage.
+            if categories and (cycles or a.keyless_buy_categories):
                 try:
                     health['buy_category_capture'] = categories.refresh()
                 except (OSError, ValueError, sqlite3.Error) as exc:

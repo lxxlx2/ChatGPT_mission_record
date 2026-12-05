@@ -181,7 +181,7 @@ class Engine:
                 blocked = "BUY_NOTIFICATION_EXPIRED"
             elif status == "WAITING":
                 continue
-            elif status == "VERIFIED_MEME":
+            elif status in ("VERIFIED_MEME", "ALREADY_CLASSIFIED"):
                 state = self._state(body["person_id"], body["mint"])
                 if (not state or state["episode_id"] != body["episode_id"] or state["state"] != "OPEN"
                         or state["events"][-1]["signature"] != body["triggering_signature"]):

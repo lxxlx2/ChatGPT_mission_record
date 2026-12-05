@@ -3,6 +3,8 @@ from functools import partial
 import hashlib
 import io
 import json
+import sqlite3
+import sys
 from urllib.error import HTTPError
 
 import pytest
@@ -258,33 +260,160 @@ def test_keyless_restart_resumes_unattempted_buy_then_rechecks_unknown_only_on_n
     assert calls == [MINT, UNKNOWN, MINT]
 
 
-def test_keyless_restart_does_not_repeat_a_reserved_request_with_unknown_result(tmp_path):
-    db = tmp_path / "ledger"
-    ledger = Ledger(db)
+@pytest.mark.parametrize("interruption", ["during_get", "while_saving_receipt"])
+def test_keyless_resumes_uncommitted_result_after_cooldown_without_new_buy(tmp_path, interruption):
+    path = tmp_path / "ledger"
+    ledger = Ledger(path)
+    mint = _b58(hashlib.sha256(b"interrupted keyless receipt").digest())
     clock = [AS_OF]
     calls = []
 
     def wire(request, timeout):
         calls.append(request.full_url)
-        if len(calls) == 1:
+        if len(calls) == 1 and interruption == "during_get":
             raise SystemExit("fixture interruption")
-        return Reply(request.full_url, MINT, ["Meme"])
+        return Reply(request.full_url, mint, ["Meme"])
 
     def runner():
         return KeylessBuyCategory(ledger.db, collect=partial(capture, open_url=wire), clock=lambda: clock[0])
 
     collector = runner()
-    put(ledger, 1)
-    with pytest.raises(SystemExit, match="fixture interruption"):
+    put(ledger, 9900, mint=mint)
+    if interruption == "while_saving_receipt":
+        ledger.db.execute("""CREATE TEMP TRIGGER stop_receipt BEFORE INSERT ON buy_category_auto
+                             BEGIN SELECT raise(ABORT,'fixture interruption'); END""")
+    with pytest.raises((SystemExit, sqlite3.IntegrityError), match="fixture interruption"):
+        collector.refresh()
+    row = ledger.db.execute("SELECT trade_rowid,outcome FROM buy_category_keyless_pending").fetchone()
+    assert row["outcome"] == "REQUEST_RESERVED"
+    assert read_scanner_category_evidence(ledger.db, AS_OF) == {}
+    ledger.db.close()
+
+    ledger = Ledger(path)
+    clock[0] += 14
+    assert runner().refresh() == {"status": "SOURCE_BACKOFF", "requests": 0}
+    clock[0] += 1
+    assert runner().refresh() == {"status": "CURRENT", "requests": 1, "receipts": 1}
+    assert read_scanner_category_evidence(ledger.db, clock[0])[mint].status == "VERIFIED_MEME"
+    assert tuple(ledger.db.execute("SELECT trade_rowid,outcome FROM buy_category_keyless_pending").fetchone()) == (
+        row["trade_rowid"], "VERIFIED_MEME")
+    ledger.db.close()
+    ledger = Ledger(path)
+    clock[0] += 3600
+    assert runner().refresh() == {"status": "CURRENT", "requests": 0}
+    assert calls == [COINGECKO_SOLANA + mint] * 2
+
+
+def test_keyless_service_resumes_previous_process_reservation_during_chain_outage(monkeypatch, tmp_path):
+    from scripts import frank_local_signal_service as service
+    from test_frank_configured_rpc import _private_config, _scanner_args, _scanner_state
+
+    wallets = _scanner_state(tmp_path)
+    ledger_path = tmp_path / "forward.sqlite"
+    ledger = Ledger(ledger_path)
+    mint = _b58(hashlib.sha256(b"first interrupted scanner lookup").digest())
+    manual = tmp_path / "manual.json"
+    config(manual)
+
+    def stop_before_get(request, timeout):
+        raise SystemExit("interrupted")
+
+    collector = KeylessBuyCategory(ledger.db, manual_path=manual, collect=partial(capture, open_url=stop_before_get),
+                                   clock=lambda: AS_OF)
+    put(ledger, 9910, mint=mint)
+    with pytest.raises(SystemExit, match="interrupted"):
         collector.refresh()
     ledger.db.close()
-    ledger = Ledger(db)
-    clock[0] += 60
-    assert runner().refresh()["requests"] == 0
-    assert read_scanner_category_evidence(ledger.db, clock[0]) == {}
-    put(ledger, 2, at=clock[0])
-    assert runner().refresh()["receipts"] == 1
-    assert calls == [COINGECKO_SOLANA+MINT]*2
+
+    calls = []
+
+    def answer(request, timeout):
+        calls.append(request.full_url)
+        return Reply(request.full_url, mint, ["Meme"])
+
+    monkeypatch.setattr(service, "KeylessBuyCategory", partial(KeylessBuyCategory,
+                        collect=partial(capture, open_url=answer), clock=lambda: AS_OF + 30))
+    monkeypatch.setattr(service, "scan_wallet_batch", lambda *_: ({}, {}, {w: "FAILURE" for w in wallets}))
+    monkeypatch.setattr(service, "drain", lambda *_a, **_k: pytest.fail("delivery during outage"))
+    handlers = {}
+    monkeypatch.setattr(service.signal, "signal", lambda number, handler: handlers.update({number: handler}))
+    monkeypatch.setattr(service.time, "sleep", lambda _: handlers[service.signal.SIGTERM]())
+    rpc_config = _private_config(tmp_path, "https://example.invalid/fixture")
+    args = _scanner_args(tmp_path, rpc_config) + ["--buy-qualifications", str(manual), "--keyless-buy-categories"]
+    monkeypatch.setattr(sys, "argv", args)
+    service.main()
+
+    assert calls == [COINGECKO_SOLANA + mint]
+    ledger = Ledger(ledger_path)
+    assert read_scanner_category_evidence(ledger.db, AS_OF + 30)[mint].status == "VERIFIED_MEME"
+    assert ledger.db.execute("SELECT count(*) FROM outbox").fetchone()[0] == 0
+    assert read_buys(ledger_path, manual, as_of=AS_OF + 30)["rows"][0]["mint"] == mint
+    ledger.db.close()
+
+
+@pytest.mark.parametrize("resolution", ["fresh", "expired", "manual_meme", "manual_excluded", "unlisted"])
+def test_interrupted_classification_preserves_original_signal_freshness_and_dedup(tmp_path, resolution):
+    path, manual = tmp_path / "ledger", tmp_path / "manual.json"
+    mint = _b58(hashlib.sha256(b"new classification recovery scenario").digest())
+    config(manual)
+    calls, clock = [], [AS_OF]
+
+    def wire(request, timeout):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise SystemExit("interrupted")
+        if resolution == "unlisted":
+            raise HTTPError(request.full_url, 404, "fixture", {}, None)
+        return Reply(request.full_url, mint, ["Meme"])
+
+    def start():
+        ledger = Ledger(path)
+        gate = BuyDeliveryGate(manual, clock=lambda: clock[0])
+        collector = KeylessBuyCategory(ledger.db, manual_path=manual,
+                                       collect=partial(capture, open_url=wire), clock=gate.clock)
+        engine = Engine(ledger, load_policy(POLICY), dry_run=False, delivery_gate=gate,
+                        keyless_categories=collector)
+        return ledger, collector, engine
+
+    ledger, collector, _ = start()
+    indexed_buys(ledger, tmp_path / "raw", [mint])
+    with pytest.raises(SystemExit):
+        collector.refresh()
+    ledger.db.close()
+
+    ledger, collector, engine = start()
+    clock[0] += 1
+    assert collector.refresh()["status"] == "SOURCE_BACKOFF"
+    assert engine.drain() == 3
+    sql = "SELECT body FROM signals WHERE signal_type='FRANK_MULTIPLE_SIGNAL'"
+    old = json.loads(ledger.db.execute(sql).fetchone()[0])
+    assert old["delivery_scope_reason"] == "MEME_QUALIFICATION_PENDING"
+    assert ledger.db.execute("SELECT count(*) FROM outbox").fetchone()[0] == 0
+    ledger.db.close()
+
+    ledger, collector, engine = start()
+    clock[0] += BUY_DELIVERY_MAX_AGE_SECONDS["FRANK_MULTIPLE_SIGNAL"] if resolution == "expired" else 30
+    if resolution.startswith("manual_"):
+        observed = json.loads(manual.read_text())
+        tag = "EXCLUDED" if resolution == "manual_excluded" else "VERIFIED_MEME"
+        observed["records"].append({**observed["records"][0], "mint": mint, "status": tag})
+        manual.write_text(json.dumps(observed))
+    assert collector.refresh()["requests"] == (0 if resolution.startswith("manual_") else 1)
+    assert engine.drain() == engine.drain() == 0
+    result = json.loads(ledger.db.execute(sql).fetchone()[0])
+    assert (result["triggering_signature"], result["triggered_at"]) == (old["triggering_signature"], old["triggered_at"])
+    admitted = resolution in ("fresh", "manual_meme")
+    assert ledger.db.execute("SELECT count(*) FROM outbox WHERE channel='gmail'").fetchone()[0] == int(admitted)
+    assert ledger.db.execute("SELECT count(*) FROM email_content").fetchone()[0] == int(admitted)
+    if admitted:
+        assert result["verified_buy"]["mint"] == mint
+    else:
+        assert result["delivery_scope_reason"] == {"expired": "BUY_NOTIFICATION_EXPIRED",
+                                                   "manual_excluded": "MEME_QUALIFICATION_EXCLUDED",
+                                                   "unlisted": "MEME_QUALIFICATION_UNPROVEN"}[resolution]
+    clock[0] += 3600
+    assert collector.refresh()["requests"] == 0
+    assert len(calls) == (1 if resolution.startswith("manual_") else 2)
 
 
 @pytest.mark.parametrize("result", ["positive", "expired", "unlisted", "rate_limited", "non_meme"])
