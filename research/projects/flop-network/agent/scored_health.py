@@ -29,6 +29,38 @@ def alert(c,incident,code,detail):
     enqueue(c,key,'[FLOP] 业务异常｜'+code,
             '异常：'+code+'\n'+detail+'\n仅为已观察到的测试网业务异常；未知结算不计分，不发起重复付款。\n请以最终链上事件为准。')
 
+def retry_alert(c,terminal,claim_identity,code,detail,*,reason=None):
+    """One persistent retry incident per grant and last verified settlement.
+    Transient attempts, cooldowns, scans and restarts do not rearm it.
+    Existing per-attempt alerts are honored on upgrade; never delete outbox
+    records or resend an ambiguous delivery. Paid-session alerts stay distinct.
+    """
+    init(c)
+    success=max((t for t in terminal if t[2]['state']=='VOUCHER_VERIFIED'),
+                key=lambda t:t[0],default=None)
+    since=success[0] if success else -1
+    identity='retry:'+claim_identity+':'+(success[1].name if success else 'none')
+    # The old producer used the latest terminal journal filename as its key.
+    # Recognize already notified fee incidents even when the state oscillates
+    # between precheck failure, scan, and cooldown.
+    for created,f,x in terminal:
+        if created<=since:continue
+        if x.get('grant_key') and x['grant_key']!=claim_identity:continue
+        old_id=hashlib.sha256(f.name.encode()).hexdigest()[:24]
+        if reason=='FEE_RESERVE_INSUFFICIENT':
+            if x.get('state')!='PRECHECK_FAILED' or x.get('reason')!=reason:continue
+            codes=('MINER_PREFLIGHT_FAILED','SCORED_FEE_PREFLIGHT_BLOCKED')
+        elif reason is not None:
+            if x.get('state')!='PRECHECK_FAILED' or x.get('reason')!=reason:continue
+            codes=('MINER_PREFLIGHT_FAILED',)
+        else:codes=(code,)
+        for old_code in codes:
+            row=c.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',
+                          ('business-'+old_code+'-'+old_id,)).fetchone()
+            if row:return
+    if reason is not None:identity+=':'+reason
+    alert(c,identity,code,detail)
+
 def observe(c,*,folder=None,clock=time.time,call=None):
     if get(c,'scored_enabled')!='true':return 'DISABLED'
     if call is None:
@@ -110,16 +142,33 @@ def observe(c,*,folder=None,clock=time.time,call=None):
             return status(state,'全量扫描未结束，已保留最终快照断点；禁止付款。')
         if state in ('SCORED_FAILURE_COOLDOWN','SCORED_ROUTE_QUARANTINE'):
             return status(state,'有限退避或矿工隔离；每个原有 tick 重新评估，不消耗新付款预算。')
+        if state=='SCORED_CHANNEL_SCAN_RUNNING':
+            from runtime import live_session_in_progress
+            if live_session_in_progress(c,at=datetime.fromtimestamp(stamp,timezone.utc)):
+                return status(state,'原调度器正在进行有运行锁保护的通道核验。')
         if state in BLOCKERS:
             # Budget exhaustion is intentionally persistent and must not silently roll.
             detail=('；CLI Runtime：'+get(c,'scored_runtime_cli_spec','UNVERIFIED')+'；独立最终/实时版本：'+get(c,'scored_runtime_finalized_spec','UNVERIFIED')+'/'+get(c,'scored_runtime_live_spec','UNVERIFIED')) if state=='SCORED_RUNTIME_REVIEW_REQUIRED' else '；失败预算与恢复时间：'+get(c,'scored_failure_report','UNVERIFIED')
             if state=='SCORED_FEE_PREFLIGHT_BLOCKED':detail='；手续费预检：'+get(c,'scored_fee_report','UNVERIFIED')
             if state=='SCORED_CHANNEL_LIST_UNVERIFIED':detail='；通道扫描：'+get(c,'channel_scan_report','UNVERIFIED')
-            alert(c,identity,state,'执行器报告阻塞：'+state+detail)
+            if state=='SCORED_FEE_PREFLIGHT_BLOCKED':
+                # Collapse the two old notification names for the same fee
+                # reserve failure. Other fee error codes remain distinguishable.
+                try:reason=json.loads(get(c,'scored_fee_report','{}')).get('code')
+                except (ValueError,TypeError,AttributeError):reason=None
+                reason=str(reason or 'FEE_UNVERIFIED')[:100]
+                retry_alert(c,terminal,claim_identity,'MINER_PREFLIGHT_FAILED',
+                            '手续费预检阻塞，未提交付款。原因：'+reason+detail,reason=reason)
+            elif state in ('SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE','SCORED_CHANNEL_LIST_UNVERIFIED','SCORED_RUNTIME_REVIEW_REQUIRED','SCORED_CLI_VERSION_REQUIRED','SCORED_FAILURE_BUDGET_REACHED'):
+                retry_alert(c,terminal,claim_identity,state,'执行器报告阻塞：'+state+detail)
+            else:
+                alert(c,identity,state,'执行器报告阻塞：'+state+detail)
             return status(state)
         if latest and latest[2]['state']=='PRECHECK_FAILED':
             x=latest[2]
-            alert(c,identity,'MINER_PREFLIGHT_FAILED','矿工预检失败；未提交本次付款。原因：'+str(x.get('reason','UNVERIFIED'))[:100])
+            reason=str(x.get('reason','UNVERIFIED'))[:100]
+            retry_alert(c,terminal,claim_identity,'MINER_PREFLIGHT_FAILED',
+                        '预检失败；未提交本次付款。原因：'+reason,reason=reason)
             if stamp-latest[0]<2400:return status('PRECHECK_FAILED')
         if latest and latest[2]['state']=='REFUNDED':
             if stamp-latest[0]<2400:return status('REFUNDED','退款已由执行器核验；等待后续流程。')

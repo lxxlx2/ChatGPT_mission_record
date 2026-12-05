@@ -50,6 +50,30 @@ class BusinessHealth(unittest.TestCase):
         cycle.put(self.c,'scored_status','SCORED_GRANT_COMPLETED')
         self.assertEqual(self.observe(100000,None),'VOUCHER_VERIFIED')
         self.assertEqual(self.count(),1)
+    def test_fee_retry_incident_survives_new_attempts_and_state_changes(self):
+        self.j.update(state='PRECHECK_FAILED',reason='FEE_RESERVE_INSUFFICIENT',grant_key='cycle-1')
+        self.j.pop('channel');self.save()
+        cycle.put(self.c,'cycle_active_claim_key','cycle-1')
+        cycle.put(self.c,'scored_status','SCORED_FEE_PREFLIGHT_BLOCKED')
+        cycle.put(self.c,'scored_fee_report',json.dumps({'code':'FEE_RESERVE_INSUFFICIENT'}))
+        self.observe(2000,None);self.assertEqual(self.count(),1)
+        for i in range(2,8):
+            (self.folder/f'attempt-{i}.json').write_text(json.dumps({**self.j,'created':1000+i*100}))
+            cycle.put(self.c,'scored_status','SCORED_PRECHECK_FAILED' if i%2 else 'SCORED_FEE_PREFLIGHT_BLOCKED')
+            self.observe(2000+i*100,None)
+        self.assertEqual(self.count(),1)
+        (self.folder/'attempt-success.json').write_text(json.dumps({**self.j,'created':4000,'state':'VOUCHER_VERIFIED'}))
+        (self.folder/'attempt-after.json').write_text(json.dumps({**self.j,'created':4100}))
+        self.observe(4200,None);self.assertEqual(self.count(),2)
+    def test_existing_legacy_fee_notice_prevents_upgrade_duplicate(self):
+        self.j.update(state='PRECHECK_FAILED',reason='FEE_RESERVE_INSUFFICIENT',grant_key='cycle-1')
+        self.j.pop('channel');self.save()
+        cycle.put(self.c,'cycle_active_claim_key','cycle-1')
+        health.alert(self.c,self.f.name,'MINER_PREFLIGHT_FAILED','old fee notice')
+        (self.folder/'attempt-2.json').write_text(json.dumps({**self.j,'created':1500}))
+        cycle.put(self.c,'scored_status','SCORED_FEE_PREFLIGHT_BLOCKED')
+        cycle.put(self.c,'scored_fee_report',json.dumps({'code':'FEE_RESERVE_INSUFFICIENT'}))
+        self.observe(2000,None);self.assertEqual(self.count(),1)
     def test_no_signing_or_recovery_from_watchdog(self):
         def call(script,args,timeout):
             self.assertEqual(script,'scored_session.cjs');self.assertEqual(args[0],'inspect')
