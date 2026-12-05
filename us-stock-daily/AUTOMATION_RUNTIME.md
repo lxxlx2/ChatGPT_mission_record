@@ -1,5 +1,9 @@
 # US Stock Daily Automatic Runtime
 
+## 2026-12-05 recovery wrong-date and incomplete-draft regression
+Dec5 06:40 draft remained DRAFT_UNVERIFIED and the 08:40 attempt recorded a Dec4 Sent message only, then ended without today's Sent or final. A result for any earlier report date is not delivery proof. Query the exact current Bangkok report date and verify subject, Sent label and body; if today's report absent, read the existing draft and actual missing source/QA fields, repair them, then finish the exact full 12-chapter body, apply every original STK gate and deliver/readback/archive if passed. Process long rules and seven full prior authoritative bodies in bounded batches, emit compact receipts rather than truncating the combined output, preserve source evidence and semantic novelty. Never mark a draft approved merely because it exists, or stop at a prior-day mail. Persist honest final on actual blocker. Preserve original 05:40/06:40/07:40/08:40 schedule, monthly branch and empty ChatGPT output. No new task; autonomous recovery not proven.
+
+
 Updated: 2026-09-28 19:34 Asia/Bangkok
 Timezone: Asia/Bangkok
 
