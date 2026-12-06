@@ -211,7 +211,34 @@ async function main(){
    }
    return;
   }
-  if(mode==='balance'){out({ok:true,height:s.height,voucher_raw:s.voucher,free_raw:s.free,nonce:s.nonce});return}
+  if(mode==='balance'||mode==='balance-window'){
+   const b={ok:true,height:s.height,voucher_raw:s.voucher,free_raw:s.free,nonce:s.nonce};
+   if(mode==='balance-window'){
+    // No key loading or signing. The recovery calls are the same read-only
+    // paymentInfo estimates used by the exact pre-funding hook below.
+    // Opening fee is still unknown: this is a necessary lower bound only.
+    try{
+     if(filename!==id.address||liveSpec!==1014047||s.spec!==liveSpec||sdkVersion()!=='0.15.0')throw Error('FEE_WINDOW_IDENTITY_OR_VERSION');
+     const dummy='0x'+'00'.repeat(32);
+     const [expiry,timeout,best,pool]=await Promise.all([
+      api.tx.computeChannel.expireForceOpen(dummy).paymentInfo(id.address),
+      api.tx.computeChannel.timeout(dummy).paymentInfo(id.address),
+      api.query.system.account(id.address),
+      api.rpc.system.accountNextIndex(id.address)
+     ]);
+     const e=raw(expiry.partialFee.toString()), t=raw(timeout.partialFee.toString());
+     const bestFree=raw(best.data.free.toString());
+     if(e<=0n||t<=0n||s.reserved!=='0'||best.data.reserved.toString()!=='0'||
+        best.nonce.toString()!==s.nonce||pool.toString()!==s.nonce||
+        api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_WINDOW_STATE_UNVERIFIED');
+     b.free_raw=(bestFree<raw(s.free)?bestFree:raw(s.free)).toString();
+     b.fee_window={ok:true,code:'RECOVERY_FEE_LOWER_BOUND_ONLY',runtime:liveSpec,
+        observed_at:new Date().toISOString(),height:s.height,nonce:s.nonce,
+        expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString()};
+    }catch(e){b.fee_window={ok:false,code:/^FEE_WINDOW_[A-Z_]+$/.test(e.message)?e.message:'FEE_WINDOW_QUOTE_UNVERIFIED',observed_at:new Date().toISOString()}}
+   }
+   out(b);return;
+  }
   const j=JSON.parse(fs.readFileSync(filename,'utf8'));
   if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
   if(mode==='reconcile-unfunded'){

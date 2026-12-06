@@ -4,6 +4,10 @@ FEE=UNIT//4
 CAP=35*UNIT//10
 LIVE_CAP=5*UNIT
 GRANT_CAP=95*UNIT//10
+# Preserve the already-reviewed 0.95 FLOP minimum: do not assume that a
+# 0.5 escrow is sufficient net of all settlement semantics or miner tariffs.
+RECOVERY_MIN=95*UNIT//100
+REFILL_TARGET=UNIT//2
 
 
 def consecutive_grants(timestamps_ms):
@@ -34,6 +38,20 @@ def plan(free_raw, spent_raw, verified_grants, refill_at_risk, minimum, *, limit
     # Bound each independent research session; never spend the reserve.
     return min(available,limit)
 
+
+def recovery_budget(free_raw,spent_raw,verified_grants,refill_at_risk,minimum,recovery_fee,*,limit=CAP):
+    """Smallest reviewed escrow, screened by a necessary fee lower bound.
+
+    Opening fee is not known until the exact SDK beforeOpen hook. Passing
+    this read-only screen never authorizes signing or predicts a settlement.
+    Preserve the same reserve, grant cap, route limits and 2x safety margin.
+    """
+    if type(recovery_fee) is not int or recovery_fee<=0 or type(minimum) is not int or minimum<=0:
+        raise ValueError('INVALID_RECOVERY_FEE_OR_MINIMUM')
+    target=max(RECOVERY_MIN,minimum)
+    if not plan(free_raw,spent_raw,verified_grants,refill_at_risk,target,limit=limit):return 0
+    if free_raw<reserve(verified_grants,refill_at_risk)+target+max(FEE,2*recovery_fee):return 0
+    return target
 
 def claim_priority(grant,ready,eligible,now):
     """An existing tx receipt is checked even during Faucet downtime."""

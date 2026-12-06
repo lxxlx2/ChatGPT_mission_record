@@ -19,7 +19,7 @@ BLOCKERS={
     'SCORED_MULTIPLE_UNKNOWN','SCORED_REFUND_RECONCILIATION_REQUIRED',
     'SCORED_FAILURE_BUDGET_REACHED','SCORED_EXTERNAL_CHANNEL_OPEN',
     'SCORED_BALANCE_LOW','SCORED_JOURNAL_EVIDENCE_INVALID',
-    'SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE','SCORED_CHANNEL_LIST_UNVERIFIED',
+    'SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE','SCORED_CHANNEL_LIST_UNVERIFIED','SCORED_FEE_WINDOW_UNVERIFIED',
 }
 def alert(c,incident,code,detail):
     key='business-'+code+'-'+hashlib.sha256(incident.encode()).hexdigest()[:24]
@@ -138,6 +138,9 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if state in ('SCORED_RESERVE_HOLD','SCORED_GRANT_SPEND_LIMIT','SCORED_CLAIM_PRIORITY'):
             put(c,'scored_health_idle_since','')
             return status(state,'正常资金保护或领取优先；不视为推理停滞。')
+        if state=='SCORED_FEE_WINDOW_WAIT':
+            put(c,'scored_health_idle_since','')
+            return status(state,'手续费下界超过可用资金；原调度器继续只读检查，未提交付款。')
         if state=='SCORED_CHANNEL_SCAN_CHECKPOINTED':
             return status(state,'全量扫描未结束，已保留最终快照断点；禁止付款。')
         if state in ('SCORED_FAILURE_COOLDOWN','SCORED_ROUTE_QUARANTINE'):
@@ -159,7 +162,7 @@ def observe(c,*,folder=None,clock=time.time,call=None):
                 reason=str(reason or 'FEE_UNVERIFIED')[:100]
                 retry_alert(c,terminal,claim_identity,'MINER_PREFLIGHT_FAILED',
                             '手续费预检阻塞，未提交付款。原因：'+reason+detail,reason=reason)
-            elif state in ('SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE','SCORED_CHANNEL_LIST_UNVERIFIED','SCORED_RUNTIME_REVIEW_REQUIRED','SCORED_CLI_VERSION_REQUIRED','SCORED_FAILURE_BUDGET_REACHED'):
+            elif state in ('SCORED_NO_LIVE_ROUTE','SCORED_NO_AFFORDABLE_LIVE_ROUTE','SCORED_CHANNEL_LIST_UNVERIFIED','SCORED_RUNTIME_REVIEW_REQUIRED','SCORED_CLI_VERSION_REQUIRED','SCORED_FAILURE_BUDGET_REACHED','SCORED_FEE_WINDOW_UNVERIFIED'):
                 retry_alert(c,terminal,claim_identity,state,'执行器报告阻塞：'+state+detail)
             else:
                 alert(c,identity,state,'执行器报告阻塞：'+state+detail)

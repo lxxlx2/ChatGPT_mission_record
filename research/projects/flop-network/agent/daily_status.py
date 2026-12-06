@@ -76,6 +76,7 @@ def render(kv,mail,rows,errors,live):
     state=kv.get("cycle_status") if blocked_network and mode!="SCORED_SESSION_SUBMITTING" else mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
     STATES.update({"WAITING_CHAIN_FINALITY":"等待官方 RPC 最终区块","WAITING_PINNED_TESTNET":"等待测试网身份核验","CURRENT_NETWORK_OBSERVATION_FAILED":"当前网络观测失败","CYCLE_CHECK_FAILED":"业务检查失败"})
     STATES.update({'SCORED_RUNTIME_REVIEW_REQUIRED':'Runtime 兼容性待核验，停止付款','WAITING_VERIFIED_TESTNET_MINER_MODEL':'旧推理流程阻塞','SCORED_FAILURE_COOLDOWN':'短期失败退避','SCORED_ROUTE_QUARANTINE':'等待其他可用矿工','SCORED_FEE_PREFLIGHT_BLOCKED':'手续费预检阻塞，未付款','SCORED_CHANNEL_SCAN_CHECKPOINTED':'通道扫描已保存断点，未付款'})
+    STATES.update({'SCORED_FEE_WINDOW_WAIT':'等待低手续费窗口，未付款','SCORED_FEE_WINDOW_UNVERIFIED':'手续费窗口未核实，未付款'})
     STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:
@@ -108,10 +109,16 @@ def render(kv,mail,rows,errors,live):
     print("CLI原始观测：RPC "+kv.get("cli_rpc_reachable","未核实")+"；genesis match "+kv.get("cli_genesis_match","未核实")+"；Faucet链绑定 "+kv.get("cli_faucet_matches_rpc","未核实"))
     print("Runtime核验：CLI "+kv.get("rpc_spec_version","未核实")+"；计分门禁来源 "+kv.get("scored_runtime_source","未核实")+"；独立最终版本 "+kv.get("scored_runtime_finalized_spec","未核实")+"；独立实时版本 "+kv.get("scored_runtime_live_spec","未核实"))
     print("业务循环："+kv.get("cycle_status","未核实")+"；已核验执行 Runtime "+kv.get("scored_runtime_effective_spec","未核实")+"；CLI "+kv.get("scored_cli_version","未核实"))
+    if kv.get("scored_recovery_mode")=="REFILL_FIRST":
+        print("恢复策略：优先达到续领消费门槛，选择可核实的最小押金")
+        try:
+            w=json.loads(kv.get("scored_fee_window_report","{}"))
+            print("手续费窗口："+str(w.get("code","未核实"))+"；退款估价 "+amount(w.get("recovery_raw"))+" FLOP；手续费预留下界 "+amount(w.get("fee_lower_bound_raw"))+" FLOP（不含开通费）；采样 "+local_time(w.get("observed_at")))
+        except (ValueError,TypeError,AttributeError):pass
     if kv.get("scored_fee_report"):
         try:
             fee=json.loads(kv["scored_fee_report"])
-            print("手续费预检："+str(fee.get("code","未核实"))+"；开通 "+amount(fee.get("open_raw"))+" FLOP；退款 "+amount(fee.get("recovery_raw"))+" FLOP；估算预留 "+amount(fee.get("reserve_raw"))+" FLOP")
+            print("上次完整手续费预检："+str(fee.get("code","未核实"))+"；开通 "+amount(fee.get("open_raw"))+" FLOP；退款 "+amount(fee.get("recovery_raw"))+" FLOP；估算预留 "+amount(fee.get("reserve_raw"))+" FLOP")
         except (ValueError,TypeError,AttributeError):pass
     if live and str(live.get("height","")).isdigit():
         print("余额实时核验区块："+str(live["height"]))

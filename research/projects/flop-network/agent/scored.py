@@ -192,13 +192,71 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     if policy['blocked']:
         return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else 'SCORED_FAILURE_COOLDOWN')
-    balance=call('scored_session.cjs',['balance','unused'],60)
+    # Restrict the new path to the reviewed live 1014047 transport. Offline
+    # injected fixtures and the older runtime retain their original contract.
+    recovery_mode=call is child and effective=='1014047' and spent<liquidity.REFILL_TARGET
+    put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'NORMAL')
+    balance=call('scored_session.cjs',['balance-window',wallet] if recovery_mode else ['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
     free=int(balance['free_raw'])
-    if not liquidity.plan(free,spent,cadence,risk,950000000000000000):
+    if not liquidity.plan(free,spent,cadence,risk,liquidity.RECOVERY_MIN):
         put(c,'scored_status','SCORED_RESERVE_HOLD');return None
+
+    def scan_live():
+        # Shared by warm scans and actual payment preparation. Never use a
+        # cached DB report as authorization: the adapter must prove exhaustion
+        # of its canonical snapshot and recheck every known channel each time.
+        put(c,'scored_status','SCORED_CHANNEL_SCAN_RUNNING')
+        put(c,'execution_mode','SCORED_CHANNEL_SCAN_RUNNING')
+        put(c,'scored_scan_started_epoch',str(time.time()))
+        put(c,'channel_scan_report',json.dumps({'code':'RUNNING'}))
+        channels=call('scored_session.cjs',['channels',wallet],660)
+        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot')}))
+        if channels.get('ok') is not True:
+            return None,state('SCORED_CHANNEL_SCAN_CHECKPOINTED' if channels.get('code')=='CHANNEL_SCAN_CHECKPOINTED' else 'SCORED_CHANNEL_LIST_UNVERIFIED')
+        if channels.get('open_found') is True:return None,state('SCORED_EXTERNAL_CHANNEL_OPEN')
+        if channels.get('complete') is not True or not isinstance(channels.get('nonce'),str) or not channels['nonce'].isdigit():
+            return None,state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        try:
+            if channels['count']!=len(channels['channels']):return None,state('SCORED_CHANNEL_LIST_UNVERIFIED')
+            if any('closed' not in x['state'] for x in channels['channels']):return None,state('SCORED_EXTERNAL_CHANNEL_OPEN')
+        except (TypeError,KeyError):return None,state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        put(c,'scored_scan_complete_epoch',str(time.time()))
+        return channels,None
+
+    def wait_fee_window():
+        # Keep the scan warm on the original scheduler, without an intent,
+        # payment or extra job. Do not extend the adapter's 2h snapshot TTL.
+        # Skip a costly recheck when a recent completed scan matches nonce.
+        try:
+            old=json.loads(get(c,'channel_scan_report','{}'))
+            age=time.time()-float(get(c,'scored_scan_complete_epoch','0'))
+            warm=(old.get('complete') is True and old.get('open_found') is False
+                  and old.get('nonce')==balance.get('nonce') and 0<=age<3600)
+        except (ValueError,TypeError,AttributeError):warm=False
+        if not warm:
+            _,problem=scan_live()
+            if problem:return problem
+        return state('SCORED_FEE_WINDOW_WAIT')
+
+    recovery_fee=None
+    if recovery_mode:
+        window=balance.get('fee_window')
+        if (not isinstance(window,dict) or window.get('ok') is not True
+                or window.get('runtime')!=1014047 or window.get('nonce')!=balance.get('nonce')
+                or not isinstance(window.get('recovery_raw'),str) or not window['recovery_raw'].isdigit()
+                or int(window['recovery_raw'])<=0):
+            put(c,'scored_fee_window_report',json.dumps({'code':'FEE_WINDOW_UNVERIFIED','observed_at':utc()}))
+            return state('SCORED_FEE_WINDOW_UNVERIFIED')
+        recovery_fee=int(window['recovery_raw'])
+        report={**window,'free_raw':str(free),'floor_raw':str(floor),
+                'fee_lower_bound_raw':str(max(liquidity.FEE,2*recovery_fee)),
+                'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
+        put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
+        if not liquidity.recovery_budget(free,spent,cadence,risk,liquidity.RECOVERY_MIN,recovery_fee):
+            return wait_fee_window()
     # The production transport discovers from the reviewed public sources.
     # Offline injected SDK calls remain network-free unless explicitly supplied
     # a fixture route loader.
@@ -230,15 +288,23 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         verified_miners={x.get('miner') for x in done}
         def rank(x):
             q=miner_routes.quality_key(x)
+            if recovery_mode:
+                return (*q[:3],max(liquidity.RECOVERY_MIN,x['minimum_raw']),x.get('miner') not in verified_miners,*q[3:])
             return (*q[:3],x.get('miner') not in verified_miners,*q[3:])
         candidates.sort(key=rank)
     affordable=[]
+    excluded_by_fee=False
     for candidate in candidates:
         limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP
-        budget=liquidity.plan(free,spent,cadence,risk,candidate['minimum_raw'],limit=limit)
+        minimum=candidate['minimum_raw']
+        budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit)
+        if budget and recovery_mode:
+            budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit)
+            if not budget:excluded_by_fee=True
         if budget:
-            affordable.append({**candidate,'minimum_raw':str(candidate['minimum_raw']),'budget_raw':str(budget)})
+            affordable.append({**candidate,'minimum_raw':str(minimum),'budget_raw':str(budget)})
     if not affordable:
+        if recovery_mode and excluded_by_fee:return wait_fee_window()
         put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
         return None
     route=affordable[0]
@@ -281,16 +347,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # A finalized paginated read replaces the CLI's unbounded whole-map query.
     scan_nonce=None
     if call is child:
-        put(c,'scored_status','SCORED_CHANNEL_SCAN_RUNNING')
-        put(c,'execution_mode','SCORED_CHANNEL_SCAN_RUNNING')
-        put(c,'scored_scan_started_epoch',str(time.time()))
-        put(c,'channel_scan_report',json.dumps({'code':'RUNNING'}))
-        channels=call('scored_session.cjs',['channels',wallet],660)
-        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot')}))
-        if channels.get('ok') is not True:
-            return state('SCORED_CHANNEL_SCAN_CHECKPOINTED' if channels.get('code')=='CHANNEL_SCAN_CHECKPOINTED' else 'SCORED_CHANNEL_LIST_UNVERIFIED')
-        if channels.get('open_found') is True:return state('SCORED_EXTERNAL_CHANNEL_OPEN')
-        if channels.get('complete') is not True or not isinstance(channels.get('nonce'),str) or not channels['nonce'].isdigit():return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+        channels,problem=scan_live()
+        if problem:return problem
         scan_nonce=channels['nonce']
     else:
         # Preserve the offline injected transport contract.
@@ -302,6 +360,24 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         if channels['count']!=len(channels['channels']):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
         if any('closed' not in x['state'] for x in channels['channels']):return state('SCORED_EXTERNAL_CHANNEL_OPEN')
     except (TypeError,KeyError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
+    # A long scan can consume the entire low-fee window. Refresh the read-only
+    # bound after it, before creating an intent. Keep the exact SDK hook too.
+    if recovery_mode:
+        fresh=call('scored_session.cjs',['balance-window',wallet],60)
+        w=fresh.get('fee_window') if fresh.get('ok') is True else None
+        if (not isinstance(w,dict) or w.get('ok') is not True or w.get('runtime')!=1014047
+                or fresh.get('nonce')!=scan_nonce or w.get('nonce')!=scan_nonce
+                or not isinstance(w.get('recovery_raw'),str) or not w['recovery_raw'].isdigit()
+                or int(w['recovery_raw'])<=0 or fresh.get('voucher_raw')!=balance['voucher_raw']):
+            return state('SCORED_FEE_WINDOW_UNVERIFIED')
+        free=int(fresh['free_raw'])
+        bound=int(w['recovery_raw'])
+        put(c,'scored_fee_window_report',json.dumps({**w,'free_raw':str(free),'floor_raw':str(floor),
+                'fee_lower_bound_raw':str(max(liquidity.FEE,2*bound)),
+                'minimum_budget_raw':route['budget_raw']},sort_keys=True))
+        limit=liquidity.LIVE_CAP if route.get('high_budget_verified') is True else liquidity.CAP
+        if liquidity.recovery_budget(free,spent,cadence,risk,int(route['minimum_raw']),bound,limit=limit)!=int(route['budget_raw']):
+            return state('SCORED_FEE_WINDOW_WAIT')
     j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+liquidity.FEE),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
     if scan_nonce is not None:j['channel_scan_nonce']=scan_nonce
     p=folder/('attempt-'+str(time.time_ns())+'.json')
