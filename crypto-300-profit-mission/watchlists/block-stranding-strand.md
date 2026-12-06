@@ -692,3 +692,25 @@ Negative:
 ## Next forensic task
 
 If the user supplies the presale transaction signature or public sending address, reconstruct the exact 100 SOL deposit, identify the presale recipient and trace the fund flows. Never request seed phrases or private keys.
+
+
+## Follow-up forensic review — 2026-12-07
+
+Read-only Solana mainnet RPC via existing Alchemy access, finalized commitment:
+- Presale wallet STRAnDNZFwxHHrVM54SgxsBCoFkZfajzAeVvckJvYhU: 13,000.502998879 SOL at slot 478351699.
+- Newest finalized signature remains 5x2eisifozDg5v8hfJSELV2LXVdweCT5nqCFMkkS7DrPqxt4tw71Ta5erdDtS5daqxYkbqBgvW1HZaX66WPqxeb3, 2026-09-21 09:02:10 UTC, inbound 1 lamport, not a treasury withdrawal. No signatures after the September 26 review. Original four direct outflows rechecked; no new outflow found.
+- Four intermediary addresses, each finalized zero SOL at slots 478351923–478351926, latest signatures remain the historic exchange sweeps:
+  - 355.5 SOL: 5BFeCttuPbo7kYsTtpkYuSArd2U5gFTCiA9TU8wivhjm -> 52g8HVEWyfTPFnUULJugMoFS6Gp9oG1tzz3HyqCMAmq2cVW67ENSSKxtBVj3HfR9Z6p8DtVesimPsQFX4mXsp16q (Jun 22 13:37:18 UTC).
+  - 1,000 SOL: B8Wsr4sfN1Q6cT2n44p4ZDMJ2RnCQmCnAcuRfbfKjotQ -> 57omTwuptzR9jbcpArPpAKEAkRP6cvfQ7FgQi3tFtNcRWaW1e19RJNcu15Rit3rZ2JBPUzkNYRy4wfHDoqotXerN (Jun 22 15:01:45 UTC).
+  - 3,000 SOL: EUnXM9Ny28tXrhCJ7jpYY4dPLBWd6hYRR29Ee2evyqZK -> 5L4JxLgo7gM2uYX7RDSNzdg7NTS385GFeBm7nP8KcPHDSSfyGfaad4A2ahKxUympqL9wa1RmoY96CPps3NqsGCSZ (Jun 26 19:10:24 UTC).
+  - 2,000 SOL: HNjyFYWYv37cUKX35nWDcHtJdKMPdta1HHBbo3GhjamX -> 2rZzLNoRKWFjHs9Y6JokLokYehCpSbibk2Z8Jh3dg788int83jLNJF8XnpwJ9N6tpsr5pzkEps6D39hk4DxvrMQh (Jul 6 16:06:23 UTC).
+- Each sweep includes the respective presale amount plus trivial third-party dust. Multi-depositor sweeps also include unrelated transfers; do not attribute the entire sweep to Block Stranding. Some similar-looking vanity addresses send tiny amounts; control/affiliation is unverified. One historic dust-related transaction response exceeded tool output limit; prior September full-history finding is retained, not claimed to have been fully replayed today.
+- Final destination 6LY1JzAFVZsP2a2xKrtU6znQMQ5h4i7tocWdgrkZzkzF is labeled Kraken Hot Wallet by both https://solscan.io/account/6LY1JzAFVZsP2a2xKrtU6znQMQ5h4i7tocWdgrkZzkzF and https://arkm.com/explorer/address/6LY1JzAFVZsP2a2xKrtU6znQMQ5h4i7tocWdgrkZzkzF. Internal Kraken disposition and ownership of later withdrawals are unverified; no proof of sale or misappropriation.
+- Binance spot SOLUSDT lastPrice 61.20 at 2026-12-06 22:34:59.776 UTC. Remaining wallet mark ~795,631 USDT; 100 SOL mark 6,120 USDT versus historical acquisition cost ~18,392.65 USD. This is a SOL opportunity-cost comparison, not a realizable STRAND valuation. Kraken transfer-time USD notional ~481K remains historical; do not assume its value is available today.
+
+Project updates:
+- Oct 10 project account announced first PvP mode open to everyone: https://x.com/blockstranding/status/2108877254407115043 (indexed mirror https://nitter.cf/blockstranding/status/2108877254407115043). Issuer statement; live gameplay and player counts not independently tested today.
+- Late Nov/early Dec project account posted new game features under development and replied no exact TGE date and no refunds (https://www.sotwe.com/blockstranding; relative timestamps in mirrored snapshot, exact dates not verified). No independently verified launch artifacts, mint, claim, final allocation or exchange listing located. Public treasury explanation still not found.
+- Lead @nrdxhq indexed profile remains "Building", with most recent visible activity in late Oct/early Nov 2025 (https://www.nitter.cf/nrdxhq). No confirmed departure.
+- Dec 7 project-specific public-index searches for Polymarket, Kalshi, Limitless and Predict.fun yielded no verifiable market. No verified public project GitHub repository located. Official site and sale page respond, but client-side content not fully readable; cannot verify current gameplay or allocation checker from those responses.
+- Conclusion: no new treasury extraction visible; PvP public availability claim is progress but TGE delivery remains unverified after >13 months. Remaining treasury's dollar buying power materially lower. ACTIVE research-only; no automatic change to monitoring or trading.
