@@ -1,11 +1,11 @@
 # Crypto Monitoring Notification Policy
 
-Updated: 2026-09-26 21:12 Asia/Bangkok
+Updated: 2026-12-06 Asia/Bangkok
 Status: canonical notification policy for the three existing Crypto automations
 
 Destination:
 - Gmail: lxx.run688@gmail.com
-- ChatGPT: user-visible alert only when user action or a material portfolio/opportunity event requires attention
+- ChatGPT: no user-visible output for Crypto Daily, US Stock Daily or Airdrop/TGE, including verified actionable events, failures and completion summaries. Existing separate $300 Mission rules are unchanged.
 
 ## Global rule
 
@@ -42,6 +42,10 @@ Do not send hourly emails for repeated known stories or for monitor-health probl
 
 A genuinely new major market/security development discovered by Crypto Daily is stored in research and may be surfaced by the $300 Mission only when it is relevant to an active position, stored rule or actionable opportunity state.
 
+## US Stock Daily
+
+Only the original formal daily/monthly or authorized recovery email is delivered through Gmail. Prebuild, source gaps, failures and successful delivery summaries are Git-only; no ChatGPT output.
+
 ## Airdrop / TGE
 
 Silent:
@@ -50,7 +54,7 @@ Silent:
 - source_unavailable / monitoring failure;
 - identity_fail without a verified user action.
 
-Notify with **Gmail + ChatGPT** only for a new verified material ACTION that can affect the user's entitlement, eligibility, timing or ability to participate, including:
+Notify with **Gmail only** for a new verified material ACTION that can affect the user's entitlement, eligibility, timing or ability to participate, including:
 - claim opens/closes;
 - KYC / registration / wallet-linking / signature/form deadline;
 - snapshot / eligibility checker / allocation;
@@ -93,7 +97,7 @@ Do not repeatedly send the same substantive fact unless:
 
 ## User-visible task response
 
-When no substantive alert is required, final user-visible output must be empty.
+For the three existing Crypto Daily, US Stock Daily and Airdrop/TGE tasks, final user-visible output must be empty on every outcome, including after a successful Gmail send, source gaps, QA failures and partial runs. Do not call a parent-chat notification action. The separate $300 Mission retains its own existing rules. Platform-level notification routing is independent of prompt compliance; a nonempty run result or unread chat recap is a regression, and a scheduler `completed` status does not prove business delivery.
 
 GitHub remains the audit trail for monitoring health, failures, retries and recoveries.
 
