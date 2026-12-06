@@ -1,0 +1,8 @@
+# Market source receipt
+Run context: 2026-12-06 12:15:18 +0700
+Source: https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT
+Raw response (timestamp validation required before use):
+{"structuredContent":{"result":{"askPrice":"43910.75000000","askQty":"0.03930000","bidPrice":"43910.74000000","bidQty":"1.33393000","closeTime":1796534130013,"count":9479442,"firstId":6976669748,"highPrice":"45427.81000000","lastId":6986149189,"lastPrice":"43910.74000000","lastQty":"0.00012000","lowPrice":"40832.87000000","openPrice":"44804.44000000","openTime":1796447730013,"prevClosePrice":"44804.44000000","priceChange":"-893.70000000","priceChangePercent":"-1.995","quoteVolume":"4424728809.00796570","symbol":"BTCUSDT","volume":"102053.84360000","weightedAvgPrice":"43356.80708265"}},"content":"{\"result\":{\"symbol\":\"BTCUSDT\",\"priceChange\":\"-893.70000000\",\"priceChangePercent\":\"-1.995\",\"weightedAvgPrice\":\"43356.80708265\",\"prevClosePrice\":\"44804.44000000\",\"lastPrice\":\"43910.74000000\",\"lastQty\":\"0.00012000\",\"bidPrice\":\"43910.74000000\",\"bidQty\":\"1.33393000\",\"askPrice\":\"43910.75000000\",\"askQty\":\"0.03930000\",\"openPrice\":\"44804.44000000\",\"highPrice\":\"45427.81000000\",\"lowPrice\":\"40832.87000000\",\"volume\":\"102053.84360000\",\"quoteVolume\":\"4424728809.00796570\",\"openTime\":1796447730013,\"closeTime\":1796534130013,\"firstId\":6976669748,\"lastId\":6986149189,\"count\":9479442}}"}
+Runtime rule retrieval:
+"17ddc0f6efada4b9e7ea586f62156f4ba5fb0766"
+Status: partial; not delivery QA.
