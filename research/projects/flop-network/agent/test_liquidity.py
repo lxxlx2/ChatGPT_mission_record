@@ -2,6 +2,27 @@ import unittest
 from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants,failure_policy
 
 class LiquidityTests(unittest.TestCase):
+    def test_refill_first_uses_smallest_reviewed_escrow(self):
+        from liquidity import recovery_budget,RECOVERY_MIN,LIVE_CAP
+        free=8402533073565019462
+        self.assertEqual(recovery_budget(free,0,1,True,UNIT//2,UNIT//2),RECOVERY_MIN)
+        self.assertEqual(recovery_budget(free,0,1,True,UNIT,UNIT//2),UNIT)
+        self.assertEqual(recovery_budget(free,0,1,True,35*UNIT//10,UNIT//2),35*UNIT//10)
+        self.assertEqual(recovery_budget(free,0,1,True,45*UNIT//10,UNIT//2,limit=LIVE_CAP),0)
+        self.assertEqual(recovery_budget(20*UNIT,0,1,True,45*UNIT//10,UNIT//2,limit=LIVE_CAP),45*UNIT//10)
+        self.assertEqual(recovery_budget(free,9*UNIT,1,True,RECOVERY_MIN,UNIT//10),0)
+        self.assertEqual(recovery_budget(free,0,1,True,RECOVERY_MIN,2815029322061361304),0)
+
+    def test_refill_first_exact_fee_lower_bound(self):
+        from liquidity import recovery_budget,RECOVERY_MIN
+        floor=35*UNIT//10
+        fee=UNIT
+        threshold=floor+RECOVERY_MIN+2*fee
+        self.assertEqual(recovery_budget(threshold,0,1,True,RECOVERY_MIN,fee),RECOVERY_MIN)
+        self.assertEqual(recovery_budget(threshold-1,0,1,True,RECOVERY_MIN,fee),0)
+        self.assertEqual(recovery_budget(floor+RECOVERY_MIN+FEE-1,0,1,True,RECOVERY_MIN,1),0)
+        with self.assertRaises(ValueError):recovery_budget(10*UNIT,0,1,True,RECOVERY_MIN,0)
+
     def test_current_balance_pending_refill(self):
         free=8962865372539587222;spent=950000000000000000
         payments=[]
