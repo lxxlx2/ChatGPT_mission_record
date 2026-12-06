@@ -3,7 +3,7 @@
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {createRequire}=require('node:module');
 const {verifyRefund}=require('./scored_refund.cjs');
-const [cli,mode,filename]=process.argv.slice(2);
+const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const ASSET='0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee';
@@ -214,6 +214,56 @@ async function main(){
   if(mode==='balance'){out({ok:true,height:s.height,voucher_raw:s.voucher,free_raw:s.free,nonce:s.nonce});return}
   const j=JSON.parse(fs.readFileSync(filename,'utf8'));
   if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
+  if(mode==='reconcile-unfunded'){
+   // This is a read-only recovery mode invoked solely under the existing
+   // runtime lock. The reviewed 0.15.0 force route calls beforeOpen before
+   // submission. On 1014047 our hook persists fee_check before returning,
+   // and onPrepared persists the channel before broadcast. No missing-ID
+   // heuristic or nonce-only retry: require both absent durable markers,
+   // historical scan evidence, and a fresh matching finalized account.
+   const unknown=()=>out({ok:true,state:'UNKNOWN_NO_CHANNEL',voucher_raw:s.voucher});
+   if(j.state!=='SDK_STARTED'||j.channel!=null||j.fee_check!=null||j.reported_tx!=null||
+      sdkVersion()!=='0.15.0'||liveSpec!==1014047||s.spec!==1014047||
+      !/^[0-9]+$/.test(j.before_nonce||'')||j.before_nonce!==j.channel_scan_nonce||
+      !/^[0-9]+$/.test(j.before_voucher||'')||
+      !Number.isFinite(j.phase_at_epoch)||Date.now()/1000-j.phase_at_epoch<3600||
+      s.nonce!==j.before_nonce||s.voucher!==j.before_voucher||s.reserved!=='0'||
+      !Array.isArray(j.previous_channels)||j.previous_channels.length>1000||
+      new Set(j.previous_channels).size!==j.previous_channels.length){unknown();return}
+   let report;
+   try{report=JSON.parse(reconcileReport||'null')}catch(e){unknown();return}
+   if(!report||report.complete!==true||report.open_found!==false||
+      report.nonce!==j.before_nonce||report.count!==j.previous_channels.length||
+      !HEX.test(report.snapshot||'')||!Number.isSafeInteger(report.height)||
+      report.height<1||report.height>s.height){unknown();return}
+   const oldHead=report.snapshot;
+   const oldHeight=(await api.rpc.chain.getHeader(oldHead)).number.toNumber();
+   if(oldHeight<1||oldHeight>report.height||
+      (await api.rpc.chain.getBlockHash(oldHeight)).toHex()!==oldHead||
+      (await api.rpc.state.getRuntimeVersion(oldHead)).specVersion.toNumber()!==1014047){unknown();return}
+   const old=await api.at(oldHead), oldAccount=await old.query.system.account(id.address);
+   const oldVoucher=await old.query.assets.account(ASSET,id.address);
+   if(oldAccount.nonce.toString()!==j.before_nonce||oldAccount.data.reserved.toString()!=='0'||
+      (oldVoucher.isSome?oldVoucher.unwrap().balance.toString():'0')!==j.before_voucher){unknown();return}
+   for(const cid of j.previous_channels){
+    if(!HEX.test(cid)){unknown();return}
+    const [a,b]=await Promise.all([old.query.computeChannel.channels(cid),s.at.query.computeChannel.channels(cid)]);
+    if(!a.isSome||!b.isSome||[a,b].some(x=>{const c=x.unwrap().toJSON();return acct(c.agent)!==acct(id.address)||!has(c.state,'closed')})){unknown();return}
+   }
+   const best=await api.query.system.account(id.address), pool=(await api.rpc.system.accountNextIndex(id.address)).toString();
+   const fresh=await snap();
+   if(best.nonce.toString()!==j.before_nonce||pool!==j.before_nonce||
+      best.data.reserved.toString()!=='0'||fresh.nonce!==j.before_nonce||
+      fresh.voucher!==j.before_voucher||fresh.reserved!=='0'||fresh.spec!==1014047||
+      api.runtimeVersion.specVersion.toNumber()!==1014047){unknown();return}
+   out({ok:true,state:'PRE_FUNDING_RECONCILED',reason:'SDK_PRE_FUNDING_ABORT_RECONCILED',
+        genesis:GENESIS,wallet:id.address,sdk_version:'0.15.0',runtime:1014047,
+        snapshot:oldHead,snapshot_height:oldHeight,finalized_hash:fresh.head,height:fresh.height,
+        nonce:fresh.nonce,best_nonce:best.nonce.toString(),pool_nonce:pool,
+        reserved_raw:fresh.reserved,voucher_raw:fresh.voucher,free_raw:fresh.free,
+        previous_count:j.previous_channels.length,fee_marker_absent:true,channel_marker_absent:true,
+        spent_raw:'0'});return;
+  }
   if(mode==='inspect'){
    if(!HEX.test(j.channel||'')){
     out({ok:true,state:'UNKNOWN_NO_CHANNEL',voucher_raw:s.voucher});return;
@@ -315,7 +365,8 @@ async function main(){
     throw Error(feeReject);
    }
   }
-  j.state='SDK_STARTED';j.before_nonce=s.nonce;j.before_voucher=s.voucher;save(j);
+  j.state='SDK_STARTED';j.before_nonce=s.nonce;j.before_voucher=s.voucher;
+  j.before_runtime=liveSpec;j.before_height=s.height;j.before_free_raw=s.free;j.sdk_version=sdkVersion();save(j);
   let result;
   try{
    result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,

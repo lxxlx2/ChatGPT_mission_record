@@ -140,6 +140,37 @@ class Integration(unittest.TestCase):
             with patch.object(scored,'DATA',Path(tmp)),patch.object(scored.shutil,'which',return_value='/fake/flop'),patch.object(scored.subprocess,'run',return_value=SimpleNamespace(stdout='0.10.5')):
                 self.assertEqual(scored.run_scored(self.c,W,call=call,allow_new=False,faucet_ready=True),'SCORED_REFUNDED')
             self.assertEqual(json.loads(p.read_text())['state'],'REFUNDED')
+    def test_unknown_sdk_intent_requires_exact_unfunded_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'scored-sessions';folder.mkdir()
+            p=folder/'attempt-1.json'
+            j={'wallet':W,'genesis':G,'grant_key':self.key,'state':'SDK_STARTED',
+               'channel':None,'fee_check':None,'before_nonce':'24','channel_scan_nonce':'24',
+               'before_voucher':'15000000000000000000','previous_channels':[H],'created':1000}
+            p.write_text(json.dumps(j))
+            cycle.put(self.c,'rpc_spec_version','1014047')
+            cycle.put(self.c,'scored_runtime_effective_spec','1014047')
+            ev={'ok':True,'state':'PRE_FUNDING_RECONCILED','genesis':G,'wallet':W,
+                'sdk_version':'0.15.0','runtime':1014047,'fee_marker_absent':True,
+                'channel_marker_absent':True,'nonce':'24','best_nonce':'24','pool_nonce':'24',
+                'voucher_raw':j['before_voucher'],'reserved_raw':'0','spent_raw':'0',
+                'previous_count':1,'height':900000}
+            def run(e):
+                def call(script,args,timeout):
+                    self.assertEqual(args[0],'reconcile-unfunded')
+                    return e
+                return scored.run_scored(self.c,W,call=call,allow_new=False,faucet_ready=True)
+            with patch.object(scored,'DATA',Path(tmp)),patch.object(scored.shutil,'which',return_value='/fake/flop'),patch.object(scored.subprocess,'run',return_value=SimpleNamespace(stdout='0.11.0')):
+                for bad in ({**ev,'pool_nonce':'25'},{**ev,'reserved_raw':'1'},
+                            {**ev,'voucher_raw':'1'},{**ev,'fee_marker_absent':False}):
+                    self.assertEqual(run(bad),'SCORED_UNKNOWN_NO_CHANNEL')
+                    self.assertEqual(json.loads(p.read_text())['state'],'SDK_STARTED')
+                self.assertEqual(run(ev),'SCORED_PRECHECK_FAILED')
+            row=json.loads(p.read_text())
+            self.assertEqual(row['state'],'PRECHECK_FAILED')
+            self.assertEqual(row['reason'],'SDK_PRE_FUNDING_ABORT_RECONCILED')
+            self.assertEqual(row['reconciliation'],ev)
+            self.assertEqual(self.c.execute('SELECT COUNT(*) FROM session_attempts').fetchone()[0],0)
     def test_prior_success_permits_second_serial_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()

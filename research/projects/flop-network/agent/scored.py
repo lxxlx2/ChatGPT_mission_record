@@ -116,11 +116,37 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if len(active)>1:return state('SCORED_MULTIPLE_UNKNOWN')
     if active:
         p,j=active[0]
-        ev=call('scored_session.cjs',['inspect',p],90)
+        recover_unfunded=(j.get('state')=='SDK_STARTED' and j.get('channel') is None
+                          and j.get('fee_check') is None and j.get('reported_tx') is None
+                          and effective=='1014047' and version=='0.11.0')
+        if recover_unfunded:
+            # The last scan is the one recorded before this sole active intent.
+            # The read-only adapter independently verifies the historical
+            # snapshot and current nonce/balance/closure evidence.
+            ev=call('scored_session.cjs',['reconcile-unfunded',p,get(c,'channel_scan_report','{}')],180)
+        else:
+            ev=call('scored_session.cjs',['inspect',p],90)
         if not ev.get('ok'):return state('SCORED_CHAIN_RECONCILIATION_PENDING')
         put(c,'scored_voucher_raw',ev.get('voucher_raw','UNVERIFIED'))
         put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
         st=ev.get('state')
+        if st=='PRE_FUNDING_RECONCILED':
+            if (not recover_unfunded or ev.get('genesis')!=GENESIS or ev.get('wallet')!=wallet
+                    or ev.get('sdk_version')!='0.15.0' or ev.get('runtime')!=1014047
+                    or ev.get('fee_marker_absent') is not True or ev.get('channel_marker_absent') is not True
+                    or not isinstance(j.get('before_nonce'),str) or not j['before_nonce'].isdigit()
+                    or any(ev.get(k)!=j['before_nonce'] for k in ('nonce','best_nonce','pool_nonce'))
+                    or ev.get('voucher_raw')!=j.get('before_voucher') or ev.get('reserved_raw')!='0'
+                    or ev.get('spent_raw')!='0' or ev.get('previous_count')!=len(j.get('previous_channels',[]))
+                    or not isinstance(ev.get('height'),int) or ev['height']<1):
+                return state('SCORED_UNKNOWN_NO_CHANNEL')
+            # Preserve the original journal and attach the evidence. This is
+            # an unsigned failure, not a paid failure or a settlement.
+            j.update(state='PRECHECK_FAILED',reason='SDK_PRE_FUNDING_ABORT_RECONCILED',
+                     reconciliation=ev,phase_at_epoch=time.time())
+            tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
+            put(c,'scored_unfunded_reconciliation',json.dumps(ev,sort_keys=True))
+            return state('SCORED_PRECHECK_FAILED')
         if st in ('REFUNDED','VOUCHER_VERIFIED'):
 
             if st=='VOUCHER_VERIFIED':record_verified(c,j,ev)
