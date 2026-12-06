@@ -30,13 +30,14 @@ The user receives notifications for **substantive crypto information**, not for 
 
 ## Crypto Daily
 
-Ordinary hourly collector:
+Ordinary collector at the existing 00/03/06/12/16/20:20 Bangkok slots:
 - write GitHub research/audit;
 - no Gmail;
 - no user-visible ChatGPT reply.
 
-09:00 formal daily:
+08:20 prebuild; 09:20 formal daily; 10:20/11:20 original recovery only if date-correct Sent is absent:
 - send the official Crypto Daily Gmail according to REPORT_SPEC / DELIVERY_RUNBOOK.
+- Independently preserve the existing monthly delivery obligation.
 
 Do not send hourly emails for repeated known stories or for monitor-health problems.
 
@@ -44,7 +45,7 @@ A genuinely new major market/security development discovered by Crypto Daily is 
 
 ## US Stock Daily
 
-Only the original formal daily/monthly or authorized recovery email is delivered through Gmail. Prebuild, source gaps, failures and successful delivery summaries are Git-only; no ChatGPT output.
+Original schedule: 05:40/06:40 prebuild, 07:40 formal daily, 08:40 recovery. Only the original formal daily/monthly or authorized recovery email is delivered through Gmail. Prebuild, source gaps, failures and successful delivery summaries are Git-only; no ChatGPT output.
 
 ## Airdrop / TGE
 
@@ -99,7 +100,7 @@ Do not repeatedly send the same substantive fact unless:
 
 For the three existing Crypto Daily, US Stock Daily and Airdrop/TGE tasks, final user-visible output must be empty on every outcome, including after a successful Gmail send, source gaps, QA failures and partial runs. Do not call a parent-chat notification action. The separate $300 Mission retains its own existing rules. Platform-level notification routing is independent of prompt compliance; a nonempty run result or unread chat recap is a regression, and a scheduler `completed` status does not prove business delivery.
 
-GitHub remains the audit trail for monitoring health, failures, retries and recoveries.
+GitHub remains the audit trail for monitoring health, failures, retries and recoveries. The three tasks' CURRENT EXECUTION CONTRACT in their existing AUTOMATION_RUNTIME.md files governs bounded work, durable checkpoints and exact Sent/archive proof. No scheduled commentary/progress or parent-chat status. Separately, platform task push/email preferences are controlled in ChatGPT Settings > Notifications; current task management interface does not expose those preferences or unread-result suppression. A null latest_result is not proof of no platform notification. Keep delivery and notification acceptance independent; never claim the user's notification preference was changed without actual evidence.
 
 
 ## Delivery proof
@@ -132,6 +133,6 @@ In particular:
 - expired actions are silent unless officially reopened/extended;
 - already user-known/completed/refunded/delivered events are silent absent material delta;
 - fully refunded/closed deals are excluded;
-- generic financing/valuation news with no confirmed user-rights impact is silent.
+- generic financing/valuation news with no material investment-decision relevance is silent; a genuinely new first-party material investment stage may qualify under the latest Nov21 ACTION_GATE even before a claim/exit opens.
 
 This gate overrides looser fallback wording in older monitoring documents.
