@@ -74,6 +74,17 @@ class BusinessHealth(unittest.TestCase):
         cycle.put(self.c,'scored_status','SCORED_FEE_PREFLIGHT_BLOCKED')
         cycle.put(self.c,'scored_fee_report',json.dumps({'code':'FEE_RESERVE_INSUFFICIENT'}))
         self.observe(2000,None);self.assertEqual(self.count(),1)
+    def test_reconciled_unfunded_intent_is_progress_not_another_failure_mail(self):
+        self.j.update(state='PRECHECK_FAILED',channel=None,
+                      reason='SDK_PRE_FUNDING_ABORT_RECONCILED',
+                      phase_at_epoch=10000,
+                      reconciliation={'state':'PRE_FUNDING_RECONCILED','spent_raw':'0'})
+        self.save()
+        cycle.put(self.c,'scored_status','SCORED_PRECHECK_FAILED')
+        self.assertEqual(self.observe(10001,None),'PRE_FUNDING_RECONCILED')
+        self.assertEqual(self.count(),0)
+        self.assertEqual(self.observe(10100,None),'PRE_FUNDING_RECONCILED')
+        self.assertEqual(self.count(),0)
     def test_no_signing_or_recovery_from_watchdog(self):
         def call(script,args,timeout):
             self.assertEqual(script,'scored_session.cjs');self.assertEqual(args[0],'inspect')

@@ -786,7 +786,15 @@ def watchdog_tick():
         from scored_health import observe
         try:
             business=observe(conn)
-        except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError,sqlite3.Error):
+        except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError,sqlite3.Error) as exc:
+            # Keep sanitized diagnostic context; do not log exception messages
+            # that can contain local paths, credentials or provider data.
+            error_type=type(exc).__name__
+            sqlite_code=getattr(exc,'sqlite_errorname','')
+            if isinstance(sqlite_code,str) and re.fullmatch(r'SQLITE_[A-Z0-9_]+',sqlite_code):
+                error_type+=':'+sqlite_code
+            put(conn,'scored_health_detail',error_type)
+            put(conn,'scored_health_checked_utc',utc())
             put(conn,'scored_health','OBSERVATION_FAILED')
             business='OBSERVATION_FAILED'
         delivery=pump(conn)

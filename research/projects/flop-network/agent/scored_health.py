@@ -167,9 +167,23 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if latest and latest[2]['state']=='PRECHECK_FAILED':
             x=latest[2]
             reason=str(x.get('reason','UNVERIFIED'))[:100]
-            retry_alert(c,terminal,claim_identity,'MINER_PREFLIGHT_FAILED',
-                        '预检失败；未提交本次付款。原因：'+reason,reason=reason)
-            if stamp-latest[0]<2400:return status('PRECHECK_FAILED')
+            # Recovery of an already reported stalled intent is progress, not
+            # a new miner error. The executor, not the watchdog, verified it.
+            # Use the terminal transition time, not the old intent creation.
+            if (reason=='SDK_PRE_FUNDING_ABORT_RECONCILED'
+                    and isinstance(x.get('reconciliation'),dict)
+                    and x['reconciliation'].get('state')=='PRE_FUNDING_RECONCILED'
+                    and x['reconciliation'].get('spent_raw')=='0'
+                    and not x.get('channel')):
+                try:terminal_age=stamp-float(x['phase_at_epoch'])
+                except (ValueError,TypeError,KeyError):terminal_age=math.inf
+                if 0<=terminal_age<2400 and state=='SCORED_PRECHECK_FAILED':
+                    put(c,'scored_health_idle_since','')
+                    return status('PRE_FUNDING_RECONCILED','原未知会话已核账，无付款；等待原调度器重新评估。')
+            else:
+                retry_alert(c,terminal,claim_identity,'MINER_PREFLIGHT_FAILED',
+                            '预检失败；未提交本次付款。原因：'+reason,reason=reason)
+                if stamp-latest[0]<2400:return status('PRECHECK_FAILED')
         if latest and latest[2]['state']=='REFUNDED':
             if stamp-latest[0]<2400:return status('REFUNDED','退款已由执行器核验；等待后续流程。')
         if latest and latest[2]['state']=='VOUCHER_VERIFIED' and (
