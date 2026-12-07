@@ -1,6 +1,6 @@
 # Crypto Monitoring Notification Policy
 
-Updated: 2026-12-06 Asia/Bangkok
+Updated: 2026-12-07 Asia/Bangkok
 Status: canonical notification policy for the three existing Crypto automations
 
 Destination:
@@ -136,3 +136,8 @@ In particular:
 - generic financing/valuation news with no material investment-decision relevance is silent; a genuinely new first-party material investment stage may qualify under the latest Nov21 ACTION_GATE even before a claim/exit opens.
 
 This gate overrides looser fallback wording in older monitoring documents.
+
+## 2026-12-07 20:08 ICT — confirmed in-conversation output regression and connector discovery failure
+User screenshots show TGE failure recaps at 15:02, 18:04, 20:00 and stock failure recaps at 05:44, 06:35. TGE scheduled run 2a887bf1-becc-832c-b986-58067d54b2de started 20:00:44, ended 20:00:52, completed with a nonempty unread recap stating GitHub file interface discovery returned no match. Interactive fetch_file and contents fetch worked; scheduler tool discovery remains unverified, not proof GitHub itself is unavailable. Crypto 16:20 run 3e53a624-2720-832e-9e05-c0ccf8d27d98 ended in ~19s, null result, no new final. Stock 08:40 run still lacks completed draft/automatic send. Both Dec7 manually recovered Gmail messages 1a24eb9335568858 and 1a24eb951c5c14a5 were reread tonight and match Git canonical bodies exactly. No resend. TGE current pointer remains Dec3, last verified complete Oct10; only manual Shard3 final exists today. No automatic restoration demonstrated.
+
+All three existing tasks must use exact available connected capability names/schema for discovery, not broad natural-language searches. In Code Mode check exact mcp__GitHub__fetch_file, mcp__GitHub__fetch, mcp__GitHub__create_file, mcp__GitHub__update_file and mcp__Gmail__search_emails/read_email/send_email as applicable; query only those necessary, then invoke the actual advertised schema. If exact match unavailable, inspect available GitHub namespace for supported equivalent once; use actual authorized equivalent only. A no-match result is TOOL_DISCOVERY_GAP, not proof of API/permission failure or no market change. Record actual evidence when persistence is possible. Do not route around access controls. No user-visible progress, failure recaps, or completion summaries, including when GitHub unavailable. Do not conflate task result suppression with phone push preferences. All three tasks are existing_chat; update interface cannot alter result routing, thread mode, model, execution budget or notification preferences. Remain explicit that full silence and autonomous business delivery need independent real subsequent run evidence. Retain every original cadence, source/quality/action gate, mailbox and project scope. No new or paused tasks, no heartbeat. Do not resend existing reports or advance TGE automatic pointer from manual evidence.
