@@ -8,6 +8,7 @@ from agent import DATA,utc
 import faucet
 import liquidity
 import miner_routes
+import fee_wait
 from cycle import get,put,emit,GENESIS,UNIT
 
 # Fixed reviewed endpoint/identity pairs; per-session proof still mandatory.
@@ -77,6 +78,7 @@ def record_verified(c,j,ev):
 
 def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
     """Reconcile first, then bounded serial research while preserving refill runway."""
+    poll_deadline=time.monotonic()+fee_wait.TICK_BUDGET
     def state(s):
         put(c,'scored_status',s)
         return s
@@ -226,6 +228,22 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'scored_scan_complete_epoch',str(time.time()))
         return channels,None
 
+    # Advisory discovery is independent of the fee gate. Never use the waiting
+    # snapshot to sign: the original fresh discovery and SDK proof still run.
+    loader=route_loader or (miner_routes.discover if call is child else None)
+    def discover_live():
+        try:
+            live,report=loader(wallet=wallet)
+        except (OSError,ValueError,TypeError,KeyError):
+            put(c,'miner_discovery_status','DISCOVERY_FAILED')
+            put(c,'miner_discovery_report',json.dumps({'gateway':'DISCOVERY_FAILED','eligible':None,'reviewed_pairs':len(miner_routes.CATALOG)}))
+            put(c,'miner_discovery_at',utc())
+            return []
+        put(c,'miner_discovery_status',report['gateway'] if live else 'NO_ELIGIBLE_LIVE_ROUTE')
+        put(c,'miner_discovery_report',json.dumps(report,sort_keys=True))
+        put(c,'miner_discovery_at',utc())
+        return live
+
     def wait_fee_window():
         # Keep the scan warm on the original scheduler, without an intent,
         # payment or extra job. Do not extend the adapter's 2h snapshot TTL.
@@ -243,36 +261,50 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
 
     recovery_fee=None
     if recovery_mode:
-        window=balance.get('fee_window')
-        if (not isinstance(window,dict) or window.get('ok') is not True
-                or window.get('runtime')!=1014047 or window.get('nonce')!=balance.get('nonce')
-                or not isinstance(window.get('recovery_raw'),str) or not window['recovery_raw'].isdigit()
-                or int(window['recovery_raw'])<=0):
-            put(c,'scored_fee_window_report',json.dumps({'code':'FEE_WINDOW_UNVERIFIED','observed_at':utc()}))
-            return state('SCORED_FEE_WINDOW_UNVERIFIED')
-        recovery_fee=int(window['recovery_raw'])
-        report={**window,'free_raw':str(free),'floor_raw':str(floor),
-                'fee_lower_bound_raw':str(max(liquidity.FEE,2*recovery_fee)),
-                'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
-        put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
-        if not liquidity.recovery_budget(free,spent,cadence,risk,liquidity.RECOVERY_MIN,recovery_fee):
-            return wait_fee_window()
-    # The production transport discovers from the reviewed public sources.
-    # Offline injected SDK calls remain network-free unless explicitly supplied
-    # a fixture route loader.
-    loader=route_loader or (miner_routes.discover if call is child else None)
+        def assess_window(observed):
+            w=observed.get('fee_window') if observed.get('ok') is True else None
+            if (not isinstance(w,dict) or w.get('ok') is not True
+                    or w.get('runtime')!=1014047 or w.get('nonce')!=balance.get('nonce')
+                    or observed.get('nonce')!=balance.get('nonce')
+                    or observed.get('voucher_raw')!=balance.get('voucher_raw')
+                    or not isinstance(observed.get('free_raw'),str) or not observed['free_raw'].isdigit()
+                    or not isinstance(w.get('recovery_raw'),str) or not w['recovery_raw'].isdigit()
+                    or int(w['recovery_raw'])<=0):
+                put(c,'scored_fee_window_report',json.dumps({'code':'FEE_WINDOW_UNVERIFIED','observed_at':utc()}))
+                return 'INVALID',None
+            available=int(observed['free_raw'])
+            fee=int(w['recovery_raw'])
+            report={**w,'free_raw':str(available),'floor_raw':str(floor),
+                    'fee_lower_bound_raw':str(max(liquidity.FEE,2*fee)),
+                    'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
+            put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
+            if liquidity.recovery_budget(available,spent,cadence,risk,liquidity.RECOVERY_MIN,fee):
+                return 'READY',(observed,fee)
+            return 'WAIT',None
+
+        verdict,value=assess_window(balance)
+        if verdict=='INVALID':return state('SCORED_FEE_WINDOW_UNVERIFIED')
+        if verdict=='WAIT':
+            # Keep a fresh advisory snapshot even when high gas prevents payment.
+            if loader:discover_live()
+            waiting=wait_fee_window()
+            if waiting!='SCORED_FEE_WINDOW_WAIT':return waiting
+            put(c,'execution_mode','SCORED_FEE_WINDOW_WAIT')
+            put(c,'scored_fee_poll_policy','15S_TARGET_240S_TICK_BUDGET')
+            def sample():
+                observed=call('scored_session.cjs',['balance-window',wallet],fee_wait.SAMPLE_TIMEOUT)
+                return assess_window(observed)
+            result=fee_wait.poll_window(sample,discover_live if loader else lambda:None,poll_deadline)
+            if result is None:return state('SCORED_FEE_WINDOW_WAIT')
+            verdict,value=result
+            if verdict!='READY':return state('SCORED_FEE_WINDOW_UNVERIFIED')
+        balance,recovery_fee=value
+        free=int(balance['free_raw'])
+    # Discovery is deliberately repeated after the low fee trigger; the
+    # advisory cache is not an authorization, even if it is only seconds old.
     if loader:
-        try:
-            live,report=loader(wallet=wallet)
-        except (OSError,ValueError,TypeError,KeyError):
-            put(c,'miner_discovery_status','DISCOVERY_FAILED')
-            return state('SCORED_NO_LIVE_ROUTE')
-        put(c,'miner_discovery_status',report['gateway'])
-        put(c,'miner_discovery_report',json.dumps(report,sort_keys=True))
-        put(c,'miner_discovery_at',utc())
-        if not live:
-            put(c,'miner_discovery_status','NO_ELIGIBLE_LIVE_ROUTE')
-            return state('SCORED_NO_LIVE_ROUTE')
+        live=discover_live()
+        if not live:return state('SCORED_NO_LIVE_ROUTE')
     else:live=ROUTES
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
