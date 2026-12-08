@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {eligible,retired,signerIdHex,signedFields}=require('./nonce_fence.cjs');
+const {eligible,retired,addressBytes,signedFields}=require('./nonce_fence.cjs');
 const H='0x'+'a'.repeat(64), T='0x'+'b'.repeat(64);
 const j={state:'CHANNEL_PREPARED',channel:H,sdk_version:'0.16.0',before_runtime:1014049,
  before_nonce:'7',channel_scan_nonce:'7',before_free_raw:'8000000000000000000',
@@ -33,25 +33,31 @@ test('retire only exact finalized replacement with zero spend and exact fee',()=
  assert.equal(retired(j,e),false);
 });
 
-test('MultiAddress Id is unwrapped without passing enum to AccountId constructor',()=>{
- const id={toHex:()=>H,toRawType:()=>'AccountId'};
- assert.equal(signerIdHex({isId:true,asId:id,toHex:()=> '0x00'+H.slice(2)}),H);
- assert.equal(signerIdHex(id),H);
- assert.equal(signerIdHex({isId:false,toHex:()=>H}),null);
- assert.equal(signerIdHex({toHex:()=>H}),null);
- assert.equal(signerIdHex({isId:true,asId:{toHex:()=> '0x01'}}),null);
+const codec=(hex,type='UnknownPortableAlias')=>({toU8a:()=>Buffer.from(hex,'hex'),toRawType:()=>type});
+test('complete SCALE address encoding works across codec aliases, not truncated variants',()=>{
+ const raw=H.slice(2),multi='00'+raw;
+ assert.equal(addressBytes(codec(raw)),raw);
+ assert.equal(addressBytes(codec(multi)),multi);
+ assert.equal(addressBytes(codec('01')),null);
+ const tx={isSigned:true,signer:codec(multi),nonce:{toString:()=> '7'},
+ era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '64'}}},
+ tip:{toString:()=> '0'},method:{toHex:()=> '0x000100'}};
+ assert.equal(signedFields(tx,codec(multi,'Address'),'7','0x000100'),null);
+ assert.equal(signedFields(tx,codec(raw),'7','0x000100'),'FENCE_SIGNER_MISMATCH');
+ assert.equal(signedFields({...tx,signer:codec('01'+raw)},codec(multi),'7','0x000100'),'FENCE_SIGNER_MISMATCH');
+ assert.equal(signedFields({...tx,signer:codec('00'+T.slice(2))},codec(multi),'7','0x000100'),'FENCE_SIGNER_MISMATCH');
 });
 test('signed fields require exact signer nonce mortal period tip and call',()=>{
- const method='0x000100';
- const tx={isSigned:true,signer:{isId:true,asId:{toHex:()=>H}},
- nonce:{toString:()=> '7'},era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '64'}}},
+ const method='0x000100',id=codec(H.slice(2)),wrong=codec(T.slice(2));
+ const tx={isSigned:true,signer:id,nonce:{toString:()=> '7'},
+ era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '64'}}},
  tip:{toString:()=> '0'},method:{toHex:()=>method}};
- assert.equal(signedFields(tx,H,'7',method),null);
- assert.equal(signedFields(tx,T,'7',method),'FENCE_SIGNER_MISMATCH');
- assert.equal(signedFields(tx,H,'8',method),'FENCE_NONCE_MISMATCH');
- assert.equal(signedFields(tx,H,'7','0x01'),'FENCE_CALL_MISMATCH');
- assert.equal(signedFields({...tx,era:{isMortalEra:false}},H,'7',method),'FENCE_ERA_MISMATCH');
- assert.equal(signedFields({...tx,era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '128'}}}},H,'7',method),'FENCE_ERA_MISMATCH');
- assert.equal(signedFields({...tx,tip:{toString:()=> '1'}},H,'7',method),'FENCE_TIP_MISMATCH');
- assert.equal(signedFields({...tx,isSigned:false},H,'7',method),'FENCE_UNSIGNED');
+ assert.equal(signedFields(tx,id,'7',method),null);
+ assert.equal(signedFields(tx,wrong,'7',method),'FENCE_SIGNER_MISMATCH');
+ assert.equal(signedFields(tx,id,'8',method),'FENCE_NONCE_MISMATCH');
+ assert.equal(signedFields(tx,id,'7','0x01'),'FENCE_CALL_MISMATCH');
+ assert.equal(signedFields({...tx,era:{isMortalEra:false}},id,'7',method),'FENCE_ERA_MISMATCH');
+ assert.equal(signedFields({...tx,era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '128'}}}},id,'7',method),'FENCE_ERA_MISMATCH');
+ assert.equal(signedFields({...tx,tip:{toString:()=> '1'}},id,'7',method),'FENCE_TIP_MISMATCH');
+ assert.equal(signedFields({...tx,isSigned:false},id,'7',method),'FENCE_UNSIGNED');
 });

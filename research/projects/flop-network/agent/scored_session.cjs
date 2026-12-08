@@ -298,6 +298,8 @@ async function main(){
    if(typeof api.tx.system?.remark!=='function')throw Error('REMARK_UNAVAILABLE');
    let tx=api.tx.system.remark('0x');
    const expectedMethod=tx.method.toHex();
+   // Polkadot's signer uses registry Address constructed from addressRaw hex.
+   const expectedAddress=api.registry.createType('Address',acct(id.address));
    const nonce=api.registry.createType('Index',j.before_nonce);
    maintenanceStage='QUOTE';
    const fee=(await tx.paymentInfo(id.address,{nonce,era:64,tip:0})).partialFee.toString();
@@ -308,9 +310,28 @@ async function main(){
     out({ok:false,code:'FENCE_EVIDENCE_OR_FEE_REJECTED',stage:maintenanceStage,evidence});
     return;
    }
+   // Exercise the installed codec with this wallet's PUBLIC address and a
+   // fake signature, then round-trip the exact extrinsic representation.
+   // This never reads the wallet keys or broadcasts a transaction.
+   maintenanceStage='PUBLIC_CODEC_PREFLIGHT';
+   const fake=api.tx.system.remark('0x').signFake(id.address,{
+    nonce,tip:0,era:api.registry.createType('ExtrinsicEra',{current:s.height,period:64}),
+    blockHash:s.head,genesisHash:api.genesisHash,runtimeVersion:api.runtimeVersion,
+    signedExtensions:api.registry.signedExtensions,version:api.extrinsicType});
+   const decoded=api.registry.createType('Extrinsic',fake.toU8a());
+   const codecError=fence.signedFields(decoded,expectedAddress,j.before_nonce,expectedMethod);
+   if(codecError){
+    out({ok:false,code:codecError,stage:maintenanceStage,actual:fence.codecShape(decoded.signer),
+         expected:fence.codecShape(expectedAddress),signing:false,broadcast:false});return;
+   }
+   maintenanceStage='PUBLIC_CODEC_FEE_QUERY';
+   const fakeBytes=decoded.toU8a();
+   const codecFee=(await api.call.transactionPaymentApi.queryInfo(fakeBytes,fakeBytes.length)).partialFee.toString();
+   if(!fence.eligible(j,{...evidence,fee_raw:codecFee}))throw Error('FENCE_CODEC_FEE_REJECTED');
    if(mode==='retire-prepared-check'){
-    out({ok:true,state:'FENCE_PREFLIGHT_PASS',stage:maintenanceStage,fee_raw:fee,
+    out({ok:true,state:'FENCE_PREFLIGHT_PASS',stage:maintenanceStage,fee_raw:codecFee,
          nonce:j.before_nonce,height:s.height,channel_absent:true,previous_closed:true,
+         address_codec:fence.codecShape(decoded.signer),public_codec_roundtrip:true,
          signing:false,broadcast:false});return;
    }
    maintenanceStage='KEY_LOAD';
@@ -322,8 +343,11 @@ async function main(){
    maintenanceStage='SIGN';
    tx=await tx.signAsync(pair,{nonce,era:64,tip:0});
    maintenanceStage='SIGNED_FIELDS';
-   const fieldError=fence.signedFields(tx,acct(id.address),j.before_nonce,expectedMethod);
-   if(fieldError)throw Error(fieldError);
+   const fieldError=fence.signedFields(tx,expectedAddress,j.before_nonce,expectedMethod);
+   if(fieldError){
+    out({ok:false,code:fieldError,stage:maintenanceStage,actual:fence.codecShape(tx.signer),
+         expected:fence.codecShape(expectedAddress),broadcast:false});return;
+   }
    if(api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FENCE_SIGNED_RUNTIME_CHANGED');
    // Recheck after signing, before handing bytes to RPC. A concurrent old
    // submission can win the same nonce, but cannot execute after our nonce.
@@ -376,7 +400,7 @@ async function main(){
    const matches=block.block.extrinsics.map((tx,i)=>({tx,i})).filter(({tx})=>tx.hash.toHex()===f.tx);
    if(matches.length!==1)return null;
    const {tx,i}=matches[0];
-   if(fence.signedFields(tx,acct(id.address),f.nonce,api.tx.system.remark('0x').method.toHex())||
+   if(fence.signedFields(tx,api.registry.createType('Address',acct(id.address)),f.nonce,api.tx.system.remark('0x').method.toHex())||
       norm(tx.method.section)!=='system'||norm(tx.method.method)!=='remark')return null;
    const events=(await at.query.system.events()).filter(x=>x.phase.isApplyExtrinsic&&x.phase.asApplyExtrinsic.toNumber()===i);
    const named=(x,section,method)=>norm(x.event.section)===section&&norm(x.event.method)===method;
@@ -575,7 +599,7 @@ main().then(()=>process.exit(0)).catch(e=>{
   result.stage=maintenanceStage;
   result.error_type=['Error','TypeError','RangeError','RpcError','SyntaxError'].includes(e.name)?e.name:'OTHER';
   // Only public read-only stages can show a bounded sanitized error message.
-  if(['CONNECT','IDENTITY','FINALIZED_SNAPSHOT','GUARD','REMARK_METADATA','QUOTE','HISTORICAL_BLOCK','HISTORICAL_AND_CURRENT_STATE','PRIOR_CHANNELS','EVIDENCE_GATE','POST_SIGN_SNAPSHOT','SIGNED_QUOTE','FINAL_EVIDENCE_GATE'].includes(maintenanceStage)){
+  if(['CONNECT','IDENTITY','FINALIZED_SNAPSHOT','GUARD','REMARK_METADATA','QUOTE','HISTORICAL_BLOCK','HISTORICAL_AND_CURRENT_STATE','PRIOR_CHANNELS','EVIDENCE_GATE','PUBLIC_CODEC_PREFLIGHT','PUBLIC_CODEC_FEE_QUERY','POST_SIGN_SNAPSHOT','SIGNED_QUOTE','FINAL_EVIDENCE_GATE'].includes(maintenanceStage)){
    result.detail=String(e.message||'').replace(/0x[0-9a-f]{8,}/gi,'[hex]').replace(/[1-9A-HJ-NP-Za-km-z]{42,}/g,'[value]').replace(/https?:\/\/\S+|wss?:\/\/\S+/g,'[endpoint]').slice(0,240);
   }
  }

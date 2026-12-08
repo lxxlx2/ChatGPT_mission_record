@@ -39,27 +39,29 @@ function retired(j,e){
    digits(e.fee_raw)&&BigInt(e.fee_raw)>0n&&
    BigInt(f.free_raw)-BigInt(e.free_raw)===BigInt(e.fee_raw));
 }
-// Runtime Address is often an Enum (MultiAddress), not an AccountId codec.
- // Accept only its Id variant, or a direct 32-byte AccountId. Never interpret
- // the encoded enum discriminant, index, raw bytes variant or Address20 as Id.
-function signerIdHex(signer){
+// Compare the complete SCALE Address encoding produced by the same runtime
+// registry for the known AccountId. Type aliases and portable metadata may
+// use different codec class names; comparing rawType strings is not reliable.
+// Never drop a discriminant or accept a truncated/mismatched address.
+function addressBytes(codec){
  try{
-  if(!signer)return null;
-  const isEnum=typeof signer.isId==='boolean';
-  if(isEnum&&signer.isId!==true)return null;
-  const id=isEnum?signer.asId:signer;
-  if(!isEnum&&!['AccountId','AccountId32'].includes(id.toRawType?.()))return null;
-  const h=id.toHex();
-  return typeof h==='string'&&HEX.test(h)?h.toLowerCase():null;
+  const bytes=codec.toU8a();
+  return bytes instanceof Uint8Array && (bytes.length===32||bytes.length===33)
+    ? Buffer.from(bytes).toString('hex') : null;
  }catch{return null}
 }
-function signedFields(tx,expectedSigner,nonce,expectedMethod){
+function signedFields(tx,expectedAddress,nonce,expectedMethod){
  if(tx.isSigned!==true)return 'FENCE_UNSIGNED';
- if(signerIdHex(tx.signer)!==expectedSigner.toLowerCase())return 'FENCE_SIGNER_MISMATCH';
+ const expected=addressBytes(expectedAddress),actual=addressBytes(tx.signer);
+ if(!expected||actual!==expected)return 'FENCE_SIGNER_MISMATCH';
  if(tx.nonce?.toString()!==nonce)return 'FENCE_NONCE_MISMATCH';
  if(tx.era?.isMortalEra!==true||tx.era.asMortalEra.period.toString()!=='64')return 'FENCE_ERA_MISMATCH';
  if(tx.tip?.toString()!=='0')return 'FENCE_TIP_MISMATCH';
  if(tx.method?.toHex()!==expectedMethod)return 'FENCE_CALL_MISMATCH';
  return null;
 }
-module.exports={eligible,retired,CAP,signerIdHex,signedFields};
+function codecShape(codec){
+ try{return {type:String(codec.toRawType()).slice(0,80),encoded_length:codec.toU8a().length};}
+ catch{return {type:'UNAVAILABLE',encoded_length:null}}
+}
+module.exports={eligible,retired,CAP,addressBytes,signedFields,codecShape};
