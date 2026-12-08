@@ -3,6 +3,7 @@
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {createRequire}=require('node:module');
 const {verifyRefund}=require('./scored_refund.cjs');
+const fence=require('./nonce_fence.cjs');
 const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
@@ -251,6 +252,109 @@ async function main(){
   }
   const j=JSON.parse(fs.readFileSync(filename,'utf8'));
   if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
+  async function absentPreparedEvidence(){
+   const oldHash=await api.rpc.chain.getBlockHash(j.before_height);
+   const old=await api.at(oldHash);
+   const [oldA,oldV,oldC,finC,bestA,bestC,pool,oldVersion]=await Promise.all([
+    old.query.system.account(id.address),old.query.assets.account(ASSET,id.address),
+    old.query.computeChannel.channels(j.channel),s.at.query.computeChannel.channels(j.channel),
+    api.query.system.account(id.address),api.query.computeChannel.channels(j.channel),
+    api.rpc.system.accountNextIndex(id.address),api.rpc.state.getRuntimeVersion(oldHash)
+   ]);
+   let previousClosed=Array.isArray(j.previous_channels)&&j.previous_channels.length<=1000&&
+      new Set(j.previous_channels).size===j.previous_channels.length;
+   if(previousClosed)for(const cid of j.previous_channels){
+    if(!HEX.test(cid)||cid===j.channel){previousClosed=false;break}
+    const e=await s.at.query.computeChannel.channels(cid);
+    if(!e.isSome||acct(e.unwrap().toJSON().agent)!==acct(id.address)||!has(e.unwrap().toJSON().state,'closed')){previousClosed=false;break}
+   }
+   return {runtime:liveSpec,now:Date.now()/1000,height:s.height,
+    old_runtime:oldVersion.specVersion.toNumber(),old_nonce:oldA.nonce.toString(),
+    old_free:oldA.data.free.toString(),old_voucher:oldV.isSome?oldV.unwrap().balance.toString():'0',
+    old_reserved:oldA.data.reserved.toString(),old_absent:!oldC.isSome,final_absent:!finC.isSome,
+    best_absent:!bestC.isSome,final_nonce:s.nonce,best_nonce:bestA.nonce.toString(),pool_nonce:pool.toString(),
+    final_free:s.free,best_free:bestA.data.free.toString(),voucher:s.voucher,
+    final_reserved:s.reserved,best_reserved:bestA.data.reserved.toString(),previous_closed:previousClosed};
+  }
+  if(mode==='retire-prepared'){
+   // One explicitly requested, same-account-nonce maintenance transaction.
+   // No automatic submission in inspect, and no new compute channel here.
+   if(reconcileReport!=='CONFIRM_ONE_TESTNET_FEE'||sdkVersion()!=='0.16.0'||s.spec!==liveSpec||
+      path.dirname(path.resolve(filename))!==path.join(d,'scored-sessions')||
+      !/^attempt-[0-9]+\.json$/.test(path.basename(filename))||
+      !HEX.test(j.channel||'')||!Number.isSafeInteger(j.before_height)||j.before_height<1||j.before_height>s.height||
+      j.state!=='CHANNEL_PREPARED'||j.nonce_fence||j.reported_tx)
+      throw Error('FENCE_REVIEW_REQUIRED');
+   const tx=api.tx.system.remark('0x');
+   const fee=(await tx.paymentInfo(id.address,{nonce:j.before_nonce,tip:0})).partialFee.toString();
+   if(!fence.eligible(j,{...await absentPreparedEvidence(),fee_raw:fee}))throw Error('FENCE_EVIDENCE_OR_FEE_REJECTED');
+   await cryptoWaitReady();
+   for(const n of ['agent-key.json','agent-password'])if(fs.statSync(path.join(d,n)).mode&0o077)throw Error('KEY_PERMISSIONS');
+   const pair=new Keyring({type:'sr25519'}).addFromJson(JSON.parse(fs.readFileSync(path.join(d,'agent-key.json'),'utf8')));
+   pair.decodePkcs8(fs.readFileSync(path.join(d,'agent-password'),'utf8').trim());
+   if(acct(pair.address)!==acct(id.address))throw Error('SIGNER_MISMATCH');
+   await tx.signAsync(pair,{nonce:j.before_nonce,era:64,tip:0});
+   if(!tx.isSigned||acct(tx.signer)!==acct(id.address)||tx.nonce.toString()!==j.before_nonce||
+      !tx.era.isMortalEra||tx.tip.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)
+      throw Error('FENCE_SIGNED_INTENT_MISMATCH');
+   // Recheck after signing, before handing bytes to RPC. A concurrent old
+   // submission can win the same nonce, but cannot execute after our nonce.
+   s=await snap();
+   const finalFee=(await tx.paymentInfo(id.address,{nonce:j.before_nonce,tip:0})).partialFee.toString();
+   if(s.spec!==liveSpec||!fence.eligible(j,{...await absentPreparedEvidence(),fee_raw:finalFee}))
+      throw Error('FENCE_STATE_CHANGED_BEFORE_BROADCAST');
+   j.nonce_fence={tx:tx.hash.toHex(),nonce:j.before_nonce,height:s.height,head:s.head,
+      free_raw:s.free,voucher_raw:s.voucher,quoted_fee_raw:finalFee,runtime:liveSpec,era:64};
+   save(j);
+   for(const target of [filename,path.dirname(filename)]){
+    const fd=fs.openSync(target,'r');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+   }
+   // Persist the original intent plus exact replacement hash before broadcast.
+   // Unknown RPC response leaves the record intact, never retries.
+   const hash=await api.rpc.author.submitExtrinsic(tx);
+   if(hash.toHex()!==j.nonce_fence.tx)throw Error('FENCE_SUBMISSION_HASH_MISMATCH');
+   out({ok:true,state:'FENCE_SUBMITTED_AWAIT_FINALITY',tx:hash.toHex(),quoted_fee_raw:finalFee});return;
+  }
+  async function inspectFence(){
+   const f=j.nonce_fence;
+   if(!f||!HEX.test(f.tx||'')||!HEX.test(f.head||'')||f.runtime!==1014049||
+      f.nonce!==j.before_nonce||!/^\d+$/.test(f.nonce||'')||
+      !Number.isSafeInteger(f.height)||f.height<1||f.height>=s.height||
+      BigInt(s.nonce)!==BigInt(f.nonce)+1n||s.spec!==1014049||liveSpec!==1014049||
+      f.free_raw!==j.before_free_raw||f.voucher_raw!==j.before_voucher)return null;
+   const canonical=await api.rpc.chain.getBlockHash(f.height);
+   if(canonical.toHex()!==f.head)return null;
+   const before=await api.at(canonical);
+   const [a,v,c]=await Promise.all([before.query.system.account(id.address),
+     before.query.assets.account(ASSET,id.address),before.query.computeChannel.channels(j.channel)]);
+   if(a.nonce.toString()!==f.nonce||a.data.free.toString()!==f.free_raw||
+      a.data.reserved.toString()!=='0'||(v.isSome?v.unwrap().balance.toString():'0')!==f.voucher_raw||c.isSome)return null;
+   let lo=f.height+1,hi=s.height;
+   while(lo<hi){
+    const mid=Math.floor((lo+hi)/2),at=await api.at(await api.rpc.chain.getBlockHash(mid));
+    if(BigInt((await at.query.system.account(id.address)).nonce.toString())>BigInt(f.nonce))hi=mid;else lo=mid+1;
+   }
+   const hash=await api.rpc.chain.getBlockHash(lo),at=await api.at(hash),block=await api.rpc.chain.getBlock(hash);
+   if((await api.rpc.state.getRuntimeVersion(hash)).specVersion.toNumber()!==1014049)return null;
+   const matches=block.block.extrinsics.map((tx,i)=>({tx,i})).filter(({tx})=>tx.hash.toHex()===f.tx);
+   if(matches.length!==1)return null;
+   const {tx,i}=matches[0];
+   if(!tx.isSigned||acct(tx.signer)!==acct(id.address)||tx.nonce.toString()!==f.nonce||
+      norm(tx.method.section)!=='system'||norm(tx.method.method)!=='remark')return null;
+   const events=(await at.query.system.events()).filter(x=>x.phase.isApplyExtrinsic&&x.phase.asApplyExtrinsic.toNumber()===i);
+   const named=(x,section,method)=>norm(x.event.section)===section&&norm(x.event.method)===method;
+   const paid=events.filter(x=>named(x,'transactionpayment','transactionfeepaid'));
+   if(paid.length!==1||acct(paid[0].event.data[0])!==acct(id.address)||raw(paid[0].event.data[2].toString())!==0n)return null;
+   const best=await api.query.system.account(id.address),pool=await api.rpc.system.accountNextIndex(id.address);
+   const bestChannel=await api.query.computeChannel.channels(j.channel);
+   const ev={ok:true,state:'PREPARED_NONCE_RETIRED',genesis:GENESIS,wallet:id.address,channel:j.channel,
+      runtime:liveSpec,finalized:true,tx:f.tx,block:lo,block_hash:hash.toHex(),nonce_before:f.nonce,nonce_after:s.nonce,
+      exact_remark:true,success:events.filter(x=>named(x,'system','extrinsicsuccess')).length===1&&!events.some(x=>named(x,'system','extrinsicfailed')),
+      no_compute_events:!events.some(x=>norm(x.event.section)==='computechannel'),
+      channel_absent:!bestChannel.isSome,pool_clear:best.nonce.toString()===s.nonce&&pool.toString()===s.nonce&&best.data.reserved.toString()==='0'&&best.data.free.toString()===s.free,
+      reserved_raw:s.reserved,voucher_raw:s.voucher,free_raw:s.free,fee_raw:raw(paid[0].event.data[1].toString()).toString(),spent_raw:'0'};
+   return fence.retired(j,ev)?ev:null;
+  }
   if(mode==='reconcile-unfunded'){
    // This is a read-only recovery mode invoked solely under the existing
    // runtime lock. The reviewed 0.15.0 force route calls beforeOpen before
@@ -306,7 +410,10 @@ async function main(){
     out({ok:true,state:'UNKNOWN_NO_CHANNEL',voucher_raw:s.voucher});return;
    }
    const e=await s.at.query.computeChannel.channels(j.channel);
-   if(!e.isSome){out({ok:true,state:'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce});return}
+   if(!e.isSome){
+    if(j.nonce_fence){const ev=await inspectFence();if(ev){out(ev);return}}
+    out({ok:true,state:j.nonce_fence?'FENCE_RECONCILIATION_PENDING':'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce});return
+   }
    const c=e.unwrap().toJSON();
    if(acct(c.agent)!==acct(id.address)||acct(c.miner)!==acct(j.miner))throw Error('CHANNEL_PARTIES');
    let end=Number(c.openedAt)+Number(c.sla.maxDuration);

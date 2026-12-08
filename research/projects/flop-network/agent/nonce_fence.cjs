@@ -1,0 +1,42 @@
+// Pure fail-closed evidence checks for a prepared but absent Testnet channel.
+// The maintenance transaction is explicit opt-in; normal ticks are read-only.
+const HEX=/^0x[0-9a-f]{64}$/i;
+const digits=x=>typeof x==='string'&&/^[0-9]+$/.test(x);
+const CAP=25000000000000000n; // quote limit only, not a protocol fee cap
+function eligible(j,o){
+ if(!j||!o||j.state!=='CHANNEL_PREPARED'||!HEX.test(j.channel||'')||j.nonce_fence||j.reported_tx||
+    j.sdk_version!=='0.16.0'||j.before_runtime!==1014049||o.runtime!==1014049||
+    !digits(j.before_nonce)||j.channel_scan_nonce!==j.before_nonce||
+    !digits(j.before_free_raw)||!digits(j.before_voucher)||
+    !Number.isSafeInteger(j.before_height)||j.before_height<1||
+    !Number.isFinite(j.phase_at_epoch)||!Number.isFinite(o.now)||o.now-j.phase_at_epoch<3600||
+    !j.fee_check||j.fee_check.code!=='FEE_ESTIMATED'||j.fee_check.runtime!==1014049||
+    j.fee_check.free_raw!==j.before_free_raw||j.fee_check.escrow_raw!==j.budget_raw||
+    !digits(j.minimum_remaining_raw)||BigInt(j.minimum_remaining_raw)<3750000000000000000n||
+    !digits(o.fee_raw)||BigInt(o.fee_raw)<=0n||BigInt(o.fee_raw)>CAP||
+    BigInt(j.before_free_raw)<BigInt(j.minimum_remaining_raw)+2n*BigInt(o.fee_raw)||
+    !Number.isSafeInteger(o.height)||o.height<j.before_height||
+    o.old_runtime!==1014049||o.old_nonce!==j.before_nonce||o.old_free!==j.before_free_raw||
+    o.old_voucher!==j.before_voucher||o.old_reserved!=='0'||
+    o.final_nonce!==j.before_nonce||o.best_nonce!==j.before_nonce||o.pool_nonce!==j.before_nonce||
+    o.final_free!==j.before_free_raw||o.best_free!==j.before_free_raw||
+    o.voucher!==j.before_voucher||o.final_reserved!=='0'||o.best_reserved!=='0'||
+    o.old_absent!==true||o.final_absent!==true||o.best_absent!==true||
+    o.previous_closed!==true)return false;
+ return true;
+}
+function retired(j,e){
+ const f=j&&j.nonce_fence;
+ return !!(f&&e&&j.state==='CHANNEL_PREPARED'&&HEX.test(j.channel||'')&&
+   HEX.test(f.tx||'')&&e.tx===f.tx&&e.channel===j.channel&&
+   digits(f.nonce)&&f.nonce===j.before_nonce&&e.nonce_before===f.nonce&&
+   digits(e.nonce_after)&&BigInt(e.nonce_after)===BigInt(f.nonce)+1n&&
+   Number.isSafeInteger(f.height)&&Number.isSafeInteger(e.block)&&e.block>f.height&&
+   e.runtime===1014049&&e.finalized===true&&e.exact_remark===true&&e.success===true&&
+   e.no_compute_events===true&&e.channel_absent===true&&e.pool_clear===true&&
+   e.reserved_raw==='0'&&e.voucher_raw===j.before_voucher&&e.spent_raw==='0'&&
+   digits(f.free_raw)&&f.free_raw===j.before_free_raw&&digits(e.free_raw)&&
+   digits(e.fee_raw)&&BigInt(e.fee_raw)>0n&&
+   BigInt(f.free_raw)-BigInt(e.free_raw)===BigInt(e.fee_raw));
+}
+module.exports={eligible,retired,CAP};

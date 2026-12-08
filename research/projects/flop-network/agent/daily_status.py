@@ -76,7 +76,7 @@ def render(kv,mail,rows,errors,live):
     state=kv.get("cycle_status") if blocked_network and mode!="SCORED_SESSION_SUBMITTING" else mode if mode=="SCORED_SESSION_SUBMITTING" else scored or mode
     STATES.update({"WAITING_CHAIN_FINALITY":"等待官方 RPC 最终区块","WAITING_PINNED_TESTNET":"等待测试网身份核验","CURRENT_NETWORK_OBSERVATION_FAILED":"当前网络观测失败","CYCLE_CHECK_FAILED":"业务检查失败"})
     STATES.update({'SCORED_RUNTIME_REVIEW_REQUIRED':'Runtime 兼容性待核验，停止付款','WAITING_VERIFIED_TESTNET_MINER_MODEL':'旧推理流程阻塞','SCORED_FAILURE_COOLDOWN':'短期失败退避','SCORED_ROUTE_QUARANTINE':'等待其他可用矿工','SCORED_FEE_PREFLIGHT_BLOCKED':'手续费预检阻塞，未付款','SCORED_CHANNEL_SCAN_CHECKPOINTED':'通道扫描已保存断点，未付款'})
-    STATES.update({'SCORED_FEE_WINDOW_WAIT':'等待低手续费窗口，未付款','SCORED_FEE_WINDOW_UNVERIFIED':'手续费窗口未核实，未付款'})
+    STATES.update({'SCORED_FEE_WINDOW_WAIT':'等待低手续费窗口，未付款','SCORED_FEE_WINDOW_UNVERIFIED':'手续费窗口未核实，未付款','SCORED_CHANNEL_NOT_FOUND':'通道未落链，等待安全核账','SCORED_FENCE_RECONCILIATION_PENDING':'维护交易待最终核账，禁止新付款','SCORED_PREPARED_NONCE_RETIRED':'原通道未落链，旧 nonce 已安全结束'})
     STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:

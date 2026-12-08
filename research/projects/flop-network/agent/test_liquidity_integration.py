@@ -185,6 +185,40 @@ class Integration(unittest.TestCase):
             self.assertEqual(row['reason'],'SDK_PRE_FUNDING_ABORT_RECONCILED')
             self.assertEqual(row['reconciliation'],ev)
             self.assertEqual(self.c.execute('SELECT COUNT(*) FROM session_attempts').fetchone()[0],0)
+    def test_prepared_nonce_retirement_requires_exact_finalized_maintenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'scored-sessions';folder.mkdir()
+            p=folder/'attempt-1.json';tx='0x'+'b'*64
+            j={'wallet':W,'genesis':G,'grant_key':self.key,'state':'CHANNEL_PREPARED',
+               'channel':H,'created':1000,'before_runtime':1014049,'before_nonce':'7',
+               'before_free_raw':'8000000000000000000','before_voucher':'12000000000000000000',
+               'nonce_fence':{'tx':tx,'nonce':'7','height':5000,'free_raw':'8000000000000000000'}}
+            p.write_text(json.dumps(j))
+            cycle.put(self.c,'rpc_spec_version','1014049')
+            cycle.put(self.c,'scored_runtime_effective_spec','1014049')
+            ev={'ok':True,'state':'PREPARED_NONCE_RETIRED','genesis':G,'wallet':W,'channel':H,
+                'runtime':1014049,'tx':tx,'block':5001,'block_hash':'0x'+'c'*64,
+                'nonce_before':'7','nonce_after':'8','finalized':True,'exact_remark':True,
+                'success':True,'no_compute_events':True,'channel_absent':True,'pool_clear':True,
+                'reserved_raw':'0','voucher_raw':j['before_voucher'],'spent_raw':'0',
+                'fee_raw':'1000000000000000','free_raw':'7999000000000000000'}
+            def run(e):
+                def call(script,args,timeout):
+                    self.assertEqual(args[0],'inspect')
+                    return e
+                return scored.run_scored(self.c,W,call=call,allow_new=True,faucet_ready=True)
+            with patch.object(scored,'DATA',Path(tmp)),patch.object(scored.shutil,'which',return_value='/fake/flop'),patch.object(scored.subprocess,'run',return_value=SimpleNamespace(stdout='0.11.1')):
+                self.assertEqual(run({'ok':True,'state':'CHANNEL_NOT_FOUND','voucher_raw':j['before_voucher']}),'SCORED_CHANNEL_NOT_FOUND')
+                for bad in ({**ev,'tx':H},{**ev,'nonce_after':'9'},{**ev,'spent_raw':'1'},{**ev,'channel_absent':False},{**ev,'pool_clear':False},{**ev,'free_raw':'1'}):
+                    self.assertEqual(run(bad),'SCORED_FENCE_RECONCILIATION_PENDING')
+                    self.assertEqual(json.loads(p.read_text())['state'],'CHANNEL_PREPARED')
+                self.assertEqual(run(ev),'SCORED_PREPARED_NONCE_RETIRED')
+            row=json.loads(p.read_text())
+            self.assertEqual(row['state'],'PRECHECK_FAILED')
+            self.assertEqual(row['channel'],H)
+            self.assertEqual(row['reason'],'PREPARED_NONCE_RETIRED_NO_OPEN')
+            self.assertEqual(row['reconciliation'],ev)
+            self.assertEqual(self.c.execute('SELECT COUNT(*) FROM session_attempts').fetchone()[0],0)
     def test_prior_success_permits_second_serial_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()

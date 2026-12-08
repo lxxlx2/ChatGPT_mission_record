@@ -76,6 +76,9 @@ def record_verified(c,j,ev):
     put(c,'last_verified_session_utc',utc())
     emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
 
+def valid_fence_hash(value):
+    return isinstance(value,str) and len(value)==66 and value.startswith('0x') and all(ch in '0123456789abcdefABCDEF' for ch in value[2:])
+
 def runtime_cli_allowed(spec,version):
     # Explicit pairs; no implicit fallback for unknown or excluded runtimes.
     return version in {'1014042':('0.10.5','0.11.0'),
@@ -155,6 +158,34 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
             put(c,'scored_unfunded_reconciliation',json.dumps(ev,sort_keys=True))
             return state('SCORED_PRECHECK_FAILED')
+        if st=='PREPARED_NONCE_RETIRED':
+            # An exact finalized, same-nonce maintenance remark is not a
+            # scored settlement or a refund. Preserve the original channel ID
+            # and count the incident conservatively in the paid-failure budget.
+            f=j.get('nonce_fence')
+            def digits(x):return isinstance(x,str) and x.isascii() and x.isdigit()
+            if (not isinstance(f,dict) or j.get('state')!='CHANNEL_PREPARED'
+                    or j.get('before_runtime')!=1014049 or ev.get('runtime')!=1014049
+                    or ev.get('wallet')!=wallet or ev.get('genesis')!=GENESIS
+                    or ev.get('channel')!=j.get('channel') or not valid_fence_hash(f.get('tx'))
+                    or ev.get('tx')!=f['tx'] or not valid_fence_hash(ev.get('block_hash'))
+                    or not digits(f.get('nonce')) or f['nonce']!=j.get('before_nonce')
+                    or ev.get('nonce_before')!=f['nonce'] or not digits(ev.get('nonce_after'))
+                    or int(ev['nonce_after'])!=int(f['nonce'])+1
+                    or type(ev.get('block')) is not int or type(f.get('height')) is not int
+                    or ev['block']<=f['height']
+                    or any(ev.get(k) is not True for k in ('finalized','exact_remark','success','no_compute_events','channel_absent','pool_clear'))
+                    or ev.get('reserved_raw')!='0' or ev.get('spent_raw')!='0'
+                    or ev.get('voucher_raw')!=j.get('before_voucher')
+                    or not digits(f.get('free_raw')) or f['free_raw']!=j.get('before_free_raw')
+                    or not digits(ev.get('free_raw')) or not digits(ev.get('fee_raw'))
+                    or int(ev['fee_raw'])<=0 or int(f['free_raw'])-int(ev['free_raw'])!=int(ev['fee_raw'])):
+                return state('SCORED_FENCE_RECONCILIATION_PENDING')
+            j.update(state='PRECHECK_FAILED',reason='PREPARED_NONCE_RETIRED_NO_OPEN',
+                     reconciliation=ev,phase_at_epoch=time.time())
+            tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
+            put(c,'scored_nonce_fence_reconciliation',json.dumps(ev,sort_keys=True))
+            return state('SCORED_PREPARED_NONCE_RETIRED')
         if st in ('REFUNDED','VOUCHER_VERIFIED'):
 
             if st=='VOUCHER_VERIFIED':record_verified(c,j,ev)
