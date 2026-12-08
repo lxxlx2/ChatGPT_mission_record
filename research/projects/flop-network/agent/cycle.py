@@ -415,13 +415,26 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         # finalized grant, qualifying spend and 24h interval before using a
         # degraded aggregate exception. Never enable an initial wallet grant.
         fresh_refill=False
+        pending_refill=False
         number=integer(get(c,'cycle_number','0'))
         base=faucet.base_claim_key(wallet)
-        if grant is None and number and key==base+'-cycle-'+str(number):
+        # A verified rollover remains claim-priority during queue backoff.
+        # Extra paid sessions can occupy the serial scheduler beyond the next
+        # claim deadline, waste the recovery reserve and exhaust miner attempts.
+        # Keep the fresh-allocation lane authorization separate from this hold.
+        pending_intent=(isinstance(grant,dict)
+                        and grant.get('status') in ('SAME_NONCE_RECONCILIATION_PENDING','OUTCOME_UNKNOWN_PRECOMMITTED')
+                        and grant.get('address')==wallet and grant.get('genesis')==GENESIS
+                        and isinstance(grant.get('nonce'),str)
+                        and re.fullmatch(r'(0|[1-9][0-9]{0,18})',grant['nonce']) is not None)
+        if (grant is None or pending_intent) and number and key==base+'-cycle-'+str(number):
             previous=base if number==1 else base+'-cycle-'+str(number-1)
             raw_previous=get(c,previous)
-            if raw_previous:fresh_refill=verified_eligibility(previous,json.loads(raw_previous))
-        put(c,'faucet_refill_eligible',str(eligible or fresh_refill).lower())
+            if raw_previous:
+                previous_eligible=verified_eligibility(previous,json.loads(raw_previous))
+                fresh_refill=bool(grant is None and previous_eligible)
+                pending_refill=bool(pending_intent and previous_eligible)
+        put(c,'faucet_refill_eligible',str(eligible or fresh_refill or pending_refill).lower())
         # Aggregate degraded funding can include unrelated sponsor saturation.
         # Keep the ordinary gate and reserve policy intact; only an existing
         # due unknown nonce may use fresh lane-specific recovery evidence.
@@ -467,9 +480,13 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
                 lane_report.get('reason') or ('COOLDOWN_OR_SPEND_NOT_VERIFIED' if grant and grant.get('status')=='CHAIN_FINALIZED' and not eligible else
                 'CRITICAL_GATE_OR_BACKOFF'))
         put(c,'faucet_gate_detail',detail)
-        priority=claim_priority(grant,ready,eligible,clock())
+        priority=pending_refill or fresh_refill or claim_priority(grant,ready,eligible,clock())
         result=run_scored(c,wallet,allow_new=not priority,faucet_ready=aggregate_ready)
         if result is not None:return status(c,result)
+        # No new inference during a verified rollover's backoff, and no
+        # spurious request/status update before the persisted deadline.
+        if pending_refill and not grant.get('tx_hash') and type(grant.get('retry_at')) is int and clock()<grant['retry_at']:
+            return status(c,'WAITING_GRANT_FINALITY')
     # A grant's balance is not a receipt. Recheck the same nonce on the existing
     # ledger until a transaction can be independently verified.
     if not grant or grant.get('status')!='CHAIN_FINALIZED':

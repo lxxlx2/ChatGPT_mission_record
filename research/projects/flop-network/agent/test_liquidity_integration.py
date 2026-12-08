@@ -143,6 +143,48 @@ class Integration(unittest.TestCase):
             self.assertEqual(cycle.run_tick(self.c,fetch,clock=lambda:86401),'WAITING_GRANT_FINALITY')
             req.assert_called_once()
         self.assertEqual(cycle.get(self.c,'faucet_claim_gate'),'VERIFIED_REFILL_LANE_READY')
+    def test_verified_pending_refill_keeps_priority_during_backoff_and_at_due(self):
+        import hashlib
+        cycle.put(self.c,'cycle_number','1')
+        grant=json.loads(cycle.get(self.c,self.key));grant['timestamp_ms']=1000
+        cycle.put(self.c,self.key,json.dumps(grant))
+        pending=json.loads(cycle.get(self.c,self.pending))
+        pending.update(retry_at=86500,reason='faucet_busy')
+        cycle.put(self.c,self.pending,json.dumps(pending))
+        aid='cycle-'+hashlib.sha256(self.key.encode()).hexdigest()[:24]
+        evidence={'finalized':True,'genesis':G,'wallet':W,'grant_key':self.key,
+                  'block_number':11,'tx_hash':H,'spent_raw':'3500000000000000000'}
+        self.c.execute("INSERT INTO session_attempts (attempt_id,phase,started_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified) VALUES (?,?,?,?,?,?,?,?,1)",
+                       (aid,'DIRECT_CHAIN_VERIFIED','x',W,G,M,'3.5',json.dumps({'chain_evidence':evidence})))
+        self.c.commit()
+        with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial',return_value={'status':'SAME_NONCE_RECONCILIATION_PENDING'}) as req:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:86499),'WAITING_GRANT_FINALITY')
+            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=True)
+            req.assert_not_called()
+            self.assertEqual(cycle.get(self.c,'faucet_refill_eligible'),'true')
+            sr.reset_mock()
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:86500),'WAITING_GRANT_FINALITY')
+            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=True)
+            req.assert_called_once()
+        self.assertEqual(json.loads(cycle.get(self.c,self.pending))['nonce'],'123')
+    def test_verified_pending_refill_preserves_reserve_when_faucet_not_ready(self):
+        import hashlib
+        cycle.put(self.c,'cycle_number','1')
+        cycle.put(self.c,'faucet_signing_held','true')
+        grant=json.loads(cycle.get(self.c,self.key));grant['timestamp_ms']=1000
+        cycle.put(self.c,self.key,json.dumps(grant))
+        pending=json.loads(cycle.get(self.c,self.pending));pending['retry_at']=86500
+        cycle.put(self.c,self.pending,json.dumps(pending))
+        aid='cycle-'+hashlib.sha256(self.key.encode()).hexdigest()[:24]
+        evidence={'finalized':True,'genesis':G,'wallet':W,'grant_key':self.key,
+                  'block_number':11,'tx_hash':H,'spent_raw':'3500000000000000000'}
+        self.c.execute("INSERT INTO session_attempts (attempt_id,phase,started_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified) VALUES (?,?,?,?,?,?,?,?,1)",
+                       (aid,'DIRECT_CHAIN_VERIFIED','x',W,G,M,'3.5',json.dumps({'chain_evidence':evidence})))
+        self.c.commit()
+        with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:86500),'WAITING_GRANT_FINALITY_OR_FAUCET')
+            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=False)
+            req.assert_not_called()
     def test_active_reconciles_before_due_claim(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()
