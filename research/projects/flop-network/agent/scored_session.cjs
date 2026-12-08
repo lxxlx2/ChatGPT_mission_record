@@ -4,6 +4,7 @@ const fs=require('node:fs'), path=require('node:path'), crypto=require('node:cry
 const {createRequire}=require('node:module');
 const {verifyRefund}=require('./scored_refund.cjs');
 const fence=require('./nonce_fence.cjs');
+const {bridge}=require('./scan_reuse.cjs');
 const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
 const maintenance=['retire-prepared','retire-prepared-check'].includes(mode);
 let maintenanceStage='CONNECT';
@@ -131,16 +132,53 @@ async function main(){
     if(fs.existsSync(checkpoint)){
      let old;
      try{old=JSON.parse(fs.readFileSync(checkpoint,'utf8'));}catch(e){old=null}
-     const valid=old&&old.version===1&&old.genesis===GENESIS&&old.wallet===id.address&&
-       old.spec===s.spec&&old.nonce===s.nonce&&HEX.test(old.head||'')&&
+     const shape=old&&old.version===1&&old.genesis===GENESIS&&old.wallet===id.address&&
+       old.spec===s.spec&&HEX.test(old.head||'')&&
        Number.isSafeInteger(old.height)&&old.height>0&&old.height<=s.height&&
-       Number.isSafeInteger(old.created)&&started>=old.created&&started-old.created<=maxAge&&
+       Number.isSafeInteger(old.created)&&started>=old.created&&
        Number.isSafeInteger(old.pages)&&old.pages>=0&&Number.isSafeInteger(old.scanned)&&
        old.scanned>=0&&old.scanned<=old.pages*size&&old.scanned<=10000000&&
        ((old.scanned===0&&old.cursor===null)||(old.scanned>0&&/^0x[0-9a-f]+$/i.test(old.cursor||'')))&&
        Array.isArray(old.own)&&old.own.length<=1000&&old.own.length<=old.scanned&&
        new Set(old.own.map(x=>x.channel_id)).size===old.own.length&&
        old.own.every(x=>HEX.test(x.channel_id||'')&&has(x.state,'closed'));
+     // A completed scan plus an exact fee-only nonce transition is sufficient.
+     // Reprove the canonical exhausted tail, finalized remark and current state.
+     if(shape&&old.nonce!==s.nonce){
+      try{
+       const folder=path.join(d,'scored-sessions');
+       const matches=fs.readdirSync(folder).filter(x=>/^attempt-[0-9]+\.json$/.test(x))
+        .map(x=>JSON.parse(fs.readFileSync(path.join(folder,x),'utf8')))
+        .filter(j=>bridge(old,j,s,GENESIS,id.address));
+       if(matches.length===1){
+        const j=matches[0],ev=j.reconciliation,f=j.nonce_fence;
+        const oldHash=await api.rpc.chain.getBlockHash(old.height);
+        const bh=await api.rpc.chain.getBlockHash(ev.block);
+        if(oldHash.toHex()===old.head&&bh.toHex()===ev.block_hash){
+         const at=await api.at(oldHash),a=await at.query.system.account(id.address);
+         const oldSpec=(await api.rpc.state.getRuntimeVersion(oldHash)).specVersion.toNumber();
+         const tail=await at.query.computeChannel.channels.entriesPaged({args:[],pageSize:size,...(old.cursor?{startKey:old.cursor}:{})});
+         const b=await api.rpc.chain.getBlock(bh);
+         const txs=b.block.extrinsics.filter(tx=>tx.hash.toHex()===f.tx);
+         if(a.nonce.toString()===old.nonce&&oldSpec===old.spec&&Array.isArray(tail)&&tail.length===0&&txs.length===1&&
+            !fence.signedFields(txs[0],api.registry.createType('Address',acct(id.address)),f.nonce,api.tx.system.remark('0x').method.toHex())){
+          const fresh=await snap(),best=await api.query.system.account(id.address),pool=await api.rpc.system.accountNextIndex(id.address);
+          let ok=bridge(old,j,fresh,GENESIS,id.address)&&best.nonce.toString()===fresh.nonce&&pool.toString()===fresh.nonce&&
+             best.data.free.toString()===fresh.free&&best.data.reserved.toString()==='0'&&
+             !(await fresh.at.query.computeChannel.channels(j.channel)).isSome&&
+             !(await api.query.computeChannel.channels(j.channel)).isSome;
+          if(ok)for(const x of old.own){
+           const e=await fresh.at.query.computeChannel.channels(x.channel_id);
+           if(!e.isSome||acct(e.unwrap().toJSON().agent)!==acct(id.address)||!has(e.unwrap().toJSON().state,'closed')){ok=false;break}
+          }
+          if(ok){out({ok:true,complete:true,open_found:false,pages:old.pages+1,scanned:old.scanned,count:old.own.length,
+             height:fresh.height,nonce:fresh.nonce,resumed:true,snapshot:old.head,reuse:'FINALIZED_FENCE',channels:old.own});return}
+         }
+        }
+       }
+      }catch(e){/* historical state unavailable: fall through to normal scan */}
+     }
+     const valid=shape&&old.nonce===s.nonce&&started-old.created<=maxAge;
      if(valid){
       // Reprove the saved snapshot against the canonical finalized chain.
       // RPC failure leaves checkpoint intact. Explicit mismatch discards it.

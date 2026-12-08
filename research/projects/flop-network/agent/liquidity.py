@@ -83,17 +83,37 @@ def retry_delay(response,attempts=1):
     return retry
 
 
+def verified_maintenance(j):
+    e=j.get('reconciliation')
+    f=j.get('nonce_fence')
+    if (j.get('state')!='PRECHECK_FAILED' or j.get('reason')!='PREPARED_NONCE_RETIRED_NO_OPEN'
+            or not isinstance(e,dict) or not isinstance(f,dict)
+            or e.get('state')!='PREPARED_NONCE_RETIRED'
+            or e.get('channel')!=j.get('channel') or not j.get('channel')
+            or not f.get('tx') or e.get('tx')!=f['tx']
+            or any(e.get(k) is not True for k in ('finalized','exact_remark','success','no_compute_events','channel_absent','pool_clear'))
+            or e.get('spent_raw')!='0' or e.get('reserved_raw')!='0'
+            or e.get('voucher_raw')!=j.get('before_voucher')):return False
+    try:
+        return (int(e['nonce_after'])==int(f['nonce'])+1
+                and e['nonce_before']==f['nonce']==j['before_nonce']
+                and int(e['fee_raw'])>0
+                and int(f['free_raw'])-int(e['free_raw'])==int(e['fee_raw']))
+    except (KeyError,ValueError,TypeError):return False
+
 def failure_policy(history,now):
     """Distinguish definitely unsigned prechecks from chain-exposed failures.
     Keep four paid/refunded failures per rolling 24h and two total failures
     per rolling 30m. A precheck cannot create a channel or spend fees.
     Anything ambiguous is counted against the paid ceiling.
     """
-    recent=[]
+    recent=[];maintenance=[]
     for x in history:
         if x.get('state') not in ('REFUNDED','PRECHECK_FAILED'):continue
         stamp=float(x.get('phase_at_epoch',x['created']))
         if 0<=now-stamp<86400:
+            if verified_maintenance(x):
+                maintenance.append(int(x['reconciliation']['fee_raw']));continue
             unpaid=x['state']=='PRECHECK_FAILED' and not x.get('channel')
             recent.append((stamp,x,unpaid))
     paid=sorted(t for t,x,u in recent if not u)
@@ -108,7 +128,8 @@ def failure_policy(history,now):
         until=t+(3600 if u else 21600)
         if until>now and x.get('miner') and not (u and str(x.get('reason','')).startswith('FEE_')):
             quarantine[x['miner']]=max(quarantine.get(x['miner'],0),until)
-    return {'paid_24h':len(paid),'precheck_24h':sum(u for t,x,u in recent),
+    return {'maintenance_24h':len(maintenance),'maintenance_fee_raw':str(sum(maintenance)),
+            'paid_24h':len(paid),'precheck_24h':sum(u for t,x,u in recent),
             'all_30m':len(short),'next_allowed_epoch':max(deadlines,default=0),
             'quarantine':quarantine,'blocked':bool(deadlines)}
 

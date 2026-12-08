@@ -161,7 +161,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         if st=='PREPARED_NONCE_RETIRED':
             # An exact finalized, same-nonce maintenance remark is not a
             # scored settlement or a refund. Preserve the original channel ID
-            # and count the incident conservatively in the paid-failure budget.
+            # and report the finalized maintenance fee separately from miner failures.
             f=j.get('nonce_fence')
             def digits(x):return isinstance(x,str) and x.isascii() and x.isdigit()
             if (not isinstance(f,dict) or j.get('state')!='CHANNEL_PREPARED'
@@ -252,7 +252,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'scored_scan_started_epoch',str(time.time()))
         put(c,'channel_scan_report',json.dumps({'code':'RUNNING'}))
         channels=call('scored_session.cjs',['channels',wallet],660)
-        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot')}))
+        put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot','reuse')}))
         if channels.get('ok') is not True:
             return None,state('SCORED_CHANNEL_SCAN_CHECKPOINTED' if channels.get('code')=='CHANNEL_SCAN_CHECKPOINTED' else 'SCORED_CHANNEL_LIST_UNVERIFIED')
         if channels.get('open_found') is True:return None,state('SCORED_EXTERNAL_CHANNEL_OPEN')

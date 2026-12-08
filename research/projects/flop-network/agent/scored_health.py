@@ -170,10 +170,17 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if latest and latest[2]['state']=='PRECHECK_FAILED':
             x=latest[2]
             reason=str(x.get('reason','UNVERIFIED'))[:100]
+            import liquidity
+            if liquidity.verified_maintenance(x):
+                try:terminal_age=stamp-float(x['phase_at_epoch'])
+                except (ValueError,TypeError,KeyError):terminal_age=math.inf
+                if 0<=terminal_age<2400 and state=='SCORED_PREPARED_NONCE_RETIRED':
+                    put(c,'scored_health_idle_since','')
+                    return status('PREPARED_NONCE_RETIRED','旧通道已核账；维护手续费单列，等待原任务继续。')
             # Recovery of an already reported stalled intent is progress, not
             # a new miner error. The executor, not the watchdog, verified it.
             # Use the terminal transition time, not the old intent creation.
-            if (reason=='SDK_PRE_FUNDING_ABORT_RECONCILED'
+            elif (reason=='SDK_PRE_FUNDING_ABORT_RECONCILED'
                     and isinstance(x.get('reconciliation'),dict)
                     and x['reconciliation'].get('state')=='PRE_FUNDING_RECONCILED'
                     and x['reconciliation'].get('spent_raw')=='0'

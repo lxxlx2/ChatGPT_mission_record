@@ -133,7 +133,7 @@ def render(kv,mail,rows,errors,live):
             r=liquidity.failure_policy(rows,time.time())
             retry=r.get("next_allowed_epoch",0)
             retry_text=("；下次预算开放 "+datetime.fromtimestamp(float(retry),BKK).strftime("%m-%d %H:%M:%S")) if retry else ""
-            print("失败预算：链上失败 "+str(r.get("paid_24h","未核实"))+"/4（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"/2；隔离矿工 "+str(len(r.get("quarantine",{})))+retry_text)
+            print("失败预算：链上失败 "+str(r.get("paid_24h","未核实"))+"/4（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"/2；隔离矿工 "+str(len(r.get("quarantine",{})))+"；维护交易 "+str(r.get("maintenance_24h",0))+"（手续费 "+amount(r.get("maintenance_fee_raw","0"))+" FLOP）"+retry_text)
         except (ValueError,TypeError,AttributeError,OverflowError,OSError):pass
     if kv.get("miner_discovery_report"):
         try:
@@ -148,7 +148,7 @@ def render(kv,mail,rows,errors,live):
     if kv.get("channel_scan_report"):
         try:
             scan=json.loads(kv["channel_scan_report"])
-            print("通道扫描："+("完整" if scan.get("complete") is True else "发现未关闭通道" if scan.get("open_found") is True else str(scan.get("code") or "未完成"))+"；页数 "+str(scan.get("pages") or 0)+"；链上通道 "+str(scan.get("scanned") or 0)+"；本钱包 "+str(scan.get("count") if scan.get("count") is not None else "未核实")+("；已断点续扫" if scan.get("resumed") else "")+"；快照区块 "+str(scan.get("height") or "未核实"))
+            print("通道扫描："+("完整" if scan.get("complete") is True else "发现未关闭通道" if scan.get("open_found") is True else str(scan.get("code") or "未完成"))+"；页数 "+str(scan.get("pages") or 0)+"；链上通道 "+str(scan.get("scanned") or 0)+"；本钱包 "+str(scan.get("count") if scan.get("count") is not None else "未核实")+("；已断点续扫" if scan.get("resumed") else "")+("；维护交易后复用完整扫描" if scan.get("reuse")=="FINALIZED_FENCE" else "")+"；快照区块 "+str(scan.get("height") or "未核实"))
         except (ValueError,TypeError,AttributeError):pass
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")

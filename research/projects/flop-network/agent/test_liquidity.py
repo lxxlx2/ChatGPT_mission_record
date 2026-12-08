@@ -101,6 +101,25 @@ class LiquidityTests(unittest.TestCase):
         self.assertTrue(choose([{'miner':'fresh'}],failures+[pre],now))
         self.assertTrue(failure_policy(failures+[{**pre,'channel':'unknown'}],now)['blocked'])
         self.assertTrue(failure_policy([{'miner':'a','state':'PRECHECK_FAILED','created':now-100},{'miner':'b','state':'PRECHECK_FAILED','created':now-200}],now)['blocked'])
+    def test_verified_fee_only_maintenance_does_not_block_compute(self):
+        now=100000
+        j={'state':'PRECHECK_FAILED','reason':'PREPARED_NONCE_RETIRED_NO_OPEN','channel':'id',
+           'miner':'m','created':now-10,'before_nonce':'7','before_voucher':'9',
+           'nonce_fence':{'tx':'t','nonce':'7','free_raw':'100'},
+           'reconciliation':{'state':'PREPARED_NONCE_RETIRED','channel':'id','tx':'t',
+              'finalized':True,'exact_remark':True,'success':True,'no_compute_events':True,
+              'channel_absent':True,'pool_clear':True,'spent_raw':'0','reserved_raw':'0',
+              'voucher_raw':'9','nonce_before':'7','nonce_after':'8','fee_raw':'2','free_raw':'98'}}
+        r=failure_policy([j],now)
+        self.assertEqual(r['paid_24h'],0)
+        self.assertEqual(r['all_30m'],0)
+        self.assertEqual(r['maintenance_24h'],1)
+        self.assertEqual(r['maintenance_fee_raw'],'2')
+        self.assertFalse(r['blocked'])
+        self.assertEqual(r['quarantine'],{})
+        for k,v in [('finalized',False),('spent_raw','1'),('fee_raw','1'),('nonce_after','9')]:
+            bad={**j,'reconciliation':{**j['reconciliation'],k:v}}
+            self.assertEqual(failure_policy([bad],now)['paid_24h'],1)
     def test_verified_cadence_resets_after_gap(self):
         h=3600*1000;t=1000000
         self.assertEqual(consecutive_grants([t,t+24*h,t+48*h,t+72*h]),4)

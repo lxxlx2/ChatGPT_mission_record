@@ -74,6 +74,19 @@ class BusinessHealth(unittest.TestCase):
         cycle.put(self.c,'scored_status','SCORED_FEE_PREFLIGHT_BLOCKED')
         cycle.put(self.c,'scored_fee_report',json.dumps({'code':'FEE_RESERVE_INSUFFICIENT'}))
         self.observe(2000,None);self.assertEqual(self.count(),1)
+    def test_finalized_maintenance_is_progress_not_miner_failure(self):
+        self.j.update(state='PRECHECK_FAILED',reason='PREPARED_NONCE_RETIRED_NO_OPEN',
+                      phase_at_epoch=10000,before_nonce='7',before_voucher='9',
+                      nonce_fence={'tx':'t','nonce':'7','free_raw':'100'},
+                      reconciliation={'state':'PREPARED_NONCE_RETIRED','channel':self.j['channel'],'tx':'t',
+                          'finalized':True,'exact_remark':True,'success':True,'no_compute_events':True,
+                          'channel_absent':True,'pool_clear':True,'spent_raw':'0','reserved_raw':'0',
+                          'voucher_raw':'9','nonce_before':'7','nonce_after':'8','fee_raw':'2','free_raw':'98'})
+        self.save()
+        cycle.put(self.c,'scored_status','SCORED_PREPARED_NONCE_RETIRED')
+        self.assertEqual(self.observe(10001,None),'PREPARED_NONCE_RETIRED')
+        self.assertEqual(self.observe(10100,None),'PREPARED_NONCE_RETIRED')
+        self.assertEqual(self.count(),0)
     def test_reconciled_unfunded_intent_is_progress_not_another_failure_mail(self):
         self.j.update(state='PRECHECK_FAILED',channel=None,
                       reason='SDK_PRE_FUNDING_ABORT_RECONCILED',
