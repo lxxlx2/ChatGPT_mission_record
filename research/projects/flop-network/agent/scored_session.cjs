@@ -297,6 +297,7 @@ async function main(){
    maintenanceStage='REMARK_METADATA';
    if(typeof api.tx.system?.remark!=='function')throw Error('REMARK_UNAVAILABLE');
    let tx=api.tx.system.remark('0x');
+   const expectedMethod=tx.method.toHex();
    const nonce=api.registry.createType('Index',j.before_nonce);
    maintenanceStage='QUOTE';
    const fee=(await tx.paymentInfo(id.address,{nonce,era:64,tip:0})).partialFee.toString();
@@ -321,9 +322,9 @@ async function main(){
    maintenanceStage='SIGN';
    tx=await tx.signAsync(pair,{nonce,era:64,tip:0});
    maintenanceStage='SIGNED_FIELDS';
-   if(!tx.isSigned||acct(tx.signer)!==acct(id.address)||tx.nonce?.toString()!==j.before_nonce||
-      tx.era?.isMortalEra!==true||tx.tip?.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)
-      throw Error('FENCE_SIGNED_INTENT_MISMATCH');
+   const fieldError=fence.signedFields(tx,acct(id.address),j.before_nonce,expectedMethod);
+   if(fieldError)throw Error(fieldError);
+   if(api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FENCE_SIGNED_RUNTIME_CHANGED');
    // Recheck after signing, before handing bytes to RPC. A concurrent old
    // submission can win the same nonce, but cannot execute after our nonce.
    maintenanceStage='POST_SIGN_SNAPSHOT';
@@ -375,7 +376,7 @@ async function main(){
    const matches=block.block.extrinsics.map((tx,i)=>({tx,i})).filter(({tx})=>tx.hash.toHex()===f.tx);
    if(matches.length!==1)return null;
    const {tx,i}=matches[0];
-   if(!tx.isSigned||acct(tx.signer)!==acct(id.address)||tx.nonce.toString()!==f.nonce||
+   if(fence.signedFields(tx,acct(id.address),f.nonce,api.tx.system.remark('0x').method.toHex())||
       norm(tx.method.section)!=='system'||norm(tx.method.method)!=='remark')return null;
    const events=(await at.query.system.events()).filter(x=>x.phase.isApplyExtrinsic&&x.phase.asApplyExtrinsic.toNumber()===i);
    const named=(x,section,method)=>norm(x.event.section)===section&&norm(x.event.method)===method;

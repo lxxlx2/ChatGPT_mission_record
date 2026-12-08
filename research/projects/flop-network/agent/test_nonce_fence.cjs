@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {eligible,retired}=require('./nonce_fence.cjs');
+const {eligible,retired,signerIdHex,signedFields}=require('./nonce_fence.cjs');
 const H='0x'+'a'.repeat(64), T='0x'+'b'.repeat(64);
 const j={state:'CHANNEL_PREPARED',channel:H,sdk_version:'0.16.0',before_runtime:1014049,
  before_nonce:'7',channel_scan_nonce:'7',before_free_raw:'8000000000000000000',
@@ -31,4 +31,27 @@ test('retire only exact finalized replacement with zero spend and exact fee',()=
  no_compute_events:false,channel_absent:false,pool_clear:false,reserved_raw:'1',
  voucher_raw:'0',spent_raw:'1',free_raw:'1',fee_raw:'0'}))assert.equal(retired(fenced,{...e,[k]:v}),false,k);
  assert.equal(retired(j,e),false);
+});
+
+test('MultiAddress Id is unwrapped without passing enum to AccountId constructor',()=>{
+ const id={toHex:()=>H,toRawType:()=>'AccountId'};
+ assert.equal(signerIdHex({isId:true,asId:id,toHex:()=> '0x00'+H.slice(2)}),H);
+ assert.equal(signerIdHex(id),H);
+ assert.equal(signerIdHex({isId:false,toHex:()=>H}),null);
+ assert.equal(signerIdHex({toHex:()=>H}),null);
+ assert.equal(signerIdHex({isId:true,asId:{toHex:()=> '0x01'}}),null);
+});
+test('signed fields require exact signer nonce mortal period tip and call',()=>{
+ const method='0x000100';
+ const tx={isSigned:true,signer:{isId:true,asId:{toHex:()=>H}},
+ nonce:{toString:()=> '7'},era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '64'}}},
+ tip:{toString:()=> '0'},method:{toHex:()=>method}};
+ assert.equal(signedFields(tx,H,'7',method),null);
+ assert.equal(signedFields(tx,T,'7',method),'FENCE_SIGNER_MISMATCH');
+ assert.equal(signedFields(tx,H,'8',method),'FENCE_NONCE_MISMATCH');
+ assert.equal(signedFields(tx,H,'7','0x01'),'FENCE_CALL_MISMATCH');
+ assert.equal(signedFields({...tx,era:{isMortalEra:false}},H,'7',method),'FENCE_ERA_MISMATCH');
+ assert.equal(signedFields({...tx,era:{isMortalEra:true,asMortalEra:{period:{toString:()=> '128'}}}},H,'7',method),'FENCE_ERA_MISMATCH');
+ assert.equal(signedFields({...tx,tip:{toString:()=> '1'}},H,'7',method),'FENCE_TIP_MISMATCH');
+ assert.equal(signedFields({...tx,isSigned:false},H,'7',method),'FENCE_UNSIGNED');
 });
