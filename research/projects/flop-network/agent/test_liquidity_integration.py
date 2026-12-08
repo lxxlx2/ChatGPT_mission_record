@@ -143,7 +143,7 @@ class Integration(unittest.TestCase):
             self.assertEqual(cycle.run_tick(self.c,fetch,clock=lambda:86401),'WAITING_GRANT_FINALITY')
             req.assert_called_once()
         self.assertEqual(cycle.get(self.c,'faucet_claim_gate'),'VERIFIED_REFILL_LANE_READY')
-    def test_verified_pending_refill_keeps_priority_during_backoff_and_at_due(self):
+    def test_verified_pending_refill_permits_inference_in_backoff_and_claims_at_due(self):
         import hashlib
         cycle.put(self.c,'cycle_number','1')
         grant=json.loads(cycle.get(self.c,self.key));grant['timestamp_ms']=1000
@@ -159,7 +159,7 @@ class Integration(unittest.TestCase):
         self.c.commit()
         with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial',return_value={'status':'SAME_NONCE_RECONCILIATION_PENDING'}) as req:
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:86499),'WAITING_GRANT_FINALITY')
-            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=True)
+            sr.assert_called_once_with(self.c,W,allow_new=True,faucet_ready=True)
             req.assert_not_called()
             self.assertEqual(cycle.get(self.c,'faucet_refill_eligible'),'true')
             sr.reset_mock()
@@ -167,7 +167,7 @@ class Integration(unittest.TestCase):
             sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=True)
             req.assert_called_once()
         self.assertEqual(json.loads(cycle.get(self.c,self.pending))['nonce'],'123')
-    def test_verified_pending_refill_preserves_reserve_when_faucet_not_ready(self):
+    def test_verified_pending_refill_allows_inference_when_faucet_not_ready(self):
         import hashlib
         cycle.put(self.c,'cycle_number','1')
         cycle.put(self.c,'faucet_signing_held','true')
@@ -183,7 +183,7 @@ class Integration(unittest.TestCase):
         self.c.commit()
         with patch.object(scored,'run_scored',return_value=None) as sr,patch.object(faucet,'request_initial') as req:
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:86500),'WAITING_GRANT_FINALITY_OR_FAUCET')
-            sr.assert_called_once_with(self.c,W,allow_new=False,faucet_ready=False)
+            sr.assert_called_once_with(self.c,W,allow_new=True,faucet_ready=False)
             req.assert_not_called()
     def test_active_reconciles_before_due_claim(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -276,7 +276,7 @@ class Integration(unittest.TestCase):
                 self.assertEqual(args[0],'run')
                 x=json.loads(Path(args[1]).read_text())
                 self.assertEqual(x['miner'],route['miner'])
-                self.assertEqual(x['minimum_remaining_raw'],'3750000000000000000')
+                self.assertEqual(x['minimum_remaining_raw'],'1050000000000000000')
                 self.assertEqual(x['budget_raw'],'3500000000000000000')
                 x.update(state='CHANNEL_PREPARED',channel='0x'+'b'*64)
                 Path(args[1]).write_text(json.dumps(x))

@@ -418,10 +418,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         pending_refill=False
         number=integer(get(c,'cycle_number','0'))
         base=faucet.base_claim_key(wallet)
-        # A verified rollover remains claim-priority during queue backoff.
-        # Extra paid sessions can occupy the serial scheduler beyond the next
-        # claim deadline, waste the recovery reserve and exhaust miner attempts.
-        # Keep the fresh-allocation lane authorization separate from this hold.
+        # Re-prove pending rollover eligibility for status only; it does not
+        # prevent affordable inference during a legitimate retry backoff.
         pending_intent=(isinstance(grant,dict)
                         and grant.get('status') in ('SAME_NONCE_RECONCILIATION_PENDING','OUTCOME_UNKNOWN_PRECOMMITTED')
                         and grant.get('address')==wallet and grant.get('genesis')==GENESIS
@@ -480,11 +478,11 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
                 lane_report.get('reason') or ('COOLDOWN_OR_SPEND_NOT_VERIFIED' if grant and grant.get('status')=='CHAIN_FINALIZED' and not eligible else
                 'CRITICAL_GATE_OR_BACKOFF'))
         put(c,'faucet_gate_detail',detail)
-        priority=pending_refill or fresh_refill or claim_priority(grant,ready,eligible,clock())
+        priority=claim_priority(grant,ready,eligible,clock())
         result=run_scored(c,wallet,allow_new=not priority,faucet_ready=aggregate_ready)
         if result is not None:return status(c,result)
-        # No new inference during a verified rollover's backoff, and no
-        # spurious request/status update before the persisted deadline.
+        # Preserve the retry deadline without changing the status or sending
+        # another request if no affordable inference was started.
         if pending_refill and not grant.get('tx_hash') and type(grant.get('retry_at')) is int and clock()<grant['retry_at']:
             return status(c,'WAITING_GRANT_FINALITY')
     # A grant's balance is not a receipt. Recheck the same nonce on the existing

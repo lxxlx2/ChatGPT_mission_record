@@ -213,8 +213,7 @@ def observe(c,*,folder=None,clock=time.time,call=None):
                 floor=int(get(c,'scored_reserve_raw','0'))
                 spent=int(get(c,'scored_grant_spent_raw','0'))
                 funded=(floor>=liquidity.UNIT//2
-                        and free-floor-liquidity.FEE>=95*liquidity.UNIT//100
-                        and liquidity.GRANT_CAP-spent>=95*liquidity.UNIT//100)
+                        and free-floor-liquidity.FEE>=liquidity.RECOVERY_MIN)
             else:funded=float(get(c,'wallet_free_flop','0'))>=0.2
         except (ValueError,TypeError,ArithmeticError):funded=False
         if funded:

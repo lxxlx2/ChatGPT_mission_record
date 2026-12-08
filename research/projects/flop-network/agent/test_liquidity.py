@@ -1,65 +1,63 @@
 import unittest
-from liquidity import UNIT,FEE,GRANT_CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants,failure_policy
+from liquidity import UNIT,FEE,CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants,failure_policy
 
 class LiquidityTests(unittest.TestCase):
     def test_refill_first_uses_smallest_reviewed_escrow(self):
-        from liquidity import recovery_budget,RECOVERY_MIN,LIVE_CAP
+        from liquidity import recovery_budget,RECOVERY_MIN
         free=8402533073565019462
         self.assertEqual(recovery_budget(free,0,1,True,UNIT//2,UNIT//2),RECOVERY_MIN)
         self.assertEqual(recovery_budget(free,0,1,True,UNIT,UNIT//2),UNIT)
         self.assertEqual(recovery_budget(free,0,1,True,35*UNIT//10,UNIT//2),35*UNIT//10)
-        self.assertEqual(recovery_budget(free,0,1,True,45*UNIT//10,UNIT//2,limit=LIVE_CAP),0)
-        self.assertEqual(recovery_budget(20*UNIT,0,1,True,45*UNIT//10,UNIT//2,limit=LIVE_CAP),45*UNIT//10)
-        self.assertEqual(recovery_budget(free,9*UNIT,1,True,RECOVERY_MIN,UNIT//10),0)
+        self.assertEqual(recovery_budget(free,0,1,True,45*UNIT//10,UNIT//2),0)
+        self.assertEqual(recovery_budget(free,0,1,True,45*UNIT//10,UNIT//2,limit=None),45*UNIT//10)
+        self.assertEqual(recovery_budget(free,100*UNIT,1,True,RECOVERY_MIN,UNIT//10),RECOVERY_MIN)
         self.assertEqual(recovery_budget(free,0,1,True,RECOVERY_MIN,2815029322061361304),0)
 
     def test_refill_first_exact_fee_lower_bound(self):
         from liquidity import recovery_budget,RECOVERY_MIN
-        floor=35*UNIT//10
+        floor=UNIT
         fee=UNIT
-        threshold=floor+RECOVERY_MIN+2*fee
+        threshold=floor+RECOVERY_MIN+4*fee
         self.assertEqual(recovery_budget(threshold,0,1,True,RECOVERY_MIN,fee),RECOVERY_MIN)
         self.assertEqual(recovery_budget(threshold-1,0,1,True,RECOVERY_MIN,fee),0)
         self.assertEqual(recovery_budget(floor+RECOVERY_MIN+FEE-1,0,1,True,RECOVERY_MIN,1),0)
         with self.assertRaises(ValueError):recovery_budget(10*UNIT,0,1,True,RECOVERY_MIN,0)
 
     def test_current_balance_pending_refill(self):
-        free=8962865372539587222;spent=950000000000000000
-        payments=[]
-        while True:
-            b=plan(free,spent,1,True,950000000000000000)
-            if not b:break
-            payments.append(b);free-=b+UNIT//100;spent+=b
-        self.assertEqual(len(payments),2)
-        self.assertGreaterEqual(free,reserve(1,True))
-        self.assertLessEqual(spent,GRANT_CAP)
-        self.assertGreater(spent,5*UNIT)
+        free=4833234611197432695;spent=35*UNIT//10
+        b=plan(free,spent,1,True,950000000000000000,limit=None,fee_buffer=56131622780000000)
+        self.assertEqual(b,free-UNIT-56131622780000000)
+        self.assertGreater(b,35*UNIT//10)
+        self.assertEqual(plan(free,spent,1,True,UNIT),CAP)
+
     def test_refill_failure_never_depletes(self):
         for count in (1,2,3,4,20):
-            self.assertEqual(plan(37*UNIT//10,0,count,True,UNIT//2),0)
-            self.assertEqual(reserve(count,True),35*UNIT//10)
+            self.assertEqual(plan(UNIT+FEE,0,count,True,UNIT//2),0)
+            self.assertEqual(reserve(count,True),UNIT)
+
     def test_multiple_refills_relax_floor(self):
-        self.assertEqual(reserve(2,False),35*UNIT//10)
-        self.assertEqual(reserve(3,False),15*UNIT//10)
+        self.assertEqual(reserve(2,False),UNIT)
+        self.assertEqual(reserve(3,False),UNIT//2)
         self.assertEqual(reserve(4,False),UNIT//2)
         free=10*UNIT;spent=0
         for _ in range(20):
             b=plan(free,spent,4,False,95*UNIT//100)
             if not b:break
             free-=b+UNIT//100;spent+=b
-        self.assertGreater(spent,9*UNIT)
+        self.assertGreater(spent,8*UNIT)
         self.assertGreaterEqual(free,UNIT//2)
-    def test_conditional_larger_session_preserves_reserve_and_grant_cap(self):
-        from liquidity import LIVE_CAP
+
+    def test_live_terms_remove_fixed_cap_and_preserve_chain_floor(self):
         minimum=45*UNIT//10
         self.assertEqual(plan(14*UNIT,0,1,True,minimum),0)
-        self.assertEqual(plan(14*UNIT,0,1,True,minimum,limit=LIVE_CAP),5*UNIT)
-        self.assertEqual(plan(8*UNIT,0,1,True,minimum,limit=LIVE_CAP),0)
-        self.assertEqual(plan(14*UNIT,5*UNIT,1,True,minimum,limit=LIVE_CAP),minimum)
-        with self.assertRaises(ValueError):plan(14*UNIT,0,1,True,minimum,limit=10*UNIT)
-    def test_amount_and_grant_cap(self):
-        self.assertEqual(plan(100*UNIT,GRANT_CAP,4,False,UNIT),0)
-        self.assertEqual(plan(100*UNIT,0,4,False,UNIT),35*UNIT//10)
+        self.assertEqual(plan(14*UNIT,0,1,True,minimum,limit=None),14*UNIT-UNIT-FEE)
+        self.assertEqual(plan(14*UNIT,50*UNIT,1,True,minimum,limit=None,floor=2*UNIT,fee_buffer=UNIT),11*UNIT)
+        self.assertEqual(plan(5*UNIT,0,1,True,minimum,limit=None),0)
+        with self.assertRaises(ValueError):plan(14*UNIT,0,1,True,minimum,limit=0)
+
+    def test_no_grant_spend_cap(self):
+        self.assertEqual(plan(100*UNIT,100*UNIT,4,False,UNIT,limit=None),100*UNIT-UNIT//2-FEE)
+        self.assertEqual(plan(100*UNIT,100*UNIT,4,False,UNIT),CAP)
         with self.assertRaises(ValueError):plan(-1,0,1,True,UNIT)
     def test_receipt_and_retry_priority(self):
         self.assertTrue(claim_priority({'tx_hash':'0x1'},False,False,0))
@@ -73,22 +71,24 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(retry_delay({'retryAfterSeconds':1},1),900)
         self.assertEqual(retry_delay({'status':429},1),3600)
         self.assertEqual(retry_delay({'status':403},1),3600)
-        self.assertEqual(retry_delay({},99),3600)
+        self.assertEqual(retry_delay({},99),900)
         busy={'status':503,'reason':'faucet_busy','code':'FAUCET_REFUSED','retry_after_seconds':1}
         self.assertEqual(retry_delay(busy,16),300)
         self.assertEqual(retry_delay({**busy,'retry_after_seconds':1200},16),1200)
-        self.assertEqual(retry_delay({**busy,'code':'FAUCET_OUTCOME_UNKNOWN'},16),3600)
-        self.assertEqual(retry_delay({**busy,'outcome':'unknown'},16),3600)
+        self.assertEqual(retry_delay({**busy,'code':'FAUCET_OUTCOME_UNKNOWN'},16),900)
+        self.assertEqual(retry_delay({**busy,'outcome':'unknown'},16),900)
+        self.assertEqual(retry_delay({**busy,'retryable':True},16),300)
+        self.assertEqual(retry_delay({**busy,'retry_after_seconds':'1200'},16),1200)
     def test_route_success_preference_and_cooldown(self):
         routes=[{'miner':'a'},{'miner':'b'},{'miner':'c'}]
         success={'miner':'b','state':'VOUCHER_VERIFIED','created':10}
         failure={'miner':'b','state':'REFUNDED','created':20}
         self.assertEqual(choose(routes,[success],100)[0]['miner'],'b')
         self.assertEqual(choose(routes,[success,failure],100)[0]['miner'],'a')
-        self.assertEqual(choose(routes,[success,failure,{**failure,'miner':'a'}],100),[])
-        self.assertEqual(choose(routes,[success,failure],2000)[0]['miner'],'a')
+        self.assertEqual(choose(routes,[success,failure,{**failure,'miner':'a'}],100)[0]['miner'],'c')
+        self.assertEqual(choose(routes,[success,failure],621)[0]['miner'],'b')
         self.assertEqual(choose(routes,[success,failure],21621)[0]['miner'],'b')
-        self.assertEqual(choose(routes,[failure]*4,100),[])
+        self.assertEqual(choose(routes,[failure]*4,100)[0]['miner'],'a')
         self.assertTrue(choose(routes,[failure]*4,90000))
     def test_unsigned_prechecks_do_not_exhaust_paid_budget(self):
         now=50000
@@ -99,8 +99,8 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(policy['precheck_24h'],1)
         self.assertFalse(policy['blocked'])
         self.assertTrue(choose([{'miner':'fresh'}],failures+[pre],now))
-        self.assertTrue(failure_policy(failures+[{**pre,'channel':'unknown'}],now)['blocked'])
-        self.assertTrue(failure_policy([{'miner':'a','state':'PRECHECK_FAILED','created':now-100},{'miner':'b','state':'PRECHECK_FAILED','created':now-200}],now)['blocked'])
+        self.assertFalse(failure_policy(failures+[{**pre,'channel':'unknown'}],now)['blocked'])
+        self.assertFalse(failure_policy([{'miner':'a','state':'PRECHECK_FAILED','created':now-100},{'miner':'b','state':'PRECHECK_FAILED','created':now-200}],now)['blocked'])
     def test_verified_fee_only_maintenance_does_not_block_compute(self):
         now=100000
         j={'state':'PRECHECK_FAILED','reason':'PREPARED_NONCE_RETIRED_NO_OPEN','channel':'id',
@@ -141,5 +141,4 @@ class LiquidityTests(unittest.TestCase):
                             self.assertGreaterEqual(b,95*UNIT//100)
                             self.assertLessEqual(b,35*UNIT//10)
                             self.assertGreaterEqual(free-b,reserve(g,risk)+FEE)
-                            self.assertLessEqual(spent+b,GRANT_CAP)
 if __name__=='__main__':unittest.main()

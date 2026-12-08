@@ -12,7 +12,7 @@ function eligible(j,o){
     !Number.isFinite(j.phase_at_epoch)||!Number.isFinite(o.now)||o.now-j.phase_at_epoch<3600||
     !j.fee_check||j.fee_check.code!=='FEE_ESTIMATED'||j.fee_check.runtime!==1014049||
     j.fee_check.free_raw!==j.before_free_raw||j.fee_check.escrow_raw!==j.budget_raw||
-    !digits(j.minimum_remaining_raw)||BigInt(j.minimum_remaining_raw)<3750000000000000000n||
+    !digits(j.minimum_remaining_raw)||BigInt(j.minimum_remaining_raw)<550000000000000000n||
     !digits(o.fee_raw)||BigInt(o.fee_raw)<=0n||BigInt(o.fee_raw)>CAP||
     BigInt(j.before_free_raw)<BigInt(j.minimum_remaining_raw)+2n*BigInt(o.fee_raw)||
     !Number.isSafeInteger(o.height)||o.height<j.before_height||

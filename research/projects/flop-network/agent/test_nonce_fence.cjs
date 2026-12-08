@@ -14,6 +14,8 @@ const o={runtime:1014049,now:4600,height:5000,fee_raw:'1000000000000000',
  final_reserved:'0',best_reserved:'0',old_absent:true,final_absent:true,best_absent:true,previous_closed:true};
 test('explicit fence only for unchanged absent prepared intent',()=>{
  assert.equal(eligible(j,o),true);
+ assert.equal(eligible({...j,minimum_remaining_raw:'1050000000000000000'},o),true);
+ assert.equal(eligible({...j,minimum_remaining_raw:'549999999999999999'},o),false);
  for(const [k,v] of Object.entries({now:4599,fee_raw:'25000000000000001',pool_nonce:'8',
  old_nonce:'6',old_free:'1',final_free:'1',best_absent:false,previous_closed:false,
  final_reserved:'1',runtime:1014048,voucher:'0'}))assert.equal(eligible(j,{...o,[k]:v}),false,k);

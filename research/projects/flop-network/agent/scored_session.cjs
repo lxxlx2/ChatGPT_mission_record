@@ -56,14 +56,13 @@ async function checkRoute(j,acct,id){
   if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
   if(candidate.direct_force===true){
    const age=Date.now()-Date.parse(candidate.reviewed_at);
-   if(!Number.isFinite(age)||age<0||age>=72*3600*1000||raw(j.budget_raw)>3500000000000000000n)throw Error('DIRECT_TERMS_EXPIRED_OR_CAP');
+   if((!Number.isFinite(age)||age<0||age>=72*3600*1000)&&j.live_terms!==true)throw Error('DIRECT_TERMS_EXPIRED');
   }
   const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
    BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
-  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw)||raw(j.budget_raw)>5000000000000000000n)throw Error('MINIMUM_ESCROW');
+  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
   if(raw(j.budget_raw)>3500000000000000000n&&(
-    j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true||
-    raw(j.minimum_raw)<=3500000000000000000n))throw Error('HIGH_BUDGET_NOT_VERIFIED');
+    j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true))throw Error('HIGH_BUDGET_NOT_VERIFIED');
   const dns=require('node:dns').promises;
   const host=new URL(j.endpoint).hostname;
   const ips=await dns.lookup(host,{all:true});
@@ -336,13 +335,16 @@ async function main(){
      ]);
      const e=raw(expiry.partialFee.toString()), t=raw(timeout.partialFee.toString());
      const bestFree=raw(best.data.free.toString());
+     const ed=raw(api.consts.balances.existentialDeposit.toString());
+     const frozen=raw(best.data.frozen.toString());
+     const spendFloor=ed>frozen?ed:frozen;
      if(e<=0n||t<=0n||s.reserved!=='0'||best.data.reserved.toString()!=='0'||
         best.nonce.toString()!==s.nonce||pool.toString()!==s.nonce||
         api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_WINDOW_STATE_UNVERIFIED');
      b.free_raw=(bestFree<raw(s.free)?bestFree:raw(s.free)).toString();
      b.fee_window={ok:true,code:'RECOVERY_FEE_LOWER_BOUND_ONLY',runtime:liveSpec,
         observed_at:new Date().toISOString(),height:s.height,nonce:s.nonce,
-        expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString()};
+        expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString(),spend_floor_raw:spendFloor.toString()};
     }catch(e){b.fee_window={ok:false,code:/^FEE_WINDOW_[A-Z_]+$/.test(e.message)?e.message:'FEE_WINDOW_QUOTE_UNVERIFIED',observed_at:new Date().toISOString()}}
    }
    out(b);return;
@@ -614,7 +616,9 @@ async function main(){
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const minimumRemaining=raw(j.minimum_remaining_raw);
-  if(minimumRemaining<750000000000000000n||raw(j.budget_raw)<=0n||raw(j.budget_raw)>5000000000000000000n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
+  const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');
+  const configuredFee=raw(j.fee_buffer_raw??'250000000000000000');
+  if(configuredFloor<500000000000000000n||configuredFee<50000000000000000n||minimumRemaining<configuredFloor+configuredFee||raw(j.budget_raw)<=0n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
   if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
   if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
@@ -654,9 +658,11 @@ async function main(){
     const openFee=raw(opening.partialFee.toString()), expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
     if(openFee<=0n||expireFee<=0n||timeoutFee<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
     const recovery=expireFee>timeoutFee?expireFee:timeoutFee;
-    const baseFee=250000000000000000n;
+    const baseFee=50000000000000000n;
     const requiredFee=2n*(openFee+recovery)>baseFee?2n*(openFee+recovery):baseFee;
-    const floor=minimumRemaining-baseFee;
+    const ed=raw(api.consts.balances.existentialDeposit.toString());
+    const frozen=raw(best.data.frozen.toString());
+    const floor=[configuredFloor,ed,frozen].reduce((a,b)=>a>b?a:b);
     const bestFree=raw(best.data.free.toString()), free=bestFree<raw(s.free)?bestFree:raw(s.free);
     j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
     if(best.nonce.toString()!==s.nonce||pool.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');

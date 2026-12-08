@@ -37,7 +37,7 @@ def research_prompt(c,task,free,spent,grants,failures):
     claim=get(c,'faucet_claim_status','UNVERIFIED')
     if claim not in ('CHAIN_FINALIZED','SAME_NONCE_RECONCILIATION_PENDING','REFUSED_NO_AUTO_RETRY','CLI_FINALIZED_REPORTED','OUTCOME_UNKNOWN_PRECOMMITTED','NOT_ATTEMPTED_OR_NOT_RECORDED'):claim='UNVERIFIED'
     data=dict(finalized_free_raw=str(free),verified_scored_spent_raw=str(spent),verified_grants=grants,observed_failed_attempts=failures,claim_status=claim)
-    return TASKS[task]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note; do not invent missing evidence.'
+    return TASKS[task%len(TASKS)]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note; do not invent missing evidence.'
 def child(script,args,timeout):
     cli=shutil.which('flop');node=shutil.which('node')
     if not cli or not node:raise ValueError('CLI_MISSING')
@@ -223,24 +223,20 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     floor=liquidity.reserve(cadence,risk)
     put(c,'scored_reserve_raw',floor)
     put(c,'scored_refill_at_risk',str(risk).lower())
-    if spent>=liquidity.GRANT_CAP or len(successes)>=len(TASKS):
-        put(c,'scored_status','SCORED_GRANT_SPEND_LIMIT');return None
-    # Unsigned prechecks do not consume the chain-exposed 24-hour budget.
-    # Preserve the four paid failures and two total per 30-minute ceilings.
+    # Failure counters are telemetry; only per-route short cooldown remains.
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
-    if policy['blocked']:
-        return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else 'SCORED_FAILURE_COOLDOWN')
     # Apply the same reserve screen to both reviewed fee-aware runtimes.
     # Offline injected fixtures and the older runtime retain their contract.
     recovery_mode=call is child and effective in ('1014047','1014049') and spent<liquidity.REFILL_TARGET
     put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'NORMAL')
-    balance=call('scored_session.cjs',['balance-window',wallet] if recovery_mode else ['balance','unused'],60)
+    fee_aware=call is child and effective in ('1014047','1014049')
+    balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
     free=int(balance['free_raw'])
-    if not liquidity.plan(free,spent,cadence,risk,liquidity.RECOVERY_MIN):
+    if not liquidity.plan(free,spent,cadence,risk,liquidity.RECOVERY_MIN,floor=floor):
         put(c,'scored_status','SCORED_RESERVE_HOLD');return None
 
     def scan_live():
@@ -297,7 +293,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         return state('SCORED_FEE_WINDOW_WAIT')
 
     recovery_fee=None
-    if recovery_mode:
+    fee_buffer=liquidity.FEE
+    if fee_aware:
         def assess_window(observed):
             w=observed.get('fee_window') if observed.get('ok') is True else None
             if (not isinstance(w,dict) or w.get('ok') is not True
@@ -311,12 +308,24 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 return 'INVALID',None
             available=int(observed['free_raw'])
             fee=int(w['recovery_raw'])
-            report={**w,'free_raw':str(available),'floor_raw':str(floor),
-                    'fee_lower_bound_raw':str(max(liquidity.FEE,2*fee)),
+            chain_floor=w.get('spend_floor_raw')
+            if not isinstance(chain_floor,str) or not chain_floor.isdigit():return 'INVALID',None
+            effective_floor=max(floor,int(chain_floor))
+            buffer=max(liquidity.FEE,4*fee)
+            # If the exact SDK quote previously exceeded our estimate, retain
+            # its observed open/recovery ratio at the current fee regime.
+            try:
+                prior=json.loads(get(c,'scored_fee_report','{}'))
+                old_recovery=int(prior.get('recovery_raw','0'));old_open=int(prior.get('open_raw','0'))
+                if prior.get('runtime')==int(effective) and old_recovery>0 and old_open>0:
+                    buffer=max(buffer,2*(fee+(old_open*fee+old_recovery-1)//old_recovery))
+            except (ValueError,TypeError,AttributeError):pass
+            report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
+                    'fee_lower_bound_raw':str(buffer),
                     'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
-            if liquidity.recovery_budget(available,spent,cadence,risk,liquidity.RECOVERY_MIN,fee):
-                return 'READY',(observed,fee)
+            if liquidity.plan(available,spent,cadence,risk,liquidity.RECOVERY_MIN,limit=None,fee_buffer=buffer,floor=effective_floor):
+                return 'READY',(observed,fee,effective_floor,buffer)
             return 'WAIT',None
 
         verdict,value=assess_window(balance)
@@ -335,8 +344,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             if result is None:return state('SCORED_FEE_WINDOW_WAIT')
             verdict,value=result
             if verdict!='READY':return state('SCORED_FEE_WINDOW_UNVERIFIED')
-        balance,recovery_fee=value
+        balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
+        put(c,'scored_reserve_raw',floor)
     # Discovery is deliberately repeated after the low fee trigger; the
     # advisory cache is not an authorization, even if it is only seconds old.
     if loader:
@@ -349,8 +359,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
     if not candidates:
-        return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else
-                     'SCORED_FAILURE_COOLDOWN' if policy['blocked'] else 'SCORED_ROUTE_QUARANTINE')
+        return state('SCORED_ROUTE_QUARANTINE')
     # Known busy routes should not outrank a free alternative merely because
     # one prior session settled. Keep history as the tie-breaker.
     if loader:
@@ -368,11 +377,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     affordable=[]
     excluded_by_fee=False
     for candidate in candidates:
-        limit=liquidity.LIVE_CAP if candidate.get('high_budget_verified') is True else liquidity.CAP
+        limit=None if candidate.get('live_terms') is True else liquidity.CAP
         minimum=candidate['minimum_raw']
-        budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit)
+        budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,fee_buffer=fee_buffer,floor=floor)
         if budget and recovery_mode:
-            budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit)
+            budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
             if not budget:excluded_by_fee=True
         if budget:
             affordable.append({**candidate,'minimum_raw':str(minimum),'budget_raw':str(budget)})
@@ -384,12 +393,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if call is child:
         # Probe at most six reviewed miners on the existing tick before creating
         # any payment intent. Unavailable endpoints do not consume the on-chain
-        # failure budget; each failed probe gets a 15-minute cooldown.
+        # failure budget; each failed probe waits one existing tick.
         now=time.time()
         try:cool=json.loads(get(c,'miner_probe_cooldown','{}'))
         except (ValueError,TypeError):cool={}
         if not isinstance(cool,dict):cool={}
-        cool={k:v for k,v in cool.items() if type(v) in (int,float) and now<v<=now+900}
+        cool={k:v for k,v in cool.items() if type(v) in (int,float) and now<v<=now+300}
         batch=[x for x in affordable if x['endpoint'] not in cool][:6]
         if not batch:
             put(c,'miner_probe_status','ALL_IN_COOLDOWN')
@@ -407,7 +416,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             ok=r.get('ok') is True
             report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
             if ok:passed.append({**x,'live_probe_verified':True})
-            else:cool[x['endpoint']]=now+900
+            else:cool[x['endpoint']]=now+300
         put(c,'miner_probe_cooldown',json.dumps(cool))
         put(c,'miner_probe_report',json.dumps(report))
         put(c,'miner_probe_status','READY' if passed else 'NO_READY_PROOF')
@@ -435,7 +444,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     except (TypeError,KeyError):return state('SCORED_CHANNEL_LIST_UNVERIFIED')
     # A long scan can consume the entire low-fee window. Refresh the read-only
     # bound after it, before creating an intent. Keep the exact SDK hook too.
-    if recovery_mode:
+    if fee_aware:
         fresh=call('scored_session.cjs',['balance-window',wallet],60)
         w=fresh.get('fee_window') if fresh.get('ok') is True else None
         if (not isinstance(w,dict) or w.get('ok') is not True or w.get('runtime')!=int(effective)
@@ -443,15 +452,18 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 or not isinstance(w.get('recovery_raw'),str) or not w['recovery_raw'].isdigit()
                 or int(w['recovery_raw'])<=0 or fresh.get('voucher_raw')!=balance['voucher_raw']):
             return state('SCORED_FEE_WINDOW_UNVERIFIED')
-        free=int(fresh['free_raw'])
-        bound=int(w['recovery_raw'])
-        put(c,'scored_fee_window_report',json.dumps({**w,'free_raw':str(free),'floor_raw':str(floor),
-                'fee_lower_bound_raw':str(max(liquidity.FEE,2*bound)),
-                'minimum_budget_raw':route['budget_raw']},sort_keys=True))
-        limit=liquidity.LIVE_CAP if route.get('high_budget_verified') is True else liquidity.CAP
-        if liquidity.recovery_budget(free,spent,cadence,risk,int(route['minimum_raw']),bound,limit=limit)!=int(route['budget_raw']):
-            return state('SCORED_FEE_WINDOW_WAIT')
-    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+liquidity.FEE),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
+        verdict,value=assess_window(fresh)
+        if verdict!='READY':return state('SCORED_FEE_WINDOW_WAIT' if verdict=='WAIT' else 'SCORED_FEE_WINDOW_UNVERIFIED')
+        balance,recovery_fee,floor,fee_buffer=value
+        free=int(balance['free_raw'])
+        put(c,'scored_reserve_raw',floor)
+        limit=None if route.get('live_terms') is True else liquidity.CAP
+        minimum=int(route['minimum_raw'])
+        budget=(liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
+                if recovery_mode else liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,floor=floor,fee_buffer=fee_buffer))
+        if not budget:return state('SCORED_FEE_WINDOW_WAIT')
+        route={**route,'budget_raw':str(budget)}
+    j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+fee_buffer),reserve_floor_raw=str(floor),fee_buffer_raw=str(fee_buffer),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce
         j['channel_scan_scope']=channels.get('scope','FULL_MAP')

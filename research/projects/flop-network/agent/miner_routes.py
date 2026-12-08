@@ -181,7 +181,6 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         observed=[x for x in observed if x is not None]
         if not item['legacy'] and not observed and not direct:reject('MINIMUM_UNVERIFIED');continue
         floor=max([amount(item['floor_flop']),*observed])
-        if floor>liquidity.LIVE_CAP:reject('MINIMUM_EXCEEDS_CAP');continue
         rates=[metric(r,('success_rate_24h','successRate24h','success_rate','successRate')) for r in track]
         rates=[x for x in rates if x is not None and x<=1]
         # The directory's rolling 24h rate includes earlier outages; use
@@ -209,10 +208,10 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         # Require a current official quote and exact live minimum for any route
         # without the old trusted fallback. Direct proof is checked before payment.
         live_terms=(quote_present and bool(observed) and bool(operator) and bool(models))
-        if direct and floor>liquidity.CAP:reject('DIRECT_MINIMUM_EXCEEDS_CAP');continue
+        if direct and floor>liquidity.CAP and not live_terms:reject('DIRECT_MINIMUM_UNVERIFIED');continue
         if not live_terms and not direct and (not item['legacy'] or floor>liquidity.CAP or (rates and min(rates)<0.7)):
             reject('LIVE_TERMS_UNVERIFIED');continue
-        high_budget_verified=(floor>liquidity.CAP and live_terms)
+        high_budget_verified=live_terms
         if floor>liquidity.CAP and not high_budget_verified:
             reject('HIGH_BUDGET_QUALITY_UNVERIFIED');continue
         busy=[metric(r,('in_progress','inProgress')) for r in operator]

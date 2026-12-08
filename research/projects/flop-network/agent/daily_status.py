@@ -133,7 +133,7 @@ def render(kv,mail,rows,errors,live):
             r=liquidity.failure_policy(rows,time.time())
             retry=r.get("next_allowed_epoch",0)
             retry_text=("；下次预算开放 "+datetime.fromtimestamp(float(retry),BKK).strftime("%m-%d %H:%M:%S")) if retry else ""
-            print("失败预算：链上失败 "+str(r.get("paid_24h","未核实"))+"/4（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"/2；隔离矿工 "+str(len(r.get("quarantine",{})))+"；维护交易 "+str(r.get("maintenance_24h",0))+"（手续费 "+amount(r.get("maintenance_fee_raw","0"))+" FLOP）"+retry_text)
+            print("失败记录：链上失败 "+str(r.get("paid_24h","未核实"))+"（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"；短暂冷却矿工 "+str(len(r.get("quarantine",{})))+"；维护交易 "+str(r.get("maintenance_24h",0))+"（手续费 "+amount(r.get("maintenance_fee_raw","0"))+" FLOP）"+retry_text)
         except (ValueError,TypeError,AttributeError,OverflowError,OSError):pass
     if kv.get("miner_discovery_report"):
         try:

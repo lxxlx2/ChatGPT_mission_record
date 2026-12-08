@@ -67,7 +67,7 @@ class MinerRoutesTests(unittest.TestCase):
         self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
         row['ready']=True
         row['minEscrowFlop']='5.1'
-        self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+        self.assertEqual(discover(fetch=fetch,now=1000)[0][0]['minimum_raw'],51*UNIT//10)
     def test_direct_force_route_when_gateway_has_no_active_quote(self):
         now=timestamp('2026-12-08T09:00:00Z')
         doc={'data':[{'id':'qwen/qwen3-14b','x-flop':{'price_sources':[]}}]}
