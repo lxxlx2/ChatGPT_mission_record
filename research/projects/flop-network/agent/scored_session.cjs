@@ -5,6 +5,7 @@ const {createRequire}=require('node:module');
 const {verifyRefund}=require('./scored_refund.cjs');
 const fence=require('./nonce_fence.cjs');
 const {bridge}=require('./scan_reuse.cjs');
+const walletInventory=require('./wallet_inventory.cjs');
 const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
 const maintenance=['retire-prepared','retire-prepared-check'].includes(mode);
 let maintenanceStage='CONNECT';
@@ -110,8 +111,62 @@ async function main(){
   }
   if(maintenance)maintenanceStage='FINALIZED_SNAPSHOT';
   let s=await snap();
-  if(mode==='channels'){
-   if(filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
+  async function walletExposure(snapshot){
+   if(snapshot.spec!==1014049||liveSpec!==1014049||sdkVersion()!=='0.16.0')throw Error('WALLET_FAST_RUNTIME');
+   const finalQuery=snapshot.at.query.computeChannel.activeReservationCount;
+   const bestQuery=api.query.computeChannel.activeReservationCount;
+   if(typeof finalQuery!=='function'||typeof bestQuery!=='function')throw Error('WALLET_COUNTER_UNAVAILABLE');
+   const [fc,bc,best,pool]=await Promise.all([finalQuery(id.address),bestQuery(id.address),
+      api.query.system.account(id.address),api.rpc.system.accountNextIndex(id.address)]);
+   // No coercion of missing/Option None into zero. Require the actual codec.
+   const count=x=>{const v=x.toString();if(!/^\d+$/.test(v))throw Error('WALLET_COUNTER_SCHEMA');return v};
+   return {spec:snapshot.spec,liveSpec:api.runtimeVersion.specVersion.toNumber(),nonce:snapshot.nonce,
+       bestNonce:best.nonce.toString(),poolNonce:pool.toString(),reserved:snapshot.reserved,
+       bestReserved:best.data.reserved.toString(),finalCount:count(fc),bestCount:count(bc)};
+  }
+  async function fastInventory(snapshot,ignoreFile=null){
+   const exposure=await walletExposure(snapshot);
+   if(!walletInventory.zeroExposure(exposure))return {ok:false,code:'WALLET_EXPOSURE_NOT_ZERO',...exposure};
+   const folder=path.join(d,'scored-sessions');
+   const rows=fs.readdirSync(folder).filter(x=>/^attempt-.*\.json$/.test(x))
+    .filter(x=>!ignoreFile||path.resolve(folder,x)!==path.resolve(ignoreFile))
+    .map(x=>JSON.parse(fs.readFileSync(path.join(folder,x),'utf8')));
+   const inventory=walletInventory.collect(rows,id.address,GENESIS);
+   if(!inventory)return {ok:false,code:'WALLET_JOURNAL_UNVERIFIED',...exposure};
+   const observations=[];
+   for(let i=0;i<inventory.ids.length;i+=24){
+    const ids=inventory.ids.slice(i,i+24);
+    const entries=await snapshot.at.query.computeChannel.channels.multi(ids);
+    if(entries.length!==ids.length)throw Error('WALLET_CHANNEL_QUERY_SCHEMA');
+    for(let k=0;k<ids.length;k++){
+     const e=entries[k],cid=ids[k];
+     if(!e.isSome){observations.push({id:cid,exists:false});continue}
+     const ch=e.unwrap().toJSON();
+     observations.push({id:cid,exists:true,owned:acct(ch.agent)===acct(id.address),closed:has(ch.state,'closed')});
+    }
+   }
+   const closed=walletInventory.checkKnown(inventory,observations);
+   if(!closed)return {ok:false,code:'WALLET_KNOWN_CHANNEL_UNVERIFIED',...exposure};
+   const fresh=await snap(),again=await walletExposure(fresh);
+   if(!walletInventory.zeroExposure(again)||fresh.nonce!==snapshot.nonce||
+      fresh.voucher!==snapshot.voucher||fresh.free!==snapshot.free)
+    return {ok:false,code:'WALLET_STATE_CHANGED',...again};
+   return {ok:true,scope:'WALLET_RESERVATIONS',complete:true,open_found:false,pages:0,scanned:closed.length,
+       count:closed.length,height:fresh.height,nonce:fresh.nonce,snapshot:fresh.head,resumed:false,
+       reservation_count:again.finalCount,known_absent:inventory.absent.length,channels:closed};
+  }
+  if(mode==='wallet-fast-check'||mode==='channels'){
+   if(mode==='channels'&&filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
+   let fast;
+   try{fast=await fastInventory(s)}catch(e){fast={ok:false,code:/^WALLET_[A-Z_]+$/.test(e.message)?e.message:'WALLET_FAST_QUERY_UNAVAILABLE'}}
+   if(fast.ok||mode==='wallet-fast-check'){out(fast);return}
+   // A nonzero wallet counter is real exposure, not a reason to open again.
+   if(fast.code==='WALLET_EXPOSURE_NOT_ZERO'&&
+      ((/^\d+$/.test(fast.finalCount||'')&&BigInt(fast.finalCount)>0n)||
+       (/^\d+$/.test(fast.bestCount||'')&&BigInt(fast.bestCount)>0n))){
+    out({ok:true,complete:false,open_found:true,scope:'WALLET_RESERVATIONS',code:'WALLET_ACTIVE_RESERVATIONS',reservation_count:fast.finalCount});return;
+   }
+   // Unknown schema or incomplete local evidence uses the old full scan.
    // Only the existing locked scheduler calls this mode. Store a private
    // local checkpoint, bound to wallet, chain, runtime, finalized hash and nonce.
    // Never combine pages from different storage snapshots.
@@ -568,6 +623,10 @@ async function main(){
    const e=await s.at.query.computeChannel.channels(cid);
    if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   }
+  if(j.channel_scan_scope==='WALLET_RESERVATIONS'){
+   const inventory=await fastInventory(s,filename);
+   if(!inventory.ok||inventory.nonce!==s.nonce||JSON.stringify(inventory.channels.map(x=>x.channel_id).sort())!==JSON.stringify(j.previous_channels.slice().sort()))throw Error('WALLET_INVENTORY_CHANGED');
+  }
   if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
   await checkRoute(j,acct,id);
   // SDK performs its own calibration, finalized channel and receipt verification.
@@ -601,6 +660,10 @@ async function main(){
     const bestFree=raw(best.data.free.toString()), free=bestFree<raw(s.free)?bestFree:raw(s.free);
     j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
     if(best.nonce.toString()!==s.nonce||pool.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');
+    if(j.channel_scan_scope==='WALLET_RESERVATIONS'){
+     const fresh=await snap(),exposure=await walletExposure(fresh);
+     if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==s.nonce)throw Error('FEE_WALLET_EXPOSURE_CHANGED');
+    }
     if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
     feeApproved=true;save(j);
    }catch(e){
