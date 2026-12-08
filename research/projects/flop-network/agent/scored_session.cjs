@@ -5,6 +5,8 @@ const {createRequire}=require('node:module');
 const {verifyRefund}=require('./scored_refund.cjs');
 const fence=require('./nonce_fence.cjs');
 const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
+const maintenance=['retire-prepared','retire-prepared-check'].includes(mode);
+let maintenanceStage='CONNECT';
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const ASSET='0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee';
@@ -76,8 +78,9 @@ async function checkRoute(j,acct,id){
 
 }
 async function main(){
- const api=mode==='run'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
+ const api=(mode==='run'||maintenance)?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  try{
+  if(maintenance)maintenanceStage='IDENTITY';
   const liveSpec=api.runtimeVersion.specVersion.toNumber();
   if(api.genesisHash.toHex()!==GENESIS||!reviewedSpec(liveSpec))throw Error('NETWORK_OR_RUNTIME');
   if(mode==='run'&&feeAware(liveSpec)&&!feeSdk(liveSpec,sdkVersion()))throw Error('SDK_VERSION_REQUIRED');
@@ -104,6 +107,7 @@ async function main(){
    }));
    out({ok:true,results});return;
   }
+  if(maintenance)maintenanceStage='FINALIZED_SNAPSHOT';
   let s=await snap();
   if(mode==='channels'){
    if(filename!==id.address)throw Error('CHANNEL_SCAN_IDENTITY');
@@ -250,17 +254,21 @@ async function main(){
    }
    out(b);return;
   }
+  if(maintenance)maintenanceStage='JOURNAL';
   const j=JSON.parse(fs.readFileSync(filename,'utf8'));
   if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
   async function absentPreparedEvidence(){
+   if(maintenance)maintenanceStage='HISTORICAL_BLOCK';
    const oldHash=await api.rpc.chain.getBlockHash(j.before_height);
    const old=await api.at(oldHash);
+   if(maintenance)maintenanceStage='HISTORICAL_AND_CURRENT_STATE';
    const [oldA,oldV,oldC,finC,bestA,bestC,pool,oldVersion]=await Promise.all([
     old.query.system.account(id.address),old.query.assets.account(ASSET,id.address),
     old.query.computeChannel.channels(j.channel),s.at.query.computeChannel.channels(j.channel),
     api.query.system.account(id.address),api.query.computeChannel.channels(j.channel),
     api.rpc.system.accountNextIndex(id.address),api.rpc.state.getRuntimeVersion(oldHash)
    ]);
+   if(maintenance)maintenanceStage='PRIOR_CHANNELS';
    let previousClosed=Array.isArray(j.previous_channels)&&j.previous_channels.length<=1000&&
       new Set(j.previous_channels).size===j.previous_channels.length;
    if(previousClosed)for(const cid of j.previous_channels){
@@ -276,33 +284,60 @@ async function main(){
     final_free:s.free,best_free:bestA.data.free.toString(),voucher:s.voucher,
     final_reserved:s.reserved,best_reserved:bestA.data.reserved.toString(),previous_closed:previousClosed};
   }
-  if(mode==='retire-prepared'){
+  if(maintenance){
    // One explicitly requested, same-account-nonce maintenance transaction.
    // No automatic submission in inspect, and no new compute channel here.
-   if(reconcileReport!=='CONFIRM_ONE_TESTNET_FEE'||sdkVersion()!=='0.16.0'||s.spec!==liveSpec||
+   maintenanceStage='GUARD';
+   if((mode==='retire-prepared'&&reconcileReport!=='CONFIRM_ONE_TESTNET_FEE')||sdkVersion()!=='0.16.0'||s.spec!==liveSpec||
       path.dirname(path.resolve(filename))!==path.join(d,'scored-sessions')||
       !/^attempt-[0-9]+\.json$/.test(path.basename(filename))||
       !HEX.test(j.channel||'')||!Number.isSafeInteger(j.before_height)||j.before_height<1||j.before_height>s.height||
       j.state!=='CHANNEL_PREPARED'||j.nonce_fence||j.reported_tx)
       throw Error('FENCE_REVIEW_REQUIRED');
-   const tx=api.tx.system.remark('0x');
-   const fee=(await tx.paymentInfo(id.address,{nonce:j.before_nonce,tip:0})).partialFee.toString();
-   if(!fence.eligible(j,{...await absentPreparedEvidence(),fee_raw:fee}))throw Error('FENCE_EVIDENCE_OR_FEE_REJECTED');
+   maintenanceStage='REMARK_METADATA';
+   if(typeof api.tx.system?.remark!=='function')throw Error('REMARK_UNAVAILABLE');
+   let tx=api.tx.system.remark('0x');
+   const nonce=api.registry.createType('Index',j.before_nonce);
+   maintenanceStage='QUOTE';
+   const fee=(await tx.paymentInfo(id.address,{nonce,era:64,tip:0})).partialFee.toString();
+   const evidence={...await absentPreparedEvidence(),fee_raw:fee};
+   maintenanceStage='EVIDENCE_GATE';
+   if(!fence.eligible(j,evidence)){
+    // Print public chain observations only; never raw journal, prompts or keys.
+    out({ok:false,code:'FENCE_EVIDENCE_OR_FEE_REJECTED',stage:maintenanceStage,evidence});
+    return;
+   }
+   if(mode==='retire-prepared-check'){
+    out({ok:true,state:'FENCE_PREFLIGHT_PASS',stage:maintenanceStage,fee_raw:fee,
+         nonce:j.before_nonce,height:s.height,channel_absent:true,previous_closed:true,
+         signing:false,broadcast:false});return;
+   }
+   maintenanceStage='KEY_LOAD';
    await cryptoWaitReady();
    for(const n of ['agent-key.json','agent-password'])if(fs.statSync(path.join(d,n)).mode&0o077)throw Error('KEY_PERMISSIONS');
    const pair=new Keyring({type:'sr25519'}).addFromJson(JSON.parse(fs.readFileSync(path.join(d,'agent-key.json'),'utf8')));
    pair.decodePkcs8(fs.readFileSync(path.join(d,'agent-password'),'utf8').trim());
    if(acct(pair.address)!==acct(id.address))throw Error('SIGNER_MISMATCH');
-   await tx.signAsync(pair,{nonce:j.before_nonce,era:64,tip:0});
-   if(!tx.isSigned||acct(tx.signer)!==acct(id.address)||tx.nonce.toString()!==j.before_nonce||
-      !tx.era.isMortalEra||tx.tip.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)
+   maintenanceStage='SIGN';
+   tx=await tx.signAsync(pair,{nonce,era:64,tip:0});
+   maintenanceStage='SIGNED_FIELDS';
+   if(!tx.isSigned||acct(tx.signer)!==acct(id.address)||tx.nonce?.toString()!==j.before_nonce||
+      tx.era?.isMortalEra!==true||tx.tip?.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)
       throw Error('FENCE_SIGNED_INTENT_MISMATCH');
    // Recheck after signing, before handing bytes to RPC. A concurrent old
    // submission can win the same nonce, but cannot execute after our nonce.
+   maintenanceStage='POST_SIGN_SNAPSHOT';
    s=await snap();
-   const finalFee=(await tx.paymentInfo(id.address,{nonce:j.before_nonce,tip:0})).partialFee.toString();
-   if(s.spec!==liveSpec||!fence.eligible(j,{...await absentPreparedEvidence(),fee_raw:finalFee}))
+   maintenanceStage='SIGNED_QUOTE';
+   // Query the exact signed bytes instead of asking paymentInfo to fake-sign
+   // again. This is a read-only runtime API call, never a submission.
+   const bytes=tx.toU8a();
+   const finalFee=(await api.call.transactionPaymentApi.queryInfo(bytes,bytes.length)).partialFee.toString();
+   const finalEvidence={...await absentPreparedEvidence(),fee_raw:finalFee};
+   maintenanceStage='FINAL_EVIDENCE_GATE';
+   if(s.spec!==liveSpec||!fence.eligible(j,finalEvidence))
       throw Error('FENCE_STATE_CHANGED_BEFORE_BROADCAST');
+   maintenanceStage='PERSIST';
    j.nonce_fence={tx:tx.hash.toHex(),nonce:j.before_nonce,height:s.height,head:s.head,
       free_raw:s.free,voucher_raw:s.voucher,quoted_fee_raw:finalFee,runtime:liveSpec,era:64};
    save(j);
@@ -311,6 +346,7 @@ async function main(){
    }
    // Persist the original intent plus exact replacement hash before broadcast.
    // Unknown RPC response leaves the record intact, never retries.
+   maintenanceStage='BROADCAST';
    const hash=await api.rpc.author.submitExtrinsic(tx);
    if(hash.toHex()!==j.nonce_fence.tx)throw Error('FENCE_SUBMISSION_HASH_MISMATCH');
    out({ok:true,state:'FENCE_SUBMITTED_AWAIT_FINALITY',tx:hash.toHex(),quoted_fee_raw:finalFee});return;
@@ -532,4 +568,15 @@ async function main(){
   out({ok:true,state:j.state,channel:j.channel,reported_tx:j.reported_tx});
  }finally{await api.disconnect()}
 }
-main().then(()=>process.exit(0)).catch(e=>{out({ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'SDK_OR_RPC_ERROR'});process.exit(1)});
+main().then(()=>process.exit(0)).catch(e=>{
+ const result={ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'SDK_OR_RPC_ERROR'};
+ if(maintenance){
+  result.stage=maintenanceStage;
+  result.error_type=['Error','TypeError','RangeError','RpcError','SyntaxError'].includes(e.name)?e.name:'OTHER';
+  // Only public read-only stages can show a bounded sanitized error message.
+  if(['CONNECT','IDENTITY','FINALIZED_SNAPSHOT','GUARD','REMARK_METADATA','QUOTE','HISTORICAL_BLOCK','HISTORICAL_AND_CURRENT_STATE','PRIOR_CHANNELS','EVIDENCE_GATE','POST_SIGN_SNAPSHOT','SIGNED_QUOTE','FINAL_EVIDENCE_GATE'].includes(maintenanceStage)){
+   result.detail=String(e.message||'').replace(/0x[0-9a-f]{8,}/gi,'[hex]').replace(/[1-9A-HJ-NP-Za-km-z]{42,}/g,'[value]').replace(/https?:\/\/\S+|wss?:\/\/\S+/g,'[endpoint]').slice(0,240);
+  }
+ }
+ out(result);process.exit(1)
+});

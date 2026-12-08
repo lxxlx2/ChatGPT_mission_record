@@ -6,9 +6,11 @@ from pathlib import Path
 
 def main():
     ap=argparse.ArgumentParser()
-    ap.add_argument('--confirm-testnet-fee',action='store_true',required=True,
+    mode=ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--check',action='store_true',help='Read-only preflight; never load keys or submit')
+    mode.add_argument('--confirm-testnet-fee',action='store_true',
                     help='Authorize one nonce-pinned Testnet system.remark; quoted fee <=0.025 FLOP, actual fee may differ')
-    ap.parse_args()
+    args=ap.parse_args()
     data=Path.home()/'.local/share/flop-agent'
     folder=data/'scored-sessions'
     lock=data/'runtime.lock'
@@ -33,7 +35,15 @@ def main():
         p,j=active[0]
         if j.get('nonce_fence'):raise SystemExit('FENCE_ALREADY_RECORDED_NO_RETRY')
         env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
-        r=subprocess.run([node,str(Path(__file__).with_name('scored_session.cjs')),cli,'retire-prepared',str(p),'CONFIRM_ONE_TESTNET_FEE'],
-                         env=env,timeout=180)
-        if r.returncode:raise SystemExit(r.returncode)
+        r=subprocess.run([node,str(Path(__file__).with_name('scored_session.cjs')),cli,
+                          'retire-prepared-check' if args.check else 'retire-prepared',str(p),
+                          'READ_ONLY' if args.check else 'CONFIRM_ONE_TESTNET_FEE'],
+                         env=env,timeout=180,capture_output=True,text=True)
+        # Do not print arbitrary dependency stderr or secrets. Structured result only.
+        for line in reversed(r.stdout.splitlines()):
+            try:result=json.loads(line)
+            except ValueError:continue
+            if isinstance(result,dict) and type(result.get('ok')) is bool:
+                print(json.dumps(result));raise SystemExit(0 if result['ok'] and not r.returncode else 1)
+        raise SystemExit('NO_STRUCTURED_MAINTENANCE_RESULT')
 if __name__=='__main__':main()
