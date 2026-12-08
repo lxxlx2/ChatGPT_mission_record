@@ -1355,5 +1355,49 @@
       "qwen/qwen2.5-coder-7b-instruct"
     ],
     "source": "https://github.com/flop-labs/network/issues/1884#issuecomment-7270938321"
+  },
+  {
+    "miner": "5DenSpYFgFfVEdAdzKmzbUpMVfhpW1mNiNSx3Bo8yUwEZsii",
+    "endpoint": "https://tn.fourb.app",
+    "model": "qwen/qwen3-14b",
+    "floor_flop": "0.5",
+    "operator": "mesh",
+    "legacy": false,
+    "direct_force": true,
+    "reviewed_at": "2026-12-07T17:42:06Z",
+    "source": "https://github.com/flop-labs/network/issues/1884#issuecomment-7490771351"
+  },
+  {
+    "miner": "5HdPucx5mdAFXeYy91Ym3TgbrmeUcPs39GkJxhUfVi7s6ahv",
+    "endpoint": "https://flop-miner.tailc7a1e4.ts.net",
+    "model": "qwen/qwen3-4b",
+    "floor_flop": "2.5",
+    "operator": "mesh",
+    "legacy": false,
+    "direct_force": true,
+    "reviewed_at": "2026-12-08T05:51:57Z",
+    "source": "https://github.com/flop-labs/network/issues/1884#issuecomment-7507508204"
+  },
+  {
+    "miner": "5HbcKhSiRPnLBATaN9NS8EA5AFRfVGczKnA5h4DK7J5A6NLE",
+    "endpoint": "https://216-81-248-135.sslip.io",
+    "model": "qwen/qwen3-4b",
+    "floor_flop": "3.5",
+    "operator": "mesh",
+    "legacy": false,
+    "direct_force": true,
+    "reviewed_at": "2026-12-06T09:12:56Z",
+    "source": "https://github.com/flop-labs/network/issues/1884#issuecomment-7454949028"
+  },
+  {
+    "miner": "5FeCFHXj22vQYHVJDyaC6E2fmTL5oDgqGE9DuUgCihVavCwr",
+    "endpoint": "https://64-247-196-131.sslip.io",
+    "model": "qwen/qwen3-4b",
+    "floor_flop": "3.5",
+    "operator": "mesh",
+    "legacy": false,
+    "direct_force": true,
+    "reviewed_at": "2026-12-06T09:12:56Z",
+    "source": "https://github.com/flop-labs/network/issues/1884#issuecomment-7454949028"
   }
 ]

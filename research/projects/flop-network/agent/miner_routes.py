@@ -21,6 +21,12 @@ FEEDS={
 }
 SS58=re.compile(r'[1-9A-HJ-NP-Za-km-z]{42,55}')
 MAX_BYTES=4*1024*1024
+DIRECT_REVIEW_TTL=72*3600
+
+def direct_terms(item,now):
+    """Explicit operator opt-in to force, time-bounded; never from feeds."""
+    t=timestamp(item.get('reviewed_at'))
+    return item.get('direct_force') is True and t is not None and 0<=now-t<DIRECT_REVIEW_TTL
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
@@ -150,7 +156,9 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         def reject(reason):
             excluded.append({'miner':a,'endpoint':e,'model':model,'reason':reason})
         if a==wallet:reject('SELF');continue
-        if supply is None and not item['legacy']:reject('GATEWAY_UNVERIFIED');continue
+        direct=direct_terms(item,now)
+        if item.get('direct_force') is True and not direct:reject('DIRECT_TERMS_EXPIRED');continue
+        if supply is None and not item['legacy'] and not direct:reject('GATEWAY_UNVERIFIED');continue
         operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
         # FlopMesh's directory contains multiple operators; exact reviewed
         # address+endpoint matches can supplement missing operator telemetry.
@@ -166,11 +174,12 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
             if current not in item.get('models',[model]):reject('MODEL_MISMATCH');continue
             model=current
         elif models and models!={model}:reject('MODEL_MISMATCH');continue
-        if supply is not None and (a,model) not in supply:reject('NO_ACTIVE_GATEWAY_QUOTE');continue
-        if not item['legacy'] and not models:reject('MODEL_UNVERIFIED');continue
+        quote_present=supply is not None and (a,model) in supply
+        if supply is not None and not quote_present and not direct:reject('NO_ACTIVE_GATEWAY_QUOTE');continue
+        if not item['legacy'] and not models and not direct:reject('MODEL_UNVERIFIED');continue
         observed=[minimum(r) for r in operator]
         observed=[x for x in observed if x is not None]
-        if not item['legacy'] and not observed:reject('MINIMUM_UNVERIFIED');continue
+        if not item['legacy'] and not observed and not direct:reject('MINIMUM_UNVERIFIED');continue
         floor=max([amount(item['floor_flop']),*observed])
         if floor>liquidity.LIVE_CAP:reject('MINIMUM_EXCEEDS_CAP');continue
         rates=[metric(r,('success_rate_24h','successRate24h','success_rate','successRate')) for r in track]
@@ -199,8 +208,9 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         # reviewed endpoint even when the rest of the network is recovering.
         # Require a current official quote and exact live minimum for any route
         # without the old trusted fallback. Direct proof is checked before payment.
-        live_terms=(supply is not None and bool(observed) and bool(operator) and bool(models))
-        if not live_terms and (not item['legacy'] or floor>liquidity.CAP or (rates and min(rates)<0.7)):
+        live_terms=(quote_present and bool(observed) and bool(operator) and bool(models))
+        if direct and floor>liquidity.CAP:reject('DIRECT_MINIMUM_EXCEEDS_CAP');continue
+        if not live_terms and not direct and (not item['legacy'] or floor>liquidity.CAP or (rates and min(rates)<0.7)):
             reject('LIVE_TERMS_UNVERIFIED');continue
         high_budget_verified=(floor>liquidity.CAP and live_terms)
         if floor>liquidity.CAP and not high_budget_verified:
@@ -210,7 +220,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         # No unknown score is promoted to a proven success. Local history is
         # applied by the execution layer after this advisory order.
         output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
-                           live_minimum=bool(observed),quote_verified=supply is not None,
+                           direct_terms=direct,live_minimum=bool(observed),quote_verified=quote_present,
                            high_budget_verified=high_budget_verified,
                            recovery_ready=recovery_ready,operator_ready=ready_now,live_terms=live_terms,
                            settled1h=min(recent) if recent else None,
@@ -235,6 +245,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
                    'source_rows':{k:len(v) for k,v in directory.items()},
                    'reviewed_pairs':len(CATALOG),'unreviewed_pairs_observed':len(discovered),'eligible':len(output),
                    'active_gateway_pairs':len(supply) if supply is not None else None,
+                   'direct_candidates':sum(x['direct_terms'] for x in output),
                    'excluded':excluded}
 
 if __name__=='__main__':

@@ -310,7 +310,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # advisory cache is not an authorization, even if it is only seconds old.
     if loader:
         live=discover_live()
-        if not live:return state('SCORED_NO_LIVE_ROUTE')
+        if not live:
+            put(c,'miner_probe_status','NOT_RUN_NO_CANDIDATES')
+            return state('SCORED_NO_LIVE_ROUTE')
     else:live=ROUTES
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
@@ -327,7 +329,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         def rank(x):
             q=miner_routes.quality_key(x)
             if recovery_mode:
-                return (*q[:3],max(liquidity.RECOVERY_MIN,x['minimum_raw']),x.get('miner') not in verified_miners,*q[3:])
+                # Fresh operator-authorized direct candidates can reach the
+                # same mandatory live probe without gateway-funded admission.
+                return (not (x.get('live_terms') or x.get('direct_terms')),max(liquidity.RECOVERY_MIN,x['minimum_raw']),*q[1:3],x.get('miner') not in verified_miners,*q[3:])
             return (*q[:3],x.get('miner') not in verified_miners,*q[3:])
         candidates.sort(key=rank)
     affordable=[]

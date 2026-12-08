@@ -1,5 +1,5 @@
 import unittest
-from miner_routes import CATALOG,GATEWAY,FEEDS,discover,quotes
+from miner_routes import CATALOG,GATEWAY,FEEDS,discover,quotes,timestamp,DIRECT_REVIEW_TTL
 from liquidity import UNIT
 class MinerRoutesTests(unittest.TestCase):
     def test_quote_expiration_and_identity(self):
@@ -41,8 +41,8 @@ class MinerRoutesTests(unittest.TestCase):
         self.assertEqual(routes,[])
         self.assertEqual(next(x['reason'] for x in report['excluded'] if x['miner']==a['miner']),'OPERATOR_NOT_READY')
     def test_expanded_catalog_and_current_model_with_large_escrow(self):
-        self.assertEqual(len(CATALOG),94)
-        self.assertEqual(len({x['endpoint'] for x in CATALOG}),94)
+        self.assertEqual(len(CATALOG),98)
+        self.assertEqual(len({x['endpoint'] for x in CATALOG}),98)
         a=next(x for x in CATALOG if x['endpoint']=='https://m03.flopmesh.com')
         model='qwen/qwen3-8b'
         doc={'data':[{'id':model,'x-flop':{'price_sources':[{'miner_address':a['miner'],'expires_at':87400,'effective_at':900}]}}]}
@@ -68,6 +68,32 @@ class MinerRoutesTests(unittest.TestCase):
         row['ready']=True
         row['minEscrowFlop']='5.1'
         self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+    def test_direct_force_route_when_gateway_has_no_active_quote(self):
+        now=timestamp('2026-12-08T09:00:00Z')
+        doc={'data':[{'id':'qwen/qwen3-14b','x-flop':{'price_sources':[]}}]}
+        routes,report=discover(fetch=lambda u:doc if u==GATEWAY else [],now=now)
+        self.assertEqual(report['active_gateway_pairs'],0)
+        self.assertEqual(report['direct_candidates'],4)
+        self.assertTrue(all(r['direct_terms'] and not r['quote_verified'] and not r['high_budget_verified'] for r in routes))
+        fourb=next(r for r in routes if r['endpoint']=='https://tn.fourb.app')
+        self.assertEqual(fourb['minimum_raw'],UNIT//2)
+        self.assertFalse(fourb['live_terms'])
+        self.assertFalse(any(r['miner']==fourb['miner'] for r in discover(fetch=lambda u:doc if u==GATEWAY else [],now=now,wallet=fourb['miner'])[0]))
+        self.assertEqual(discover(fetch=lambda u:doc if u==GATEWAY else [],now=now+DIRECT_REVIEW_TTL)[0],[])
+    def test_direct_route_respects_operator_negative_and_higher_floor(self):
+        now=timestamp('2026-12-08T09:00:00Z')
+        a=next(x for x in CATALOG if x['endpoint']=='https://tn.fourb.app')
+        doc={'data':[{'id':a['model'],'x-flop':{'price_sources':[]}}]}
+        row={'miner':a['miner'],'endpoint':a['endpoint'],'model':a['model'],'minEscrowFlop':'1.2','ready':True}
+        def fetch(u):return doc if u==GATEWAY else [row] if u==FEEDS['mesh'] else []
+        def selected():return [r for r in discover(fetch=fetch,now=now)[0] if r['miner']==a['miner']]
+        self.assertEqual(selected()[0]['minimum_raw'],12*UNIT//10)
+        row['ready']=False
+        self.assertEqual(selected(),[])
+        row['ready']=True;row['minEscrowFlop']='4'
+        self.assertEqual(selected(),[])
+        row['minEscrowFlop']='1';row['model']='wrong/model'
+        self.assertEqual(selected(),[])
     def test_fallback_and_updated_tensor_floor(self):
         routes,report=discover(fetch=lambda _: {},now=1000)
         self.assertEqual(len(routes),4)

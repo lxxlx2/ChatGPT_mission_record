@@ -49,6 +49,10 @@ async function checkRoute(j,acct,id){
   const reviewed=JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8'));
   const candidate=reviewed.find(x=>x.endpoint===j.endpoint&&x.miner===j.miner&&(x.models||[x.model]).includes(j.model));
   if(!candidate||acct(j.miner)===acct(id.address))throw Error('ENDPOINT_NOT_REVIEWED');
+  if(candidate.direct_force===true){
+   const age=Date.now()-Date.parse(candidate.reviewed_at);
+   if(!Number.isFinite(age)||age<0||age>=72*3600*1000||raw(j.budget_raw)>3500000000000000000n)throw Error('DIRECT_TERMS_EXPIRED_OR_CAP');
+  }
   const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
    BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
   if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw)||raw(j.budget_raw)>5000000000000000000n)throw Error('MINIMUM_ESCROW');

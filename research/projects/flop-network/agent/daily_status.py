@@ -139,6 +139,9 @@ def render(kv,mail,rows,errors,live):
         try:
             r=json.loads(kv["miner_discovery_report"])
             print("矿工发现："+str(r.get("gateway","未核实"))+"；候选 "+str(r.get("eligible","未核实"))+" / "+str(r.get("reviewed_pairs","未核实"))+"；最近扫描 "+local_time(kv.get("miner_discovery_at")))
+            from collections import Counter
+            reasons=Counter(str(x.get("reason","UNKNOWN")) for x in r.get("excluded",[]) if isinstance(x,dict))
+            print("矿工筛选：Gateway 有效报价对 "+str(r.get("active_gateway_pairs","未核实"))+"；审核直连候选 "+str(r.get("direct_candidates","未核实"))+"；排除原因 "+("、".join(k+":"+str(v) for k,v in reasons.most_common()) or "无记录"))
         except (ValueError,TypeError,AttributeError):pass
     if kv.get("miner_probe_status"):
         print("矿工握手："+kv["miner_probe_status"])
