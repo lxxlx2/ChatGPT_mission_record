@@ -33,6 +33,20 @@ class Integration(unittest.TestCase):
             self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999,verifier=lambda kind,data:evidence),'SCORED_RECONCILIATION_PENDING')
             sr.assert_called_once()
         self.assertEqual(cycle.get(self.c,'scored_runtime_effective_spec'),'1014047')
+    def test_runtime_1014049_requires_matching_finality(self):
+        cycle.put(self.c,'rpc_spec_version','1014049')
+        evidence={'ok':True,'genesis':G,'finalized':True,'hash':H,'height':480001,
+                  'spec_version':1014049,'live_spec_version':1014049}
+        with patch.object(scored,'run_scored',return_value='SCORED_RECONCILIATION_PENDING') as sr:
+            self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999,verifier=lambda kind,data:evidence),'SCORED_RECONCILIATION_PENDING')
+            sr.assert_called_once()
+        self.assertEqual(cycle.get(self.c,'scored_runtime_effective_spec'),'1014049')
+        for spec,live in [(1014048,1014048),(1014047,1014049),(1014049,1014050)]:
+            cycle.put(self.c,'rpc_spec_version',str(live))
+            with patch.object(scored,'run_scored') as sr,patch.object(faucet,'request_initial') as req:
+                self.assertEqual(cycle.run_tick(self.c,lambda _: '',clock=lambda:999,verifier=lambda kind,data:{**evidence,'spec_version':spec,'live_spec_version':live}),'SCORED_RUNTIME_REVIEW_REQUIRED')
+                sr.assert_not_called();req.assert_not_called()
+
     def test_unknown_runtime_does_not_enter_retired_legacy_or_pay(self):
         cycle.put(self.c,'rpc_spec_version','1014043')
         evidence={'ok':True,'genesis':G,'finalized':True,'hash':H,'height':480001,

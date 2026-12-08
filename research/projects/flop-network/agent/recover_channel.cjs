@@ -145,10 +145,13 @@ async function main(){
    if(pending.some(x=>x.hash.toHex()===original.tx.toLowerCase()))throw Error('ORIGINAL_STILL_PENDING');
   }
   const nonce=retry?original.nonce:finalNonce;
-  if(api.runtimeVersion.specVersion.toNumber()===1014047){
+  const spec=api.runtimeVersion.specVersion.toNumber();
+  const finalizedSpec=(await api.rpc.state.getRuntimeVersion(await api.rpc.chain.getBlockHash(latest.height))).specVersion.toNumber();
+  if(![1014042,1014047,1014049].includes(spec)||finalizedSpec!==spec)throw Error('RECOVERY_RUNTIME_REVIEW_REQUIRED');
+  if([1014047,1014049].includes(spec)){
    const [info,best]=await Promise.all([tx.paymentInfo(identity.address,{nonce}),api.query.system.account(identity.address)]);
    const fee=raw(info.partialFee.toString());
-   if(fee<=0n||best.nonce.toString()!==nonce||raw(best.data.free.toString())<2n*fee)throw Error('RECOVERY_FEE_RESERVE_UNVERIFIED_OR_INSUFFICIENT');
+   if(fee<=0n||best.nonce.toString()!==nonce||api.runtimeVersion.specVersion.toNumber()!==spec||raw(best.data.free.toString())<2n*fee)throw Error('RECOVERY_FEE_RESERVE_UNVERIFIED_OR_INSUFFICIENT');
   }
   await tx.signAsync(pair,{nonce,era:128});
   const target=retry?retryJournal:journal;

@@ -370,7 +370,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     # CLI status can have a valid genesis/finality but omit the runtime version.
     # Independently prove both live and finalized spec on the pinned official
     # RPC before restoring the reviewed runtime gate. SDK 0.15.0 and CLI
-    # 0.11.0 explicitly admit 1014047 (official Dec 4 releases).
+    # 0.11.0 explicitly admit 1014047; SDK 0.16.0/CLI 0.11.1 admit
+    # 1014049 (official Dec 7 releases). 1014048 stays excluded.
     raw_spec=get(c,'rpc_spec_version','UNVERIFIED')
     put(c,'scored_runtime_cli_spec',raw_spec)
     put(c,'scored_runtime_source','CLI')
@@ -385,7 +386,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             put(c,'scored_runtime_source','PINNED_FINALIZED_RPC')
             put(c,'scored_runtime_finalized_spec',ev.get('spec_version','UNVERIFIED'))
             put(c,'scored_runtime_live_spec',ev.get('live_spec_version','UNVERIFIED'))
-            if (ev.get('spec_version') in (1014042,1014047)
+            if (ev.get('spec_version') in (1014042,1014047,1014049)
                     and ev.get('live_spec_version')==ev.get('spec_version')
                     and (raw_spec in ('UNVERIFIED','null','None','') or raw_spec==str(ev['spec_version']))):
                 put(c,'scored_runtime_effective_spec',ev['spec_version'])

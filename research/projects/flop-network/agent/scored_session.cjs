@@ -27,6 +27,12 @@ function sdkVersion(){
  }
  return null;
 }
+// Exact released pairs, not an open-ended range. Old journal reconciliation
+// remains restricted to its original 1014047 / SDK 0.15.0 proof.
+const reviewedSpec=spec=>[1014042,1014047,1014049].includes(spec);
+const feeAware=spec=>[1014047,1014049].includes(spec);
+const feeSdk=(spec,version)=>spec===1014049?version==='0.16.0':
+ spec===1014047&&['0.15.0','0.16.0'].includes(version);
 const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
 const {Keyring}=deps('@polkadot/keyring');
@@ -68,8 +74,8 @@ async function main(){
  const api=mode==='run'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  try{
   const liveSpec=api.runtimeVersion.specVersion.toNumber();
-  if(api.genesisHash.toHex()!==GENESIS||![1014042,1014047].includes(liveSpec))throw Error('NETWORK_OR_RUNTIME');
-  if(mode==='run'&&liveSpec===1014047&&sdkVersion()!=='0.15.0')throw Error('SDK_VERSION_REQUIRED');
+  if(api.genesisHash.toHex()!==GENESIS||!reviewedSpec(liveSpec))throw Error('NETWORK_OR_RUNTIME');
+  if(mode==='run'&&feeAware(liveSpec)&&!feeSdk(liveSpec,sdkVersion()))throw Error('SDK_VERSION_REQUIRED');
   const id=JSON.parse(fs.readFileSync(path.join(d,'agent-identity.json'),'utf8'));
   if(id.purpose!=='FLOP_TESTNET_ONLY')throw Error('IDENTITY');
   const acct=x=>api.createType('AccountId',x).toHex();
@@ -77,7 +83,7 @@ async function main(){
    const head=await api.rpc.chain.getFinalizedHead(), at=await api.at(head);
    const height=(await api.rpc.chain.getHeader(head)).number.toNumber();
    const spec=(await api.rpc.state.getRuntimeVersion(head)).specVersion.toNumber();
-   if(![1014042,1014047].includes(spec)||(mode==='run'&&spec!==liveSpec))throw Error('FINALIZED_RUNTIME_UNVERIFIED');
+   if(!reviewedSpec(spec)||(mode==='run'&&spec!==liveSpec))throw Error('FINALIZED_RUNTIME_UNVERIFIED');
    const cfg=(await at.query.retainedBootstrap.configuration()).toJSON();
    if(cfg?.deployment?.instruments?.[0]?.toLowerCase()!==ASSET)throw Error('AGENT_ASSET_NOT_VERIFIED');
    const v=await at.query.assets.account(ASSET,id.address), a=await at.query.system.account(id.address);
@@ -218,7 +224,7 @@ async function main(){
     // paymentInfo estimates used by the exact pre-funding hook below.
     // Opening fee is still unknown: this is a necessary lower bound only.
     try{
-     if(filename!==id.address||liveSpec!==1014047||s.spec!==liveSpec||sdkVersion()!=='0.15.0')throw Error('FEE_WINDOW_IDENTITY_OR_VERSION');
+     if(filename!==id.address||!feeAware(liveSpec)||s.spec!==liveSpec||!feeSdk(liveSpec,sdkVersion()))throw Error('FEE_WINDOW_IDENTITY_OR_VERSION');
      const dummy='0x'+'00'.repeat(32);
      const [expiry,timeout,best,pool]=await Promise.all([
       api.tx.computeChannel.expireForceOpen(dummy).paymentInfo(id.address),
@@ -365,15 +371,16 @@ async function main(){
   // are used only for paymentInfo. These are estimates, not hard fee caps.
   let feeApproved=liveSpec===1014042, feeReject=null;
   async function beforeOpen(method,args){
-   if(liveSpec!==1014047)return;
+   if(!feeAware(liveSpec))return;
    try{
     if(method!=='forceOpen'||!Array.isArray(args))throw Error('FEE_OPEN_METHOD_UNVERIFIED');
     const dummy='0x'+'00'.repeat(32);
-    const [opening,expiry,timeout,best]=await Promise.all([
+    const [opening,expiry,timeout,best,pool]=await Promise.all([
      api.tx.computeChannel[method](...args).paymentInfo(id.address,{nonce:s.nonce}),
      api.tx.computeChannel.expireForceOpen(dummy).paymentInfo(id.address),
      api.tx.computeChannel.timeout(dummy).paymentInfo(id.address),
-     api.query.system.account(id.address)
+     api.query.system.account(id.address),
+     api.rpc.system.accountNextIndex(id.address)
     ]);
     const openFee=raw(opening.partialFee.toString()), expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
     if(openFee<=0n||expireFee<=0n||timeoutFee<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
@@ -383,7 +390,7 @@ async function main(){
     const floor=minimumRemaining-baseFee;
     const bestFree=raw(best.data.free.toString()), free=bestFree<raw(s.free)?bestFree:raw(s.free);
     j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
-    if(best.nonce.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');
+    if(best.nonce.toString()!==s.nonce||pool.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');
     if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
     feeApproved=true;save(j);
    }catch(e){
@@ -404,7 +411,7 @@ async function main(){
   }catch(e){
    // Only an explicit documented pre-broadcast hook rejection, with no
    // prepared channel, can return to the unsigned precommit.
-   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel){
+   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel&&(liveSpec!==1014049||feeReject!=='FEE_HOOK_NOT_VERIFIED')){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }

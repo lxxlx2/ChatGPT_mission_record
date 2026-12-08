@@ -13,6 +13,14 @@ class ScoredTests(unittest.TestCase):
         self.j={'wallet':W,'miner':M,'grant_key':self.key,'channel':H,'budget_raw':'950000000000000000','endpoint':'https://worker.example','model':'test/model'}
         self.ev={'state':'VOUCHER_VERIFIED','channel':H,'tx':'0x'+'b'*64,'issued_raw':'950000000000000000','spent_raw':'950000000000000000','block':20}
     def tearDown(self):self.c.close()
+    def test_runtime_cli_pairs(self):
+        self.assertTrue(scored.runtime_cli_allowed('1014049','0.11.1'))
+        self.assertTrue(scored.runtime_cli_allowed('1014047','0.11.0'))
+        self.assertTrue(scored.runtime_cli_allowed('1014047','0.11.1'))
+        self.assertTrue(scored.runtime_cli_allowed('1014042','0.10.5'))
+        for spec,version in [('1014049','0.11.0'),('1014048','0.11.1'),('1014050','0.11.1'),('1014049','0.11.2'),('unknown','0.11.0')]:
+            self.assertFalse(scored.runtime_cli_allowed(spec,version))
+
     def test_disabled_no_submission(self):
         self.assertIsNone(scored.run_scored(self.c,W,call=lambda *a: self.fail('network called')))
     def test_score_requires_positive_event_and_grant(self):

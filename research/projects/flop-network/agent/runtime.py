@@ -356,7 +356,7 @@ def cli_network_status(*, finality_probe=rpc_finality_observation):
         if (ev.get('ok') is True and ev.get('genesis')==GENESIS and ev.get('finalized') is True
                 and isinstance(ev.get('hash'),str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',ev['hash'])
                 and type(ev.get('height')) is int and ev['height']>0
-                and ev.get('spec_version') in (1014042,1014047) and ev.get('live_spec_version')==ev.get('spec_version')
+                and ev.get('spec_version') in (1014042,1014047,1014049) and ev.get('live_spec_version')==ev.get('spec_version')
                 and rpc.get('spec_version') in (None,ev.get('spec_version'),str(ev.get('spec_version')))):
             obs.update(rpc_reachable=True,rpc_genesis_matches_expected=True,observed_genesis=GENESIS,
                        rpc_spec_version=ev['spec_version'],finalized_head=ev['hash'].lower(),

@@ -76,6 +76,12 @@ def record_verified(c,j,ev):
     put(c,'last_verified_session_utc',utc())
     emit(c,'scored-voucher-'+j['channel'][2:],'[FLOP] 正式 Voucher 已链上核验','本次 Voucher：'+str(Decimal(ev['issued_raw'])/UNIT)+'\n交易：'+ev['tx']+'\n最终区块：'+str(ev['block']))
 
+def runtime_cli_allowed(spec,version):
+    # Explicit pairs; no implicit fallback for unknown or excluded runtimes.
+    return version in {'1014042':('0.10.5','0.11.0'),
+                       '1014047':('0.11.0','0.11.1'),
+                       '1014049':('0.11.1',)}.get(str(spec),())
+
 def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
     """Reconcile first, then bounded serial research while preserving refill runway."""
     poll_deadline=time.monotonic()+fee_wait.TICK_BUDGET
@@ -88,7 +94,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     version=subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip() if cli else ''
     put(c,'scored_cli_version',version or 'UNVERIFIED')
     effective=get(c,'scored_runtime_effective_spec',get(c,'rpc_spec_version','1014042'))
-    if version not in (('0.11.0',) if effective=='1014047' else ('0.10.5','0.11.0')):
+    if not runtime_cli_allowed(effective,version):
         return state('SCORED_CLI_VERSION_REQUIRED')
     if c.execute('SELECT 1 FROM session_attempts WHERE chain_verified=0 LIMIT 1').fetchone():
         return state('SCORED_LEGACY_RECONCILIATION_REQUIRED')
@@ -194,9 +200,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     if policy['blocked']:
         return state('SCORED_FAILURE_BUDGET_REACHED' if policy['paid_24h']>=4 else 'SCORED_FAILURE_COOLDOWN')
-    # Restrict the new path to the reviewed live 1014047 transport. Offline
-    # injected fixtures and the older runtime retain their original contract.
-    recovery_mode=call is child and effective=='1014047' and spent<liquidity.REFILL_TARGET
+    # Apply the same reserve screen to both reviewed fee-aware runtimes.
+    # Offline injected fixtures and the older runtime retain their contract.
+    recovery_mode=call is child and effective in ('1014047','1014049') and spent<liquidity.REFILL_TARGET
     put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'NORMAL')
     balance=call('scored_session.cjs',['balance-window',wallet] if recovery_mode else ['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
@@ -264,7 +270,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         def assess_window(observed):
             w=observed.get('fee_window') if observed.get('ok') is True else None
             if (not isinstance(w,dict) or w.get('ok') is not True
-                    or w.get('runtime')!=1014047 or w.get('nonce')!=balance.get('nonce')
+                    or w.get('runtime')!=int(effective) or w.get('nonce')!=balance.get('nonce')
                     or observed.get('nonce')!=balance.get('nonce')
                     or observed.get('voucher_raw')!=balance.get('voucher_raw')
                     or not isinstance(observed.get('free_raw'),str) or not observed['free_raw'].isdigit()
@@ -397,7 +403,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if recovery_mode:
         fresh=call('scored_session.cjs',['balance-window',wallet],60)
         w=fresh.get('fee_window') if fresh.get('ok') is True else None
-        if (not isinstance(w,dict) or w.get('ok') is not True or w.get('runtime')!=1014047
+        if (not isinstance(w,dict) or w.get('ok') is not True or w.get('runtime')!=int(effective)
                 or fresh.get('nonce')!=scan_nonce or w.get('nonce')!=scan_nonce
                 or not isinstance(w.get('recovery_raw'),str) or not w['recovery_raw'].isdigit()
                 or int(w['recovery_raw'])<=0 or fresh.get('voucher_raw')!=balance['voucher_raw']):

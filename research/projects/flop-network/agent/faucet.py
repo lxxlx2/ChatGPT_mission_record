@@ -20,7 +20,7 @@ GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'
 RECHECK_SECONDS=900
 # Official 0.9.1 release uses SDK 0.12.1 and admits runtime 1014039.
 # https://github.com/flop-labs/network/commit/942db04ae9cf3fed442190d824f4f8da6508a751
-REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5','0.11.0'))
+REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5','0.11.0','0.11.1'))
 
 
 def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None, allow_healthy=False):
@@ -288,7 +288,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     count=int(attempt.get('attempt_count',0))+1
     # Definite unpaid refusal only; archive atomically with new precommit.
     prior_fields=attempt.get('last_response_fields',{})
-    rotate=(version.stdout.strip() in ('0.10.5','0.11.0')
+    rotate=(version.stdout.strip() in ('0.10.5','0.11.0','0.11.1')
             and attempt.get('status')=='SAME_NONCE_RECONCILIATION_PENDING'
             and attempt.get('return_code')==1 and not attempt.get('tx_hash')
             and attempt.get('reason')=='faucet_busy' and terminal_busy(prior_fields)
