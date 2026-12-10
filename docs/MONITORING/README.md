@@ -4,6 +4,11 @@ Updated: 2026-12-10
 
 This page is the human-readable index for the three currently enabled monitoring systems. The separate $300 Mission reference below is retained for navigation only; its state and rules are not modified here. Actual task readback on Dec10 is authoritative for these schedules.
 
+
+## Replication and handoff
+
+[Three-monitor handoff and replication manual (Chinese)](THREE_MONITORS_HANDOFF.md) — source-file inventory, portable task templates, historical regressions, privacy boundaries and actual production acceptance status. Read before setting up an independent copy; do not inherit original account data or assume automatic execution is healthy.
+
 ## Crypto Daily
 
 Task: `Crypto 每日情报`
