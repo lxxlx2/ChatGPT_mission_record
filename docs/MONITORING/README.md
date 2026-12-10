@@ -1,17 +1,17 @@
 # Crypto Monitoring Tasks
 
-Updated: 2026-09-26
+Updated: 2026-12-10
 
-This page is the human-readable index for the three active Crypto monitoring systems.
+This page is the human-readable index for the three currently enabled monitoring systems. The separate $300 Mission reference below is retained for navigation only; its state and rules are not modified here. Actual task readback on Dec10 is authoritative for these schedules.
 
 ## Crypto Daily
 
 Task: `Crypto 每日情报`
 
 Schedule:
-- hourly at :00 Asia/Bangkok;
-- 09:00 formal daily delivery is handled by the same task;
-- 10:00 / 11:00 are recovery windows when needed.
+- 00/03/06/08/09/10/11/12/16/20:20 Asia/Bangkok;
+- 08:20 prebuild, 09:20 formal daily delivery;
+- 10:20 / 11:20 original recovery windows when needed.
 
 Operational root:
 - `crypto-daily/`
@@ -24,12 +24,20 @@ Primary outputs:
 - `crypto-daily/reports/`
 - `crypto-daily/runs/`
 
+## US Stock Daily
+
+Task: `美股每日晨报`
+
+Schedule: 05:40/06:40 prebuild, 07:40 publish, 08:40 recovery Asia/Bangkok.
+
+Runtime: `us-stock-daily/AUTOMATION_RUNTIME.md`; reports, pending and runs remain at their existing paths.
+
 ## Airdrop / TGE
 
 Task: `全项目空投与TGE监控`
 
 Schedule:
-- hourly at :14 Asia/Bangkok.
+- hourly at HH:00 Asia/Bangkok, original hour modulo four; 28 active registered entries (8/6/7/7), no fixed urgent member.
 
 Operational root:
 - `airdrop-tge-monitor/`
@@ -75,7 +83,7 @@ Current audit convention:
 
 The automatic path no longer requires a start marker because that write was an unnecessary failure point.
 
-A successful final audit is the canonical proof that the run completed.
+A terminal final with verified business evidence is required. A partial/in-progress final or scheduler completed flag alone is not proof of success. Official daily delivery also requires real Gmail Sent readback, exact canonical body equality after removing only the leading YAML metadata, and all original acceptance gates.
 
 No repository cleanup may silently move these authority/runtime paths.
 
@@ -85,4 +93,4 @@ No repository cleanup may silently move these authority/runtime paths.
 Canonical notification/silence rules:
 - `docs/MONITORING/NOTIFICATION_POLICY.md`
 
-Healthy hourly runs are silent. Actual monitor-health incidents use deduplicated Gmail + ChatGPT alerts.
+For Crypto Daily, US Stock Daily and Airdrop/TGE, all task outcomes must be silent in ChatGPT; infrastructure failure and health audits are Git-only. Only the authorized daily/monthly reports and qualifying new material investment-rights events go to Gmail. See canonical NOTIFICATION_POLICY.md. Platform result routing is separate and not exposed by the current task management interface. Separate $300 Mission policy is unchanged.
