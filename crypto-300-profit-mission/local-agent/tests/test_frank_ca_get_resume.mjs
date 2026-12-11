@@ -17,7 +17,9 @@ const submitEnd = app.indexOf('\n// A browser reload', end);
 assert.ok(begin >= 0 && loaderStart > begin && viewStart > loaderStart &&
   recoveryStart > viewStart && end > recoveryStart && submitEnd > end,
   'isolate real CA cache/recovery/submit functions, excluding unrelated live UI');
-const loader = app.slice(loaderStart,viewStart);
+const buysStart = app.indexOf('let frankBuyLoadId', loaderStart);
+assert.ok(buysStart > loaderStart && buysStart < viewStart);
+const loader = app.slice(loaderStart,buysStart);
 const source = app.slice(begin,loaderStart) + app.slice(recoveryStart,end);
 const submitSource = app.slice(end,submitEnd);
 const mint = 'BXoHJdds8B2qnD4GkCQPMVFy97M3JmPo4TEk4kpump';
