@@ -23,6 +23,40 @@ RECHECK_SECONDS=900
 REVIEWED_CLI_VERSIONS=frozenset(('0.9.0','0.9.1','0.10.3','0.10.5','0.11.0','0.11.1'))
 
 
+def supported_refill_policy(chain, agent):
+    """Recognize observed official policy; keep the existing 24h cycle unchanged."""
+    def number(v):
+        if type(v) not in (str,int) or not re.fullmatch(r'[0-9]{1,30}',str(v)):
+            raise ValueError('BAD_LIMIT')
+        return int(v)
+    try:
+        if (agent['claimPath']!='/v1/testnet/agent-claims'
+                or agent['rolloverRequiresSpend'] is not True
+                or number(agent['refillFlop'])!=10
+                or number(agent['cooldownSeconds'])!=86400):
+            return False
+        cap=number(agent['rolling24HourCapFlop'])
+        if cap==10:
+            return True
+        # 2026-12-11 official /chain and /limits agree on the changed cap.
+        # This does not authorize a shorter cooldown or a larger grant.
+        a=chain.get('agentClaims',{})
+        return (cap==1000 and chain.get('asyncClaims') is True
+                and a.get('path')==agent['claimPath']
+                and number(a['refillFlop'])==10
+                and number(a['rolling24HourCapFlop'])==cap
+                and number(a['refillSpendMultiplier'])==number(agent['refillSpendMultiplier'])==2
+                and str(a['minimumRefillSpendFlop'])==str(agent['minimumRefillSpendFlop'])=='0.425')
+    except (ValueError,TypeError,KeyError,AttributeError):
+        return False
+
+
+def claim_cli():
+    # Optional isolated official CLI for faucet only; never replace inference CLI.
+    candidate=IDENTITY.parent/'faucet-cli'/'node_modules'/'.bin'/'flop'
+    return str(candidate) if candidate.is_file() else shutil.which('flop')
+
+
 def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None, allow_healthy=False):
     """Narrow exception for an already persisted unknown grant on a degraded
     aggregate service. Fresh official lane evidence is required; never creates
@@ -78,9 +112,7 @@ def degraded_agent_lane_ready(fetch,now,*,report=None,allow_healthy=False):
             return result(False,'SIGNING_HELD')
         if f['status']!='open' or f['funded'] is not True:
             return result(False,'AGENT_LANE_NOT_FUNDED_OPEN')
-        if not (a['claimPath']=='/v1/testnet/agent-claims' and a['rolloverRequiresSpend'] is True
-                and integer(a['refillFlop'])==10 and integer(a['rolling24HourCapFlop'])==10
-                and integer(a['cooldownSeconds'])==86400):
+        if not supported_refill_policy(chain,a):
             return result(False,'AGENT_POLICY_CHANGED_REVIEW_REQUIRED')
         if integer(f['dailyCap']['remainingFlop'])<10 or integer(f['balanceFlop'])<integer(f['minBalanceFlop'])+10:
             return result(False,'GLOBAL_FUNDING_INSUFFICIENT')
@@ -273,12 +305,12 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         attempt={'status':'OUTCOME_UNKNOWN_PRECOMMITTED','at':utc(),
                  'network':'testnet','genesis':confirmed_genesis,'address':address,
                  'nonce':str(int(clock()*1000))}
-    cli=shutil.which('flop')
+    cli=claim_cli()
     if not cli:
         return {'status':'BLOCKED_CLI_NOT_INSTALLED'}
     try:
         version=cli_runner([cli,'--version'],capture_output=True,text=True,timeout=20,check=False)
-        if version.returncode or version.stdout.strip() not in REVIEWED_CLI_VERSIONS:
+        if version.returncode or version.stdout.strip() not in REVIEWED_CLI_VERSIONS | {'0.12.1'}:
             return {'status':'BLOCKED_CLI_VERSION_REVIEW_REQUIRED'}
     except (OSError,subprocess.TimeoutExpired):
         return {'status':'BLOCKED_CLI_VERSION_REVIEW_REQUIRED'}
@@ -363,7 +395,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
             if type(value) in (str,int) and re.fullmatch(r'[0-9]{1,12}',str(value)):
                 attempt['block_number']=int(value)
                 break
-        if cp.returncode==0 and (response.get('finalized') is True or response.get('status')=='finalized') and attempt.get('tx_hash'):
+        if cp.returncode==0 and (response.get('finalized') is True or response.get('status')=='finalized' or response.get('transferStatus')=='finalized') and attempt.get('tx_hash'):
             attempt['status']='CLI_FINALIZED_REPORTED'
         elif response.get('action') in ('fix_request','report_to_operator') or response.get('status') in (403,'403'):
             attempt['status']='REFUSED_NO_AUTO_RETRY'

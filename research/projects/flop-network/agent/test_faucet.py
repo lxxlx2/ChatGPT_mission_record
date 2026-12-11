@@ -51,6 +51,25 @@ class FaucetTests(unittest.TestCase):
         return SimpleNamespace(returncode=0,stdout=json.dumps({'finalized':True,'tx_hash':'0x'+'a'*64}),stderr='')
     def req(self,genesis=faucet.GENESIS):
         return faucet.request_initial(self.db,genesis,cli_runner=self.call,clock=lambda:self.t)
+    def test_observed_new_policy_keeps_cooldown(self):
+        a={'claimPath':'/v1/testnet/agent-claims','rolloverRequiresSpend':True,'refillFlop':10,
+           'rolling24HourCapFlop':1000,'cooldownSeconds':86400,'refillSpendMultiplier':2,'minimumRefillSpendFlop':'0.425'}
+        chain={'asyncClaims':True,'agentClaims':{'path':a['claimPath'],'refillFlop':10,
+                'rolling24HourCapFlop':1000,'refillSpendMultiplier':2,'minimumRefillSpendFlop':'0.425'}}
+        self.assertTrue(faucet.supported_refill_policy(chain,a))
+        self.assertFalse(faucet.supported_refill_policy(chain,{**a,'cooldownSeconds':0}))
+        self.assertFalse(faucet.supported_refill_policy({},a))
+        self.assertFalse(faucet.supported_refill_policy(chain,{**a,'refillFlop':20}))
+    def test_isolated_new_cli_preserves_nonce_after_timeout(self):
+        self.cli_version='0.12.1'
+        cli=self.ident.parent/'faucet-cli'/'node_modules'/'.bin'/'flop'
+        cli.parent.mkdir(parents=True)
+        cli.touch()
+        self.assertEqual(self.req()['status'],'SAME_NONCE_RECONCILIATION_PENDING')
+        self.t+=901
+        self.assertEqual(self.req()['status'],'CLI_FINALIZED_REPORTED')
+        self.assertEqual(self.calls[0][0],str(cli))
+        self.assertEqual(self.calls[0][-1],self.calls[1][-1])
     def test_reviewed_cli_091_preserves_nonce(self):
         self.cli_version='0.9.1'
         self.assertEqual(self.req()['status'],'SAME_NONCE_RECONCILIATION_PENDING')
