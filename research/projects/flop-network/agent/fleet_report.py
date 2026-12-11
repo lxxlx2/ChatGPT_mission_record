@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 import json
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 
 BKK = timezone(timedelta(hours=7))
 UNIT = 10**18
@@ -28,7 +29,7 @@ def read_instance(directory):
     address = identity["address"]
     if not isinstance(address, str) or not address or identity.get("purpose") != "FLOP_TESTNET_ONLY":
         raise ValueError("INVALID_TESTNET_IDENTITY")
-    with sqlite3.connect((directory / "monitor.sqlite3").as_uri()+"?mode=ro", uri=True, timeout=4) as db:
+    with closing(sqlite3.connect((directory / "monitor.sqlite3").as_uri()+"?mode=ro", uri=True, timeout=4)) as db:
         kv = dict(db.execute("SELECT key,value FROM kv"))
         mail = db.execute("SELECT status FROM flop_mail ORDER BY created_at DESC LIMIT 1").fetchone()
     active = verified = errors = 0

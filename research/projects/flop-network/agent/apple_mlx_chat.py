@@ -46,6 +46,8 @@ def generate(engine,body):
             "flop_local":{"policy_reference":POLICY_HASH,"sampling":{"temperature":0.7,"top_p":0.95,"top_k":40,"seed":1},
                           "prompt_ids":ids,"generated_ids":r["token_ids"],"activation_sha256":r["local_activation_sha256"],
                           "captured_rows":r["captured_bf16_rows"],"seconds":r["seconds"],"provider_ready":False,
+                          "prefill_rows":r["local_prefill_rows"],"prefill_sha256":r["local_prefill_sha256"],
+                          "prefill_coordinates":r["local_prefill_coordinates"],"prefill_format":r["local_prefill_format"],
                           "proof_format":"LOCAL_SHA256_NOT_TOPLOC","official_policy_replay_verified":False}}
 
 def handler(engine):
@@ -87,7 +89,9 @@ def smoke(engine):
             ea,eb=a["flop_local"],b["flop_local"]
             if not ea["generated_ids"] or len(ea["generated_ids"])!=ea["captured_rows"] or len(ea["activation_sha256"])!=64:
                 raise RuntimeError("LOCAL_CHAT_CAPTURE_MISMATCH")
-            same=all(ea[k]==eb[k] for k in ("prompt_ids","generated_ids","activation_sha256"))
+            if not (ea["prefill_rows"]==len(ea["prompt_ids"])>0 and ea["prefill_coordinates"]==2048*ea["prefill_rows"] and len(ea["prefill_sha256"])==64):
+                raise RuntimeError("LOCAL_CHAT_PREFILL_MISMATCH")
+            same=all(ea[k]==eb[k] for k in ("prompt_ids","generated_ids","activation_sha256","prefill_rows","prefill_sha256","prefill_coordinates"))
             return {"status":"LOCAL_CHAT_HTTP_PASS" if same else "LOCAL_CHAT_REPLAY_MISMATCH",
                     "same_local_seed_replay":same,"response":a,"official_worker_ready":False}
         finally:srv.shutdown();t.join()

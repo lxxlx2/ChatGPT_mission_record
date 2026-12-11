@@ -674,9 +674,9 @@ def check_dashboard_health_from_tick(conn, *, opener=urlopen):
 def tick(*, fetch=_json_response, cli_status=cli_network_status, execution=do_direct_first):
     DATA.mkdir(parents=True,exist_ok=True,mode=0o700)
     conn=sqlite3.connect(MONITOR,timeout=10)
-    conn.row_factory=sqlite3.Row
-    ensure_state(conn)
     try:
+        conn.row_factory=sqlite3.Row
+        ensure_state(conn)
         state={'ready':False,'reason':'NOT_CHECKED'}
         network_check_completed=False
         # Mail test is deliberately separate and mandatory before live auto-start.
@@ -753,9 +753,9 @@ def watchdog_tick():
     """Called by EXISTING independent dashboard job; no new launchd task."""
     DATA.mkdir(parents=True,exist_ok=True,mode=0o700)
     conn=sqlite3.connect(MONITOR,timeout=15)
-    conn.row_factory=sqlite3.Row
-    ensure_state(conn)
     try:
+        conn.row_factory=sqlite3.Row
+        ensure_state(conn)
         last=get(conn,'last_scheduler_tick_utc')
         if last:
             try:
@@ -816,9 +816,9 @@ def exclusive():
 
 def mail_test():
     conn=sqlite3.connect(MONITOR)
-    conn.row_factory=sqlite3.Row
-    ensure_state(conn)
     try:
+        conn.row_factory=sqlite3.Row
+        ensure_state(conn)
         enqueue(conn,'first-mail-setup-test','[FLOP] 邮件通道首次验收',
                 '这是 FLOP 本地 Agent 的一次真实邮件发送与 Gmail Sent 回读测试。\n'
                 '不代表 Testnet 推理或空投资格已经通过。\n'
@@ -831,9 +831,9 @@ def mail_test():
 
 def snapshot():
     conn=sqlite3.connect(MONITOR)
-    conn.row_factory=sqlite3.Row
-    ensure_state(conn)
     try:
+        conn.row_factory=sqlite3.Row
+        ensure_state(conn)
         results=dict(conn.execute('SELECT key,value FROM kv').fetchall())
         results['mail']=mail_status(conn)
         entry=conn.execute("SELECT status FROM flop_mail WHERE mail_key='first-mail-setup-test'").fetchone()

@@ -12,7 +12,7 @@ async function main(){
   const {ApiPromise,WsProvider,HttpProvider}=lib;
   const mode=process.argv[3]||'https';
   if(!['https','ws'].includes(mode))throw Error('INVALID_TRANSPORT');
-  const provider=mode==='https'?new HttpProvider('https://testnet.flop.network/'):new WsProvider('wss://testnet.flop.network');
+  const provider=mode==='https'?new HttpProvider('https://testnet.flop.network/'):new WsProvider('wss://testnet.flop.network', 10000);
   let api;
   try{
     api=await ApiPromise.create({provider,noInitWarn:true});

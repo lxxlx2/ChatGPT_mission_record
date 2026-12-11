@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ class FleetReportTests(unittest.TestCase):
         d=root/str(i);d.mkdir()
         address="fixture-"+str(i)
         (d/"agent-identity.json").write_text(json.dumps({"address":address,"purpose":"FLOP_TESTNET_ONLY"}))
-        with sqlite3.connect(d/"monitor.sqlite3") as c:
+        with closing(sqlite3.connect(d/"monitor.sqlite3")) as c, c:
             c.execute("CREATE TABLE kv(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
             c.executemany("INSERT INTO kv VALUES (?,?)",[("scored_voucher_raw","1000000000000000001"),("wallet_free_flop","1.01"),("faucet_claim_status","SAME_NONCE_RECONCILIATION_PENDING"),("faucet_gate_detail","INDEXER_NOT_READY")])
             c.execute("CREATE TABLE flop_mail(status TEXT,created_at TEXT)")
@@ -41,7 +42,7 @@ class FleetReportTests(unittest.TestCase):
     def test_missing_observation_not_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=self.fixture(Path(tmp),1)
-            with sqlite3.connect(d/"monitor.sqlite3") as c:
+            with closing(sqlite3.connect(d/"monitor.sqlite3")) as c, c:
                 c.execute("DELETE FROM kv WHERE key IN ('scored_voucher_raw','wallet_free_flop')")
             rows,errors=collect([d])
             self.assertIn("未核实 Voucher（覆盖 0/1）",render(rows,errors))

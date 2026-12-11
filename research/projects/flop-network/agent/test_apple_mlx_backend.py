@@ -7,7 +7,8 @@ class FakeEngine:
     def infer(self,prompt,n):
         return {"completion_tokens":1,"token_ids":[42],"captured_bf16_rows":1,
                 "captured_coordinates":2048,"local_activation_sha256":"0"*64,
-                "provider_ready":False}
+                "prompt_tokens":2,"local_prefill_rows":2,"local_prefill_coordinates":4096,
+                "local_prefill_sha256":"1"*64,"provider_ready":False}
 class BackendTests(unittest.TestCase):
     def test_fields(self):
         self.assertEqual(request_fields({"prompt":"test"}),("test",32))

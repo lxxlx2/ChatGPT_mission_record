@@ -86,6 +86,8 @@ class Engine:
             cache=self.cache(self.model)
             output=[]
             digest=hashlib.sha256()
+            prefill_digest=None
+            prefill_rows=0
             eos=getattr(self.tok,"eos_token_ids",None)
             if eos is None:
                 eos=getattr(self.tok,"eos_token_id",None)
@@ -94,7 +96,19 @@ class Engine:
             for i in range(n):
                 self.capture.clear()
                 logits=self.model(mx.array([ids if i==0 else [output[-1]]]),cache=cache)
-                row=self.capture[-1][0,-1]
+                if len(self.capture)!=1:
+                    raise RuntimeError("FINAL_NORM_CAPTURE_COUNT")
+                hidden=self.capture[-1]
+                if i==0:
+                    mx.eval(hidden,logits)
+                    if hidden.dtype!=mx.bfloat16 or tuple(hidden.shape)!=(1,len(ids),2048):
+                        raise RuntimeError("PREFILL_CAPTURE_SHAPE_OR_DTYPE")
+                    raw=self.np.asarray(hidden[0].view(mx.uint16),dtype="<u2").tobytes(order="C")
+                    if len(raw)!=len(ids)*2048*2:
+                        raise RuntimeError("PREFILL_CAPTURE_BYTE_COUNT")
+                    prefill_digest=hashlib.sha256(raw).hexdigest()
+                    prefill_rows=len(ids)
+                row=hidden[0,-1]
                 mx.eval(row,logits)
                 if row.dtype!=mx.bfloat16 or row.shape!=(2048,):
                     raise RuntimeError("CAPTURE_SHAPE_OR_DTYPE")
@@ -111,6 +125,9 @@ class Engine:
                     "token_ids":output,"finish_reason":stop,
                     "captured_bf16_rows":len(output),"captured_coordinates":len(output)*2048,
                     "local_activation_sha256":digest.hexdigest(),
+                    "local_prefill_sha256":prefill_digest,"local_prefill_rows":prefill_rows,
+                    "local_prefill_coordinates":prefill_rows*2048,
+                    "local_prefill_format":"BF16_ROW_MAJOR_LE_LOCAL_ONLY",
                     "seconds":round(time.monotonic()-start,3),
                     "decode":"mlx_sampled_batch1" if sampled else "greedy_batch1","proof_format":"LOCAL_SHA256_NOT_TOPLOC",
                     "provider_ready":False}
@@ -164,6 +181,9 @@ def smoke(engine):
                 and len(a["token_ids"])==a["captured_bf16_rows"]==a["completion_tokens"]
                 and a["captured_coordinates"]==2048*a["completion_tokens"]
                 and len(a["local_activation_sha256"])==64
+                and a["local_prefill_rows"]==a["prompt_tokens"]>0
+                and a["local_prefill_coordinates"]==2048*a["prompt_tokens"]
+                and len(a["local_prefill_sha256"])==64
                 and a["provider_ready"] is False):
             raise RuntimeError("LOCAL_SMOKE_FAILED")
         return {"status":"LOCAL_HTTP_INFERENCE_PASS","health":health,"inference":a}

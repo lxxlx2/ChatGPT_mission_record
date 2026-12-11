@@ -5,6 +5,7 @@ No secrets, signatures, payments, scheduling, mail, or journal updates.
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -32,7 +33,7 @@ def local_time(value):
         return d.astimezone(BKK).strftime("%m-%d %H:%M:%S")
     except (ValueError,TypeError,AttributeError):return "未核实"
 def read_state():
-    with sqlite3.connect((DATA/"monitor.sqlite3").as_uri()+"?mode=ro",uri=True,timeout=4) as c:
+    with closing(sqlite3.connect((DATA/"monitor.sqlite3").as_uri()+"?mode=ro",uri=True,timeout=4)) as c:
         kv=dict(c.execute("SELECT key,value FROM kv"))
         mail=c.execute("SELECT status FROM flop_mail ORDER BY created_at DESC LIMIT 1").fetchone()
         return kv,mail[0] if mail else "无记录"
