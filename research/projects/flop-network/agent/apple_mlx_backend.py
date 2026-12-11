@@ -15,6 +15,23 @@ MAX_BODY=65536
 MAX_PROMPT=4096
 MAX_OUTPUT=256
 
+def resolve_model_dir(snapshot=None, *, cache_dir=None):
+    """Reuse the exact pinned cached revision, even if non-model docs are absent."""
+    if snapshot is None:
+        from huggingface_hub import snapshot_download
+        snapshot=snapshot_download
+    kwargs={"revision":REVISION,"allow_patterns":["*.json","*.safetensors","*.txt","*.model","*.jinja"],
+            "local_files_only":True}
+    if cache_dir is not None:
+        kwargs["cache_dir"]=str(cache_dir)
+    directory=Path(snapshot(MODEL,**kwargs))
+    if directory.name!=REVISION:
+        raise RuntimeError("SNAPSHOT_REVISION_MISMATCH")
+    for name in ("config.json","tokenizer.json","tokenizer_config.json",*WEIGHTS):
+        if not (directory/name).is_file():
+            raise RuntimeError("MODEL_FILE_MISSING:"+name)
+    return directory
+
 def request_fields(body):
     if not isinstance(body,dict) or set(body)-{"prompt","max_tokens"}:
         raise ValueError("LOCAL_SCHEMA_ONLY")
@@ -150,12 +167,13 @@ def smoke(engine):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model-dir",type=Path,required=True)
+    p.add_argument("--model-dir",type=Path)
+    p.add_argument("--cache-dir",type=Path)
     p.add_argument("--output",type=Path)
     p.add_argument("--serve",action="store_true")
     p.add_argument("--port",type=int,default=18767)
     args=p.parse_args()
-    engine=Engine(args.model_dir)
+    engine=Engine(args.model_dir or resolve_model_dir(cache_dir=args.cache_dir))
     if args.serve:
         with HTTPServer(("127.0.0.1",args.port),handler(engine)) as server:
             print("LOCAL_ONLY http://127.0.0.1:"+str(args.port),flush=True)
