@@ -1,0 +1,13 @@
+# 2026-12-11 ICT manual Shard 2 gap review
+
+PARTIAL_ONLY / MANUAL_REVIEW. Original 10:00 run 5abb9d87-df54-8325-82ad-a21a1ad65ec0 ran 10:03:52.802–10:04:01.678 ICT, completed/null, no automatic dated runs directory at audit. Actual registry 28 (8/6/7/7), urgent 0. Manual review does not replace hourly coverage or advance state/current.md.
+
+- Relay: official FAQ https://support.relay.link/articles/6473502570-when-will-you-have-a-token indexed Nov19, no official token as of that date; direct open failed. No current new issuer announcement verified. SOURCE_GAP.
+- Titan: https://titan.exchange/pro direct open failed; official terms https://titan.exchange/terms-and-conditions indexed June18, not a dated new token/claim. SOURCE_GAP.
+- Reya: https://coinlist.co/reya readable historical offering, cached four months, listing TBA; not current personal rights evidence. Both authorized mailbox searches after Dec1 for Reya/CoinList returned unrelated CoinList stock announcement only. No new matching payout/distribution evidence. Do not override user's prior refund.
+- 01/N1: https://www.nullstudios.com/blog/n1-01 original July8 acquisition text read (old); both authorized mailbox searches after Dec1 for 01/N1/Echo found zero matching messages. No fresh settlement evidence. User has no 01/N1 points; original investment rights remain unresolved.
+- Figure: official indexed Sept3 strategic partnership https://www.figure.ai/news/figure-and-nscale-sign-strategic-partnership (up to 100,000 GPUs) direct open failed. Dec10 reporting on Nscale pause of a different Anthropic site and termination of Anyscale deal (https://www.marketwatch.com/story/a-44-6-billion-ai-deal-with-anthropic-is-on-the-line-as-nvidia-backed-nscale-pauses-data-center-construction-b6d114e1 ; https://live.euronext.com/en/financial-news/nscale-drops-165-billion-anyscale-deal-plans-joint-service-launch) is a related-party risk lead, not proof of a changed Figure contract, financing, IPO, user equity or entitlement. Already included Nscale macro/company risk in Dec11 stock brief; no separate qualifying Figure ACTION confirmed.
+- Pond: https://joinpond.ai/terms indexed Nov28 update, direct body unavailable; original current token allocation/points conversion not verified. SOURCE_GAP.
+- OhBabyGames: https://www.ohbabygames.com/news direct result zero readable lines, ten-month cached; no current source verified. SOURCE_GAP.
+
+7/7 original project paths attempted, only two readable historical original bodies (CoinList and Null Studios); 0/7 current complete issuer+private rights verified. No verified qualifying new material action from bounded review; no TGE email. No automatic pointer advance. CODE_NOT_EXECUTED. No new task, scope or schedule change.
