@@ -107,10 +107,13 @@ async function main(){
     if(q.kind==='grant'){
       const match=events.filter(r=>norm(r.event.section)==='balances'&&norm(r.event.method)==='transfer').filter(r=>{
         const d=fields(r.event);
-        return d.from&&d.to&&d.amount&&acct(d.from)===acct(q.signer)&&acct(d.to)===acct(q.wallet)&&raw(d.amount)===BigInt(q.amount_raw);
+        return d.from&&d.to&&d.amount&&acct(d.from)===acct(q.signer)&&acct(d.to)===acct(q.wallet);
       });
       if(match.length!==1)throw Error('GRANT_TRANSFER_NOT_ATTRIBUTED');
-      return {...common,wallet:q.wallet,signer:q.signer,amount_raw:q.amount_raw};
+      const amount=raw(fields(match[0].event).amount);
+      if(amount<=0n)throw Error('GRANT_AMOUNT_INVALID');
+      if(q.observe_amount!==true&&amount!==BigInt(q.amount_raw))throw Error('GRANT_AMOUNT_MISMATCH');
+      return {...common,wallet:q.wallet,signer:q.signer,amount_raw:amount.toString()};
     }
     if(q.kind!=='settlement'||!HASH.test(q.channel)||q.block_number<=q.grant_height||q.block_number<q.start_height)throw Error('SESSION_ID_OR_TIME_MISMATCH');
     const matches=events.filter(r=>norm(r.event.section)==='computechannel'&&norm(r.event.method)==='settled').filter(r=>{

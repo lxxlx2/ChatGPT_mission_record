@@ -104,6 +104,7 @@ def render(kv,mail,rows,errors,live):
         print("续领资格："+("已核验" if kv.get("faucet_refill_eligible")=="true" else "未满足或未核实")+"；冷却截止 "+due.strftime("%m-%d %H:%M:%S")+("（已到期）" if due<=datetime.now(BKK) else ""))
     except (ValueError,TypeError,OverflowError,OSError):pass
     print("领取门禁："+gate+"；"+kv.get("faucet_gate_detail","未核实")+"；续领池剩余 "+kv.get("faucet_refill_pool_remaining","未核实")+" FLOP")
+    print("官方额度观测：基础续领 "+kv.get("faucet_refill_flop","未核实")+" FLOP；滚动24小时上限 "+kv.get("faucet_rolling_cap_flop","未核实")+" FLOP；最低有效消费 "+kv.get("faucet_minimum_spend_flop","未核实")+" FLOP；消费系数 "+kv.get("faucet_refill_multiplier","未核实")+"；策略识别 "+kv.get("faucet_policy_supported","未核实")+"；采样 "+kv.get("faucet_limits_asof","未核实"))
     print("网络核验：RPC "+kv.get("rpc_reachable","未核实")+"；调度最终区块 "+kv.get("finalized_height","未核实")+"；Faucet 索引器 "+kv.get("faucet_indexer_ready","未核实"))
     print("身份核验：profile "+kv.get("profile_status","未核实")+"；来源 "+kv.get("rpc_identity_source","未核实")+"；genesis match "+kv.get("rpc_genesis_matches_expected","未核实")+"；observed genesis "+kv.get("observed_genesis","未核实"))
     print("CLI原始观测：RPC "+kv.get("cli_rpc_reachable","未核实")+"；genesis match "+kv.get("cli_genesis_match","未核实")+"；Faucet链绑定 "+kv.get("cli_faucet_matches_rpc","未核实"))

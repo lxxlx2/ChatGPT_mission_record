@@ -149,7 +149,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
     def save(k,v):
         conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(k,str(v)))
     for k in ('faucet_pool_flop','faucet_daily_remaining_flop','faucet_pending_grants',
-              'faucet_grant_flop','faucet_refill_flop','faucet_refill_pool_remaining','faucet_refill_pool_schema','faucet_limits_asof','faucet_indexer_ready','faucet_signing_held','wallet_free_flop','wallet_reserved_flop',
+              'faucet_grant_flop','faucet_refill_flop','faucet_rolling_cap_flop','faucet_refill_multiplier','faucet_minimum_spend_flop','faucet_policy_supported','faucet_refill_pool_remaining','faucet_refill_pool_schema','faucet_limits_asof','faucet_indexer_ready','faucet_signing_held','wallet_free_flop','wallet_reserved_flop',
               'wallet_balance_at','wallet_balance_source','wallet_balance_error','wallet_balance_height','wallet_address','faucet_signer','faucet_lane_status','faucet_claim_path','faucet_rollover_requires_spend'):
         save(k,'UNVERIFIED')
     save('funding_observed_at',utc())
@@ -180,6 +180,13 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
             raise ValueError('FAUCET_IDENTITY_OR_FRESHNESS')
         f=limits['faucet']
         agent=f.get('agent',{})
+        # A policy observation is not a grant entitlement. Mark unsupported
+        # or unverified policy explicitly instead of using the base amount alone.
+        save('faucet_policy_supported',str(supported_refill_policy(chain,agent)).lower())
+        for name,field in (('faucet_rolling_cap_flop','rolling24HourCapFlop'),('faucet_refill_multiplier','refillSpendMultiplier'),('faucet_minimum_spend_flop','minimumRefillSpendFlop')):
+            value=agent.get(field)
+            if type(value) in (str,int) and re.fullmatch(r'[0-9]{1,30}(?:\.[0-9]{1,18})?',str(value)):
+                save(name,value)
         if 'pools' in agent:
             save('faucet_refill_pool_schema','SPLIT')
             remaining=agent.get('pools',{}).get('refill',{}).get('remainingFlop')
@@ -297,7 +304,8 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         attempt=json.loads(old[0])
         if not attempt.get('nonce'):
             return {'status':'BLOCKED_LEGACY_ATTEMPT'}
-        if attempt.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or (attempt.get('status')=='CLI_FINALIZED_REPORTED' and (attempt.get('tx_hash') or not recheck_reported)):
+        # Known transaction: reconcile independently; never replay the request.
+        if attempt.get('tx_hash') or attempt.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or (attempt.get('status')=='CLI_FINALIZED_REPORTED' and not recheck_reported):
             return {'status':attempt['status'],'receipt':attempt}
         if now < attempt.get('retry_at',0):
             return {'status':'SAME_NONCE_BACKOFF'}
@@ -401,10 +409,11 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
             attempt['status']='REFUSED_NO_AUTO_RETRY'
         else:
             attempt['status']='SAME_NONCE_RECONCILIATION_PENDING'
-            attempt['retry_at']=now+retry_delay(response,count)
+            attempt['retry_at']=int(clock())+retry_delay(response,count)
     except (OSError,subprocess.TimeoutExpired) as exc:
         attempt['status']='SAME_NONCE_RECONCILIATION_PENDING'
         attempt['reason']=type(exc).__name__
+        attempt['retry_at']=int(clock())+retry_delay({},count)
     finally:
         env.pop('FLOP_KEY_PASSWORD',None)
         password=''

@@ -15,12 +15,20 @@ H='0x'+'a'*64
 class CycleTests(unittest.TestCase):
     def test_rollover_needs_final_grant_spend_time_and_identity(self):
         g={'status':'CHAIN_FINALIZED','address':W,'key':'grant','block_number':10,'timestamp_ms':1000000}
-        e={'finalized':True,'genesis':G,'wallet':W,'grant_key':'grant','block_number':12,'tx_hash':H,'spent_raw':'1'}
+        e={'finalized':True,'genesis':G,'wallet':W,'grant_key':'grant','block_number':12,'tx_hash':H,'spent_raw':str(cycle.LOCAL_REFILL_SPEND_RAW)}
         self.assertFalse(cycle.claim_eligible(g,e,1000+86399))
         self.assertTrue(cycle.claim_eligible(g,e,1000+86400))
-        for k,v in [('wallet',M),('grant_key','old'),('block_number',10),('spent_raw','0'),('finalized',False)]:
+        for k,v in [('wallet',M),('grant_key','old'),('block_number',10),('spent_raw','0'),('spent_raw',str(cycle.LOCAL_REFILL_SPEND_RAW-1)),('finalized',False)]:
             self.assertFalse(cycle.claim_eligible(g,{**e,k:v},1000+86400))
         self.assertFalse(cycle.claim_eligible({**g,'status':'CLI_FINALIZED_REPORTED'},e,1000+86400))
+    def test_actual_grant_amount_bounds(self):
+        base=faucet.base_claim_key(W)
+        for n in (1,10):self.assertTrue(cycle.grant_amount_allowed(base,W,str(n*cycle.UNIT)))
+        self.assertFalse(cycle.grant_amount_allowed(base,W,str(20*cycle.UNIT)))
+        for n in (10,20,1000):self.assertTrue(cycle.grant_amount_allowed(base+'-cycle-1',W,str(n*cycle.UNIT)))
+        for n in (0,1,1001):self.assertFalse(cycle.grant_amount_allowed(base+'-cycle-1',W,str(n*cycle.UNIT)))
+        self.assertFalse(cycle.grant_amount_allowed(base+'-cycle-1',M,str(20*cycle.UNIT)))
+        self.assertFalse(cycle.grant_amount_allowed(base+'-cycle-1',W,'nan'))
     def test_no_unverified_venue_or_ambiguous_price_or_registry(self):
         m=[{'modelHash':H,'canonical_slug':'test/model'}]
         o={'miner':M,'modelHash':H,'venue':'https://worker.example','venueVerified':True,'expiry':200,'minEscrowFlop':'0.01'}
@@ -39,7 +47,7 @@ class CycleTests(unittest.TestCase):
         runtime.ensure_state(c);mail.init(c)
         key=faucet.base_claim_key(W)
         for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live',
-            'finalized_height':'100','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true',
+            'finalized_height':'100','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_policy_supported':'true',
             'faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true',
             'faucet_signer':M,'faucet_grant_flop':'10','faucet_daily_remaining_flop':'100',
             key:json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','nonce':'123','address':W,'genesis':G})}.items():cycle.put(c,k,v)
@@ -56,7 +64,7 @@ class CycleTests(unittest.TestCase):
         runtime.ensure_state(c);mail.init(c)
         key=faucet.base_claim_key(W)
         for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live',
-            'finalized_height':'100','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true',
+            'finalized_height':'100','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_policy_supported':'true',
             'faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true',
             'faucet_signer':M,'faucet_grant_flop':'10','faucet_daily_remaining_flop':'100',
             key:json.dumps({'status':'CLI_FINALIZED_REPORTED','nonce':'123','address':W,'genesis':G,'at':'2026-11-26T01:15:59+00:00','tx_hash':H,'faucet_signer':M,'reason':'FAUCET_REFUSED'})}.items():cycle.put(c,k,v)
@@ -70,6 +78,25 @@ class CycleTests(unittest.TestCase):
         grant=json.loads(cycle.get(c,key))
         self.assertEqual(grant['status'],'CHAIN_FINALIZED')
         self.assertEqual(grant['previous_reason'],'FAUCET_REFUSED')
+        refill=key+'-cycle-1';h2='0x'+'d'*64
+        cycle.put(c,'cycle_active_claim_key',refill)
+        cycle.put(c,'cycle_number','1')
+        pending={'status':'SAME_NONCE_RECONCILIATION_PENDING','nonce':'456','address':W,'genesis':G,'at':'2026-12-11T01:00:00+00:00','tx_hash':H,'faucet_signer':M}
+        cycle.put(c,refill,json.dumps(pending))
+        with patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(c,lambda _: '',verifier=lambda *a:{'ok':False}),'GRANT_RECEIPT_ALREADY_ATTRIBUTED')
+            req.assert_not_called()
+        pending['tx_hash']=h2;cycle.put(c,refill,json.dumps(pending))
+        with patch.object(faucet,'request_initial') as req,patch.object(cycle,'locate',return_value=None):
+            self.assertEqual(cycle.run_tick(c,lambda _: '',verifier=lambda *a:{'ok':False}),'WAITING_GRANT_CHAIN_VERIFICATION')
+            req.assert_not_called()
+        def variable(kind,data):
+            self.assertEqual(kind,'grant');self.assertTrue(data['observe_amount'])
+            return {'ok':True,'finalized':True,'genesis':G,'wallet':W,'signer':M,'amount_raw':str(20*cycle.UNIT),'tx_hash':h2,'block_number':60,'timestamp_ms':1797000000000}
+        with patch.object(cycle,'locate',return_value={'block_number':60}),patch.object(faucet,'request_initial') as req:
+            self.assertEqual(cycle.run_tick(c,lambda _: '',verifier=variable),'GRANT_FINALIZED_READY_FOR_DISCOVERY')
+            req.assert_not_called()
+        self.assertEqual(json.loads(cycle.get(c,refill))['amount_raw'],str(20*cycle.UNIT))
         c.close()
 
     def test_manual_import_is_pending_idempotent_and_no_duplicate(self):

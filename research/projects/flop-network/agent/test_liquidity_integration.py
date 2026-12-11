@@ -13,7 +13,7 @@ class Integration(unittest.TestCase):
         self.c=sqlite3.connect(':memory:');self.c.row_factory=sqlite3.Row
         runtime.ensure_state(self.c);mail.init(self.c)
         self.key=faucet.base_claim_key(W);self.pending=self.key+'-cycle-1'
-        for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live','rpc_spec_version':'1014042','finalized_height':'480000','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true','faucet_signer':M,'faucet_grant_flop':'1','faucet_refill_flop':'10','faucet_indexer_ready':'true','faucet_signing_held':'false','faucet_daily_remaining_flop':'100','scored_enabled':'true','cycle_active_claim_key':self.pending}.items():cycle.put(self.c,k,v)
+        for k,v in {'rpc_genesis_matches_expected':'true','observed_genesis':G,'rpc_reachable':'true','profile_status':'live','rpc_spec_version':'1014042','finalized_height':'480000','wallet_address':W,'faucet_ready':'true','faucet_matches_rpc':'true','faucet_policy_supported':'true','faucet_lane_status':'open','faucet_claim_path':'/v1/testnet/agent-claims','faucet_rollover_requires_spend':'true','faucet_signer':M,'faucet_grant_flop':'1','faucet_refill_flop':'10','faucet_indexer_ready':'true','faucet_signing_held':'false','faucet_daily_remaining_flop':'100','scored_enabled':'true','cycle_active_claim_key':self.pending}.items():cycle.put(self.c,k,v)
         cycle.put(self.c,self.key,json.dumps({'status':'CHAIN_FINALIZED','address':W,'genesis':G,'block_number':10,'timestamp_ms':1000000}))
         cycle.put(self.c,self.pending,json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','address':W,'genesis':G,'nonce':'123','retry_at':1000}))
     def tearDown(self):self.c.close()
@@ -131,7 +131,7 @@ class Integration(unittest.TestCase):
         cycle.put(self.c,self.key,json.dumps(grant))
         aid='cycle-'+hashlib.sha256(self.key.encode()).hexdigest()[:24]
         evidence={'finalized':True,'genesis':G,'wallet':W,'grant_key':self.key,
-                  'block_number':11,'tx_hash':H,'spent_raw':'1'}
+                  'block_number':11,'tx_hash':H,'spent_raw':str(cycle.LOCAL_REFILL_SPEND_RAW)}
         self.c.execute("INSERT INTO session_attempts (attempt_id,phase,started_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified) VALUES (?,?,?,?,?,?,?,?,1)",
                        (aid,'DIRECT_CHAIN_VERIFIED','x',W,G,M,'1',json.dumps({'chain_evidence':evidence})))
         self.c.commit()

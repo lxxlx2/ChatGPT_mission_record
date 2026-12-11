@@ -32,6 +32,20 @@ FEE_RESERVE=Decimal('0.2')
 HASH=re.compile(r'0x[0-9a-fA-F]{64}')
 ADDRESS=re.compile(r'[1-9A-HJ-NP-Za-km-z]{42,55}')
 COOLDOWN=86400
+# The official 0.425 eligibility field has not been proven equivalent to
+# our gross spent_raw. Preserve the reviewed conservative 0.5 gross target.
+LOCAL_REFILL_SPEND_RAW=UNIT//2
+
+
+def grant_amount_allowed(key,wallet,value):
+    """Verification bound only, not a requested or promised grant amount."""
+    if type(value) not in (str,int) or not re.fullmatch(r'[0-9]{1,40}',str(value)):
+        return False
+    amount=int(value)
+    base=faucet.base_claim_key(wallet)
+    if key==base:return amount in (UNIT,10*UNIT)
+    if not re.fullmatch(re.escape(base)+r'-cycle-[1-9][0-9]{0,9}',key):return False
+    return 10*UNIT<=amount<=1000*UNIT
 
 def get(c,k,default=None):
     row=c.execute('SELECT value FROM kv WHERE key=?',(k,)).fetchone()
@@ -86,7 +100,7 @@ def claim_eligible(grant, settlement, at):
             and integer(grant.get('block_number')) is not None
             and int(settlement['block_number'])>int(grant['block_number'])
             and valid_hash(settlement.get('tx_hash'))
-            and decimal(settlement.get('spent_raw','0'))>0
+            and decimal(settlement.get('spent_raw','0'))>=LOCAL_REFILL_SPEND_RAW
             and integer(grant.get('timestamp_ms')) is not None
             and at>=int(grant['timestamp_ms'])/1000+COOLDOWN)
 
@@ -361,6 +375,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     grant_raw=get(c,key)
     grant=json.loads(grant_raw) if grant_raw else None
     ready=(get(c,'faucet_ready')=='true' and get(c,'faucet_matches_rpc')=='true'
+           and get(c,'faucet_policy_supported')=='true'
            and get(c,'faucet_lane_status')=='open' and get(c,'faucet_claim_path')=='/v1/testnet/agent-claims'
            and get(c,'faucet_rollover_requires_spend')=='true'
            and ADDRESS.fullmatch(get(c,'faucet_signer','')) is not None
@@ -489,6 +504,14 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     # ledger until a transaction can be independently verified.
     if not grant or grant.get('status')!='CHAIN_FINALIZED':
         if grant and valid_hash(grant.get('tx_hash')):
+            if grant.get('address')!=wallet or grant.get('genesis')!=GENESIS:
+                return status(c,'GRANT_WALLET_OR_GENESIS_MISMATCH')
+            # A finalized receipt cannot count again under a different grant key.
+            for other_key,raw_record in c.execute('SELECT key,value FROM kv WHERE key LIKE ?',(faucet.base_claim_key(wallet)+'%',)):
+                if other_key==key:continue
+                other=json.loads(raw_record)
+                if other.get('status')=='CHAIN_FINALIZED' and str(other.get('tx_hash','')).lower()==grant['tx_hash'].lower():
+                    return status(c,'GRANT_RECEIPT_ALREADY_ATTRIBUTED')
             signer=grant.get('faucet_signer') or get(c,'faucet_signer')
             loc=locate(fetch,grant['tx_hash'],grant)
             if not loc:
@@ -513,19 +536,20 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
                 except (ValueError,TypeError,KeyError,AttributeError):
                     put(c,'cycle_verify_reason','GRANT_BLOCK_LOCATION_UNVERIFIED')
             if loc and isinstance(signer,str) and ADDRESS.fullmatch(signer):
-                ev=verifier('grant',{'tx_hash':grant['tx_hash'],'wallet':wallet,'signer':signer,'amount_raw':str(10*UNIT),**loc})
-                if ev.get('ok') and ev.get('finalized') is True and ev.get('wallet')==wallet and ev.get('genesis')==GENESIS and ev.get('amount_raw')==str(10*UNIT) and ev.get('tx_hash')==grant['tx_hash'].lower() and integer(ev.get('timestamp_ms')) is not None:
+                # Read the actual unique attributed transfer at finality.
+                ev=verifier('grant',{'tx_hash':grant['tx_hash'],'wallet':wallet,'signer':signer,'observe_amount':True,**loc})
+                if ev.get('ok') and ev.get('finalized') is True and ev.get('wallet')==wallet and ev.get('signer')==signer and ev.get('genesis')==GENESIS and grant_amount_allowed(key,wallet,ev.get('amount_raw')) and ev.get('tx_hash')==grant['tx_hash'].lower() and integer(ev.get('timestamp_ms')) is not None:
                     grant.update(ev,status='CHAIN_FINALIZED',key=key)
                     if 'reason' in grant:grant['previous_reason']=grant.pop('reason')
                     put(c,key,json.dumps(grant));put(c,'faucet_claim_status','CHAIN_FINALIZED')
                     put(c,'faucet_claim_reason','NONE')
                     emit(c,'grant-chain-'+hashlib.sha256(key.encode()).hexdigest()[:24],
-                         '[FLOP] 测试币领取已链上最终确认','到账 10 Test FLOP\n钱包：'+wallet+'\n交易：'+grant['tx_hash']+'\n不代表空投积分。')
+                         '[FLOP] 测试币领取已链上最终确认','到账 '+format(Decimal(grant['amount_raw'])/UNIT,'f')+' Test FLOP\n钱包：'+wallet+'\n交易：'+grant['tx_hash']+'\n不代表空投积分。')
                     return status(c,'GRANT_FINALIZED_READY_FOR_DISCOVERY')
                 put(c,'cycle_verify_reason',ev.get('code','GRANT_EVIDENCE_MISMATCH'))
-        if grant and grant.get('status')=='CLI_FINALIZED_REPORTED' and valid_hash(grant.get('tx_hash')):
-            put(c,'faucet_claim_status','CLI_FINALIZED_REPORTED')
-            put(c,'faucet_claim_reason','RECEIPT_FINALIZED_REPORTED_CHAIN_CHECK_PENDING')
+        if grant and valid_hash(grant.get('tx_hash')):
+            put(c,'faucet_claim_status',grant.get('status','UNVERIFIED'))
+            put(c,'faucet_claim_reason','KNOWN_TX_CHAIN_CHECK_PENDING')
             return status(c,'WAITING_GRANT_CHAIN_VERIFICATION')
         if grant and grant.get('status')=='REFUSED_NO_AUTO_RETRY':
             return status(c,'GRANT_REFUSED_REQUIRES_REVIEW')

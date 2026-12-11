@@ -144,6 +144,19 @@ class FaucetTests(unittest.TestCase):
         third=req()
         self.assertEqual(calls[1],calls[2])
         self.assertEqual(third['retry_at'],self.t+7200)
+    def test_pending_known_transaction_never_replayed(self):
+        key=faucet.base_claim_key(ADDR)
+        self.db.execute('INSERT INTO kv VALUES (?,?)',(key,json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','nonce':'123','tx_hash':'0x'+'a'*64})))
+        self.db.commit()
+        self.assertEqual(self.req()['receipt']['tx_hash'],'0x'+'a'*64)
+        self.assertFalse(self.calls)
+    def test_retry_wait_starts_after_response(self):
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            self.t+=100
+            return SimpleNamespace(returncode=1,stdout=json.dumps({'status':429,'retryAfterSeconds':7200}),stderr='')
+        r=faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)
+        self.assertEqual(r['retry_at'],self.t+7200)
     def test_no_regenerate(self):
         self.ident.chmod(0o644)
         self.assertEqual(self.req()['status'],'BLOCKED_AGENT_IDENTITY_NOT_READY')
