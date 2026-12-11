@@ -71,12 +71,18 @@ class Engine:
         self.lock=threading.Lock()
 
     def infer(self,prompt,n):
+        return self.infer_ids(self.tok.encode(prompt,add_special_tokens=False),n)
+
+    def infer_ids(self,ids,n,*,sampled=False):
         mx=self.mx
-        ids=self.tok.encode(prompt,add_special_tokens=False)
         if not 1<=len(ids)<=MAX_PROMPT:
             raise ValueError("PROMPT_TOKEN_LIMIT")
         with self.lock:
             start=time.monotonic()
+            if sampled:
+                from mlx_lm.sample_utils import make_sampler
+                mx.random.seed(1)
+                sampler=make_sampler(temp=0.7,top_p=0.95,top_k=40)
             cache=self.cache(self.model)
             output=[]
             digest=hashlib.sha256()
@@ -93,7 +99,8 @@ class Engine:
                 if row.dtype!=mx.bfloat16 or row.shape!=(2048,):
                     raise RuntimeError("CAPTURE_SHAPE_OR_DTYPE")
                 digest.update(self.np.asarray(row.view(mx.uint16),dtype="<u2").tobytes())
-                token=int(mx.argmax(logits[0,-1].astype(mx.float32)).item())
+                scores=logits[0,-1].astype(mx.float32)
+                token=int((sampler(scores) if sampled else mx.argmax(scores)).item())
                 output.append(token)
                 if token in eos:
                     stop="stop"
@@ -105,7 +112,7 @@ class Engine:
                     "captured_bf16_rows":len(output),"captured_coordinates":len(output)*2048,
                     "local_activation_sha256":digest.hexdigest(),
                     "seconds":round(time.monotonic()-start,3),
-                    "decode":"greedy_batch1","proof_format":"LOCAL_SHA256_NOT_TOPLOC",
+                    "decode":"mlx_sampled_batch1" if sampled else "greedy_batch1","proof_format":"LOCAL_SHA256_NOT_TOPLOC",
                     "provider_ready":False}
 
 def handler(engine):
