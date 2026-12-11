@@ -8,11 +8,13 @@ async function main(){
   const cli=process.argv[2];
   if(!cli)throw Error('CLI_PATH_REQUIRED');
   const req=createRequire(fs.realpathSync(cli));
-  const {ApiPromise,WsProvider}=req('@polkadot/api');
-  const provider=new WsProvider('wss://testnet.flop.network',false);
+  let lib;try{lib=req('@polkadot/api');}catch{lib=createRequire(req.resolve('@flop-labs/sdk'))('@polkadot/api');}
+  const {ApiPromise,WsProvider,HttpProvider}=lib;
+  const mode=process.argv[3]||'https';
+  if(!['https','ws'].includes(mode))throw Error('INVALID_TRANSPORT');
+  const provider=mode==='https'?new HttpProvider('https://testnet.flop.network/'):new WsProvider('wss://testnet.flop.network');
   let api;
   try{
-    await provider.connect();
     api=await ApiPromise.create({provider,noInitWarn:true});
     if(api.genesisHash.toHex()!==GENESIS)throw Error('GENESIS_MISMATCH');
     const head=await api.rpc.chain.getFinalizedHead();
@@ -24,7 +26,7 @@ async function main(){
     const present=registry.isSome===true;
     const match=present&&allowed.includes(POLICY);
     console.log(JSON.stringify({status:match?'FINALIZED_POLICY_ALLOWLIST_MATCH':'POLICY_OR_MODEL_NOT_CONFIRMED',
-      genesis:GENESIS,block:header.number.toString(),block_hash:head.toHex(),model_hash:MODEL,policy_hash:POLICY,
+      transport:mode,genesis:GENESIS,block:header.number.toString(),block_hash:head.toHex(),model_hash:MODEL,policy_hash:POLICY,
       allowed,model_present:present,registry:present?registry.unwrap().toJSON():null,
       modelpack_verity_root_verified:false,provider_ready:false},null,2));
     if(!match)process.exitCode=2;
