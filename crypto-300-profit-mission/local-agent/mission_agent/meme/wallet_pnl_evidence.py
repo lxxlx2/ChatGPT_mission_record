@@ -1,6 +1,7 @@
 """Extract accounting inputs from the existing focused Solana wallet query."""
 from .historical_accounts import observe_token_accounts
 from .holder_ranks import valid_pubkey
+from .pump_direct_history import DIRECT_BUY, DIRECT_SELL
 from .pump_mayhem import MAYHEM_BUY, MAYHEM_SELL
 from ..market.sol_usd import WSOL
 
@@ -45,7 +46,7 @@ def owned_accounts(result, owner, mint, program, decimals):
 def _single_quote(event, trade, mint, side):
     if (trade.get("route_intermediate_evidence_status") != "NO_INTERMEDIATE_TRANSFER_OBSERVED"
             and event.get("history_resolution") not in {"PUMP_V3_BOUND_NATIVE_BUY", "PUMP_V3_BOUND_NATIVE_SELL",
-                                                         "METEORA_DBC_BOUND_BUY", MAYHEM_BUY, MAYHEM_SELL}):
+                                                         "METEORA_DBC_BOUND_BUY", DIRECT_BUY, DIRECT_SELL, MAYHEM_BUY, MAYHEM_SELL}):
         return None
     legs = trade.get("quote_legs")
     raw, decimals = _raw(trade.get("quote_amount_raw")), trade.get("quote_decimals")

@@ -1,4 +1,4 @@
-"""Pinned coverage of the nine independently annotated groups in saved manifest v3."""
+"""Pinned coverage of the ten independently annotated groups in saved manifest v4."""
 
 from typing import NamedTuple
 
@@ -55,5 +55,10 @@ REPLAY_BASELINE = {
         2,
         "e4ea16cc08f9d0b6b81f9b2638702856be0a38c1ef55b192f816a04ddb722545",
         "7036a18d72726ab9f0a28f7627b18d08c62c0dd85a664911f6c5f03a6219307f",
+    ),
+    "BIBBLOOP four direct Pump buys and two net sells": ExpectedGroup(
+        6,
+        "50379118ec1c308bafa703d00f9f9fe453e1784324fb009bc41eed840a158ceb",
+        "ab69a2d4d990ae940fa1dd2578d29cfce631dc725fbca9c7c6a1376084307138",
     ),
 }

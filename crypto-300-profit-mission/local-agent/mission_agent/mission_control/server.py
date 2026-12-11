@@ -396,6 +396,14 @@ class ClusterJobManager:
                 if not any(isinstance(row, dict) and row.get("owner") == owner for row in (*holders, *ranked)):
                     raise ValueError("CA_WALLET_NOT_IN_BASE_REPORT")
                 query.update(focus_owner=owner, wallet_pnl_version=3)
+                pointer = self.report_root / mint / f"wallet-{base_job_id}-{owner}.txt"
+                try:
+                    wallet_id = pointer.read_text()
+                except (OSError, UnicodeError):
+                    wallet_id = None
+                wallet = self._saved_job_report(wallet_id)
+                if wallet and wallet["mint"] == mint and _ca_query_fields(wallet) == query:
+                    return self._restored_job(wallet)
         elif owner is not None:
             raise ValueError("UNEXPECTED_CA_WALLET_QUERY_FIELDS")
         with self.lock:
@@ -835,6 +843,9 @@ class ClusterJobManager:
                 _atomic_write_text(out / "latest-overview-job.txt", job_id)
             elif scope == "opening":
                 _atomic_write_text(out / f"opening-{report['base_job_id']}.txt", job_id)
+            elif scope == "wallet":
+                pointer = out / f"wallet-{report['base_job_id']}-{report['focus_owner']}.txt"
+                _atomic_write_text(pointer, job_id)
             if checkpoint is not None:checkpoint.finish("DONE")
             # Marker is the irreversible success boundary. No later failure
             # may turn a committed result into a persisted ERROR.
@@ -1081,8 +1092,12 @@ class ClusterJobManager:
         report = self._saved_job_report(job_id)
         if report is None:
             return error_job if error_job is not None else self._paused_job(job_id)
+        return self._restored_job(report)
+
+    @staticmethod
+    def _restored_job(report: dict) -> dict:
         return {
-            "job_id": job_id, "mint": report["mint"], "status": "DONE",
+            "job_id": report["ca_job_id"], "mint": report["mint"], "status": "DONE",
             "created_at": None, "started_at": None, "finished_at": None,
             "error": None,
             "progress": {"stage": "DONE", "source": "SAVED_CA_REPORT"},

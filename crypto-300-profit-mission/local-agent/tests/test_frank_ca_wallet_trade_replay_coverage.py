@@ -79,15 +79,15 @@ def verify(tmp_path, cases, **options):
     return replay.replay_wallet_trades(path, **options)
 
 
-def test_frozen_v3_size_and_unrelated_two_row_input(tmp_path):
-    assert len(replay.REPLAY_BASELINE) == 9
-    assert sum(group.transactions for group in replay.REPLAY_BASELINE.values()) == 162
+def test_frozen_v4_size_and_unrelated_two_row_input(tmp_path):
+    assert len(replay.REPLAY_BASELINE) == 10
+    assert sum(group.transactions for group in replay.REPLAY_BASELINE.values()) == 168
     case, _, _ = new_group(tmp_path, "unrelated-two", 2)
     result = verify(tmp_path, [case])
     assert result["status"] == "FAIL"
-    assert result["coverage"]["expected_transactions"] == 162
+    assert result["coverage"]["expected_transactions"] == 168
     assert result["coverage"]["supplied_transactions"] == 2
-    assert len(result["coverage"]["missing_groups"]) == 9
+    assert len(result["coverage"]["missing_groups"]) == 10
     assert result["checked_transactions"] == 0
 
 

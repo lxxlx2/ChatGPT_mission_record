@@ -16,6 +16,7 @@ from .dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
 from .historical_accounts import canonical_token_account
 from .holder_ranks import LEGACY_TOKEN_PROGRAM, _b58 as encode_pubkey, b58decode32, find_program_address, valid_pubkey
 from .launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
+from .pump_direct_history import DIRECT_BUY, DIRECT_SELL, prove_direct_trade
 from .pump_mayhem import MAYHEM_SOL_VAULT
 from .pump_mayhem_history import resolve_mayhem_history
 
@@ -452,8 +453,12 @@ def resolve_history_classification(result, signature, tx, owner, target, *, incl
                 trade = prove_dbc_history_buy(signature, tx, owner, target)
                 resolution = 'METEORA_DBC_BOUND_BUY'
             else:
-                trade = _pump_native_sell(tx, owner, target, e) if include_native_sells else None
-                resolution = 'PUMP_V3_BOUND_NATIVE_SELL'
+                trade = prove_direct_trade(tx, owner, target, include_sells=include_native_sells)
+                if trade is not None:
+                    resolution = DIRECT_BUY if trade['direction'] == 'BUY' else DIRECT_SELL
+                else:
+                    trade = _pump_native_sell(tx, owner, target, e) if include_native_sells else None
+                    resolution = 'PUMP_V3_BOUND_NATIVE_SELL'
                 if trade is None:
                     trade = _pump_native_buy(tx, owner, target, e)
                     resolution = 'PUMP_V3_BOUND_NATIVE_BUY'
