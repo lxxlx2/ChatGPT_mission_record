@@ -216,7 +216,7 @@ def test_keyless_only_checks_new_proven_unknown_buys_before_existing_delivery_ru
     }
 
 
-@pytest.mark.parametrize("first_error", [404, 429])
+@pytest.mark.parametrize("first_error", [404, 403])
 def test_keyless_restart_resumes_unattempted_buy_then_rechecks_unknown_only_on_new_buy(tmp_path, first_error):
     db = tmp_path / "ledger"
     ledger = Ledger(db)
@@ -239,12 +239,12 @@ def test_keyless_restart_resumes_unattempted_buy_then_rechecks_unknown_only_on_n
     # Both transactions were persisted before the first category pass.
     ledger.db.close()
     ledger = Ledger(db)
-    expected = "SOURCE_NO_RECORD" if first_error == 404 else "SOURCE_RATE_LIMIT"
+    expected = "SOURCE_NO_RECORD" if first_error == 404 else "SOURCE_FORBIDDEN"
     assert runner().refresh()["status"] == expected
     assert calls == [MINT]
     ledger.db.close()
     ledger = Ledger(db)
-    delay = 15 if first_error == 404 else 180
+    delay = 15 if first_error == 404 else 60
     clock[0] += delay - 1
     assert runner().refresh() == {"status": "SOURCE_BACKOFF", "requests": 0}
     clock[0] += 1
@@ -258,6 +258,64 @@ def test_keyless_restart_resumes_unattempted_buy_then_rechecks_unknown_only_on_n
     clock[0] += 15
     assert runner().refresh()["requests"] == 0
     assert calls == [MINT, UNKNOWN, MINT]
+
+
+@pytest.mark.parametrize("failure, wait", [(429, 124), (503, 97), (502, 60), ("timeout", 60)])
+def test_keyless_retries_original_buy_across_restart(tmp_path, failure, wait):
+    path = tmp_path / "ledger"
+    ledger = Ledger(path)
+    clock, requests = [AS_OF], []
+
+    def wire(request, timeout):
+        requests.append(clock[0])
+        if len(requests) == 1:
+            if failure == "timeout":
+                raise TimeoutError()
+            headers = {"Retry-After": str(wait)} if failure in (429, 503) else {}
+            raise HTTPError(request.full_url, failure, "fixture", headers, None)
+        return Reply(request.full_url, MINT, ["Meme"])
+
+    def collector():
+        return KeylessBuyCategory(ledger.db, collect=partial(capture, open_url=wire), clock=lambda: clock[0])
+
+    first = collector()
+    put(ledger, 1, mint=MINT)
+    assert first.refresh()["requests"] == 1
+    assert ledger.db.execute("SELECT retry_at FROM buy_category_keyless_pending").fetchone()[0] == AS_OF + wait
+    ledger.db.close()
+    ledger = Ledger(path)
+    resumed = collector()
+    clock[0] += wait - 1
+    assert resumed.refresh()["requests"] == 0
+    clock[0] += 1
+    assert resumed.refresh()["receipts"] == 1
+    assert read_scanner_category_evidence(ledger.db, clock[0], mint=MINT)[MINT].status == "VERIFIED_MEME"
+    assert resumed.refresh()["requests"] == 0
+    assert requests == [AS_OF, AS_OF + wait]
+    assert ledger.db.execute("SELECT count(*) FROM trades").fetchone()[0] == 1
+    ledger.db.close()
+
+
+def test_keyless_upgrades_old_transient_row_without_replaying_all_buys(tmp_path):
+    ledger = Ledger(tmp_path / "old")
+    ledger.db.execute("""CREATE TABLE buy_category_keyless_pending(
+        mint TEXT PRIMARY KEY, trade_rowid INTEGER NOT NULL, buy_slot INTEGER NOT NULL,
+        block_time INTEGER NOT NULL, outcome TEXT)""")
+    for idx, (mint, result) in enumerate(((MINT, "SOURCE_HTTP_UNAVAILABLE"), (UNKNOWN, "SOURCE_NO_RECORD")), 1):
+        ledger.db.execute("INSERT INTO buy_category_keyless_pending VALUES(?,?,?,?,?)",
+                          (mint, idx, idx, AS_OF, result))
+    calls = []
+
+    def wire(request, timeout):
+        calls.append(request.full_url)
+        return Reply(request.full_url, MINT, ["Meme"])
+
+    runner = KeylessBuyCategory(ledger.db, collect=partial(capture, open_url=wire), clock=lambda: AS_OF)
+    assert runner.refresh()["receipts"] == 1
+    assert runner.refresh()["requests"] == 0
+    assert calls == [COINGECKO_SOLANA + MINT]
+    assert ledger.db.execute("SELECT outcome FROM buy_category_keyless_pending WHERE mint=?", (UNKNOWN,)).fetchone()[0] == "SOURCE_NO_RECORD"
+    ledger.db.close()
 
 
 @pytest.mark.parametrize("interruption", ["during_get", "while_saving_receipt"])
@@ -479,5 +537,5 @@ def test_keyless_queue_resolves_only_the_original_fresh_stage_after_restart(tmp_
         assert updated["delivery_forbidden"] is True
         assert updated["delivery_scope_reason"] == {
             "expired": "BUY_NOTIFICATION_EXPIRED", "non_meme": "MEME_QUALIFICATION_EXCLUDED",
-            "unlisted": "MEME_QUALIFICATION_UNPROVEN", "rate_limited": "MEME_QUALIFICATION_UNPROVEN",
+            "unlisted": "MEME_QUALIFICATION_UNPROVEN", "rate_limited": "MEME_QUALIFICATION_PENDING",
         }[result]

@@ -8,6 +8,7 @@ import argparse
 from datetime import timezone
 from email.utils import parsedate_to_datetime
 import math
+from http.client import HTTPException
 import hashlib
 import json
 import os
@@ -117,8 +118,13 @@ def capture(mints, *, api_key, keyless=False, open_url=_open, clock=time.time, m
                 count({401: "SOURCE_AUTH_REQUIRED", 403: "SOURCE_FORBIDDEN", 429: "SOURCE_RATE_LIMIT"}[error.code],
                       retry_after=_retry_after(error.headers, clock) if error.code == 429 else None)
                 break
-            count("SOURCE_NO_RECORD" if error.code == 404 else "SOURCE_HTTP_UNAVAILABLE")
-        except (OSError, ValueError):
+            if error.code == 404:
+                count("SOURCE_NO_RECORD")
+            elif 500 <= error.code <= 599 or error.code in (408, 425):
+                count("SOURCE_HTTP_UNAVAILABLE", retry_after=_retry_after(error.headers, clock))
+            else:
+                count("SOURCE_HTTP_REJECTED")
+        except (OSError, HTTPException, ValueError):
             count("SOURCE_UNAVAILABLE")
     return {"version": 1, "records": records}, counts
 

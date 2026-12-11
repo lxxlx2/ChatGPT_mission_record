@@ -156,11 +156,19 @@ class KeylessBuyCategory:
             );
             CREATE TABLE IF NOT EXISTS buy_category_keyless_pending(
               mint TEXT PRIMARY KEY, trade_rowid INTEGER NOT NULL, buy_slot INTEGER NOT NULL,
-              block_time INTEGER NOT NULL, outcome TEXT
+              block_time INTEGER NOT NULL, outcome TEXT, retry_at INTEGER
             );
             INSERT OR IGNORE INTO buy_category_keyless_cursor(id,trade_rowid)
             SELECT 1,coalesce(max(rowid),0) FROM trades;
         """)
+        with transaction(db):
+            columns = {row[1] for row in db.execute("PRAGMA table_info(buy_category_keyless_pending)")}
+            if "retry_at" not in columns:
+                db.execute("ALTER TABLE buy_category_keyless_pending ADD COLUMN retry_at INTEGER")
+            # Old versions saved the error without a deadline. The shared source
+            # cooldown still applies before the original buy can be retried.
+            db.executemany("""UPDATE buy_category_keyless_pending SET retry_at=0
+                              WHERE retry_at IS NULL AND outcome=?""", [(status,) for status in _RETRY])
 
     def _discover(self):
         # A concurrent commit after this read is picked up by the next cycle.
@@ -198,7 +206,8 @@ class KeylessBuyCategory:
                 self.db.execute("""
                     INSERT INTO buy_category_keyless_pending(mint,trade_rowid,buy_slot,block_time) VALUES(?,?,?,?)
                     ON CONFLICT(mint) DO UPDATE SET trade_rowid=excluded.trade_rowid,
-                      buy_slot=excluded.buy_slot, block_time=excluded.block_time, outcome=NULL
+                      buy_slot=excluded.buy_slot, block_time=excluded.block_time,
+                      outcome=CASE WHEN retry_at IS NOT NULL THEN outcome ELSE NULL END
                     WHERE excluded.trade_rowid>buy_category_keyless_pending.trade_rowid
                 """, (row["mint"], row["trade_rowid"], row["slot"], row["block_time"]))
             self.db.execute("UPDATE buy_category_keyless_cursor SET trade_rowid=? WHERE id=1", (latest,))
@@ -208,9 +217,9 @@ class KeylessBuyCategory:
         at = int(self.clock())
         waiting = self.db.execute("""
             SELECT mint,buy_slot FROM buy_category_keyless_pending
-            WHERE (outcome IS NULL OR outcome='REQUEST_RESERVED') AND block_time<=?
-            ORDER BY trade_rowid
-        """, (at,)).fetchall()
+            WHERE (outcome IS NULL OR outcome='REQUEST_RESERVED' OR retry_at<=?) AND block_time<=?
+            ORDER BY coalesce(retry_at,block_time), trade_rowid
+        """, (at, at)).fetchall()
         if not waiting:
             return {"status": "CURRENT", "requests": 0}
         backoff = self.db.execute(
@@ -222,7 +231,7 @@ class KeylessBuyCategory:
         manual = _manual_qualification(self.manual_path, at)
         for mint, slot in waiting:
             if _already_qualified(mint, manual, local, read_scanner_category_evidence(self.db, at, mint=mint)):
-                self.db.execute("UPDATE buy_category_keyless_pending SET outcome='ALREADY_CLASSIFIED' WHERE mint=?",
+                self.db.execute("UPDATE buy_category_keyless_pending SET outcome='ALREADY_CLASSIFIED', retry_at=NULL WHERE mint=?",
                                 (mint,))
                 continue
             return self._capture_pending(mint, slot, at)
@@ -240,13 +249,14 @@ class KeylessBuyCategory:
         """, (signal["mint"], signal["triggering_signature"])).fetchone()
         if row is None:
             return None
-        return "WAITING" if row["outcome"] in (None, "REQUEST_RESERVED") else row["outcome"]
+        outcome = row["outcome"]
+        return "WAITING" if outcome in (None, "REQUEST_RESERVED") or outcome in _RETRY else outcome
 
     def _capture_pending(self, mint, slot, at):
         # The source cooldown survives a crash. Until the outcome and receipt commit
         # together, this read-only GET can resume for the same recorded buy.
         with transaction(self.db):
-            self.db.execute("UPDATE buy_category_keyless_pending SET outcome='REQUEST_RESERVED' WHERE mint=?", (mint,))
+            self.db.execute("UPDATE buy_category_keyless_pending SET outcome='REQUEST_RESERVED', retry_at=NULL WHERE mint=?", (mint,))
             self.db.execute("""
                 INSERT INTO buy_category_source_state(key,retry_at) VALUES(?,?)
                 ON CONFLICT(key) DO UPDATE SET retry_at=excluded.retry_at
@@ -262,12 +272,14 @@ class KeylessBuyCategory:
             if parsed and parsed[0] == mint:
                 receipt = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
                 break
+        deadline = ended + max(_RETRY_SECONDS, wait or 0)
         with transaction(self.db):
-            self.db.execute("UPDATE buy_category_keyless_pending SET outcome=? WHERE mint=?",
-                            (None if outcome == "CAPTURE_DEADLINE" else outcome, mint))
-            if outcome == "SOURCE_RATE_LIMIT" or outcome in _AUTH_FAULT:
+            self.db.execute("UPDATE buy_category_keyless_pending SET outcome=?, retry_at=? WHERE mint=?",
+                            (None if outcome == "CAPTURE_DEADLINE" else outcome,
+                             deadline if outcome in _RETRY else None, mint))
+            if outcome == "SOURCE_RATE_LIMIT" or outcome in _AUTH_FAULT or (outcome in _RETRY and wait is not None):
                 self.db.execute("UPDATE buy_category_source_state SET retry_at=? WHERE key=?",
-                                (ended + max(_RETRY_SECONDS, wait or 0), _KEYLESS_SOURCE))
+                                (deadline, _KEYLESS_SOURCE))
             if receipt is not None:
                 self.db.execute("""
                     INSERT INTO buy_category_auto(mint,last_buy_slot,attempted_buy_slot,outcome,receipt)
