@@ -157,7 +157,7 @@ def test_http_429_suppresses_already_queued_peers_and_honors_retry_after(tmp_pat
     assert len(requests) == 1
     assert list(tmp_path.iterdir()) == []
     now[0] += retry_after - 1
-    assert source.lookup_or_queue([OTHER]) == {OTHER: {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN"}}
+    assert source.lookup_or_queue([OTHER]) == {OTHER: {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN", "retry_after_seconds": 1}}
     assert len(requests) == 1
     now[0] += 1
     assert source.lookup_or_queue([KEY])[KEY]["status"] == "PENDING"
@@ -178,7 +178,7 @@ def test_transport_timeout_is_retryable_and_does_not_block_other_keys(tmp_path):
     source = FrankUSDSource(tmp_path, opener=open_capture)
     source.lookup_or_queue([KEY, OTHER])
     drain(source)
-    assert source.lookup_or_queue([KEY]) == {KEY: {"status": "RETRYABLE", "reason": "SOURCE_READ_INCOMPLETE"}}
+    assert source.lookup_or_queue([KEY]) == {KEY: {"status": "RETRYABLE", "reason": "SOURCE_READ_INCOMPLETE", "retry_after_seconds": 15}}
     assert source.cached_rates([KEY, OTHER]) == {OTHER: Decimal("53.24")}
     assert len(requests) == 2
 

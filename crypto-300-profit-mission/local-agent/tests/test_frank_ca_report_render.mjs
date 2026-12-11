@@ -38,7 +38,7 @@ function harness(options = {}) {
   const context={
     document:{
       getElementById:element,querySelectorAll:()=>[],
-      addEventListener(){},body:{appendChild(){}},createElement:()=>element('__created'),
+      addEventListener(name,callback){options.documentListeners?.set(name,callback);},body:{appendChild(){}},createElement:()=>element('__created'),
     },
     window:{location:{hash:options.initialView ?? '#cluster'},addEventListener(){}},
     history:{replaceState(){}},
@@ -60,9 +60,9 @@ function harness(options = {}) {
       // Other startup polling must not hit any real external service
       return await new Promise(()=>{});
     },
-    setInterval:()=>0,clearInterval(){},setTimeout:options.setTimeout || (()=>0),clearTimeout(){},
+    setInterval:()=>0,clearInterval(){},setTimeout:options.setTimeout || (()=>0),clearTimeout:options.clearTimeout || (()=>{}),
     console:{warn(){},error(){}},
-    Date,Math,Number,String,JSON,URL,URLSearchParams,Intl,
+    Date:options.Date || Date,Math,Number,String,JSON,URL,URLSearchParams,Intl,
   };
   vm.createContext(context);
   if (options.initialMint) element('cluster-mint').value=options.initialMint;
@@ -1265,8 +1265,8 @@ function buyUsdTestRow(key) {
   return {dataset:{frankBuyKey:key},querySelectorAll:()=>cells,cells};
 }
 
-function buyUsdTestResult(rows,next_cursor=null,usd_pending=false) {
-  return {ok:true,json:async()=>({status:'LOCAL_EVIDENCE_ONLY',rows,next_cursor,usd_pending})};
+function buyUsdTestResult(rows,next_cursor=null,usd_pending=false,usd_refresh_cursor=null) {
+  return {ok:true,json:async()=>({status:'LOCAL_EVIDENCE_ONLY',rows,next_cursor,usd_pending,usd_refresh_cursor})};
 }
 
 function buyUsdTestObservation(buy,spent,price) {
@@ -1279,8 +1279,8 @@ test('buy USD refresh stays active for both pages after loading older buys',asyn
   const second={...first,at:first.at-10,usd_row_key:'b'.repeat(64)};
   const timers=[],queries=[];
   const responses=[
-    buyUsdTestResult([first],'next',true),
-    buyUsdTestResult([second],null,true),
+    buyUsdTestResult([first],'next',true,'usd.first'),
+    buyUsdTestResult([second],null,true,'usd.second'),
     buyUsdTestResult([buyUsdTestObservation(first,'55','5.50')]),
     buyUsdTestResult([buyUsdTestObservation(second,'28','1.40')]),
   ];
@@ -1304,7 +1304,7 @@ test('buy USD refresh stays active for both pages after loading older buys',asyn
   assert.match(secondRow.cells[1].innerHTML,/≈\$1\.4</);
   assert.deepEqual(queries,[
     '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
-    '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
+    '/api/frank-buys?days=7&cursor=usd.first','/api/frank-buys?days=7&cursor=usd.second',
   ]);
 });
 
@@ -1331,6 +1331,44 @@ test('buy USD refresh drops responses after filter changes and after leaving the
   finish.shift()();
   await oldView;
   assert.deepEqual(visibleRow.cells.map(cell=>cell.innerHTML),['','']);
+});
+
+test('hidden buy pages keep their source deadline and resume once after becoming visible',async()=>{
+  const buy={mint,signature:mint,at:1792683606,usd_row_key:'a'.repeat(64)};
+  let now=5_000,nextId=1,requests=0;
+  const timers=new Map(),listeners=new Map();
+  const h=harness({
+    initialView:'#buys',documentListeners:listeners,Date:class extends Date {static now(){return now;}},
+    setTimeout(callback,delay){const id=nextId++;timers.set(id,{callback,delay});return id;},
+    clearTimeout(id){timers.delete(id);},
+    responseFor:async()=>{
+      requests++;
+      return requests===1
+        ? {ok:true,json:async()=>({status:'LOCAL_EVIDENCE_ONLY',rows:[buy],usd_pending:true,usd_retry_after_seconds:124})}
+        : buyUsdTestResult([buyUsdTestObservation(buy,'55','5.50')]);
+    },
+  });
+  await new Promise(resolve=>setImmediate(resolve));
+  const rendered=buyUsdTestRow(buy.usd_row_key);
+  h.element('frank-buy-rows').children=[rendered];
+  const show=hidden=>{h.context.document.hidden=hidden;listeners.get('visibilitychange')();};
+  const pending=()=>[...timers.values()].map(task=>task.delay);
+  assert.ok(pending().includes(124000));
+  const startupZeroIds=new Set([...timers].filter(([,task])=>task.delay===0).map(([id])=>id));
+  show(true);
+  now+=100_000;
+  show(false);
+  assert.equal(pending().filter(delay=>delay===24_000).length,1);
+  show(true);
+  now+=30_000;
+  assert.equal(requests,1);
+  show(false);show(false);
+  const due=[...timers].filter(([id,task])=>!startupZeroIds.has(id) && task.delay===0).map(([,task])=>task);
+  assert.equal(due.length,1);
+  await due[0].callback();
+  assert.equal(requests,2);
+  assert.match(rendered.cells[0].innerHTML,/≈\$55</);
+  assert.match(rendered.cells[1].innerHTML,/≈\$5\.5</);
 });
 
 test('buy history distinguishes a known lag, missing progress, and a caught-up empty result',async()=>{

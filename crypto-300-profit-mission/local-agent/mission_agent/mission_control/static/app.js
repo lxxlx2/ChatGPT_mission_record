@@ -1499,7 +1499,8 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
   }
 }
 
-let frankBuyLoadId=0, frankBuyFilterGeneration=0, frankBuyCursor=null, frankBuyQuery=null;
+let frankBuyLoadId=0, frankBuyCursor=null, frankBuyQuery=null;
+const frankUsdPages = new Set();
 const frankBuyUsdRefreshDelays = [1000, 2500, 5000, 8000];
 function buyUsd(value) {
   if (typeof value!=='string' || !/^[0-9]+(?:\.[0-9]+)?$/.test(value)) return '—';
@@ -1544,39 +1545,76 @@ function frankBuyRequest(query) {
   });
 }
 
-function refreshPendingFrankBuyUsd(query, filterGeneration, attempt=0) {
-  if (attempt>=frankBuyUsdRefreshDelays.length) return;
-  const active=()=>filterGeneration===frankBuyFilterGeneration && clusterCurrentView==='buys' && !document.hidden;
-  setTimeout(async()=>{
-    if (!active()) return;
-    try {
-      const response=await frankBuyRequest(query);
-      if (!response.ok) return;
-      const result=await response.json();
-      if (!active() || result.status!=='LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) return;
-      const incoming=new Map(result.rows.map(item=>[frankBuyKey(item),item]).filter(([key])=>key));
-      for (const row of $('frank-buy-rows').children) {
-        const item=incoming.get(row.dataset.frankBuyKey);
-        if (item) row.querySelectorAll('[data-buy-usd]').forEach((cell,index)=>{
-          const amount=buyUsdCell(item,index===1);
-          if (amount!=='—' && cell.textContent==='—') cell.innerHTML=amount;
-        });
-      }
-      if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,filterGeneration,attempt+1);
-    } catch (_) {
-      // The signed buy facts remain visible when the supplement is unavailable.
-    }
-  },frankBuyUsdRefreshDelays[attempt]);
+function cancelFrankUsdPages() {
+  for (const page of frankUsdPages) clearTimeout(page.timer);
+  frankUsdPages.clear();
 }
+
+function armFrankUsdTimer(page, wait = Math.max(0, page.due - Date.now())) {
+  clearTimeout(page.timer);
+  if (!frankUsdPages.has(page) || document.hidden || page.running) return;
+  // Browser timers accept at most a signed 32-bit delay.
+  const maxDelay = 2147483647;
+  page.timer = wait > maxDelay
+    ? setTimeout(() => armFrankUsdTimer(page), maxDelay)
+    : setTimeout(() => pollFrankBuyUsd(page), wait);
+}
+
+function scheduleFrankBuyUsd(page, retryAfter) {
+  const wait = Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter * 1000
+    : frankBuyUsdRefreshDelays[Math.min(page.attempt++, frankBuyUsdRefreshDelays.length - 1)];
+  page.due = Date.now() + wait;
+  armFrankUsdTimer(page, wait);
+}
+
+async function pollFrankBuyUsd(page) {
+  if (!frankUsdPages.has(page) || page.running || document.hidden) return;
+  page.running = true;
+  let result;
+  try {
+    const response = await frankBuyRequest(page.query);
+    if (!response.ok) {
+      if (response.status === 429 || response.status >= 500) throw new Error('BUY_READ_UNAVAILABLE');
+      frankUsdPages.delete(page);
+      return;
+    }
+    result = await response.json();
+    if (!frankUsdPages.has(page)) return;
+    if (result.status !== 'LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) {
+      frankUsdPages.delete(page);
+      return;
+    }
+    const incoming = new Map(result.rows.map(item => [frankBuyKey(item), item]).filter(([key]) => key));
+    for (const row of $('frank-buy-rows').children) {
+      const item = incoming.get(row.dataset.frankBuyKey);
+      if (item) row.querySelectorAll('[data-buy-usd]').forEach((cell,index) => {
+        const amount = buyUsdCell(item,index === 1);
+        if (amount !== '—' && cell.textContent === '—') cell.innerHTML = amount;
+      });
+    }
+  } catch (_) {
+    // Retry a temporary Dashboard read error while this page is still displayed.
+    result = {usd_pending: true, usd_retry_after_seconds: 15};
+  } finally {
+    page.running = false;
+  }
+  if (!frankUsdPages.has(page)) return;
+  if (result.usd_pending === true) scheduleFrankBuyUsd(page, result.usd_retry_after_seconds);
+  else frankUsdPages.delete(page);
+}
+
+document.addEventListener('visibilitychange', () => {
+  for (const page of frankUsdPages) armFrankUsdTimer(page);
+});
 
 async function loadFrankBuys(more=false) {
   const status=$('frank-buy-status'), rows=$('frank-buy-rows'), button=$('frank-buy-more');
   const table=$('frank-buy-table');
   if (more && !frankBuyCursor) return;
   const loadId=++frankBuyLoadId;
-  const filterGeneration=more?frankBuyFilterGeneration:++frankBuyFilterGeneration;
   const oldCursor=frankBuyCursor;
   if (!more) {
+    cancelFrankUsdPages();
     frankBuyCursor=null;
     if (table) table.hidden=true;
     frankBuyQuery=new URLSearchParams({days:$('frank-buy-days').value});
@@ -1626,7 +1664,12 @@ async function loadFrankBuys(more=false) {
       : result.scanner_coverage === 'CATCHING_UP' || result.scanner_caught_up === false
         ? '采集尚未追平，暂无已核实的买入记录。'
         : '暂无已核实的买入记录，采集进度待确认。';
-    if (result.usd_pending===true) refreshPendingFrankBuyUsd(query,filterGeneration);
+    if (result.usd_pending === true) {
+      if (result.usd_refresh_cursor) query.set('cursor', result.usd_refresh_cursor);
+      const page = {query, attempt: 0, running: false};
+      frankUsdPages.add(page);
+      scheduleFrankBuyUsd(page, result.usd_retry_after_seconds);
+    }
   } catch (_) {
     if (loadId!==frankBuyLoadId) return;
     button.hidden=!more;
@@ -1724,7 +1767,10 @@ function setView(name) {
   const view = name === 'cluster' ? 'cluster' : name === 'signals' || !hasBuyView ? 'signals' : 'buys';
   const previousView=clusterCurrentView;
   clusterCurrentView=view;
-  if (previousView==='buys' && view!=='buys') frankBuyLoadId++;
+  if (previousView==='buys' && view!=='buys') {
+    frankBuyLoadId++;
+    cancelFrankUsdPages();
+  }
   if (view!=='cluster') {
     clusterClearNarrativeSupplement(true);
     if (previousView==='cluster' && clusterTradeLoading) {

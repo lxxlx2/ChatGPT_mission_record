@@ -522,7 +522,39 @@ def test_usd_supplement_does_not_change_paging_or_submit_ineligible_observations
     assert calls[-1] == (("USDC", AS_OF-31),)
 
 
-def test_usd_row_keys_distinguish_two_wallets_in_one_trade_and_retry_is_idle(tmp_path):
+def test_usd_refresh_rechecks_displayed_rows_when_new_buys_and_qualifications_arrive(tmp_path):
+    db, cfg = tmp_path / "db", tmp_path / "qualifications.json"
+    config(cfg)
+    ledger = Ledger(db)
+    original = [put(ledger, i, at=AS_OF-i) for i in range(1, 32)]
+    newly_qualified = put(ledger, 100, at=AS_OF, mint=BP)
+    states = {"status": "RETRYABLE", "retry_after_seconds": 124}
+    source = SimpleNamespace(lookup_or_queue=lambda keys: dict.fromkeys(keys, states))
+    options = {"days": "all", "usd_source": source, "refresh_usd": True}
+    first = read_buys(db, cfg, as_of=AS_OF, **options)
+    second = read_buys(db, cfg, as_of=AS_OF, cursor=first["next_cursor"], **options)
+    added = put(ledger, 101, at=AS_OF+1)
+    document = json.loads(cfg.read_text())
+    document["records"][1]["status"] = "VERIFIED_MEME"
+    cfg.write_text(json.dumps(document))
+    assert [row["signature"] for row in read_buys(db, cfg, as_of=AS_OF+124, **options)["rows"]][:2] == [
+        added, newly_qualified]
+    states.update(status="OBSERVED_SECOND_CONVERSION", usd_per_quote_unit="0.98")
+    for previous, expected in ((first, original[:30]), (second, original[30:])):
+        cursor = previous["usd_refresh_cursor"]
+        refreshed = read_buys(db, cfg, as_of=AS_OF+124, cursor=cursor, **options)
+        assert [row["signature"] for row in refreshed["rows"]] == expected
+        assert all(row["estimated_spent_usd"] == "0.49" for row in refreshed["rows"])
+        assert "usd_pending" not in refreshed
+        with pytest.raises(ValueError, match="INVALID_OR_STALE_CURSOR"):
+            read_buys(db, cfg, as_of=AS_OF+124, cursor=cursor, **{**options, "days": "1"})
+        with pytest.raises(ValueError, match="INVALID_OR_STALE_CURSOR"):
+            read_buys(db, cfg, as_of=AS_OF+124, cursor=cursor)
+    config(cfg, exclude=True)
+    assert read_buys(db, cfg, as_of=AS_OF+125, cursor=first["usd_refresh_cursor"], **options)["rows"] == []
+
+
+def test_usd_cooldown_schedules_both_wallet_rows_without_losing_their_identity(tmp_path):
     db, cfg = tmp_path/"db", tmp_path/"qualification.json"
     ledger = Ledger(db)
     config(cfg)
@@ -549,13 +581,13 @@ def test_usd_row_keys_distinguish_two_wallets_in_one_trade_and_retry_is_idle(tmp
         ledger.put("frank", event, event["evidence"]["raw_transaction_sha256"], "fixture")
 
     key = ("USDC", AS_OF-1)
-    replies = {key: {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN"}}
+    replies = {key: {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN", "retry_after_seconds": 124}}
     calls = []
     source = SimpleNamespace(lookup_or_queue=lambda keys: calls.append(set(keys)) or replies)
     read = lambda: read_buys(db, cfg, as_of=AS_OF, usd_source=source, refresh_usd=True)
     first = read()
     assert len(first["rows"]) == 2 and calls == [{key}]
-    assert "usd_pending" not in first
+    assert first["usd_pending"] and first["usd_retry_after_seconds"] == 124
     assert {row["signature"] for row in first["rows"]} == {signature}
     assert {row["mint"] for row in first["rows"]} == {MINT}
     assert all("wallet" not in row for row in first["rows"])
@@ -632,6 +664,52 @@ def test_buy_http_supplements_from_approved_quote_source_without_waiting(tmp_pat
             release.set()
             server.shutdown()
             runner.join()
+
+
+def test_visible_buy_page_resumes_at_provider_retry_after_and_preserves_missing_inputs(tmp_path):
+    from urllib.error import HTTPError
+    from mission_agent.mission_control.frank_usd_source import FrankUSDSource
+
+    ledger = Ledger(tmp_path / "ledger")
+    manual = tmp_path / "qualification.json"
+    config(manual, as_of=AS_OF)
+    put(ledger, 1, at=AS_OF-1)
+    now = [float(AS_OF)]
+    requested = []
+
+    class Reply(io.BytesIO):
+        status, headers = 200, {}
+
+    def open_fixture(request, *, timeout):
+        requested.append(request.full_url)
+        if len(requested) == 1:
+            raise HTTPError(request.full_url, 429, "fixture", {"Retry-After": "124"}, io.BytesIO())
+        return Reply(base64.b64decode(second_capture("USDC", AS_OF-1, "0.98")["raw_base64"]))
+
+    source = FrankUSDSource(tmp_path, opener=open_fixture, clock=lambda: now[0])
+    def read():
+        return read_buys(tmp_path / "ledger", manual, as_of=AS_OF, usd_source=source, refresh_usd=True)
+    def wait_for_worker():
+        with source._lock:
+            worker = source._thread
+        if worker is not None:
+            worker.join(timeout=2)
+            assert not worker.is_alive()
+
+    assert read()["usd_pending"]
+    wait_for_worker()
+    cooling = read()
+    assert cooling["usd_pending"] and cooling["usd_retry_after_seconds"] == 124
+    assert cooling["rows"][0]["spent_usd"] is None
+    now[0] += 123.9
+    assert read()["usd_retry_after_seconds"] == 1 and len(requested) == 1
+    now[0] = AS_OF + 124
+    assert read()["usd_pending"]
+    wait_for_worker()
+    priced = read()
+    assert len(requested) == 2 and requested[0] == requested[1] == capture_url("USDC", AS_OF-1)
+    assert priced["rows"][0]["estimated_spent_usd"] == "0.49"
+    assert priced["rows"][0]["spent_usd"] is None and "usd_pending" not in priced
 
 
 def test_dashboard_http_usd_sidecar_precision_and_size_limit(tmp_path):

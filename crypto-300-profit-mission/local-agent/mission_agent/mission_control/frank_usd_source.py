@@ -3,6 +3,7 @@ from collections import deque
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
 import hashlib
+import math
 from http.client import HTTPException
 import os
 from pathlib import Path
@@ -162,10 +163,12 @@ class FrankUSDSource:
                 deadline, reason = self._retry.get(key, (0, None))
                 if key in self._pending:
                     results[key] = {"status": "PENDING"}
-                elif now < self._source_retry_at:
-                    results[key] = {"status": "RETRYABLE", "reason": "SOURCE_COOLDOWN"}
-                elif now < deadline:
-                    results[key] = {"status": "RETRYABLE", "reason": reason}
+                elif now < max(deadline, self._source_retry_at):
+                    results[key] = {
+                        "status": "RETRYABLE",
+                        "reason": "SOURCE_COOLDOWN" if now < self._source_retry_at else reason,
+                        "retry_after_seconds": math.ceil(max(deadline, self._source_retry_at) - now),
+                    }
                 elif len(self._pending) >= _MAX_PENDING:
                     results[key] = {"status": "DEFERRED"}
                 else:
@@ -182,7 +185,8 @@ class FrankUSDSource:
                     for key in self._pending:
                         self._retry[key] = (now + _RETRY_SECONDS, "WORKER_UNAVAILABLE")
                         if key in results:
-                            results[key] = {"status": "RETRYABLE", "reason": "WORKER_UNAVAILABLE"}
+                            results[key] = {"status": "RETRYABLE", "reason": "WORKER_UNAVAILABLE",
+                                            "retry_after_seconds": _RETRY_SECONDS}
                     self._pending.clear()
         return results
 

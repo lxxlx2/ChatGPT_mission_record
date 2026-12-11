@@ -152,7 +152,8 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
         and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)
     ))
     if not keys:
-        return False
+        return {}
+    refresh_info = {}
     try:
         if refresh:
             states = source.lookup_or_queue(keys)
@@ -160,17 +161,21 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
                 key: state.get("usd_per_quote_unit")
                 for key, state in states.items() if state["status"] == "OBSERVED_SECOND_CONVERSION"
             }
-            pending = any(state["status"] in {"PENDING", "DEFERRED"} for state in states.values())
+            pending = [state for state in states.values()
+                       if state["status"] in {"PENDING", "DEFERRED", "RETRYABLE"}]
+            if pending:
+                refresh_info["usd_pending"] = True
+                if all(state.get("retry_after_seconds", 0) > 0 for state in pending):
+                    refresh_info["usd_retry_after_seconds"] = min(state["retry_after_seconds"] for state in pending)
         else:
             rates = source.cached_rates(keys)
-            pending = False
     except (OSError, ValueError, sqlite3.Error):
-        return False
+        return {}
     for key in keys:
         rate = number(rates.get(key))
         if rate is not None and Decimal(rate) > 0:
             captures[key] = Decimal(rate)
-    return pending
+    return refresh_info
 
 
 def _encode(row):
@@ -189,6 +194,22 @@ def _decode(cursor, binding):
             raise ValueError()
         return cutoff, rowmax, at, rowid
     except (TypeError, ValueError):
+        raise ValueError("INVALID_OR_STALE_CURSOR") from None
+
+
+def _decode_usd_page(cursor, scope, as_of):
+    try:
+        if not re.fullmatch(r"usd\.[A-Za-z0-9_-]{1,1024}", cursor):
+            raise ValueError()
+        encoded = cursor[4:]
+        binding, cutoff, ids = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        if (binding != scope or type(cutoff) is not int or not 0 < cutoff <= as_of
+                or not isinstance(ids, list) or not 1 <= len(ids) <= 30
+                or any(type(value) is not int or not 0 < value < 2**63 for value in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError()
+        return cutoff, ids
+    except (TypeError, ValueError, RecursionError):
         raise ValueError("INVALID_OR_STALE_CURSOR") from None
 
 
@@ -268,6 +289,11 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         if person_scope is not None:
             inputs += (("staged-person", person_scope.person_id, person_scope.wallets),)
         binding = hashlib.sha256(repr(inputs).encode()).hexdigest()
+        if refresh_usd and usd_source is not None:
+            # A price refresh rechecks the visible trades even if a new buy or
+            # a new qualification has since changed the ordinary page order.
+            scope = (source, days, mint, qualifications, archive_root, legacy_archive_root, person_scope)
+            usd_scope = hashlib.sha256(repr(scope).encode()).hexdigest()
         joined = " FROM trades t JOIN signatures s ON s.wallet=t.wallet AND s.signature=t.signature WHERE "
         if person_scope is None:
             where, params = ["s.person_id='frank'"], []
@@ -276,7 +302,12 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             params = [person_scope.person_id, json.dumps(person_scope.wallets)]
         where.append("t.side IN ('BUY','ADD','REENTRY','SELL','EXIT','SELL_POSITION_UNRESOLVED')" if timeline
                      else "t.side IN ('BUY','ADD','REENTRY')")
-        if cursor is not None:
+        if refresh_usd and usd_source is not None and isinstance(cursor, str) and cursor.startswith("usd."):
+            cutoff, row_ids = _decode_usd_page(cursor, usd_scope, as_of)
+            rowmax = max(row_ids)
+            where.append("t.rowid IN (SELECT value FROM json_each(?))")
+            params.append(json.dumps(row_ids))
+        elif cursor is not None:
             cutoff, rowmax, at, rowid = _decode(cursor, binding)
             if cutoff > as_of:
                 raise ValueError("INVALID_OR_STALE_CURSOR")
@@ -300,7 +331,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             "SELECT t.rowid AS trade_id,t.mint,t.side,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body, "
             "CASE WHEN json_valid(t.body) THEN json_extract(t.body,'$.leg_index') END AS leg_index "
             + joined + " AND ".join(where) + " ORDER BY s.block_time DESC,t.rowid DESC", params)
-        items, next_cursor = [], None
+        items, visible_ids, next_cursor = [], [], None
         for row in records:
             try:
                 event = json.loads(row["body"])
@@ -323,15 +354,16 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                 # Bind refreshes to the ledger row without publishing its wallet.
                 key = (source, row["trade_id"], tuple(identity[field] for field in _TRADE_IDENTITY))
                 item["usd_row_key"] = hashlib.sha256(repr(key).encode()).hexdigest()
+            visible_ids.append(row["trade_id"])
             items.append((item, identity))
             last = row
     buys = [(item, identity) for item, identity in items if item.get("direction") != "SELL"]
-    pending = usd_source is not None and _add_usd_supplements(
+    refresh_info = _add_usd_supplements(
         usd_source, buys, observations, captures, refresh=refresh_usd,
-    )
+    ) if usd_source is not None else {}
+    if refresh_info.get("usd_pending"):
+        refresh_info["usd_refresh_cursor"] = "usd." + _encode([usd_scope, cutoff, visible_ids])
     rows = [item if item.get("direction") == "SELL" else
             {**item, **_buy_usd(item, identity, observations, captures)} for item, identity in items]
-    result = {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor}
-    if pending:
-        result["usd_pending"] = True
-    return result
+    return {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor,
+            **refresh_info}
