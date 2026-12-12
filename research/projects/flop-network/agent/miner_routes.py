@@ -8,6 +8,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+from urllib.error import HTTPError
 import liquidity
 
 CATALOG=json.loads(Path(__file__).with_name('miner_catalog.json').read_text())
@@ -80,6 +81,10 @@ def quote_active(q,now):
 def quotes(doc,now):
     """Return None on unrecognized schema, empty set on verified empty supply."""
     if not isinstance(doc,dict) or not isinstance(doc.get('data'),list):return None
+    # Explicit empty official catalog is valid, not an unknown schema.
+    # Do not promote an incomplete/paginated or contradictory result.
+    if doc.get('object')=='list' and doc['data']==[] and type(doc.get('total_count')) is int and doc['total_count']==0 and isinstance(doc.get('links'),dict) and 'next' in doc['links'] and doc['links']['next'] is None:
+        return set()
     found=set();recognized=False;quote_count=0;address_count=0
     for row in doc['data'][:200]:
         if not isinstance(row,dict) or not isinstance(row.get('id'),str):continue
@@ -138,9 +143,12 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
     urls={'gateway':GATEWAY,**FEEDS}
     def read(item):
         k,u=item
-        try:return k,fetch(u)
-        except (OSError,ValueError,TypeError,KeyError):return k,None
-    with ThreadPoolExecutor(max_workers=6) as pool:docs=dict(pool.map(read,urls.items()))
+        try:return k,fetch(u),None
+        except HTTPError as exc:return k,None,'HTTP_'+str(exc.code)
+        except (OSError,ValueError,TypeError,KeyError) as exc:return k,None,type(exc).__name__
+    with ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(read,urls.items()))
+    docs={k:v for k,v,_ in results}
+    errors={k:err for k,_,err in results if err is not None}
     supply=quotes(docs['gateway'],now)
     directory={k:rows(docs[k]) for k in FEEDS}
     output=[]
@@ -240,7 +248,8 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
             if isinstance(x,dict) and isinstance(x.get('price_sources'),list):
                 sample.extend(q for q in x['price_sources'][:3] if isinstance(q,dict))
     return output,{'gateway':'VERIFIED_SCHEMA' if supply is not None else 'UNVERIFIED_SCHEMA_OR_UNAVAILABLE',
-                   'gateway_quote_keys':keys(sample),'source_keys':{k:keys(v) for k,v in directory.items()},
+                   'gateway_detail':('SOURCE_FETCH_FAILED' if 'gateway' in errors else 'VERIFIED_EMPTY_CATALOG' if supply==set() and isinstance(gw,dict) and gw.get('data')==[] else 'VERIFIED_NO_ACTIVE_QUOTES' if supply==set() else 'VERIFIED_ACTIVE_QUOTES' if supply is not None else 'UNRECOGNIZED_SCHEMA'),
+                    'source_errors':errors,'gateway_quote_keys':keys(sample),'source_keys':{k:keys(v) for k,v in directory.items()},
                    'source_rows':{k:len(v) for k,v in directory.items()},
                    'reviewed_pairs':len(CATALOG),'unreviewed_pairs_observed':len(discovered),'eligible':len(output),
                    'active_gateway_pairs':len(supply) if supply is not None else None,

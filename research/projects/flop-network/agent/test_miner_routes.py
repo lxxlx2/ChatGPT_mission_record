@@ -2,6 +2,21 @@ import unittest
 from miner_routes import CATALOG,GATEWAY,FEEDS,discover,quotes,timestamp,DIRECT_REVIEW_TTL
 from liquidity import UNIT
 class MinerRoutesTests(unittest.TestCase):
+    def test_official_empty_catalog_distinguished_from_unknown(self):
+        doc={'object':'list','data':[],'total_count':0,'links':{'next':None}}
+        self.assertEqual(quotes(doc,1000),set())
+        self.assertIsNone(quotes({'data':[]},1000))
+        self.assertIsNone(quotes({**doc,'total_count':1},1000))
+        self.assertIsNone(quotes({**doc,'links':{'next':'next'}},1000))
+        _,report=discover(fetch=lambda u:doc if u==GATEWAY else [],now=1000)
+        self.assertEqual(report['gateway_detail'],'VERIFIED_EMPTY_CATALOG')
+        self.assertEqual(report['active_gateway_pairs'],0)
+        def broken(u):
+            if u==GATEWAY:raise TimeoutError()
+            return []
+        _,report=discover(fetch=broken,now=1000)
+        self.assertEqual(report['gateway_detail'],'SOURCE_FETCH_FAILED')
+        self.assertEqual(report['source_errors']['gateway'],'TimeoutError')
     def test_quote_expiration_and_identity(self):
         a=CATALOG[0]['miner']
         doc={'data':[{'id':'qwen/qwen3-8b','x-flop':{'price_sources':[{'miner':a,'expires_at':1100}]}}]}
