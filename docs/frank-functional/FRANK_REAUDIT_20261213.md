@@ -1,5 +1,7 @@
 # Frank 进度复核与修复记录 · 2026-12-12 至 12-13
 
+> 后续更新见[买入核对与成交同秒补价](FRANK_BUY_COVERAGE_20261213.md)。下文保留当时的 78 笔待核和 3/36 笔美元估算基线。
+
 承接基线 [1f8e47477](https://github.com/lxxlx2/ChatGPT_mission_record/commit/1f8e4747716ffd15105a6c4ef14cda07f1b2777b)，上次安装 `56f4772af`。[第一批修复](https://github.com/lxxlx2/ChatGPT_mission_record/commit/b376005e5aaf6c24bb8980d59bf1d9e45f29d86c)后，又补了交易内额外转出反例和 CI 历史检出。[本机运行 cc972f471](https://github.com/lxxlx2/ChatGPT_mission_record/commit/cc972f47159291ac49b29dd2a41c6aa3613b9d14)。后续[补充浏览器验收](https://github.com/lxxlx2/ChatGPT_mission_record/commit/2c142fd93c5b3418d45675b1ae40a240144c33da)只改测试。以下历史实测仅计入当次版本和样本。
 
 **整体部分交付。** 已复核 31 项问题、39 条现行要求、59 条旧要求和 15 个旧工作包。主要修复涉及买卖金额归属、持仓样本显示、余额时效及验收遗漏。全历史无遗漏、跨协议完整开盘、首次可见耗时与真实邮件送达仍没有充分证据。
