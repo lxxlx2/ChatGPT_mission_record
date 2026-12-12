@@ -140,6 +140,83 @@ async function run() {
     assert.equal(requests.filter(request=>request.method==='POST').length,4);
     assert.deepEqual(denied,[]);
     assert.deepEqual(pages,[]);
+    // Interrupt only the exact report GET. Browsing an older report in this
+    // tab must not replace the pending job, even when another job has that CA.
+    const interrupted=await pageFor(mint_b);
+    assert.equal(await interrupted.locator('#cluster-result').isVisible(),false);
+    let dropped;
+    await interrupted.route('**/api/cluster-latest?*', async route=>{
+      const url=new URL(route.request().url());
+      if (!dropped && url.searchParams.has('job_id')) {
+        dropped=url.searchParams.get('job_id');
+        return route.abort('connectionreset');
+      }
+      return route.fallback();
+    });
+    const pending=await submit(interrupted,interrupted.locator('#cluster-submit'),
+      {mint:mint_b,query_scope:'overview'});
+    await interrupted.locator('#cluster-status').getByText(/报告读取中断/).waitFor();
+    assert.equal(dropped,pending.job_id);
+    assert.notEqual(dropped,overviewB.job_id);
+    const afterDrop=requests.length;
+    await interrupted.locator('.workspace-history summary').click();
+    await interrupted.locator('[data-cluster-report="'+overviewA.job_id+'"]').click();
+    await interrupted.locator('#cluster-summary').getByText('Stage A',{exact:true}).first().waitFor();
+    assert.equal(await interrupted.locator('#cluster-mint').inputValue(),mint_a);
+    await interrupted.locator('#cluster-resume-get').click();
+    await interrupted.locator('#cluster-summary').getByText('Stage B',{exact:true}).first().waitFor();
+    assert.equal(await interrupted.locator('#cluster-mint').inputValue(),mint_b);
+    assert.deepEqual(requests.slice(afterDrop).filter(x=>x.path==='/api/cluster-latest')
+      .map(x=>new URLSearchParams(x.query).get('job_id')),[overviewA.job_id,pending.job_id]);
+    assert.ok(requests.slice(afterDrop).every(x=>x.method==='GET'));
+    assert.equal(requests.filter(x=>x.method==='POST').length,5);
+    await interrupted.close();
+
+    // The report list is optional. A blocked localStorage and a mint edit
+    // before the 202 acknowledgment must still leave the original job usable.
+    const edited=await context.newPage();
+    edited.setDefaultTimeout(9000);
+    edited.on('pageerror',error=>pages.push(error.message));
+    await edited.addInitScript(()=>Object.defineProperty(window,'localStorage',{
+      get(){throw new DOMException('disabled','SecurityError');}
+    }));
+    await edited.goto(origin+'/#cluster');
+    await edited.locator('#cluster-mint').fill(mint_a);
+    await edited.route('**/api/cluster-analysis',async route=>{
+      assert.equal(route.request().method(),'POST');
+      assert.equal(await edited.locator('#cluster-read-cached').isDisabled(),true);
+      await edited.locator('#cluster-mint').fill(mint_b);
+      return route.fallback();
+    });
+    const original=await submit(edited,edited.locator('#cluster-submit'),{mint:mint_a,query_scope:'overview'});
+    const afterEdit=requests.length;
+    await edited.locator('#cluster-resume-get').waitFor({state:'visible'});
+    assert.equal(await edited.locator('#cluster-mint').inputValue(),mint_b);
+    assert.equal(await edited.locator('#cluster-result').isVisible(),false);
+    // Edit again during the report GET. Its obsolete response must not paint
+    // the newly entered mint, and retry must still use the original job_id.
+    await edited.route('**/api/cluster-latest?*',async route=>{
+      await edited.locator('#cluster-mint').fill(mint_b);
+      return route.fallback();
+    },{times:1});
+    const stale=edited.waitForResponse(r=>r.url().includes('/api/cluster-latest?'));
+    await edited.locator('#cluster-resume-get').click();
+    await (await stale).finished();
+    await edited.locator('#cluster-resume-get').waitFor({state:'visible'});
+    assert.equal(await edited.locator('#cluster-mint').inputValue(),mint_b);
+    assert.equal(await edited.locator('#cluster-result').isVisible(),false);
+    await edited.locator('#cluster-resume-get').click();
+    await edited.locator('#cluster-summary').getByText('Stage A',{exact:true}).first().waitFor();
+    assert.equal(await edited.locator('#cluster-mint').inputValue(),mint_a);
+    assert.deepEqual(requests.slice(afterEdit).filter(x=>x.path==='/api/cluster-latest')
+      .map(x=>new URLSearchParams(x.query).get('job_id')),[original.job_id,original.job_id]);
+    assert.ok(requests.slice(afterEdit).every(x=>x.method==='GET'));
+    assert.equal(requests.filter(x=>x.method==='POST').length,6);
+    assert.equal(requests.filter(x=>x.path==='/api/cluster-market-series').length,0);
+    assert.deepEqual(denied,[]);
+    assert.deepEqual(pages,[]);
+    await edited.close();
+    console.log('PASS: scoped GET recovery after history navigation, disabled storage and pending submit edits');
     console.log('PASS: Chrome isolated overview and wallet while full is running; source-refresh throttle and scoped report readback');
   } finally {
     try { if(context) await context.close(); }
