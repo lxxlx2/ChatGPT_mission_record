@@ -17,6 +17,33 @@ class MinerRoutesTests(unittest.TestCase):
         _,report=discover(fetch=broken,now=1000)
         self.assertEqual(report['gateway_detail'],'SOURCE_FETCH_FAILED')
         self.assertEqual(report['source_errors']['gateway'],'TimeoutError')
+    def test_surf_requires_current_operator_terms_and_preserves_floor(self):
+        a=next(x for x in CATALOG if x['operator']=='surf')
+        self.assertEqual(sum(x['operator']=='surf' for x in CATALOG),24)
+        now=timestamp('2026-12-12T06:00:00Z')
+        empty={'object':'list','data':[],'total_count':0,'links':{'next':None}}
+        row={'miner':a['miner'],'endpoint':a['endpoint'],'model':a['model'],'minEscrowFlop':'0.01','ready':True}
+        def select():
+            return [x for x in discover(fetch=lambda u:empty if u==GATEWAY else [row] if u==FEEDS['surf'] else [],now=now)[0] if x['miner']==a['miner']]
+        route=select()[0]
+        self.assertTrue(route['direct_terms'])
+        self.assertFalse(route['quote_verified'])
+        self.assertFalse(route['high_budget_verified'])
+        self.assertEqual(route['minimum_raw'],95*UNIT//100)
+        row['ready']=False
+        self.assertEqual(select(),[])
+        row['ready']=True
+        row['minEscrowFlop']='4'
+        self.assertEqual(select(),[])
+        row['minEscrowFlop']='0.01'
+        row['model']='wrong/model'
+        self.assertEqual(select(),[])
+        row['model']=a['model']
+        row['endpoint']='https://wrong.invalid'
+        self.assertEqual(select(),[])
+        row['endpoint']=a['endpoint']
+        self.assertFalse(any(x['miner']==a['miner'] for x in discover(fetch=lambda u:empty if u==GATEWAY else [row] if u==FEEDS['surf'] else [],now=now+DIRECT_REVIEW_TTL)[0]))
+        self.assertFalse(any(x['miner']==a['miner'] for x in discover(fetch=lambda u:empty if u==GATEWAY else [],now=now)[0]))
     def test_quote_expiration_and_identity(self):
         a=CATALOG[0]['miner']
         doc={'data':[{'id':'qwen/qwen3-8b','x-flop':{'price_sources':[{'miner':a,'expires_at':1100}]}}]}
@@ -56,8 +83,8 @@ class MinerRoutesTests(unittest.TestCase):
         self.assertEqual(routes,[])
         self.assertEqual(next(x['reason'] for x in report['excluded'] if x['miner']==a['miner']),'OPERATOR_NOT_READY')
     def test_expanded_catalog_and_current_model_with_large_escrow(self):
-        self.assertEqual(len(CATALOG),98)
-        self.assertEqual(len({x['endpoint'] for x in CATALOG}),98)
+        self.assertEqual(len(CATALOG),122)
+        self.assertEqual(len({x['endpoint'] for x in CATALOG}),122)
         a=next(x for x in CATALOG if x['endpoint']=='https://m03.flopmesh.com')
         model='qwen/qwen3-8b'
         doc={'data':[{'id':model,'x-flop':{'price_sources':[{'miner_address':a['miner'],'expires_at':87400,'effective_at':900}]}}]}

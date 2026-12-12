@@ -19,6 +19,7 @@ FEEDS={
  'live':'https://live.138-201-203-184.sslip.io/live',
  'mint':'https://flop.mintfleet.app/api/miners',
  'mesh':'https://flopmesh.com/api/miners',
+ 'surf':'https://flop.surf.computer/api/miners',
 }
 SS58=re.compile(r'[1-9A-HJ-NP-Za-km-z]{42,55}')
 MAX_BYTES=4*1024*1024
@@ -168,6 +169,15 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         if item.get('direct_force') is True and not direct:reject('DIRECT_TERMS_EXPIRED');continue
         if supply is None and not item['legacy'] and not direct:reject('GATEWAY_UNVERIFIED');continue
         operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
+        # New direct-only operator routes require a fresh exact row from that
+        # operator's own bulk API. Never infer readiness from an offer or an
+        # unrelated directory. Existing SDK fee, identity and journal gates
+        # remain mandatory; this is not payment authorization.
+        if item.get('require_operator_ready') is True:
+            if (not operator or not all(r.get('ready') is True and
+                    isinstance(r.get('model'),str) and r['model'].lower()==model and
+                    minimum(r) is not None for r in operator)):
+                reject('DIRECT_OPERATOR_LIVE_TERMS_REQUIRED');continue
         # FlopMesh's directory contains multiple operators; exact reviewed
         # address+endpoint matches can supplement missing operator telemetry.
         # Unreviewed pairs never enter the payment catalog.
