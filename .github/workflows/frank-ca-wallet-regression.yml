@@ -35,6 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # The PR29 and PR39 regressions compare historical source and merge trees.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:

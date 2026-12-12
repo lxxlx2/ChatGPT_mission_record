@@ -15,13 +15,30 @@ from ..signals.buy_admission import EXCLUDED_MINTS, _units, signed_swap_evidence
 from ..signals.policy import USDC
 
 
-def has_external_usdc_transfer(event):
-    """A positive check is sufficient to forbid using wallet net as a fill."""
+def _flow_groups(event, mint):
+    """Group parsed wallet movements by the instruction that owns each CPI."""
     evidence = event.get("evidence") if isinstance(event, dict) else None
     flows = evidence.get("wallet_token_transfer_flows") if isinstance(evidence, dict) else None
-    return isinstance(flows, list) and any(
-        isinstance(f, dict) and f.get("mint") == USDC and f.get("scope") == "outer" for f in flows
-    )
+    groups = set()
+    for flow in flows if isinstance(flows, list) else ():
+        if not isinstance(flow, dict) or flow.get("mint") != mint:
+            continue
+        index = flow.get("outer_index")
+        groups.add(index if flow.get("scope") == "inner" and type(index) is int and index >= 0 else None)
+    return groups
+
+
+def has_external_usdc_transfer(event):
+    """An inner transfer under a separate program is not part of the swap."""
+    quote = _flow_groups(event, USDC)
+    trade = event.get("trade") if isinstance(event, dict) else None
+    target = _flow_groups(event, trade.get("mint")) if isinstance(trade, dict) else set()
+    return None in quote or len(quote) > 1 or bool(quote and target and quote != target)
+
+
+def has_external_target_transfer(event, mint):
+    groups = _flow_groups(event, mint)
+    return None in groups or len(groups) > 1
 
 
 def _require(ok):
@@ -91,7 +108,7 @@ def _split(tx, trade, mint, wallet, direction):
     # Require explicit initialization, wallet ownership, closure, and zero net.
     opened, closed = set(), set()
     changes = Counter()
-    dex = target = other = 0
+    dex = target = other = target_outflow = 0
     side = 1 if direction == "BUY" else -1
     for i, inner, ix in sequence:
         program = ix["programId"]
@@ -138,8 +155,12 @@ def _split(tx, trade, mint, wallet, direction):
         account, delta = (src, -raw) if owner == wallet else (dst, raw)
         changes[account] += delta
         if not inner:
-            _require(i > route and asset == USDC and delta < 0 and dst not in route_accounts)
-            other += raw
+            _require(i > route and asset in (USDC, mint) and delta < 0 and dst not in route_accounts)
+            if asset == USDC:
+                other += raw
+            else:
+                _require(decimals == trade["token_decimals"])
+                target_outflow += raw
             continue
         _require(i == route and src in route_accounts and dst in route_accounts)
         if asset == mint:
@@ -158,12 +179,17 @@ def _split(tx, trade, mint, wallet, direction):
         delta = (after[a][1] if a in after else 0) - (before[a][1] if a in before else 0)
         _require(changes[a] == delta and (asset in (mint, USDC) or delta == 0))
     net = dex - other
-    _require(target * side == _raw(trade["token_amount_raw"]) > 0 and dex * side < 0
+    _require(target * side > 0 and (target - target_outflow) * side == _raw(trade["token_amount_raw"]) > 0
+             and dex * side < 0
              and -net * side == _raw(trade["quote_amount_raw"]) > 0
              and trade["quote_legs"] == [{"asset": USDC, "raw_delta": str(net), "decimals": 6}])
-    return {"currency": "USDC", "instruction_index": route,
-            "dex_amount": _units(str(abs(dex)), 6), "wallet_amount": _units(str(abs(net)), 6),
-            "other_outflow": _units(str(other), 6) if other else "0"}
+    result = {"currency": "USDC", "instruction_index": route,
+              "dex_amount": _units(str(abs(dex)), 6), "wallet_amount": _units(str(abs(net)), 6),
+              "other_outflow": _units(str(other), 6) if other else "0"}
+    if target_outflow:
+        result["dex_quantity"] = _units(str(abs(target)), trade["token_decimals"])
+        result["other_token_outflow"] = _units(str(target_outflow), trade["token_decimals"])
+    return result
 
 
 def prove_swap_amounts(tx, event, *, mint, wallet, signature, slot, block_time, raw_hash, direction):

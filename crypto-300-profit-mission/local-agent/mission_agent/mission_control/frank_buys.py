@@ -10,7 +10,7 @@ import sqlite3
 import stat
 
 from .archived_wallet_facts import read_archived_trade
-from .frank_swap_amounts import has_external_usdc_transfer, prove_swap_amounts
+from .frank_swap_amounts import has_external_target_transfer, has_external_usdc_transfer, prove_swap_amounts
 from .wallet_activity import connect
 from .wallet_activity_paging import _source
 from ..meme.market_parity import number
@@ -262,6 +262,7 @@ def _trade_fact(event, assets, identity, row, archive_root, legacy_archive_root,
                   and item["currency"] in (None, "USDC"))
     field = "received" if is_sale else "paid"
     external_transfer = check_swap and has_external_usdc_transfer(event)
+    external_target = has_external_target_transfer(event, identity["mint"])
     if allow_replay and archive_root is not None and (legacy or check_swap):
         original, replay = read_archived_trade(
             archive_root, {"sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
@@ -273,17 +274,21 @@ def _trade_fact(event, assets, identity, row, archive_root, legacy_archive_root,
         if legacy:
             item = verified or item
         external_transfer = external_transfer or has_external_usdc_transfer(replay)
+        external_target = external_target or has_external_target_transfer(replay, identity["mint"])
         if (verified and item and verified["quantity"] == item["quantity"]
                 and "leg_index" not in verified and "leg_indices" not in verified):
             amounts = prove_swap_amounts(original, replay, **identity, direction=direction)
             if (amounts and item["currency"] in (None, amounts["currency"])
                     and item[field] in (None, amounts["wallet_amount"])):
                 item[field] = amounts["dex_amount"]
+                item["quantity"] = amounts.get("dex_quantity", item["quantity"])
                 item["currency"] = amounts["currency"]
                 item["swap_amounts"] = amounts
-    if (external_transfer and item and item["currency"] == "USDC" and "swap_amounts" not in item
-            and "leg_index" not in item and "leg_indices" not in item):
-        item[field] = item["currency"] = None
+    if item and "swap_amounts" not in item and "leg_index" not in item and "leg_indices" not in item:
+        if external_target:
+            item["quantity"] = None
+        if external_target or (external_transfer and item["currency"] == "USDC"):
+            item[field] = item["currency"] = None
     if timeline and item is not None and not is_sale:
         item["direction"] = "BUY"
         if row["side"] == "REENTRY":
