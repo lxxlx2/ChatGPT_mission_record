@@ -9,7 +9,8 @@ import re
 import sqlite3
 import stat
 
-from .archived_wallet_facts import read_archived_classification
+from .archived_wallet_facts import read_archived_trade
+from .frank_swap_amounts import has_external_usdc_transfer, prove_swap_amounts
 from .wallet_activity import connect
 from .wallet_activity_paging import _source
 from ..meme.market_parity import number
@@ -123,6 +124,10 @@ def _buy_usd(item, identity, observations, captures):
     if "leg_index" in item:
         observations = {}
     observation = observations.get(key)
+    if (observation and observation[0] == "spent_usd"
+            and item.get("swap_amounts", {}).get("other_outflow", "0") != "0"):
+        # A whole-transaction receipt cannot distinguish the additional transfer.
+        return empty
     if observation is None:
         rate = captures.get((item["currency"], identity["block_time"]))
         if key in observations or rate is None:
@@ -169,7 +174,10 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
                     refresh_info["usd_retry_after_seconds"] = min(state["retry_after_seconds"] for state in pending)
         else:
             rates = source.cached_rates(keys)
-    except (OSError, ValueError, sqlite3.Error):
+    except (OSError, sqlite3.OperationalError):
+        # A local read failure must not retire the page's pending price timer.
+        return {"usd_pending": True, "usd_retry_after_seconds": 15} if refresh else {}
+    except (ValueError, sqlite3.Error):
         return {}
     for key in keys:
         rate = number(rates.get(key))
@@ -237,24 +245,45 @@ def _sale_fact(event, assets, *, mint, wallet, signature, slot, block_time, raw_
 
 
 def _trade_fact(event, assets, identity, row, archive_root, legacy_archive_root, *, timeline, allow_replay):
+    asset = assets.get(identity["mint"])
+    if asset is None or asset.status != "VERIFIED_MEME":
+        return None
     is_sale = row["side"] in _SELL_SIDES
     if is_sale:
         item = _sale_fact(event, assets, **identity)
     else:
         item = admit_buy(event, assets, **identity, allow_unpriced=True, leg_index=row["leg_index"])
     missing = item is None or (is_sale and item["received"] is None)
-    if missing and allow_replay and archive_root is not None and needs_archive_replay(
-            event, identity, direction="SELL" if is_sale else "BUY"):
-        replay = read_archived_classification(
+    direction = "SELL" if is_sale else "BUY"
+    legacy = missing and needs_archive_replay(event, identity, direction=direction)
+    # Only the read-only projection can refine a single swap's consideration.
+    # Keep the original admission decision and all independently identified legs.
+    check_swap = (item is not None and "leg_index" not in item and "leg_indices" not in item
+                  and item["currency"] in (None, "USDC"))
+    field = "received" if is_sale else "paid"
+    external_transfer = check_swap and has_external_usdc_transfer(event)
+    if allow_replay and archive_root is not None and (legacy or check_swap):
+        original, replay = read_archived_trade(
             archive_root, {"sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
                            "at": row["block_time"], "raw_sha256": row["raw_hash"]},
             legacy_archive_root=legacy_archive_root,
         )
-        if is_sale:
-            item = _sale_fact(replay, assets, **identity) or item
-        else:
-            # A legacy indexed single-trade record has no proven split-leg identity.
-            item = admit_buy(replay, assets, **identity, allow_unpriced=True)
+        verified = (_sale_fact(replay, assets, **identity) if is_sale else
+                    admit_buy(replay, assets, **identity, allow_unpriced=True))
+        if legacy:
+            item = verified or item
+        external_transfer = external_transfer or has_external_usdc_transfer(replay)
+        if (verified and item and verified["quantity"] == item["quantity"]
+                and "leg_index" not in verified and "leg_indices" not in verified):
+            amounts = prove_swap_amounts(original, replay, **identity, direction=direction)
+            if (amounts and item["currency"] in (None, amounts["currency"])
+                    and item[field] in (None, amounts["wallet_amount"])):
+                item[field] = amounts["dex_amount"]
+                item["currency"] = amounts["currency"]
+                item["swap_amounts"] = amounts
+    if (external_transfer and item and item["currency"] == "USDC" and "swap_amounts" not in item
+            and "leg_index" not in item and "leg_indices" not in item):
+        item[field] = item["currency"] = None
     if timeline and item is not None and not is_sale:
         item["direction"] = "BUY"
         if row["side"] == "REENTRY":

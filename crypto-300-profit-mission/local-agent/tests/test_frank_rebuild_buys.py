@@ -5,6 +5,7 @@ import hashlib
 from http.server import HTTPServer
 import io
 import json
+import sqlite3
 import time
 from pathlib import Path
 from threading import Event, Thread
@@ -483,6 +484,36 @@ def test_dashboard_endpoint_reads_ledger_and_requires_same_origin_header(tmp_pat
         finally:
             server.shutdown()
             runner.join()
+
+
+@pytest.mark.parametrize("fault", [OSError, sqlite3.OperationalError])
+def test_transient_local_usd_read_preserves_retry_cursor_without_new_page(tmp_path, fault):
+    db, cfg = tmp_path / "db", tmp_path / "qualifications.json"
+    config(cfg)
+    ledger = Ledger(db)
+    sig = put(ledger, 1, at=AS_OF-1)
+    calls = []
+
+    def lookup(keys):
+        calls.append(keys)
+        if len(calls) == 1:
+            raise fault("temporary failure")
+        return {key: {"status": "OBSERVED_SECOND_CONVERSION", "usd_per_quote_unit": "1"} for key in keys}
+
+    def failed_cache(keys):
+        raise fault("temporary cache failure")
+
+    kwargs = dict(as_of=AS_OF, usd_source=SimpleNamespace(lookup_or_queue=lookup, cached_rates=failed_cache))
+    assert "usd_pending" not in read_buys(db, cfg, **kwargs)
+    assert not calls
+    initial = read_buys(db, cfg, refresh_usd=True, **kwargs)
+    assert initial["usd_pending"] and initial["usd_retry_after_seconds"] == 15
+    assert initial["rows"][0]["spent_usd"] is None
+    put(ledger, 2, at=AS_OF)
+    retry = read_buys(db, cfg, cursor=initial["usd_refresh_cursor"], refresh_usd=True, **kwargs)
+    assert "usd_pending" not in retry and calls == [(("USDC", AS_OF-1),)] * 2
+    row, = retry["rows"]
+    assert row["signature"] == sig and row["estimated_spent_usd"] == "0.5"
 
 
 def test_usd_supplement_does_not_change_paging_or_submit_ineligible_observations(tmp_path):

@@ -690,6 +690,18 @@ def test_largest_accounts_failure_keeps_independently_read_full_ranking():
     assert result["metrics"]["GLOBAL_OWNER_TOP10_PCT"] == "100.00"
 
 
+def test_cross_slot_owner_sample_keeps_separately_reconciled_ranks():
+    review = snapshot_analyzer(account_slot=102)
+    ranks = {"requested": True, "status": "COMPLETE_SNAPSHOT", "snapshot_slot": 100,
+             "supply_slot": 100, "metrics": {"GLOBAL_OWNER_TOP10_PCT": "100.00"}}
+    review._holder_ranks = Mock(return_value=ranks)
+    result = review.analyze()
+    assert all(row["supply_pct"] is None for row in result["holders"])
+    assert result["metrics"]["KNOWN_EX_LP_TOP10_PCT"] == "UNRESOLVED"
+    assert result["metrics"]["RAW_TOP10_PCT"] == "100.00"
+    assert result["metrics"]["GLOBAL_OWNER_TOP10_PCT"] == "100.00"
+
+
 def test_largest_accounts_does_not_swallow_terminal_job_budget():
     review = snapshot_analyzer()
     review._top = Mock(side_effect=RPCJobBudgetExceeded("RPC_JOB_TIME_BUDGET_EXHAUSTED"))

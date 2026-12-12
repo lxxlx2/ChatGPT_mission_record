@@ -111,17 +111,35 @@ async function run() {
     if (!(await ownerButton.isVisible())) await second.locator('#cluster-holder-title').click();
     const wallet=await submit(second,ownerButton,
       {mint:mint_b,query_scope:'wallet',focus_owner:owner,base_job_id:overviewB.job_id});
-    await second.locator('#cluster-wallet-detail').getByText('此明细仅核对选中的 Owner 和这个 CA。').waitFor({state:'attached'});
+    const identity=second.locator('#cluster-wallet-detail .cluster-wallet-identity');
+    async function checkWallet() {
+      await identity.waitFor({state:'visible'});
+      assert.equal(await identity.locator('code').textContent(),mint_b);
+      assert.equal(await identity.locator('a.ca-evidence-address').getAttribute('href'),
+        'https://solscan.io/account/'+owner);
+    }
+    await checkWallet();
     assert.equal((await read(jobPath(wallet.job_id))).status,'DONE');
     assert.equal((await read(jobPath(full.job_id))).status,'RUNNING');
     const report=await read('/api/cluster-latest?mint='+mint_b+'&job_id='+wallet.job_id);
     assert.equal(report.base_job_id,overviewB.job_id);
+    assert.equal(report.ca_job_id,wallet.job_id);
+    assert.equal(report.mint,mint_b);
+    assert.equal(report.query_scope,'wallet');
+    assert.equal(report.focus_owner,owner);
+    assert.equal(report.wallet_detail.owner,owner);
     const crossed=await fetch(origin+'/api/cluster-latest?mint='+mint_a+'&job_id='+overviewB.job_id);
     assert.equal(crossed.status,404);
     assert.equal(requests.filter(request=>request.method==='POST').length,4);
     assert.deepEqual(denied,[]);
     assert.deepEqual(pages,[]);
     await read('/__fixture/release');
+    await first.locator('#cluster-full-query-controls').waitFor({state:'hidden'});
+    assert.equal((await read(jobPath(full.job_id))).status,'DONE');
+    await checkWallet();
+    assert.equal(requests.filter(request=>request.method==='POST').length,4);
+    assert.deepEqual(denied,[]);
+    assert.deepEqual(pages,[]);
     console.log('PASS: Chrome isolated overview and wallet while full is running; source-refresh throttle and scoped report readback');
   } finally {
     try { if(context) await context.close(); }

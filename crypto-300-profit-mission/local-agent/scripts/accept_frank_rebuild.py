@@ -16,7 +16,9 @@ from mission_agent.signals.reconciliation import ReconciliationError, reconcile_
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON_TESTS = (
+# Keep required suites explicit so a rename or deletion fails the gate. Also
+# collect new domain suites without waiting for another edit to this list.
+REQUIRED_PYTHON_TESTS = (
     "tests/test_frank_local_signals.py", "tests/test_frank_v1.py",
     "tests/test_frank_category_capture.py", "tests/test_frank_auto_buy_category.py",
     "tests/test_frank_configured_rpc.py", "tests/test_frank_historical_usd_tick.py", "tests/test_frank_usd_source.py",
@@ -43,8 +45,24 @@ PYTHON_TESTS = (
     "tests/test_meme_historical_accounts.py", "tests/test_meme_transaction_batch.py",
     "tests/test_mission_control_dashboard.py", "tests/test_meme_ca_trader_ui.py",
     "tests/research/test_frank_dashboard_priority_layout.py",
+    "tests/test_ca_unlimited_free_jobs.py", "tests/test_dashboard_http_burst.py",
+    "tests/test_frank_notification_audit.py", "tests/test_meme_historical_account_scan.py",
+    "tests/test_meme_independent_check_lifecycle.py", "tests/test_meme_independent_full_accounts.py",
+    "tests/test_meme_no_pool_roles.py", "tests/test_ca_meteora_opening.py",
+    "tests/test_ca_origin_checkpoint.py", "tests/test_inspect_frank_solana_root_window.py",
+    "tests/test_frank_swap_amounts.py", "tests/test_frank_swap_projection.py",
 )
-NODE_TESTS = ("tests/test_frank_ca_get_resume.mjs", "tests/test_frank_ca_report_render.mjs")
+PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
+    path.relative_to(ROOT).as_posix()
+    for domain in ("ca", "frank", "meme", "pump", "dbc", "mission_control", "mission_meme")
+    for path in (ROOT / "tests").glob(f"test_{domain}_*.py")
+}))
+# The real-browser suites run separately with --chrome and an isolated profile.
+NODE_TESTS = tuple(sorted({
+    "tests/test_frank_ca_get_resume.mjs", "tests/test_frank_ca_report_render.mjs",
+    "tests/test_frank_ca_number_format.mjs", "tests/test_frank_f01_failure_state.cjs",
+    "tests/test_frank_f01_source_only.cjs",
+} | {path.relative_to(ROOT).as_posix() for path in (ROOT / "tests").glob("test_frank_*_ui.mjs")}))
 
 # Tests can bind and use their own temporary loopback endpoints. Never contact
 # the installed Dashboard or a data provider from the Python acceptance process.
@@ -219,7 +237,8 @@ def main(argv=None):
                           "release": {"status": "NO_GO"}}))
         return 1
 
-    python = _pytest("-k", "not browser_default_entry", *PYTHON_TESTS)
+    python = _pytest("--deselect=tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
+                     *PYTHON_TESTS)
     node = _run(("node", "--test", *NODE_TESTS), env=_fixture_env())
     if args.offline_fixtures_only:
         intact = _assert_revision(args.source_sha)

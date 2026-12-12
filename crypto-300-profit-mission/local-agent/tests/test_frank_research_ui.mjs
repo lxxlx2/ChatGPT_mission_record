@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const script = fs.readFileSync(new URL('../mission_agent/mission_control/static/frank_research.js',import.meta.url),'utf8');
-function browser(fetcher) {
+const app = fs.readFileSync(new URL('../mission_agent/mission_control/static/app.js',import.meta.url),'utf8');
+const formatters = app.slice(app.indexOf('function decimalDisplay'),app.indexOf('const short'));
+function browser(fetcher, clock=Date) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id,{value:'',textContent:'',innerHTML:'',disabled:false,events:{},
@@ -15,10 +17,12 @@ function browser(fetcher) {
   const context={document:{getElementById:get},fetch:async(path,opts)=>{
     calls.push({path,opts});
     return {ok:true,json:async()=>fetcher(path,opts)};
-  },crypto:{randomUUID:()=> 'unique-key'},Date,Map,JSON,String,Number,Math,
+  },crypto:{randomUUID:()=> 'unique-key'},Date:clock,Map,JSON,String,Number,Math,
   encodeURIComponent,setTimeout:fn=>{fn();}};
+  context.window=context;
+  vm.runInNewContext(formatters,context);
   vm.runInNewContext(script,context);
-  return {get,calls};
+  return {get,calls,tick:context.frankSourceRefreshAge};
 }
 const wait = async () => {for(let n=0;n<30;n++) await new Promise(resolve=>setImmediate(resolve));};
 const positions = (mint='mint-A',next=null) => ({status:'OK',current_balance_verified:true,
@@ -54,6 +58,7 @@ test('explicit balance refresh posts once; subsequent status, market and positio
   assert.equal(b.calls[0].path,'/api/frank-balance-refresh');
   assert.ok(b.calls.slice(1).every(c=>c.opts.headers['X-Frank-Research-Read']==='1'));
   assert.match(b.get('frank-source-rows').innerHTML,/18446744073709551615\.123/);
+  assert.match(b.get('frank-source-rows').innerHTML,/>18446744073709551615\.12<\/td>/);
   assert.match(b.get('frank-source-summary').textContent,/75/);
   assert.equal(b.calls.some(c=>/quote|cluster-analysis/.test(c.path)),false);
 });
@@ -63,6 +68,7 @@ test('signals refresh explicitly selects signals; USD is never labelled USDC',as
   b.get('frank-source-signals').click(); await wait();
   assert.equal(JSON.parse(b.calls[0].opts.body).scope,'signals');
   assert.match(b.get('frank-source-rows').innerHTML,/0\.123 USD\/token/);
+  assert.match(b.get('frank-source-rows').innerHTML,/>0\.12 USD\/token/);
   assert.doesNotMatch(b.get('frank-source-rows').innerHTML,/USDC/);
 });
 test('next page stays reachable and all market pages are consumed without total cap',async()=>{
@@ -76,6 +82,50 @@ test('next page stays reachable and all market pages are consumed without total 
   b.get('frank-source-next').click(); await wait();
   assert.ok(b.calls.some(c=>c.path==='/api/frank-positions?limit=100&cursor=p2'));
   assert.match(b.get('frank-source-rows').innerHTML,/mint-B/);
+});
+test('wallet prices and balances expire independently on the dashboard clock, with no extra requests',async()=>{
+  const start=1800000000;
+  let dt=0;
+  class Clock extends Date { static now(){return (start+dt)*1000;} }
+  const b=browser(path=>path.startsWith('/api/frank-positions')?
+    {...positions(),observed_at:start,native_sol:{ui_amount:'1000.002333'},
+      valuation:{covered_positions:1,unpriced_positions:1,priced_subtotal_usd:'0.000045998',
+        total_value_usd:null,native_sol_valuation:{total_value_usd:'123.4567'}}}:
+    {rows:[{mint:'mint-A',status:'OK',price_usd:'0.000045998',observed_at:start}]},Clock);
+  await b.get('frank-source-read').click();
+  assert.match(b.get('frank-source-rows').innerHTML,/>0\.000046 USD\/token/);
+  const summary=b.get('frank-source-summary').textContent;
+  assert.match(summary,/原生SOL 1000\.0023；/);
+  assert.match(summary,/读取时估值.*已估值部分 0\.000046 USD.*非零Token合计 未知.*参考估值 123\.46 USD/);
+  const count=b.calls.length;
+  dt=60;b.tick();
+  assert.match(b.get('frank-source-price-0').innerHTML,/>0\.000046 USD\/token（60秒前）/);
+  dt=60.001;b.tick();
+  assert.equal(b.get('frank-source-price-0').innerHTML,'参考价已过期');
+  dt=300;b.tick();
+  assert.match(b.get('frank-source-age').textContent,/仍在300秒有效期内/);
+  dt=300.001;b.tick();
+  assert.match(b.get('frank-source-age').textContent,/当前余额未知/);
+  assert.doesNotMatch(b.get('frank-source-summary').textContent,/时效内采集余额/);
+  assert.equal(b.calls.length,count);
+});
+test('invalid marks stay blank and failed balance reads cannot revive prices from the prior page',async()=>{
+  let present=true;
+  const b=browser(path=>path.startsWith('/api/frank-positions')?
+    present?{...positions(),observed_at:null,rows:['A','B','C','D'].map(mint=>({mint}))}:{rows:null}:
+    {rows:[{mint:'A',status:'OK',price_usd:null,observed_at:Date.now()/1000},
+      {mint:'B',status:'OK',price_usd:'0',observed_at:Date.now()/1000},
+      {mint:'C',status:'OK',price_usd:'55',observed_at:Date.now()/1000+300},
+      {mint:'D',status:'OK',price_usd:'55',observed_at:null}]});
+  await b.get('frank-source-read').click();
+  assert.match(b.get('frank-source-age').textContent,/来源时间异常/);
+  assert.doesNotMatch(b.get('frank-source-rows').innerHTML,/USD\/token|undefined|null/);
+  assert.match(b.get('frank-source-rows').innerHTML,/来源时间异常/);
+  present=false;
+  await b.get('frank-source-read').click();
+  b.tick();
+  assert.equal(b.get('frank-source-age').textContent,'');
+  assert.equal(b.get('frank-source-price-0').innerHTML,'');
 });
 test('late older query cannot replace a later Mint view; source content is escaped',async()=>{
   let resolveOld;

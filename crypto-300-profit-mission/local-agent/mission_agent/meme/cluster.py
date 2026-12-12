@@ -1526,6 +1526,10 @@ class WalletClusterAnalyzer:
             raise ValueError("SUPPLY_CONTEXT_INVALID")
         self._snapshot_slots["supply"]=slot
         return int(amount),decimals
+    def _matches_supply_slot(self,slot,supply):
+        supply_slot=self._snapshot_slots.get("supply")
+        return (supply>0 and type(slot) is int and slot>0
+                and type(supply_slot) is int and slot==supply_slot)
     def _top(self):
         r=self.rpc.call("getTokenLargestAccounts",[self.mint,{"commitment":"finalized"}],ttl=30)
         rows=r.get("value") if isinstance(r,dict) else None
@@ -1606,7 +1610,8 @@ class WalletClusterAnalyzer:
         raw_top10=top[:10]
         self._raw_top10_snapshot_pct=(
             holder_percent(sum(int(x["amount"]) for x in raw_top10),supply,min_places=2)
-            if supply>0 and raw_top10 and all(str(x.get("amount","")).isdigit() for x in raw_top10)
+            if self._matches_supply_slot(largest_slot,supply) and raw_top10
+            and not self._top_account_context_errors and sum(int(x["amount"]) for x in top)<=supply
             else None
         )
         self._largest_account_snapshot={x["address"]:int(x["amount"]) for x in top if isinstance(x.get("address"),str) and str(x.get("amount","")).isdigit()}
@@ -2483,7 +2488,16 @@ class WalletClusterAnalyzer:
             self._exclude_pump_curve_vault_history(launch)
         if self.query_scope=="wallet":
             self._prepare_wallet_pnl_accounts(decimals)
-        preview_top10_pct=getattr(self,"_raw_top10_snapshot_pct",None)
+        # The original largest-account amounts and the later token-account
+        # reread have separate slots. The second batch only resolves roles.
+        largest_aligned=self._matches_supply_slot(self._snapshot_slots.get("largest_accounts"),supply)
+        balance_slots=self._snapshot_slots.get("account_batches") or []
+        sample_slot=balance_slots[0] if balance_slots else None
+        sample_conflict=pool_holder_roles.get("status")=="SAME_SLOT_CONTRADICTION" or bool(self._top_account_context_errors)
+        sample_share_known=(self._matches_supply_slot(sample_slot,supply) and not sample_conflict
+                            and sum(h.raw for h in holders)<=supply)
+        preview_top10_pct=(getattr(self,"_raw_top10_snapshot_pct",None)
+                           if largest_aligned and not sample_conflict else None)
         self._progress(
             "HOLDERS_READY",top_accounts_resolved=len(holders),
             supply_raw=str(supply),decimals=decimals,
@@ -2671,7 +2685,8 @@ class WalletClusterAnalyzer:
                 out.append({
                     "cluster_id":f"{kind}-{idx}","confidence":confidence,"wallets":sorted(g),
                     "wallet_balances_raw":{x:str(balances[x]) for x in sorted(g)},
-                    "combined_raw":str(raw),"supply_pct":self._pct(raw,supply),"evidence":evidence,
+                    "combined_raw":str(raw),"supply_pct":self._pct(raw,supply) if sample_share_known else None,
+                    "evidence":evidence,
                     "first_target_acquisition":{x:acquisition(x) for x in sorted(g)},
                     "funding_evidence":[x for x in self.funding if x["owner"] in g],
                     "trade_evidence":[x for x in self.trades if x["owner"] in g],
@@ -2681,7 +2696,6 @@ class WalletClusterAnalyzer:
         relation_groups=group_records(relation.groups(),"REL","CONFIRMED_RELATION")
         control_groups=group_records(control.groups(),"CTRL","PROBABLE_CONTROL_CLUSTER")
         execution_groups=group_records(execution.groups(),"EXEC","PROBABLE_EXECUTION_CLUSTER")
-        raw_top10=sum(h.raw for h in holders[:10])
         nonspecial=[h for h in holders if h.role not in SPECIAL_ROLES]
         ex_lp=[h for h in holders if h.role not in {"LP","AMM_POOL","PROTOCOL_VAULT"}]
         def known_owner_top10(rows):
@@ -2771,11 +2785,14 @@ class WalletClusterAnalyzer:
         if self.tx_errors:coverage_gaps.append("TRANSACTION_READ_GAPS")
         if any(w["stop_reason"]!="PROVIDER_EMPTY_PAGE" or not w["signature_slots_complete"] for w in self.history_coverage.values()):
             coverage_gaps.append("HISTORY_PAGINATION_INCOMPLETE")
+        raw_top10_pct=preview_top10_pct
+        if raw_top10_pct is None:
+            raw_top10_pct=None if holders and not supply else "UNRESOLVED"
+            if (largest_aligned and sample_share_known and holders
+                    and len(holders)==getattr(self,"_top_accounts_requested",len(holders))):
+                raw_top10_pct=self._pct(sum(h.raw for h in holders[:10]),supply)
         metrics={
-            "RAW_TOP10_PCT":(
-                preview_top10_pct if preview_top10_pct is not None else
-                self._pct(raw_top10,supply) if holders and len(holders)==getattr(self,"_top_accounts_requested",len(holders)) else "UNRESOLVED"
-            ),
+            "RAW_TOP10_PCT":raw_top10_pct,
             "EX_LP_TOP10_PCT":self._pct(ex_lp_top10,supply) if strict_metrics_available else "UNRESOLVED",
             "EX_SPECIAL_TOP10_PCT":self._pct(ex_special_top10,supply) if strict_metrics_available else "UNRESOLVED",
             "LARGEST_CONFIRMED_RELATION_GROUP_PCT":relation_groups[0]["supply_pct"] if relation_groups else "0",
@@ -2789,6 +2806,10 @@ class WalletClusterAnalyzer:
             "KNOWN_CLUSTER_ADJUSTED_TOP10_PCT":self._pct(sum(cluster_values[:10]),supply),
         }
 
+        if not sample_share_known:
+            # A valid largest-account observation can survive a missing or
+            # later wallet read. Independent full ranks are added below.
+            metrics={key:(value if key=="RAW_TOP10_PCT" else "UNRESOLVED") for key,value in metrics.items()}
         if self._largest_accounts_source_error:
             # Missing source rows are unknown, including calculations based on
             # the sample; independently observed full ranks are merged below.
@@ -2799,12 +2820,6 @@ class WalletClusterAnalyzer:
                         "LARGEST_PROBABLE_EXECUTION_CLUSTER_PCT","DEV_LINKED_CLUSTER_PCT",
                         "CLUSTER_ADJUSTED_TOP10_PCT","KNOWN_CLUSTER_ADJUSTED_TOP10_PCT"):
                 metrics[key]="UNRESOLVED"
-        balance_slots=self._snapshot_slots.get("account_batches") or []
-        sample_slot=balance_slots[0] if balance_slots else None
-        sample_conflict=pool_holder_roles.get("status")=="SAME_SLOT_CONTRADICTION" or bool(self._top_account_context_errors)
-        sample_share_known=(type(sample_slot) is int and sample_slot>0
-                            and sample_slot==self._snapshot_slots.get("supply") and supply>0
-                            and not sample_conflict)
         holder_rows=[]
         for i,h in enumerate(holders):
             holder_rows.append({
@@ -3232,6 +3247,10 @@ def markdown(report:dict)->str:
         "|#|Owner|Share|Role|First acquisition|Funding source|",
         "|---:|---|---:|---|---|---|",
     ]
+    def share_text(row):
+        value=row.get("supply_pct")
+        return f"{value}%" if _decimal_value(value) is not None else "—"
+
     for h in report.get("holders") or []:
         a=h.get("first_acquisition") or {}
         first=(
@@ -3241,7 +3260,7 @@ def markdown(report:dict)->str:
         funding=h.get("funding") or {}
         funder=f"{funding.get('source') or 'UNRESOLVED'} {funding.get('sol') or ''} SOL".strip()
         lines.append(
-            f"|{h.get('rank')}|{h.get('owner')}|{h.get('supply_pct')}%|{h.get('role')}|{first}|{funder}|"
+            f"|{h.get('rank')}|{h.get('owner')}|{share_text(h)}|{h.get('role')}|{first}|{funder}|"
         )
     for title,key in [
         ("Confirmed relations","confirmed_relation_groups"),
@@ -3254,7 +3273,7 @@ def markdown(report:dict)->str:
         for g in rows:
             edge_types=sorted({x.get("type") for x in (g.get("evidence") or []) if x.get("type")})
             lines.append(
-                f"- {g.get('cluster_id')}: {g.get('supply_pct')}% — "
+                f"- {g.get('cluster_id')}: {share_text(g)} — "
                 + ", ".join(g.get("wallets") or [])
                 + (" — evidence: "+", ".join(edge_types) if edge_types else "")
             )

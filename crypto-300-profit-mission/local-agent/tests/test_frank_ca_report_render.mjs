@@ -2598,10 +2598,43 @@ test('partial wallet balance survives missing supply and is separate from the in
   assert.doesNotMatch(h.element('cluster-launch-buyers').innerHTML,/当前余额减少|当前余额为 0/);
   const top=h.context.clusterTopHolders(report);
   assert.equal(top.rows[0].raw,'1500');
+  for (const supply_raw of [null, '50000']) {
+    const sample=h.context.clusterTopHolders({...report,supply_raw});
+    const card=h.context.renderClusterOpeningSummary({},null,null,{},sample,'','','');
+    assert.match(card,/data-cluster-wallet-holding>44444…4444 15 枚/);
+    assert.doesNotMatch(card,/55555…5555|66666…6666|3%/);
+  }
   const conflict={...report,holders:[...report.holders,{owner,token_account:first,raw:'1301'}]};
   assert.equal(h.context.clusterTopHolders(conflict).rows[0].raw,'300');
   h.context.renderClusterWalletReport(conflict);
   assert.match(detail(),/已读账户余额（样本）<\/span><strong>3<\/strong>/);
+});
+
+test('group shares are re-derived from the same sample without exposing atomic units',()=>{
+  const h=harness(), a='4'.repeat(32), b='7'.repeat(32);
+  const group={wallets:[a,b],wallet_balances_raw:{[a]:'200',[b]:'150'},combined_raw:'350',supply_pct:'99'};
+  const report={...holderMarketReport('2'),decimals:2,supply_raw:'1000',
+    holders:[{owner:a,token_account:'5'.repeat(32),raw:'120'},
+      {owner:a,token_account:'6'.repeat(32),raw:'80'},{owner:b,token_account:'8'.repeat(32),raw:'150'}],
+    confirmed_relation_groups:[group],probable_execution_clusters:[group],probable_control_clusters:[group]};
+  const render=(slot,extra={})=>{
+    h.context.renderClusterReport({...report,coverage:{snapshot_slots:{supply:101,account_batches:[slot,102]}},...extra});
+    return h.element('cluster-control').innerHTML+h.element('cluster-execution').innerHTML;
+  };
+  const valid=render(101);
+  assert.equal(valid.match(/<b>35%<\/b>/g)?.length,3);
+  assert.match(valid,/≈\$4.*≈\$3/);
+  assert.doesNotMatch(valid,/ raw|99%/);
+  for (const html of [render(102),render(null),render(101,{supply_raw:null}),
+    render(101,{holders:[...report.holders,{owner:'9'.repeat(32),token_account:'A'.repeat(32),raw:'651'}]}),
+    render(101,{holders:report.holders.slice(1)}),render(101,{coverage:{gaps:['SUPPLY_UNAVAILABLE'],
+      snapshot_slots:{supply:101,account_batches:[101]}}})]) {
+    assert.equal(html.match(/<b>—<\/b>/g)?.length,3);
+    assert.doesNotMatch(html,/%| raw/);
+    assert.match(html,/≈\$4/);
+  }
+  assert.match(render(101,{market:null}),/2 枚.*1\.5 枚/);
+  assert.match(render(101,{supply_raw:'760000000'}),/0\.000046%/);
 });
 
 test('an unaligned mint enumeration cannot borrow an aligned Top20 denominator',()=>{

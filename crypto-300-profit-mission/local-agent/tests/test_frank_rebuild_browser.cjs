@@ -89,6 +89,18 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
           rows:u.searchParams.has('mint')?[]:[buy,unpriced,estimated,
             ...(initial?[pendingUsd,pendingTwin]:[replenishedTwin,replenishedUsd])]});
       }
+      if (path==='/api/frank-buy-timeline') {
+        assert.equal(u.searchParams.get('mint'),a);
+        return json({status:'LOCAL_EVIDENCE_ONLY',mint:a,next_cursor:null,rows:[
+          {...buy,direction:'BUY',paid:'1000.002333',swap_amounts:{
+            currency:'USDC',dex_amount:'1000.002333',other_outflow:'0.000167',wallet_amount:'1000.0025'}},
+          {...buy,direction:'SELL',received:'4',swap_amounts:{
+            currency:'USDC',dex_amount:'4',other_outflow:'0.25',wallet_amount:'3.75'}},
+          {...buy,direction:'SELL',received:null},
+        ]});
+      }
+      if (path==='/api/frank-watch-metadata') return json({rows:[{mint:a,revision:0}]});
+      if (path==='/api/frank-watch-metadata-events') return json({rows:[]});
       if (path==='/api/cluster-latest') {
         const mint=u.searchParams.get('mint');
         return json(u.searchParams.get('job_id')===jobs[mint] && jobs[mint] ? report(mint):null);
@@ -137,6 +149,19 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(await page.locator('.view-tab').allTextContents(),['买入记录','CA 查询']);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.matches(':focus-visible')),true);
+    await page.locator('#frank-buy-rows .buy-token-detail').first().click();
+    const swaps=page.locator('#frank-buy-detail-rows tr');
+    await swaps.last().waitFor();
+    assert.equal(await swaps.count(),3);
+    assert.match(await swaps.nth(0).innerText(),/兑换付 1000\.0023 USDC\s+另转出 0\.00017 USDC\s+钱包净付 1000\.0025 USDC/);
+    assert.match(await swaps.nth(1).innerText(),/兑换收 4 USDC\s+另转出 0\.25 USDC\s+钱包净收 3\.75 USDC/);
+    assert.equal(await swaps.last().locator('td').nth(2).innerText(),'—');
+    for (const width of [320,390,1390]) {
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.locator('#frank-buy-detail').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await page.locator('#frank-buy-detail-close').click();
+    await page.setViewportSize({width:1390,height:930});
     await page.getByRole('button',{name:'CA 查询',exact:true}).click();
     assert.equal(await page.locator('#cluster-mint').inputValue(),'');
     assert.equal(await page.locator('#cluster-result').isVisible(),false);

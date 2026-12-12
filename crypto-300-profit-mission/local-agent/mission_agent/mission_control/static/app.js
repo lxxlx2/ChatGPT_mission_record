@@ -1681,8 +1681,16 @@ function frankBuyDetailRow(item) {
   const value = formatMoney(sold ? item.received : item.paid, {missing:'—'});
   const payment = value === '—' || !['SOL','USDC','USDT'].includes(item.currency) ? '—'
     : (sold ? '收 ' : '付 ') + value + ' ' + item.currency;
+  const swap=item.swap_amounts;
+  const split=payment!=='—' && item.currency==='USDC' && swap?.currency===item.currency &&
+    swap.dex_amount===(sold ? item.received : item.paid) &&
+    [swap.other_outflow,swap.wallet_amount].every(x=>typeof x==='string' && /^\d+(?:\.\d+)?$/.test(x) && /[1-9]/.test(x));
+  const amounts=split ? '兑换'+esc(payment)+
+    '<small class="buy-settlement">另转出 '+esc(formatMoney(swap.other_outflow))+' USDC</small>'+
+    '<small class="buy-settlement">钱包净'+(sold?'收 ':'付 ')+esc(formatMoney(swap.wallet_amount))+' USDC</small>'
+    : esc(payment);
   return `<tr><td><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
-    <td>${direction}</td><td>${esc(payment)}</td><td>
+    <td>${direction}</td><td>${amounts}</td><td>
       <a class="link-btn" href="https://solscan.io/tx/${encodeURIComponent(item.signature)}" target="_blank" rel="noreferrer">原交易</a>
     </td></tr>`;
 }
@@ -2069,18 +2077,34 @@ function ownerCell(owner) {
   return '<span class="owner-cell">'+caEvidenceAddress(owner)+copyButton(owner,'复制')+'</span>';
 }
 
-function renderClusterGroup(group, kind) {
+// Group balances come from the sampled token accounts, not the separate
+// all-Mint ranking. Old reports may contain a percentage from a different slot.
+function clusterGroupShare(group,report,balances) {
+  if (!sampleSupplyKnown(report) || !Array.isArray(group.wallets) || group.wallets.length<2 ||
+      new Set(group.wallets).size!==group.wallets.length) return null;
+  const supply=tokenU64(report.supply_raw);
+  let total=0n;
+  for (const owner of group.wallets) {
+    const raw=tokenU64(group.wallet_balances_raw?.[owner]);
+    if (raw===null || balances.get(owner)!==raw) return null;
+    total+=raw;
+  }
+  return total===tokenU64(group.combined_raw) && total<=supply ? holderShare(total,supply) : null;
+}
+
+function renderClusterGroup(group, kind,report,balances,price) {
   const confidence = group.confidence || kind;
   const evidence = Array.isArray(group.evidence) ? group.evidence : [];
   const edgeTypes = [...new Set(evidence.map(e => clusterEdgeLabel[e.type] || e.type))];
   const wallets = (group.wallets || []).map(w =>
     '<div class="cluster-wallet">' + ownerCell(w) + '<span>' +
-    esc(formatMoney(group.wallet_balances_raw?.[w])) + ' raw</span></div>'
+    esc(clusterHolderAmount(group.wallet_balances_raw?.[w],report.decimals,price)) + '</span></div>'
   ).join('');
   return '<article class="cluster-card">' +
     '<div class="cluster-card-head"><div><span class="confidence ' + esc(String(confidence).toLowerCase()) + '">' +
       esc(confidence === 'CONFIRMED_RELATION' ? '确认关系' : confidence === 'PROBABLE_CONTROL_CLUSTER' ? '可能共同控制' : '可能共同执行') +
-    '</span><strong>' + esc(group.cluster_id || '') + '</strong></div><b>' + esc(pctText(group.supply_pct,'—')) + '</b></div>' +
+    '</span><strong>' + esc(group.cluster_id || '') + '</strong></div><b>' +
+    esc(pctText(clusterGroupShare(group,report,balances),'—')) + '</b></div>' +
     '<div class="cluster-wallets">' + wallets + '</div>' +
     '<div class="cluster-evidence-tags">' + (edgeTypes.map(x => '<span>' + esc(x) + '</span>').join('') || '<span>无自动证据摘要</span>') + '</div>' +
   '</article>';
@@ -2569,8 +2593,16 @@ function clusterQuantityRankedOwners(report) {
 function sampleSupplyKnown(report) {
   const slots=report.coverage?.snapshot_slots;
   const slot=slots?.account_batches?.[0];
-  return Number.isSafeInteger(slot) && slot>0 && slot===slots.supply &&
-    tokenU64(report.supply_raw)>0n && !holderSnapshotConflict(report,slot);
+  const supply=tokenU64(report.supply_raw);
+  if (!Number.isSafeInteger(slot) || slot<=0 || slot!==slots.supply ||
+      !(supply>0n) || holderSnapshotConflict(report,slot)) return false;
+  let total=0n;
+  for (const row of sampleAccountRows(report)) {
+    const raw=tokenU64(row.raw);
+    if (raw===null) return false;
+    total+=raw;
+  }
+  return total<=supply;
 }
 
 function sampleAccountRows(report) {
@@ -2938,7 +2970,7 @@ function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,hol
     ? '<div class="ca-risk-indicator"><dt>'+esc(topHolders.title)+'</dt><dd>'+
       topHolders.rows.slice(0,2).map(row=>{
         const kind=topHolders.accountSample ? 'account' : topHolders.poolSample ? 'pool' : 'wallet';
-        const name=row.poolLabel || short(row.token_account || row.owner,5,4);
+        const name=row.poolLabel || short(topHolders.accountSample ? row.token_account : row.owner,5,4);
         const amount=clusterHolderAmount(row.raw,topHolders.decimals,price);
         const share=topHolders.poolSample && !topHolders.quantityOnly ? ' · '+pctText(row.supply_pct) : '';
         return '<div data-cluster-'+kind+'-holding>'+esc(name+' '+amount+share)+'</div>';
@@ -3526,9 +3558,10 @@ function renderClusterReport(report) {
   $('cluster-launch').hidden=!$('cluster-launch').innerHTML;
 
   const control=$('cluster-control'), execution=$('cluster-execution');
-  control.innerHTML=rel.map(g=>renderClusterGroup(g,'relation')).join('')+
-    ctrl.map(g=>renderClusterGroup(g,'control')).join('');
-  execution.innerHTML=exec.map(g=>renderClusterGroup(g,'execution')).join('');
+  const groupBalances=sampleWalletBalances(report,null);
+  const renderGroups=(groups,kind)=>groups.map(g=>renderClusterGroup(g,kind,report,groupBalances,holderPrice)).join('');
+  control.innerHTML=renderGroups(rel,'relation')+renderGroups(ctrl,'control');
+  execution.innerHTML=renderGroups(exec,'execution');
   const controlPanel=control.closest?.('section'), executionPanel=execution.closest?.('section');
   if (controlPanel) controlPanel.hidden=!control.innerHTML;
   if (executionPanel) executionPanel.hidden=!execution.innerHTML;

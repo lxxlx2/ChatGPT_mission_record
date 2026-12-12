@@ -662,6 +662,15 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   font-variant-numeric: tabular-nums;
 }
 .buy-detail-table th { background: #f2f7f7; color: var(--muted); font-size: 13px; }
+.buy-settlement { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+@media (max-width: 540px) {
+  .buy-detail-table { table-layout: fixed; }
+  .buy-detail-table :is(th,td) { padding: 8px 4px; font-size: 13px; }
+  .buy-detail-table :is(th,td):first-child { width: 27%; }
+  .buy-detail-table :is(th,td):nth-child(2) { width: 13%; }
+  .buy-detail-table :is(th,td):last-child { width: 19%; }
+  .buy-detail-table .link-btn { min-width: 0; padding-inline: 2px; }
+}
 .buy-detail-watch { margin: 12px 18px; }
 #frank-buy-watch-meta-fields:not([hidden]) { display: grid; gap: 8px; }
 .buy-watch-mint { margin: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }

@@ -1,0 +1,186 @@
+"""Separate one signed swap's USDC leg from independent wallet transfers.
+
+This projection is read-only. It never supplies a scanner admission, a fee
+attribution or a conversion to USD. All arithmetic uses raw integer units.
+"""
+import hashlib
+import json
+import re
+from collections import Counter
+
+from ..frank.parser import DEX_PROGRAMS, WSOL
+from ..meme.fomo_crosschain import SOL_ROUTERS
+from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, valid_pubkey
+from ..signals.buy_admission import EXCLUDED_MINTS, _units, signed_swap_evidence
+from ..signals.policy import USDC
+
+
+def has_external_usdc_transfer(event):
+    """A positive check is sufficient to forbid using wallet net as a fill."""
+    evidence = event.get("evidence") if isinstance(event, dict) else None
+    flows = evidence.get("wallet_token_transfer_flows") if isinstance(evidence, dict) else None
+    return isinstance(flows, list) and any(
+        isinstance(f, dict) and f.get("mint") == USDC and f.get("scope") == "outer" for f in flows
+    )
+
+
+def _require(ok):
+    if not ok:
+        raise ValueError("INCOMPLETE_SWAP_EVIDENCE")
+
+
+def _raw(value):
+    _require(isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]{0,19}", value))
+    result = int(value)
+    _require(result < 2**64)
+    return result
+
+
+def _balances(rows, names):
+    balances = {}
+    for row in rows:
+        index = row["accountIndex"]
+        _require(type(index) is int and 0 <= index < len(names))
+        account, mint, owner = names[index], row["mint"], row["owner"]
+        program, units = row["programId"], row["uiTokenAmount"]
+        decimals = units["decimals"]
+        _require(account not in balances and valid_pubkey(owner) and valid_pubkey(mint)
+                 and program in PROGRAMS and type(decimals) is int and 0 <= decimals <= 255)
+        if mint == USDC:
+            _require((program, decimals) == (LEGACY_TOKEN_PROGRAM, 6))
+        balances[account] = ((mint, owner, program, decimals), _raw(units["amount"]))
+    return balances
+
+
+def _instructions(outer, inner):
+    groups = {}
+    for group in inner:
+        index = group["index"]
+        _require(type(index) is int and 0 <= index < len(outer) and index not in groups)
+        groups[index] = group["instructions"]
+    # Routers can make several pool calls for one fill. All pool instructions
+    # must be nested under the same recognized swap or routing instruction.
+    indices = [i for i, ix in enumerate(outer) if ix["programId"] in DEX_PROGRAMS
+               or any(row["programId"] in DEX_PROGRAMS for row in groups.get(i, ()))]
+    _require(len(indices) == 1)
+    index = indices[0]
+    _require(outer[index]["programId"] in DEX_PROGRAMS | SOL_ROUTERS)
+    sequence = []
+    for i, ix in enumerate(outer):
+        sequence.append((i, False, ix))
+        sequence.extend((i, True, child) for child in groups.get(i, ()))
+    return index, sequence
+
+
+def _split(tx, trade, mint, wallet, direction):
+    meta, message = tx["meta"], tx["transaction"]["message"]
+    keys = message["accountKeys"]
+    names = [key["pubkey"] for key in keys]
+    _require(meta["err"] is None and len(set(names)) == len(names) and keys[names.index(wallet)]["signer"] is True)
+    before = _balances(meta["preTokenBalances"], names)
+    after = _balances(meta["postTokenBalances"], names)
+    accounts = {a: entry[0] for a, entry in before.items()}
+    for a, (identity, _) in after.items():
+        _require(accounts.setdefault(a, identity) == identity)
+
+    outer = message["instructions"]
+    route, sequence = _instructions(outer, meta["innerInstructions"])
+    route_accounts = set(outer[route]["accounts"])
+    _require(wallet in route_accounts and route_accounts <= set(names))
+    # A created and closed WSOL account can be absent from both state vectors.
+    # Require explicit initialization, wallet ownership, closure, and zero net.
+    opened, closed = set(), set()
+    changes = Counter()
+    dex = target = other = 0
+    side = 1 if direction == "BUY" else -1
+    for i, inner, ix in sequence:
+        program = ix["programId"]
+        if program not in PROGRAMS:
+            continue
+        kind = ix["parsed"]["type"]
+        if kind in ("getAccountDataSize", "initializeImmutableOwner"):
+            continue
+        info = ix["parsed"]["info"]
+        if kind in ("initializeAccount", "initializeAccount2", "initializeAccount3"):
+            account = info["account"]
+            _require(account not in opened and account not in before and account in names)
+            opened.add(account)
+            if account not in after:
+                _require(info["mint"] == WSOL and info["owner"] == wallet and program == LEGACY_TOKEN_PROGRAM)
+                accounts[account] = (WSOL, wallet, program, 9)
+            _require(accounts[account][:3] == (info["mint"], info["owner"], program))
+            continue
+        if kind == "closeAccount":
+            account = info["account"]
+            _require(account in opened and account not in after and account not in closed
+                     and info["owner"] == wallet and accounts[account] == (WSOL, wallet, program, 9))
+            closed.add(account)
+            continue
+        _require(kind in ("transfer", "transferChecked"))
+        src, dst = info["source"], info["destination"]
+        _require(src not in closed and dst not in closed and src != dst)
+        _require((src in before or src in opened) and (dst in before or dst in opened))
+        asset, owner, token_program, decimals = accounts[src]
+        dest_asset, dest_owner, dest_program, dest_decimals = accounts[dst]
+        _require(asset == dest_asset and token_program == program == dest_program and decimals == dest_decimals)
+        if kind == "transferChecked":
+            units = info["tokenAmount"]
+            _require(info["mint"] == asset and type(units["decimals"]) is int and units["decimals"] == decimals)
+            raw = _raw(units["amount"])
+        else:
+            raw = _raw(info["amount"])
+        if owner != wallet and dest_owner != wallet:
+            continue
+        _require(owner != dest_owner and raw > 0)
+        if owner == wallet:
+            _require(info.get("authority") == wallet or (
+                info.get("multisigAuthority") == wallet and wallet in info.get("signers", [])))
+        account, delta = (src, -raw) if owner == wallet else (dst, raw)
+        changes[account] += delta
+        if not inner:
+            _require(i > route and asset == USDC and delta < 0 and dst not in route_accounts)
+            other += raw
+            continue
+        _require(i == route and src in route_accounts and dst in route_accounts)
+        if asset == mint:
+            _require(delta * side > 0 and decimals == trade["token_decimals"])
+            target += delta
+        elif asset == USDC:
+            dex += delta
+        else:
+            # No pre-existing intermediate inventory may fund the route.
+            _require(changes[account] >= 0)
+
+    for a, (asset, owner, _, _) in accounts.items():
+        if owner != wallet:
+            continue
+        _require((a in before or a in opened) and (a in after or a in closed))
+        delta = (after[a][1] if a in after else 0) - (before[a][1] if a in before else 0)
+        _require(changes[a] == delta and (asset in (mint, USDC) or delta == 0))
+    net = dex - other
+    _require(target * side == _raw(trade["token_amount_raw"]) > 0 and dex * side < 0
+             and -net * side == _raw(trade["quote_amount_raw"]) > 0
+             and trade["quote_legs"] == [{"asset": USDC, "raw_delta": str(net), "decimals": 6}])
+    return {"currency": "USDC", "instruction_index": route,
+            "dex_amount": _units(str(abs(dex)), 6), "wallet_amount": _units(str(abs(net)), 6),
+            "other_outflow": _units(str(other), 6) if other else "0"}
+
+
+def prove_swap_amounts(tx, event, *, mint, wallet, signature, slot, block_time, raw_hash, direction):
+    """Return positive USDC magnitudes for one archive-bound swap, else None."""
+    try:
+        if not signed_swap_evidence(event, wallet=wallet, signature=signature, slot=slot,
+                                    block_time=block_time, raw_hash=raw_hash):
+            return None
+        trade = event["trade"]
+        if (not valid_pubkey(mint) or mint in EXCLUDED_MINTS or direction not in ("BUY", "SELL")
+                or event.get("trade_legs") is not None or trade["mint"] != mint or trade["direction"] != direction
+                or trade["quote_asset"] != USDC or trade["quote_decimals"] != 6 or trade.get("quote_normalization")
+                or tx["transaction"]["signatures"][0] != signature or tx["slot"] != slot or tx["blockTime"] != block_time):
+            return None
+        raw = json.dumps(tx, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        if hashlib.sha256(raw).hexdigest() != raw_hash:
+            return None
+        return _split(tx, trade, mint, wallet, direction)
+    except (AttributeError, KeyError, IndexError, ValueError, TypeError, RecursionError):
+        return None

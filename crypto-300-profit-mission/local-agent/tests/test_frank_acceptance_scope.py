@@ -9,6 +9,27 @@ from scripts import accept_frank_rebuild as runner
 REVISION = "3ed29c157d28a2464677de2730e9dc4b9b9d7a54"
 
 
+def test_gate_keeps_regressions_and_collects_domain_suites():
+    required = {
+        "ca_unlimited_free_jobs", "dashboard_http_burst", "frank_notification_audit",
+        "meme_historical_account_scan", "meme_independent_check_lifecycle",
+        "meme_independent_full_accounts", "meme_no_pool_roles", "ca_meteora_opening",
+        "ca_origin_checkpoint", "ca_wallet_pnl", "frank_swap_projection", "frank_swap_amounts",
+        "mission_control_delivery", "mission_meme_review_tools",
+    }
+    assert {f"tests/test_{name}.py" for name in required} <= set(runner.PYTHON_TESTS)
+    for path in (runner.ROOT / "tests").glob("test_*"):
+        if path.name.startswith(("test_ca_", "test_frank_", "test_meme_", "test_pump_", "test_dbc_")):
+            if path.suffix == ".py":
+                assert f"tests/{path.name}" in runner.PYTHON_TESTS
+            if path.name.endswith("_ui.mjs"):
+                assert f"tests/{path.name}" in runner.NODE_TESTS
+    assert "tests/test_frank_ca_number_format.mjs" in runner.NODE_TESTS
+    for suite in (runner.PYTHON_TESTS, runner.NODE_TESTS):
+        assert len(suite) == len(set(suite))
+        assert all((runner.ROOT / path).is_file() for path in suite)
+
+
 def invoke(capsys, *flags):
     code = runner.main(["--source-sha", REVISION, *flags])
     return code, json.loads(capsys.readouterr().out)

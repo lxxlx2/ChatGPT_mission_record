@@ -22,6 +22,9 @@ def holders():
 
 def analyzer():
     a=WalletClusterAnalyzer("Mint",rpc=DummyRPC(),deep_holders=4,material_pct=Decimal("1"))
+    # Sample balances and supply agree. A later owner-metadata read does not
+    # establish a fully consistent role snapshot, nor change those balances.
+    a._snapshot_slots={"supply":100,"largest_accounts":100,"account_batches":[100,101]}
     a.holders=lambda:(1000,0,holders())
     a.token_profile=lambda:{
         "status":"OK","mint_authority":None,"freeze_authority":None,
@@ -705,6 +708,7 @@ def test_known_exclusion_top10_aggregates_owner_before_ranking():
 
 def test_complete_supply_and_labels_still_require_snapshot_provenance():
     a=analyzer()
+    a._snapshot_slots={}
     a.registry={"normalization_complete":True,"addresses":{}}
     a.holders=lambda:(1000,0,[Holder("ta-pool","POOL",500,0,"LP","test"),Holder("ta-a","A",500,0,"ORDINARY","test")])
     a._scan_holder=lambda *args:None
@@ -774,6 +778,45 @@ def test_different_finalized_slots_keep_strict_metrics_unresolved():
         assert out["coverage"]["snapshot_consistent"] is False
         assert out["metrics"]["EX_LP_TOP10_PCT"]=="UNRESOLVED"
         assert "SNAPSHOT_SLOT_UNRECONCILED" in out["coverage"]["gaps"]
+
+
+@pytest.mark.parametrize("account_slot",[101,None,False])
+def test_group_and_sample_shares_require_matching_balance_slot(account_slot):
+    a=analyzer()
+    a._snapshot_slots["account_batches"]=[account_slot,100]
+    def scan(h,mapping,top_owners):
+        if h.owner=="A":
+            a._edge("A","B","DIRECT_TOKEN_TRANSFER","tx1")
+            a._edge("A","B","REPEATED_SYNC_BEHAVIOR","tx2")
+            a._edge("A","B","COMMON_SIGNER","tx3")
+        return {"block_time":100,"signature":"first-"+h.owner}
+    a._scan_holder=scan
+    out=a.analyze()
+    for section in ("confirmed_relation_groups","probable_control_clusters","probable_execution_clusters"):
+        group=out[section][0]
+        assert group["wallet_balances_raw"]=={"A":"200","B":"150"}
+        assert group["combined_raw"]=="350"
+        assert group["supply_pct"] is None
+    assert out["holders"][0]["supply_pct"] is None
+    from mission_agent.meme.cluster import markdown
+    text=markdown(out)
+    assert "None%" not in text and "UNRESOLVED%" not in text
+    for key in ("LARGEST_CONFIRMED_RELATION_GROUP_PCT","LARGEST_PROBABLE_CONTROL_CLUSTER_PCT",
+                "LARGEST_PROBABLE_EXECUTION_CLUSTER_PCT","KNOWN_EX_LP_TOP10_PCT",
+                "KNOWN_EX_SPECIAL_TOP10_PCT","UNRESOLVED_MATERIAL_HOLDER_PCT","KNOWN_CLUSTER_ADJUSTED_TOP10_PCT"):
+        assert out["metrics"][key]=="UNRESOLVED"
+
+
+@pytest.mark.parametrize("largest_slot",[101,None,True])
+def test_top_account_share_cannot_borrow_wallet_slot(largest_slot):
+    a=snapshot_analyzer(largest_slot=largest_slot,account_slot=100)
+    stages={}
+    a._progress=lambda stage,**kw:stages.update({stage:kw})
+    out=a.analyze()
+    assert stages["HOLDERS_READY"]["raw_top10_resolved_pct"] is None
+    assert out["metrics"]["RAW_TOP10_PCT"]=="UNRESOLVED"
+    assert out["metrics"]["KNOWN_EX_LP_TOP10_PCT"]=="50.0000"
+    assert out["holders"][0]["supply_pct"]=="50.0000"
 
 
 

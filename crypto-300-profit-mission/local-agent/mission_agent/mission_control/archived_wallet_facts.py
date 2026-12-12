@@ -303,13 +303,17 @@ def _bound_archive(archive_root, row, legacy_archive_root):
     return tx, names, tier
 
 
-def read_archived_classification(archive_root, row, *, legacy_archive_root=None):
-    """Replay the classifier only after the archive and indexed identity agree."""
+def read_archived_trade(archive_root, row, *, legacy_archive_root=None):
+    """Return the original and its classification from one identity-checked read."""
     try:
         tx, _, _ = _bound_archive(archive_root, row, legacy_archive_root)
-        return classify(row["sig"], tx, row["wallet"])
+        return tx, classify(row["sig"], tx, row["wallet"])
     except SOURCE_ERRORS:
-        return None
+        return None, None
+
+
+def read_archived_classification(archive_root, row, *, legacy_archive_root=None):
+    return read_archived_trade(archive_root, row, legacy_archive_root=legacy_archive_root)[1]
 
 
 def read_archived_fact(archive_root, row, *, legacy_archive_root=None):

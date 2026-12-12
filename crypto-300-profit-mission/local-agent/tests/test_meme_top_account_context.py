@@ -8,13 +8,13 @@ PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 ACCOUNT, OWNER = key(600), key(601)
 
 
-def analyzer(change=None, *, account_slot=100):
+def analyzer(change=None, *, account_slot=100, supply_slot=100):
     class RPC:
         endpoint = 'OFFLINE_ONLY'
         calls = cache_hits = 0
         def call(self, method, params, ttl=0):
             if method == 'getTokenSupply':
-                return {'context': {'slot': 100}, 'value': {'amount': '1000', 'decimals': 0}}
+                return {'context': {'slot': supply_slot}, 'value': {'amount': '1000', 'decimals': 0}}
             if method == 'getTokenLargestAccounts':
                 return {'context': {'slot': 100}, 'value': [{'address': ACCOUNT, 'amount': '100', 'decimals': 0}]}
             if method == 'getMultipleAccounts':
@@ -75,6 +75,16 @@ def test_later_finalized_account_balance_is_an_observed_sample_not_same_bank_con
     assert report['holders'][0]['raw'] == '900'
     assert report['coverage']['snapshot_consistent'] is False
     assert report['metrics']['EX_LP_TOP10_PCT'] == 'UNRESOLVED'
+    assert report['metrics']['RAW_TOP10_PCT'] == '10.00'
+    assert report['metrics']['KNOWN_EX_LP_TOP10_PCT'] == 'UNRESOLVED'
+    assert report['holders'][0]['supply_pct'] is None
+    assert 'top_account_context_errors' not in report['coverage']
+
+    # With supply aligned to the later balance, the wallet sample is usable
+    # but the original largest-account value now lacks a matching denominator.
+    report = analyzer(change, account_slot=101, supply_slot=101).analyze()
+    assert report['metrics']['RAW_TOP10_PCT'] == 'UNRESOLVED'
+    assert report['holders'][0]['supply_pct'] == '90.0000'
     assert report['metrics']['KNOWN_EX_LP_TOP10_PCT'] == '90.0000'
     assert 'top_account_context_errors' not in report['coverage']
 
