@@ -1,5 +1,7 @@
 # Frank 主线进度复核 · 2026-12-03
 
+[12 月 12 日更新与 20 项复测](#ca-four-20261212)
+
 源码基线为 `1745a9afa9ad3bc65338848214e6331af2a2e0ee`。本次回读已存响应、运行离线反例并核对 GitHub Actions。以下是对原清单的补充，以及会改变修复顺序的更正。
 
 后续进展：A01、A02、C06 的分页读取、正余额钱包总数、普通钱包前十和小额占比已在候选验证。下文保留修复前的问题与证据。[cbBTC 九页验收](FRANK_REBUILD_VALIDATION_20261125.md#cbbtc-holder-acceptance)
@@ -65,3 +67,51 @@ BIBBLOOP 新增四买实付共 3,520,405,328 lamports，两卖实收共 2,065,14
 运行版的离线回归通过 1,228 项 Python 和 182 项 Node 测试，另跑通本地 HTTP 浏览器入口。保存交易的固定回放覆盖 8 枚币、10 组、168 笔，逐笔比对无差异。本次发布核对了原有 30 份报告、25 个检查点、36 笔买入。新增钱包明细绑定原持仓快照，点开历史明细直接读取已保存结果。自然买入符合原通知条件后的实际收件仍待验。
 
 Scanner 首轮使用停机快照中的同一采集游标，检查结果为零缺口。上线后从同一进程观察到两个成功轮询，采集错误、原件积压及待处理数均为零。切换前后的已登记邮件记录均为 5 条，通知队列历史记录均为 23 条。
+
+<a id="ca-four-20261212"></a>
+
+## 2026-12-12 钱包、开盘、持仓和叙事浮窗
+
+本机 8766 已安装 [`56f4772af`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/56f4772af69da0a08795e78c6330034a3cb0124d)。本轮使用保存的原件和隔离样例。未向来源重查旧 CA，未发测试邮件，未部署远端服务器。下文早期状态按原日期保留。
+
+| 项目 | 实现和验收 | 仍有的边界 |
+| --- | --- | --- |
+| 分币种盈亏 | 按该钱包在该币上的成交顺序统一消耗 FIFO 批次，按支付币种核算剩余成本，按收款币种核算卖出。合成四笔往返得到 +1 SOL 和 +2 USDC，抹去 USDC 成本后仍保留 +1 SOL。48 笔可唯一排序的同槽买入接卖出也可算出均价。 | 卖出收入与所耗成本跨币种且缺成交时汇率，相关盈亏留空。未实现毛盈亏只引用对应计价币的有效市场快照。旧报告原样保留，不凭余额补造成本。 |
+| 开盘和叙事 | Pump 核验链上曲线。标准 Meteora DBC 核验 VirtualPool、池创建、签名与两侧转账。旧检查点缺少新增的池查询时先沿原序列回放。代币地址后缀和市场提示都不能单独触发 Pump 页面。项目元数据的发行页面须匹配该 CA。旧报告里的不匹配链接也经过筛选。 | RIGBY 原件只验证一笔 DBC 买入的地址和数量。建池到开盘窗口全程用离线样例核对。缺完整真实窗口，TransferHookPool 和其他尚未接入的发射协议仍待覆盖。 |
+| 已读持仓 | 总供应量缺失时，已核实的最大账户槽位可支持分页，跨页同钱包相加。两页样例的三个账户合成 600 和 400 两个钱包余额。明细中去重后的样本与独立钱包余额分别显示。核对同槽样本 15、占比 3%，换成不同槽位只显示余额。 | 部分结果只标为样本。缺供给、余额总量不符或快照无法核对时不报全局占比和精确持有人总数。相互矛盾的账户不计入可核实的小计。 |
+| 叙事浮窗 | 隔离 Chrome 158 在本机 8766 手动读取 BIBBLOOP 旧报告一次，未提交任务。1360、390、320 像素宽度各开关两轮，四个指标的文档坐标变化均为 0 像素。Esc 关闭后焦点回到叙事按钮。另用离线样例核对横屏、外部点击、键盘和本地翻译交互。 | 旧报告浮窗只有项目资料和 CA 认领状态。真实正文与翻译质量未由该旧报告验证。 |
+
+### 原件、测试与本机读回
+
+- 完整回放清单摘要 `2794c338e892b816323ce5dd9dc55ee18f82b17ca7878fb7709b7042992cc5b3`。8 枚币、10 组、168 笔匹配，缺组、额外组、差异均为零。另用 BIBBLOOP 保存的 152 次读取重建 138 笔成交，原有 132 笔逐字段一致，四买两卖逐笔核对，已实现毛盈亏为 36.28 SOL。两组校验有重叠，不相加。
+- Python 在阻断外连的环境运行 `tests -k 'not browser_default_entry'`，3,668 项通过，单独运行真实 HTTP 入口 `test_browser_default_entry_filters_and_prefills_ca` 通过。Node 的 `tests/*_ui.mjs`、`test_frank_ca_get_resume.mjs`、`test_frank_ca_number_format.mjs`、`test_frank_ca_report_render.mjs` 共 244 项通过。另跑 `tests/test_frank_rebuild_browser.cjs` 通过。分币种浏览器样例在三个宽度分别显示 1.0023 SOL 与 -2 USDC，无美元合计。
+- 在安装版的隔离 HTTP 环境运行概览、开盘、完整尽调、两次钱包明细。合成开盘榜 70 人、狙击窗口 79 人，后续部分尽调未覆盖已核实结果。一只钱包卖出实收 52 SOL、已实现 32 SOL，另一只缺收款，两项留空。两只钱包的剩余均价和未实现毛盈亏均为 3 SOL。无外部请求和页面错误。
+- 额外运行旧分支的 `tests/test_frank_ca_browser.mjs` 时，父提交 `0f7b1a98f` 和当前版本均在第 46 行超时。该脚本等候历史下拉内的按钮自动可见，后续还引用旧版控件。保留脚本原断言，未将它计为通过，也未恢复自动打开历史。现行版另核对手动历史入口和未发起查询的初始页面。
+- 部署后本机浏览器读回页面、样式和脚本，3 个主要资源与 7 个辅助脚本匹配。买入页默认两行，全部筛选第一页 30 行。切到 CA 页输入框为空。33 份报告、25 个检查点和 36 笔买入保留，RPC 配置和 Scanner 进程未变。
+
+### 原 20 项失败逐项核对
+
+| 序号 | 原 pytest 用例（按失败日志顺序） | 旧失败原因 | 改动与保留的验证 |
+| ---: | --- | --- | --- |
+| 1 | `test_secondary_provider_has_no_artificial_aggregate_quota` | 旧管理器方法已移除 | 显式构造副 RPC 工厂，首次调用前不创建客户端，只传空回退列表。 |
+| 2 | `test_dashboard_serves_parallel_panel_reads_without_connection_resets` | 启动桩拒收 `usd_source` | 桩要求该参数非空，保留 24 线程、100 次本机 GET 全成功断言。 |
+| 3 | `test_http_routes_require_same_origin_validate_fields_and_use_existing_identity` | 审计 GET 落入 404 | 恢复审计路由，原测试保留同源、字段、既有 ID 与归档版本校验。 |
+| 4 | `test_funding_discovery_reads_historical_account_and_moves_earliest_buy_anchor` | 最早买入停在 `oldest` | 从目标代币账户发现历史账户，最早买入前移至 `ancient`，默认不查钱包流水。 |
+| 5 | `test_historical_reads_share_current_owner_account_limit` | 未生成历史账户计划 | 现有账户占满名额时保留 `OWNER_ACCOUNT_LIMIT` 记录，不读取历史账户。 |
+| 6 | `test_historical_account_budget_stop_preserves_worker_latest` | 未触发历史读取预算中止 | 在历史账户读取处注入超限，要求任务报错、保留旧报告且不生成完成标记。 |
+| 7 | `test_manager_defers_secondary_construction_until_collector_use` | 旧管理器方法已移除 | 向分析器显式传入副源，验证返回可调用工厂且尚未创建客户端或读取。 |
+| 8 | `test_slow_primary_work_does_not_preexpire_secondary_first_wire` | 旧管理器方法已移除 | 模拟主流程延迟 120 秒、主读取 5 秒，副源从第 125 秒起算并只读一次。 |
+| 9 | `test_disabled_secondary_does_not_create_a_factory_or_read_primary[]` | 旧管理器方法已移除 | 空字符串禁用副源，返回 `NOT_REQUESTED`，主源读取次数为零。 |
+| 10 | `test_disabled_secondary_does_not_create_a_factory_or_read_primary[0]` | 旧管理器方法已移除 | 字符串 `0` 禁用副源，返回 `NOT_REQUESTED`，主源读取次数为零。 |
+| 11 | `test_disabled_secondary_does_not_create_a_factory_or_read_primary[https://primary.example]` | 旧管理器方法已移除 | 主副源同主机时禁用副源，独立核对不读取主源。 |
+| 12 | `test_second_rpc_rejects_primary_fallback_host_alias_under_another_path` | 旧管理器方法已移除 | 回退主机即使大小写、路径不同仍拒绝复用，其他主机可创建工厂。 |
+| 13 | `test_no_pool_still_audits_exact_account_claims_and_preserves_other_owner_balance[none]` | 缓存命中，读取 0 次 | 无缓存且无候选池时读持仓 1 次，核验扣除额和剩余占比。 |
+| 14 | `test_no_pool_still_audits_exact_account_claims_and_preserves_other_owner_balance[unsupported]` | 缓存命中，仅读取 1 次 | 无缓存且池不受支持时分别读池和持仓，保留同一所有者的其他余额。 |
+| 15 | `test_no_pool_still_audits_exact_account_claims_and_preserves_other_owner_balance[invalid_response]` | 缓存命中，仅读取 1 次 | 无缓存且池响应无效时仍读持仓，保留扣除额、占比和读取次数校验。 |
+| 16 | `test_no_pool_invalid_holder_snapshot_withholds_exact_ratios[missing]` | 缓存跳过缺失账户 | 无缓存时模拟持仓账户缺失，精确占比状态须为 `UNRESOLVED`。 |
+| 17 | `test_no_pool_invalid_holder_snapshot_withholds_exact_ratios[wrong_mint]` | 缓存跳过错误代币 | 无缓存时模拟持仓账户 mint 不符，精确占比状态须为 `UNRESOLVED`。 |
+| 18 | `test_no_pool_invalid_holder_snapshot_withholds_exact_ratios[supply]` | 缓存跳过供应量偏差 | 无缓存时模拟供应量不守恒，精确占比状态须为 `UNRESOLVED`。 |
+| 19 | `test_no_pool_invalid_holder_snapshot_withholds_exact_ratios[older]` | 缓存跳过旧快照 | 无缓存时模拟持仓快照早于枚举槽位，精确占比状态须为 `UNRESOLVED`。 |
+| 20 | `test_no_pool_budget_is_terminal_and_unrequested_source_does_not_read` | 缓存命中，未触发超限 | 无缓存时须抛出预算异常，未请求数据时返回 `NOT_REQUESTED` 且不读取。 |
+
+前后日志的 20 个用例 ID 完全一致，修复后 20 项均通过。第 1、7–12 项仅覆盖显式注入的副 RPC，Dashboard 作业未启用副源。第 4–6 项使用模拟交易分类。另有 1 项独立验证资金查询游标、3 项验证已绑定持仓快照可复用，均通过，未计入这 20 项。
