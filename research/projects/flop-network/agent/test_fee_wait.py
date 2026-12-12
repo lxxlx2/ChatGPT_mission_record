@@ -1,5 +1,5 @@
 import unittest
-from fee_wait import poll_window
+from fee_wait import poll_window,sdk_multiplier_verdict
 
 
 class FeeWaitTests(unittest.TestCase):
@@ -12,6 +12,17 @@ class FeeWaitTests(unittest.TestCase):
         def refresh():refreshes.append(now[0])
         result=poll_window(sample,refresh,deadline,clock=lambda:now[0],sleep=sleep)
         return result,samples,refreshes
+
+    def test_sdk_fee_multiplier_gate(self):
+        base={'runtime':1014049,'sdk_fee_multiplier_raw':str(50*10**18),
+              'sdk_fee_finalized_raw':str(10**18),'sdk_fee_limit_raw':str(50*10**18),'sdk_fee_gate':'READY'}
+        self.assertEqual(sdk_multiplier_verdict(base),'READY')
+        high={**base,'sdk_fee_multiplier_raw':str(50*10**18+1),'sdk_fee_gate':'WAIT'}
+        self.assertEqual(sdk_multiplier_verdict(high),'WAIT')
+        self.assertEqual(sdk_multiplier_verdict({**high,'sdk_fee_gate':'READY'}),'INVALID')
+        self.assertEqual(sdk_multiplier_verdict({**base,'sdk_fee_finalized_raw':'missing'}),'INVALID')
+        self.assertEqual(sdk_multiplier_verdict({'runtime':1014047}),'READY')
+        self.assertEqual(sdk_multiplier_verdict({'runtime':1014049}),'INVALID')
 
     def test_first_low_fee_stops(self):
         r,s,f=self.run_poll(iter([('WAIT',None),('READY',123)]))

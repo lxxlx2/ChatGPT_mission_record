@@ -116,7 +116,11 @@ def render(kv,mail,rows,errors,live):
         try:
             w=json.loads(kv.get("scored_fee_window_report","{}"))
             print("手续费窗口："+str(w.get("code","未核实"))+"；退款估价 "+amount(w.get("recovery_raw"))+" FLOP；手续费预留下界 "+amount(w.get("fee_lower_bound_raw"))+" FLOP（不含开通费）；采样 "+local_time(w.get("observed_at")))
+            if w.get('runtime')==1014049:
+                print('SDK手续费倍率：实时 '+amount(w.get('sdk_fee_multiplier_raw'))+'x；最终 '+amount(w.get('sdk_fee_finalized_raw'))+'x；上限 50x；门禁 '+str(w.get('sdk_fee_gate','UNVERIFIED')))
         except (ValueError,TypeError,AttributeError):pass
+    if kv.get('scored_last_sdk_result'):
+        print('最近SDK结果：'+kv['scored_last_sdk_result'][:100])
     if kv.get("scored_fee_poll_policy"):
         print("低费检测策略："+kv["scored_fee_poll_policy"]+"（目标间隔，受 RPC 延迟和原任务周期限制）")
     if kv.get("scored_fee_report"):

@@ -6,6 +6,7 @@ const {verifyRefund}=require('./scored_refund.cjs');
 const fence=require('./nonce_fence.cjs');
 const {bridge}=require('./scan_reuse.cjs');
 const walletInventory=require('./wallet_inventory.cjs');
+const sdkFeeGuard=require('./sdk_fee_guard.cjs');
 const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
 const maintenance=['retire-prepared','retire-prepared-check'].includes(mode);
 let maintenanceStage='CONNECT';
@@ -110,6 +111,16 @@ async function main(){
   }
   if(maintenance)maintenanceStage='FINALIZED_SNAPSHOT';
   let s=await snap();
+  async function sdkMultiplier(snapshot){
+   if(liveSpec!==1014049||snapshot.spec!==1014049||sdkVersion()!=='0.16.0')return {sdk_fee_gate:'UNVERIFIED'};
+   const q=api.query.transactionPayment?.nextFeeMultiplier,fq=snapshot.at.query.transactionPayment?.nextFeeMultiplier;
+   if(typeof q!=='function'||typeof fq!=='function')return {sdk_fee_gate:'UNVERIFIED'};
+   try{
+    const [a,b]=await Promise.all([q(),fq()]);
+    if(api.runtimeVersion.specVersion.toNumber()!==1014049)return {sdk_fee_gate:'UNVERIFIED'};
+    return sdkFeeGuard.feeGate(a.toString(),b.toString());
+   }catch(e){return {sdk_fee_gate:'UNVERIFIED'}}
+  }
   async function walletExposure(snapshot){
    if(snapshot.spec!==1014049||liveSpec!==1014049||sdkVersion()!=='0.16.0')throw Error('WALLET_FAST_RUNTIME');
    const finalQuery=snapshot.at.query.computeChannel.activeReservationCount;
@@ -344,7 +355,8 @@ async function main(){
      b.free_raw=(bestFree<raw(s.free)?bestFree:raw(s.free)).toString();
      b.fee_window={ok:true,code:'RECOVERY_FEE_LOWER_BOUND_ONLY',runtime:liveSpec,
         observed_at:new Date().toISOString(),height:s.height,nonce:s.nonce,
-        expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString(),spend_floor_raw:spendFloor.toString()};
+        expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString(),spend_floor_raw:spendFloor.toString(),
+         ...(liveSpec===1014049?await sdkMultiplier(await snap()):{})};
     }catch(e){b.fee_window={ok:false,code:/^FEE_WINDOW_[A-Z_]+$/.test(e.message)?e.message:'FEE_WINDOW_QUOTE_UNVERIFIED',observed_at:new Date().toISOString()}}
    }
    out(b);return;
@@ -704,6 +716,10 @@ async function main(){
   }
   if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
   await checkRoute(j,acct,id);
+  if(liveSpec===1014049){
+   const gate=await sdkMultiplier(await snap());
+   if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
+  }
   // SDK performs its own calibration, finalized channel and receipt verification.
   await cryptoWaitReady();
   for(const n of ['agent-key.json','agent-password'])if(fs.statSync(path.join(d,n)).mode&0o077)throw Error('KEY_PERMISSIONS');
@@ -718,6 +734,10 @@ async function main(){
    if(!feeAware(liveSpec))return;
    try{
     if(method!=='forceOpen'||!Array.isArray(args))throw Error('FEE_OPEN_METHOD_UNVERIFIED');
+    if(liveSpec===1014049){
+     const gate=await sdkMultiplier(await snap());
+     if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
+    }
     const dummy='0x'+'00'.repeat(32);
     const [opening,expiry,timeout,best,pool]=await Promise.all([
      api.tx.computeChannel[method](...args).paymentInfo(id.address,{nonce:s.nonce}),
@@ -765,7 +785,8 @@ async function main(){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }
-   throw e;
+   j.sdk_error_code=sdkFeeGuard.classifySdkError(e);save(j);
+   throw Error(j.sdk_error_code);
   }
   j.state='SDK_RETURNED';j.reported_tx=hex(result.settleTx||result.settlement?.txHash);if(typeof result.reply==='string')j.reply=result.reply.slice(0,16000);save(j);
   out({ok:true,state:j.state,channel:j.channel,reported_tx:j.reported_tx});

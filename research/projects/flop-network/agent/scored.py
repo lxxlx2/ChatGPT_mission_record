@@ -374,6 +374,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                     'fee_lower_bound_raw':str(buffer),
                     'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
+            sdk_gate=fee_wait.sdk_multiplier_verdict(w)
+            if sdk_gate!='READY':return sdk_gate,None
             if liquidity.plan(available,spent,cadence,risk,liquidity.RECOVERY_MIN,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
             return 'WAIT',None
