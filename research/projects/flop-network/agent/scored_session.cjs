@@ -356,7 +356,7 @@ async function main(){
      b.fee_window={ok:true,code:'RECOVERY_FEE_LOWER_BOUND_ONLY',runtime:liveSpec,
         observed_at:new Date().toISOString(),height:s.height,nonce:s.nonce,
         expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString(),spend_floor_raw:spendFloor.toString(),
-         ...(liveSpec===1014049?await sdkMultiplier(await snap()):{})};
+         ...(liveSpec===1014049?await sdkMultiplier(s):{})};
     }catch(e){b.fee_window={ok:false,code:/^FEE_WINDOW_[A-Z_]+$/.test(e.message)?e.message:'FEE_WINDOW_QUOTE_UNVERIFIED',observed_at:new Date().toISOString()}}
    }
    out(b);return;
@@ -705,14 +705,18 @@ async function main(){
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
   if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
   if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
-  for(const cid of j.previous_channels){
-   if(!HEX.test(cid))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
-   const e=await s.at.query.computeChannel.channels(cid);
-   if(!e.isSome||!has(e.unwrap().toJSON().state,'closed'))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
-  }
+  if(j.previous_channels.some(cid=>!HEX.test(cid))||new Set(j.previous_channels).size!==j.previous_channels.length)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   if(j.channel_scan_scope==='WALLET_RESERVATIONS'){
+   // fastInventory verifies ownership, closure, exact known IDs, absent
+   // retired IDs, and fresh wallet exposure. Do not repeat per-ID RPCs.
    const inventory=await fastInventory(s,filename);
    if(!inventory.ok||inventory.nonce!==s.nonce||JSON.stringify(inventory.channels.map(x=>x.channel_id).sort())!==JSON.stringify(j.previous_channels.slice().sort()))throw Error('WALLET_INVENTORY_CHANGED');
+  }else{
+   for(let i=0;i<j.previous_channels.length;i+=24){
+    const ids=j.previous_channels.slice(i,i+24);
+    const entries=await s.at.query.computeChannel.channels.multi(ids);
+    if(entries.length!==ids.length||entries.some(e=>!e.isSome||acct(e.unwrap().toJSON().agent)!==acct(id.address)||!has(e.unwrap().toJSON().state,'closed')))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+   }
   }
   if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
   await checkRoute(j,acct,id);

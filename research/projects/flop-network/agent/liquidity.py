@@ -41,12 +41,49 @@ def plan(free_raw, spent_raw, verified_grants, refill_at_risk, minimum, *, limit
     return available if available>=minimum else 0
 
 
+def estimated_fee_buffer(recovery_fee,prior,runtime):
+    """Advisory only: keep the exact pre-open check as the authority."""
+    if type(recovery_fee) is not int or recovery_fee<=0:raise ValueError('INVALID_RECOVERY_FEE')
+    if isinstance(prior,dict) and prior.get('code')=='FEE_ESTIMATED' and prior.get('runtime')==runtime:
+        try:
+            old_open=int(prior['open_raw']);old_recovery=int(prior['recovery_raw'])
+            if old_open>0 and old_recovery>0:
+                opening=(old_open*recovery_fee+old_recovery-1)//old_recovery
+                return max(FEE,2*(recovery_fee+opening))
+        except (KeyError,ValueError,TypeError):pass
+    return max(FEE,4*recovery_fee)
+
+
+def settlement_rank(route,history,now):
+    """Own exact-route finalized outcomes outrank directory readiness claims.
+    A refund is not a permanent ban; unknown routes remain eligible.
+    """
+    key=tuple(route.get(k) for k in ('miner','endpoint','model'))
+    if not all(isinstance(x,str) and x for x in key):return (1,0)
+    observed=[]
+    for j in history:
+        if tuple(j.get(k) for k in ('miner','endpoint','model'))!=key:continue
+        e=j.get('evidence')
+        if not isinstance(e,dict) or e.get('state')!=j.get('state') or not j.get('channel') or e.get('channel')!=j['channel'] or not e.get('tx'):continue
+        if j.get('state') not in ('VOUCHER_VERIFIED','REFUNDED'):continue
+        try:stamp=float(j.get('phase_at_epoch',j.get('created',0)))
+        except (ValueError,TypeError):continue
+        if not 0<=now-stamp<86400:continue
+        observed.append((stamp,j['state']))
+    if not observed:return (1,0)
+    last=max(observed,key=lambda x:x[0])[1]
+    return (0 if last=='VOUCHER_VERIFIED' else 2,-sum(x[1]=='VOUCHER_VERIFIED' for x in observed))
+
+
 def recovery_budget(free_raw,spent_raw,verified_grants,refill_at_risk,minimum,recovery_fee,*,limit=CAP,floor=None,fee_buffer=None):
     """Prefer the minimum useful settlement until refill spend is established."""
     if type(recovery_fee) is not int or recovery_fee<=0 or type(minimum) is not int or minimum<=0:
         raise ValueError('INVALID_RECOVERY_FEE_OR_MINIMUM')
     target=max(RECOVERY_MIN,minimum)
-    buffer=max(FEE,4*recovery_fee,fee_buffer or 0)
+    # A caller-supplied buffer is an advisory estimate based on the exact
+    # prior open/recovery quote. Without one retain the old 4x fallback.
+    if fee_buffer is not None and (type(fee_buffer) is not int or fee_buffer<FEE):raise ValueError('INVALID_FEE_BUFFER')
+    buffer=max(FEE,2*recovery_fee,fee_buffer if fee_buffer is not None else 4*recovery_fee)
     return target if plan(free_raw,spent_raw,verified_grants,refill_at_risk,target,limit=limit,fee_buffer=buffer,floor=floor) else 0
 
 def claim_priority(grant,ready,eligible,now):

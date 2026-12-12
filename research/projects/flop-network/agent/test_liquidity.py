@@ -23,6 +23,34 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(recovery_budget(floor+RECOVERY_MIN+FEE-1,0,1,True,RECOVERY_MIN,1),0)
         with self.assertRaises(ValueError):recovery_budget(10*UNIT,0,1,True,RECOVERY_MIN,0)
 
+    def test_observed_quote_removes_duplicate_conservative_buffer(self):
+        from liquidity import recovery_budget,estimated_fee_buffer,RECOVERY_MIN
+        fee=UNIT
+        prior={'code':'FEE_ESTIMATED','runtime':1014049,'open_raw':str(UNIT//2),'recovery_raw':str(UNIT)}
+        buf=estimated_fee_buffer(fee,prior,1014049)
+        self.assertEqual(buf,3*UNIT)
+        self.assertEqual(estimated_fee_buffer(fee,prior,1014047),4*UNIT)
+        self.assertEqual(estimated_fee_buffer(fee,{**prior,'code':'FEE_QUOTE_UNVERIFIED'},1014049),4*UNIT)
+        free=UNIT+RECOVERY_MIN+buf
+        self.assertEqual(recovery_budget(free,0,1,True,RECOVERY_MIN,fee,fee_buffer=buf),RECOVERY_MIN)
+        self.assertEqual(recovery_budget(free,0,1,True,RECOVERY_MIN,fee),0)
+        self.assertEqual(recovery_budget(free-1,0,1,True,RECOVERY_MIN,fee,fee_buffer=buf),0)
+        self.assertEqual(recovery_budget(free,0,1,True,RECOVERY_MIN,fee,fee_buffer=FEE),RECOVERY_MIN)
+
+    def test_recent_exact_route_settlement_quality(self):
+        from liquidity import settlement_rank
+        route={'miner':'m','endpoint':'https://m.example','model':'qwen/qwen3-8b'}
+        def row(state,stamp):
+            return {**route,'state':state,'created':stamp,'channel':'c','evidence':{'state':state,'channel':'c','tx':'t'}}
+        good=row('VOUCHER_VERIFIED',100)
+        bad=row('REFUNDED',200)
+        self.assertEqual(settlement_rank(route,[good],300),(0,-1))
+        self.assertEqual(settlement_rank(route,[good,bad],300),(2,-1))
+        self.assertEqual(settlement_rank(route,[good,bad,row('VOUCHER_VERIFIED',250)],300),(0,-2))
+        self.assertEqual(settlement_rank({**route,'model':'other'},[good],300),(1,0))
+        self.assertEqual(settlement_rank(route,[{**good,'evidence':None}],300),(1,0))
+        self.assertEqual(settlement_rank(route,[good],90000),(1,0))
+
     def test_current_balance_pending_refill(self):
         free=4833234611197432695;spent=35*UNIT//10
         b=plan(free,spent,1,True,950000000000000000,limit=None,fee_buffer=56131622780000000)

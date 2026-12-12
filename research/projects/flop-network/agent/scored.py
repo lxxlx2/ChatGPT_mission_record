@@ -328,6 +328,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         return live
 
     def wait_fee_window():
+        # The reviewed wallet-scoped runtime has a fresh inventory check
+        # immediately before funding. No speculative scan while fees block.
+        if effective=='1014049':return state('SCORED_FEE_WINDOW_WAIT')
         # Keep the scan warm on the original scheduler, without an intent,
         # payment or extra job. Do not extend the adapter's 2h snapshot TTL.
         # Skip a costly recheck when a recent completed scan matches nonce.
@@ -361,15 +364,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             chain_floor=w.get('spend_floor_raw')
             if not isinstance(chain_floor,str) or not chain_floor.isdigit():return 'INVALID',None
             effective_floor=max(floor,int(chain_floor))
-            buffer=max(liquidity.FEE,4*fee)
-            # If the exact SDK quote previously exceeded our estimate, retain
-            # its observed open/recovery ratio at the current fee regime.
-            try:
-                prior=json.loads(get(c,'scored_fee_report','{}'))
-                old_recovery=int(prior.get('recovery_raw','0'));old_open=int(prior.get('open_raw','0'))
-                if prior.get('runtime')==int(effective) and old_recovery>0 and old_open>0:
-                    buffer=max(buffer,2*(fee+(old_open*fee+old_recovery-1)//old_recovery))
-            except (ValueError,TypeError,AttributeError):pass
+            try:prior=json.loads(get(c,'scored_fee_report','{}'))
+            except (ValueError,TypeError):prior=None
+            buffer=liquidity.estimated_fee_buffer(fee,prior,int(effective))
             report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
                     'fee_lower_bound_raw':str(buffer),
                     'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
@@ -418,13 +415,16 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         # Fresh proof/settlements remain primary; among comparably healthy
         # candidates prefer a miner with our own verified prior settlement.
         verified_miners={x.get('miner') for x in done}
+        rank_now=time.time()
+        history=done+failed
         def rank(x):
             q=miner_routes.quality_key(x)
+            settled=liquidity.settlement_rank(x,history,rank_now)
             if recovery_mode:
-                # Fresh operator-authorized direct candidates can reach the
-                # same mandatory live probe without gateway-funded admission.
-                return (not (x.get('live_terms') or x.get('direct_terms')),max(liquidity.RECOVERY_MIN,x['minimum_raw']),*q[1:3],x.get('miner') not in verified_miners,*q[3:])
-            return (*q[:3],x.get('miner') not in verified_miners,*q[3:])
+                # Prefer actual recent settlement, then directory availability
+                # and affordable minimum. Never turn past success into admission.
+                return (*settled,*q[:3],*q[3:8],max(liquidity.RECOVERY_MIN,x['minimum_raw']),x.get('miner') not in verified_miners,*q[8:])
+            return (*settled,*q[:3],x.get('miner') not in verified_miners,*q[3:])
         candidates.sort(key=rank)
     affordable=[]
     excluded_by_fee=False
