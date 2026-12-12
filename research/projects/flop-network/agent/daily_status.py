@@ -86,6 +86,18 @@ def render(kv,mail,rows,errors,live):
     elif active:print("当前会话："+str(len(active))+" 个未核账会话")
     else:print("当前会话：无未核账会话")
     print("已核验计分会话："+str(verified)+" 次")
+    terminal=[j for j in rows if j.get('state') in ('REFUNDED','VOUCHER_VERIFIED') and isinstance(j.get('evidence'),dict)]
+    if terminal:
+        last=max(terminal,key=lambda j:float(j.get('phase_at_epoch',j.get('created',0))))
+        e=last['evidence']
+        print("最近链上终态："+str(e.get('terminal_event',last['state']))+"；Voucher 实发 "+amount(e.get('issued_raw'))+"；消费 "+amount(e.get('spent_raw'))+" FLOP；本钱包终态交易手续费 "+amount(e.get('terminal_fee_agent_raw'))+" FLOP（不含开通费）")
+        if last.get('sdk_error_phase') or last.get('sdk_error_code'):
+            print("该会话 SDK 异常阶段："+str(last.get('sdk_error_phase','未核实'))+"；分类 "+str(last.get('sdk_error_code','未核实')))
+    try:
+        review=json.loads(kv.get('scored_accounting_review','{}'))
+        if review.get('state')=='VOUCHER_ACCOUNTING_REVIEW_REQUIRED':
+            print("Voucher 规则待核验：链上发行 "+amount(review.get('observed_issued_raw'))+"；押金 "+amount(review.get('escrow_raw'))+" FLOP；尚未计入本地有效消费")
+    except (ValueError,TypeError,AttributeError):pass
     print("本轮已计分消费："+amount(kv.get("scored_grant_spent_raw"))+" FLOP；最低储备："+amount(kv.get("scored_reserve_raw"))+" FLOP")
     claim=kv.get("faucet_claim_status","未核实")
     reason=kv.get("faucet_claim_reason","")

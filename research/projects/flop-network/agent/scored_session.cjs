@@ -680,6 +680,7 @@ async function main(){
    const t=terminal[0], ix=t.phase.asApplyExtrinsic.toNumber(), ev=events.filter(x=>x.phase.isApplyExtrinsic&&x.phase.asApplyExtrinsic.toNumber()===ix);
    if(!ev.some(x=>norm(x.event.section)==='system'&&norm(x.event.method)==='extrinsicsuccess'))throw Error('TERMINAL_NOT_SUCCESS');
    const fields=x=>Object.fromEntries(x.meta.fields.map((f,i)=>[norm(f.name.isSome?f.name.unwrap().toString():''),x.data[i]]));
+   const terminalFee=sdkFeeGuard.agentTerminalFee(ev.map(x=>({section:x.event.section,method:x.event.method,data:Array.from(x.event.data,v=>v.toString())})),id.address,acct);
    let issued=0n,paid=0n;
    for(const x of ev){
     if(norm(x.event.section)==='assets'&&norm(x.event.method)==='issued'){
@@ -691,11 +692,12 @@ async function main(){
    if(type==='settled'){
     const z=fields(t.event);
     paid=raw(z.minerpaid.toString());
-    if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||raw(c.escrow)>raw(j.budget_raw)||issued!==raw(c.escrow))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
+    if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||raw(c.escrow)>raw(j.budget_raw))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
+    if(issued!==raw(c.escrow)){out({ok:true,state:'VOUCHER_ACCOUNTING_REVIEW_REQUIRED',voucher_raw:s.voucher,channel:j.channel,block:lo,tx,observed_issued_raw:issued.toString(),escrow_raw:raw(c.escrow).toString(),miner_paid_raw:paid.toString(),terminal_fee_agent_raw:terminalFee});return;}
    }else{
     verifyRefund({type,terminal:t.event.data.toJSON(),events:ev.map(x=>({section:x.event.section,method:x.event.method,data:x.event.data.toJSON()})),channel:j.channel,wallet:id.address,miner:j.miner,escrow:c.escrow,budget:j.budget_raw,zeroOutput:c.transcriptRef===null&&raw(c.lockedComputeConsumed)===0n,issued,acct});
    }
-   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free});return;
+   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free,terminal_fee_agent_raw:terminalFee});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const minimumRemaining=raw(j.minimum_remaining_raw);
@@ -789,7 +791,7 @@ async function main(){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }
-   j.sdk_error_code=sdkFeeGuard.classifySdkError(e);save(j);
+   j.sdk_error_phase=j.state;j.sdk_error_code=sdkFeeGuard.classifySdkError(e);save(j);
    throw Error(j.sdk_error_code);
   }
   j.state='SDK_RETURNED';j.reported_tx=hex(result.settleTx||result.settlement?.txHash);if(typeof result.reply==='string')j.reply=result.reply.slice(0,16000);save(j);

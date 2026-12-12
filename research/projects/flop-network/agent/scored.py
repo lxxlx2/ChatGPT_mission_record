@@ -236,10 +236,14 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
             put(c,'scored_nonce_fence_reconciliation',json.dumps(ev,sort_keys=True))
             return state('SCORED_PREPARED_NONCE_RETIRED')
+        if st=='VOUCHER_ACCOUNTING_REVIEW_REQUIRED':
+            put(c,'scored_accounting_review',json.dumps(ev,sort_keys=True))
+            return state('SCORED_VOUCHER_ACCOUNTING_REVIEW_REQUIRED')
         if st in ('REFUNDED','VOUCHER_VERIFIED'):
 
             if st=='VOUCHER_VERIFIED':record_verified(c,j,ev)
             j.update(state=st,evidence=ev,phase_at_epoch=time.time())
+            put(c,'scored_accounting_review','{}')
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
             return state('SCORED_'+st)
         if st in ('OPEN','PENDING_ACK') and ev.get('zero_output') is True and int(ev['height'])>int(ev['deadline'])+16:
@@ -420,11 +424,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         def rank(x):
             q=miner_routes.quality_key(x)
             settled=liquidity.settlement_rank(x,history,rank_now)
+            observed=miner_routes.settlement_signal(x)
             if recovery_mode:
                 # Prefer actual recent settlement, then directory availability
                 # and affordable minimum. Never turn past success into admission.
-                return (*settled,*q[:3],*q[3:8],max(liquidity.RECOVERY_MIN,x['minimum_raw']),x.get('miner') not in verified_miners,*q[8:])
-            return (*settled,*q[:3],x.get('miner') not in verified_miners,*q[3:])
+                return (*settled,*observed,*q[:3],*q[3:8],max(liquidity.RECOVERY_MIN,x['minimum_raw']),x.get('miner') not in verified_miners,*q[8:])
+            return (*settled,*observed,*q[:3],x.get('miner') not in verified_miners,*q[3:])
         candidates.sort(key=rank)
     affordable=[]
     excluded_by_fee=False

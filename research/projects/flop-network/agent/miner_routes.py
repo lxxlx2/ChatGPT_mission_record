@@ -132,6 +132,22 @@ def metric(row,keys):
             except (ValueError,OverflowError):pass
     return None
 
+def recent_settlement_age(rows,now):
+    """Public operator/indexer recency is advisory, not payment evidence."""
+    values=[]
+    for row in rows:
+        if 'recentPaidSettlementAt' not in row:continue
+        stamp=timestamp(row['recentPaidSettlementAt'])
+        if stamp is not None and 0<=now-stamp<=3600:values.append(now-stamp)
+    return max(values) if values else None
+
+def settlement_signal(route):
+    age=route.get('recent_settlement_age_s')
+    count=route.get('settled1h')
+    if type(age) in (int,float) and 0<=age<=3600:return (0,age,-(count or 0))
+    if type(count) in (int,float) and count>0:return (1,3601,-count)
+    return (2,3601,0)
+
 def quality_key(r):
     # Fresh settlement first; historic rate remains an ordering signal.
     return (not r.get('live_terms',False),not r.get('recovery_ready',False),
@@ -216,7 +232,8 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
             bool(free_slots) and min(free_slots)>0)
         # A recent settlement is an indexer observation, not our own finalized
         # Voucher evidence. Keep the actual SDK proof and chain checks mandatory.
-        recent_paid=bool(recent) and min(recent)>0
+        settlement_age=recent_settlement_age(operator,now)
+        recent_paid=(bool(recent) and min(recent)>0) or settlement_age is not None
         idle_now=bool(loads) and max(loads)==0
         recovery_ready=(supply is not None and bool(observed) and ready_now
                         and recent_paid and idle_now)
@@ -240,7 +257,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
                            direct_terms=direct,live_minimum=bool(observed),quote_verified=quote_present,
                            high_budget_verified=high_budget_verified,
                            recovery_ready=recovery_ready,operator_ready=ready_now,live_terms=live_terms,
-                           settled1h=min(recent) if recent else None,
+                           settled1h=min(recent) if recent else None,recent_settlement_age_s=settlement_age,
                            success_rate=min(rates) if rates else None,
                            waiting=max(loads) if loads else None,
                            in_progress=max(busy) if busy else None))

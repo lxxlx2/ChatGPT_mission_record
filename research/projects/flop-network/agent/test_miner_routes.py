@@ -149,4 +149,14 @@ class MinerRoutesTests(unittest.TestCase):
             if url==FEEDS['tracking']:return [{'miner':a['miner'],'success_rate_24h':0.6}]
             return []
         self.assertEqual(discover(fetch=fetch,now=1000)[0],[])
+    def test_public_settlement_timestamp_is_advisory(self):
+        from miner_routes import recent_settlement_age,settlement_signal
+        now=1797000000
+        self.assertEqual(recent_settlement_age([{'recentPaidSettlementAt':now-10}],now),10)
+        self.assertEqual(recent_settlement_age([{'recentPaidSettlementAt':(now-20)*1000}],now),20)
+        for stamp in (None,'bad',now+1,now-3601):
+            self.assertIsNone(recent_settlement_age([{'recentPaidSettlementAt':stamp}],now))
+        self.assertLess(settlement_signal({'recent_settlement_age_s':10}),settlement_signal({'settled1h':3}))
+        self.assertLess(settlement_signal({'settled1h':3}),settlement_signal({}))
+
 if __name__=='__main__':unittest.main()
