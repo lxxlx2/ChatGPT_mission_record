@@ -227,6 +227,38 @@ class Integration(unittest.TestCase):
             self.assertEqual(row['reason'],'SDK_PRE_FUNDING_ABORT_RECONCILED')
             self.assertEqual(row['reconciliation'],ev)
             self.assertEqual(self.c.execute('SELECT COUNT(*) FROM session_attempts').fetchone()[0],0)
+    def test_1014049_unfunded_v2_requires_full_wallet_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'scored-sessions';folder.mkdir()
+            p=folder/'attempt-1.json'
+            j={'wallet':W,'genesis':G,'grant_key':self.key,'state':'SDK_STARTED',
+               'channel':None,'fee_check':None,'before_nonce':'42','channel_scan_nonce':'42',
+               'before_runtime':1014049,'sdk_version':'0.16.0','channel_scan_scope':'WALLET_RESERVATIONS',
+               'before_free_raw':'20000000000000000000','before_voucher':'15000000000000000000',
+               'before_height':100,'previous_channels':[H],'created':1000,'phase_at_epoch':1000}
+            p.write_text(json.dumps(j))
+            cycle.put(self.c,'scored_runtime_effective_spec','1014049')
+            ev={'ok':True,'state':'PRE_FUNDING_RECONCILED','runtime':1014049,'sdk_version':'0.16.0',
+                'genesis':G,'wallet':W,'fee_marker_absent':True,'channel_marker_absent':True,
+                'historical_account_match':True,'historical_inventory_match':True,'current_inventory_match':True,
+                'nonce':'42','best_nonce':'42','pool_nonce':'42','free_raw':j['before_free_raw'],
+                'best_free_raw':j['before_free_raw'],'voucher_raw':j['before_voucher'],
+                'reserved_raw':'0','best_reserved_raw':'0','final_count':'0','best_count':'0','spent_raw':'0',
+                'previous_count':1,'snapshot':H,'snapshot_height':99,'finalized_hash':H,'height':200}
+            def run(e):
+                def call(script,args,timeout):
+                    self.assertEqual(args[0],'reconcile-unfunded-v2')
+                    return e
+                return scored.run_scored(self.c,W,call=call,allow_new=False,faucet_ready=True)
+            with patch.object(scored,'DATA',Path(tmp)),patch.object(scored.shutil,'which',return_value='/fake/flop'),patch.object(scored.subprocess,'run',return_value=SimpleNamespace(stdout='0.11.1')):
+                for bad in ({**ev,'pool_nonce':'43'},{**ev,'best_count':'1'},{**ev,'free_raw':'1'},
+                            {**ev,'historical_inventory_match':False},{**ev,'snapshot_height':101},
+                            {**ev,'best_free_raw':'1'},{**ev,'sdk_version':'0.17.1'}):
+                    self.assertEqual(run(bad),'SCORED_UNKNOWN_NO_CHANNEL')
+                    self.assertEqual(json.loads(p.read_text()),j)
+                self.assertEqual(run(ev),'SCORED_PRECHECK_FAILED')
+            self.assertEqual(json.loads(p.read_text())['reconciliation'],ev)
+            self.assertEqual(self.c.execute('SELECT COUNT(*) FROM session_attempts').fetchone()[0],0)
     def test_prepared_nonce_retirement_requires_exact_finalized_maintenance(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)/'scored-sessions';folder.mkdir()

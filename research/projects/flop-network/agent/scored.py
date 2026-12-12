@@ -79,6 +79,45 @@ def record_verified(c,j,ev):
 def valid_fence_hash(value):
     return isinstance(value,str) and len(value)==66 and value.startswith('0x') and all(ch in '0123456789abcdefABCDEF' for ch in value[2:])
 
+def unfunded_v2_evidence(j,ev,wallet):
+    """Accept only the exact reviewed unfunded journal and full public proof."""
+    if not isinstance(ev,dict) or not isinstance(j,dict):return False
+    digits=lambda x:isinstance(x,str) and x.isascii() and x.isdigit()
+    prev=j.get('previous_channels')
+    return (j.get('state')=='SDK_STARTED' and j.get('wallet')==wallet and j.get('genesis')==GENESIS
+            and j.get('before_runtime')==1014049 and j.get('sdk_version')=='0.16.0'
+            and j.get('channel_scan_scope')=='WALLET_RESERVATIONS'
+            and all(j.get(k) is None for k in ('channel','fee_check','reported_tx','nonce_fence'))
+            and digits(j.get('before_nonce')) and j.get('channel_scan_nonce')==j['before_nonce']
+            and digits(j.get('before_free_raw')) and digits(j.get('before_voucher'))
+            and type(j.get('before_height')) is int and j['before_height']>0
+            and isinstance(prev,list) and len(prev)<=1000 and all(valid_fence_hash(x) for x in prev)
+            and len(set(prev))==len(prev)
+            and ev.get('ok') is True and ev.get('state')=='PRE_FUNDING_RECONCILED'
+            and ev.get('runtime')==1014049 and ev.get('sdk_version')=='0.16.0'
+            and ev.get('wallet')==wallet and ev.get('genesis')==GENESIS
+            and all(ev.get(k)==j['before_nonce'] for k in ('nonce','best_nonce','pool_nonce'))
+            and all(ev.get(k)=='0' for k in ('reserved_raw','best_reserved_raw','final_count','best_count','spent_raw'))
+            and ev.get('voucher_raw')==j['before_voucher'] and ev.get('free_raw')==j['before_free_raw']
+            and ev.get('best_free_raw')==j['before_free_raw']
+            and ev.get('previous_count')==len(prev)
+            and all(ev.get(k) is True for k in ('fee_marker_absent','channel_marker_absent','historical_account_match','historical_inventory_match','current_inventory_match'))
+            and valid_fence_hash(ev.get('snapshot')) and valid_fence_hash(ev.get('finalized_hash'))
+            and type(ev.get('snapshot_height')) is int and 0<ev['snapshot_height']<=j['before_height']
+            and type(ev.get('height')) is int and ev['height']>j['before_height']
+            and type(j.get('phase_at_epoch')) in (int,float) and time.time()-j['phase_at_epoch']>=3600)
+
+
+def retire_unfunded_v2(p,j,ev,wallet):
+    if not unfunded_v2_evidence(j,ev,wallet):raise ValueError('UNFUNDED_V2_EVIDENCE_INVALID')
+    if json.loads(p.read_text())!=j:raise ValueError('JOURNAL_CHANGED')
+    new={**j,'state':'PRECHECK_FAILED','reason':'SDK_PRE_FUNDING_ABORT_RECONCILED',
+         'reconciliation':ev,'phase_at_epoch':time.time()}
+    tmp=p.with_suffix('.unfunded-v2.tmp')
+    with os.fdopen(os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as out:
+        json.dump(new,out);out.flush();os.fsync(out.fileno())
+    os.replace(tmp,p)
+
 def runtime_cli_allowed(spec,version):
     # Explicit pairs; no implicit fallback for unknown or excluded runtimes.
     return version in {'1014042':('0.10.5','0.11.0'),
@@ -130,7 +169,13 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         recover_unfunded=(j.get('state')=='SDK_STARTED' and j.get('channel') is None
                           and j.get('fee_check') is None and j.get('reported_tx') is None
                           and effective=='1014047' and version=='0.11.0')
-        if recover_unfunded:
+        recover_v2=(j.get('state')=='SDK_STARTED' and j.get('channel') is None
+                    and j.get('fee_check') is None and j.get('reported_tx') is None
+                    and effective=='1014049' and version=='0.11.1'
+                    and j.get('before_runtime')==1014049 and j.get('sdk_version')=='0.16.0')
+        if recover_v2:
+            ev=call('scored_session.cjs',['reconcile-unfunded-v2',p,get(c,'channel_scan_report','{}')],180)
+        elif recover_unfunded:
             # The last scan is the one recorded before this sole active intent.
             # The read-only adapter independently verifies the historical
             # snapshot and current nonce/balance/closure evidence.
@@ -141,6 +186,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'scored_voucher_raw',ev.get('voucher_raw','UNVERIFIED'))
         put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
         st=ev.get('state')
+        if st=='PRE_FUNDING_RECONCILED' and recover_v2:
+            if not unfunded_v2_evidence(j,ev,wallet):return state('SCORED_UNKNOWN_NO_CHANNEL')
+            retire_unfunded_v2(p,j,ev,wallet)
+            put(c,'scored_unfunded_reconciliation',json.dumps(ev,sort_keys=True))
+            return state('SCORED_PRECHECK_FAILED')
         if st=='PRE_FUNDING_RECONCILED':
             if (not recover_unfunded or ev.get('genesis')!=GENESIS or ev.get('wallet')!=wallet
                     or ev.get('sdk_version')!='0.15.0' or ev.get('runtime')!=1014047

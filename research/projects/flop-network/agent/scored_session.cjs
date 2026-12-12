@@ -511,6 +511,77 @@ async function main(){
       reserved_raw:s.reserved,voucher_raw:s.voucher,free_raw:s.free,fee_raw:raw(paid[0].event.data[1].toString()).toString(),spent_raw:'0'};
    return fence.retired(j,ev)?ev:null;
   }
+  if(mode==='reconcile-unfunded-v2'){
+   // Read-only: missing durable markers on the reviewed force SDK, exact old
+   // and new account state, and wallet scoped zero exposure are ALL required.
+   // Never run an SDK session or load the signer in this mode.
+   const unknown=(code)=>out({ok:true,state:'UNKNOWN_NO_CHANNEL',code,voucher_raw:s.voucher});
+   const digits=x=>typeof x==='string'&&/^\d+$/.test(x);
+   const folder=path.join(d,'scored-sessions'),file=path.resolve(filename);
+   if(path.dirname(file)!==path.resolve(folder)||!/^attempt-.*\.json$/.test(path.basename(file))||
+      fs.lstatSync(file).isSymbolicLink()||j.state!=='SDK_STARTED'||j.channel!=null||
+      j.fee_check!=null||j.reported_tx!=null||j.nonce_fence!=null||
+      j.before_runtime!==1014049||j.sdk_version!=='0.16.0'||sdkVersion()!=='0.16.0'||
+      liveSpec!==1014049||s.spec!==1014049||j.channel_scan_scope!=='WALLET_RESERVATIONS'||
+      !digits(j.before_nonce)||j.before_nonce!==j.channel_scan_nonce||
+      !digits(j.before_free_raw)||!digits(j.before_voucher)||
+      !Number.isSafeInteger(j.before_height)||j.before_height<1||j.before_height>=s.height||
+      !Number.isFinite(j.phase_at_epoch)||Date.now()/1000-j.phase_at_epoch<3600||
+      s.nonce!==j.before_nonce||s.voucher!==j.before_voucher||s.free!==j.before_free_raw||s.reserved!=='0'||
+      !Array.isArray(j.previous_channels)||j.previous_channels.length>1000||
+      new Set(j.previous_channels).size!==j.previous_channels.length||j.previous_channels.some(x=>!HEX.test(x))){
+      unknown('JOURNAL_OR_CURRENT_ACCOUNT_UNVERIFIED');return;
+   }
+   let report;try{report=JSON.parse(reconcileReport||'null')}catch(e){unknown('SCAN_REPORT_SCHEMA');return}
+   if(!report||report.complete!==true||report.open_found!==false||report.scope!=='WALLET_RESERVATIONS'||
+      report.reservation_count!=='0'||report.nonce!==j.before_nonce||report.count!==j.previous_channels.length||
+      !HEX.test(report.snapshot||'')||!Number.isSafeInteger(report.height)||report.height<1||report.height>j.before_height){
+      unknown('SCAN_REPORT_UNVERIFIED');return;
+   }
+   const oldHash=await api.rpc.chain.getBlockHash(report.height);
+   if(oldHash.toHex()!==report.snapshot){unknown('SCAN_HASH_MISMATCH');return}
+   const beforeHash=await api.rpc.chain.getBlockHash(j.before_height);
+   for(const hash of [oldHash,beforeHash]){
+    const at=await api.at(hash);
+    const [a,v,version,count]=await Promise.all([at.query.system.account(id.address),
+      at.query.assets.account(ASSET,id.address),api.rpc.state.getRuntimeVersion(hash),
+      at.query.computeChannel.activeReservationCount(id.address)]);
+    if(version.specVersion.toNumber()!==1014049||a.nonce.toString()!==j.before_nonce||
+       a.data.free.toString()!==j.before_free_raw||a.data.reserved.toString()!=='0'||
+       (v.isSome?v.unwrap().balance.toString():'0')!==j.before_voucher||count.toString()!=='0'){
+       unknown('HISTORICAL_ACCOUNT_MISMATCH');return;
+    }
+    for(let i=0;i<j.previous_channels.length;i+=24){
+     const ids=j.previous_channels.slice(i,i+24),entries=await at.query.computeChannel.channels.multi(ids);
+     if(entries.length!==ids.length||entries.some(e=>!e.isSome||acct(e.unwrap().toJSON().agent)!==acct(id.address)||!has(e.unwrap().toJSON().state,'closed'))){
+       unknown('HISTORICAL_CHANNEL_UNVERIFIED');return;
+     }
+    }
+   }
+   // Exclude only the exact journal under review; all other journals must
+   // already be terminal and their channel IDs must match the old inventory.
+   const inventory=await fastInventory(s,file);
+   if(!inventory.ok||inventory.nonce!==j.before_nonce||
+      JSON.stringify(inventory.channels.map(x=>x.channel_id).sort())!==JSON.stringify(j.previous_channels.slice().sort())){
+      unknown('CURRENT_INVENTORY_UNVERIFIED');return;
+   }
+   const fresh=await snap(),exposure=await walletExposure(fresh);
+   const best=await api.query.system.account(id.address);
+   if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==j.before_nonce||
+      fresh.free!==j.before_free_raw||fresh.voucher!==j.before_voucher||
+      best.data.free.toString()!==j.before_free_raw||best.nonce.toString()!==j.before_nonce||
+      best.data.reserved.toString()!=='0'){
+      unknown('FRESH_ACCOUNT_CHANGED');return;
+   }
+   out({ok:true,state:'PRE_FUNDING_RECONCILED',runtime:1014049,sdk_version:'0.16.0',
+      genesis:GENESIS,wallet:id.address,snapshot:oldHash.toHex(),snapshot_height:report.height,
+      finalized_hash:fresh.head,height:fresh.height,nonce:fresh.nonce,best_nonce:exposure.bestNonce,pool_nonce:exposure.poolNonce,
+      free_raw:fresh.free,best_free_raw:best.data.free.toString(),voucher_raw:fresh.voucher,reserved_raw:fresh.reserved,
+      best_reserved_raw:exposure.bestReserved,final_count:exposure.finalCount,best_count:exposure.bestCount,
+      previous_count:j.previous_channels.length,fee_marker_absent:true,channel_marker_absent:true,
+      historical_account_match:true,historical_inventory_match:true,current_inventory_match:true,spent_raw:'0'});
+   return;
+  }
   if(mode==='reconcile-unfunded'){
    // This is a read-only recovery mode invoked solely under the existing
    // runtime lock. The reviewed 0.15.0 force route calls beforeOpen before
