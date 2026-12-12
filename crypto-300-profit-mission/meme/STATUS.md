@@ -2,9 +2,13 @@
 
 ## 当前重做主线
 
-现有分支 `codex/frank-rebuild-spec-20261122`。2026-12-12 本机 8766 已更新到 [`56f4772af`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/56f4772af69da0a08795e78c6330034a3cb0124d)。Scanner 继续运行 `a80faec3db6a2710059d805f9335bf0cb0b57a86`，进程未变。33 份报告、25 个检查点和 36 笔买入全部保留。
+现有分支 `codex/frank-rebuild-spec-20261122`。2026-12-13 本机 8766 已更新到 [`cc972f471`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/cc972f47159291ac49b29dd2a41c6aa3613b9d14)。Scanner 继续运行 `a80faec3db6a2710059d805f9335bf0cb0b57a86`，进程和 RPC 配置未变。33 份报告、25 个检查点和 36 条买入均保留。[本轮进度复核及分支、需求对照](../../docs/frank-functional/FRANK_REAUDIT_20261213.md)
 
-**本次 CA 更新。** 钱包按 SOL、USDC 等实际收付币种分列盈亏。缺成本或汇率时保留可核实的单币结果。开盘识别新增标准 Meteora DBC，叙事根据已核实的发行来源读取。持仓可显示已读账户的小计，缺少对应供给依据时占比留空。手动打开历史报告，叙事浮窗不移动下方指标。[四项验收与 20 项旧失败逐项对照](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md#ca-four-20261212)
+**本机已更新，整体仍为部分交付。** 原 28 买、14 卖混入额外转出，另 8 买、7 卖缺少中间币核对。现已将兑换额、另行转出和钱包净额分开。真实本机页面两页 36 买及 8 枚币的同币 36 买、21 卖均逐条与原件核对。成交同秒美元估算 3 条，另 33 条缺证留空。旧信号页手动余额的价格与余额分别计龄。CA 多账户小计显示持有人地址，缺对应余额槽与供应量时保留余额、占比留空。
+
+**尚缺独立验收。** 11 月 27 日的 120 条参考签名在索引、检测和模型阶段各匹配 120 条。分类有 42 条匹配、78 条未知。缺逐笔信号与应发邮件标签，统一结果仍为 `PARTIAL`。不能据此认定全历史无漏单。
+
+**12 月 12 日 CA 更新。** [`56f4772af`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/56f4772af69da0a08795e78c6330034a3cb0124d) 已包含以下功能。 钱包按 SOL、USDC 等实际收付币种分列盈亏。缺成本或汇率时保留可核实的单币结果。开盘识别新增标准 Meteora DBC，叙事根据已核实的发行来源读取。持仓可显示已读账户的小计，缺少对应供给依据时占比留空。手动打开历史报告，叙事浮窗不移动下方指标。[四项验收与 20 项旧失败逐项对照](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md#ca-four-20261212)
 
 **新币分类、美元补价和钱包明细已更新。** 新币首笔买入遇到限流或临时失败，重启后按保存的到期时间续查。买入页美元估值在来源冷却结束后自动恢复。BIBBLOOP 的钱包明细从保存原件恢复为 138 笔，补入四买两卖。从前十持仓打开同一历史钱包快照可直接读回明细。[逐项验收及原币金额](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md#2026-12-12-本机分类恢复美元补价和-bibbloop-钱包验收)
 
@@ -20,7 +24,7 @@
 - **开盘卖出、持有人总数与池储备。** 开盘买家表单列已读开盘窗口内的已核实卖出，显示数量、笔数及原交易。余额变化保持独立。完整持有人快照符合覆盖条件时显示总数，绑定到所选池的链上储备按原币显示。旧开盘报告缺少卖出字段时显示「—」。 [清单与范围](../../docs/frank-functional/FRANK_REBUILD_DESIGN_20261122.md#2026-12-01-开盘卖出持有人总数与池储备)
 - **前十持仓。** 同一 Mint、同一槽位沿 pageKey 读到末页，已保存的页可在中断后复用。按钱包跨账户汇总原始余额，排除已核实的池、金库等特殊地址。按报告价格显示持币金额，K/M 缩写，缺价时显示代币数量，缺供应或快照不匹配时占比留空。新旧报告的小额正占比按原始余额显示。 [逐行对照](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#cbbtc-holder-acceptance)
 - **通知送达。** 继续使用原通知规则。历史真实买入的识别、入列及模拟通知去重已通过。2026-11-30 19:34（Asia/Bangkok）Scanner 读取本机现有 Key 后成功追平，补采 7 条链上记录，未产生新买入或通知。实际入列耗时和应发邮件的收件按自然事件核对。 [历史买入回放](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-30-历史真实买入隔离回放)
-- **交付与迁移。** 离线 Python 3,668 项通过，单独运行的本地 HTTP 浏览器用例通过。原 20 项逐项通过，包含在总数内。Node 244 项通过。新版浏览器入口、保存报告和本机页面核对通过。旧 P1-A 分支的独立浏览器脚本在历史按钮处超时，修复前后均可复现。[本次范围](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md#ca-four-20261212) · [此前 cbBTC 持仓验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#cbbtc-holder-acceptance)。服务器暂缓。
+- **交付与迁移。** Mac 离线 Python 3,715 项、Node 268 项通过。本地 HTTP 浏览器用例另行通过。旧 20 项单独复验通过，包含在总数内。隔离 Chrome 已核对报告断读后切换历史、禁用存储及编辑 CA 时原任务恢复。旧 P1-A 原型脚本仍未整体迁移。[本次范围及未完成项](../../docs/frank-functional/FRANK_REAUDIT_20261213.md) · [此前 cbBTC 持仓验收](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#cbbtc-holder-acceptance)。服务器暂缓。
 
 ### 2026-12-02 完整尽调与前十覆盖
 
@@ -34,9 +38,9 @@
 
 ### 自然买入与新币分类
 
-同一 CoinGecko 免费接口在真实新买入后按完整 Mint 查询。现用旧账本队列 0 条，启动和空闲状态分类请求 0。实际买入入列及通知等待自然事件。[当前运行和证据](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-无密钥分类接入真实买入)
+同一 CoinGecko 免费接口在真实新买入后按完整 Mint 查询。12 月 9 日自然买入约 23.55 秒后被检测，分类回执比成交晚 24 秒，之后已在买入页和同币明细看到该笔。未记录页面首次可见时刻。该笔不满足通知条件，符合条件的邮件仍待自然事件验证。[历史观察及分类恢复](../../docs/frank-functional/FRANK_REBUILD_PROGRESS_AUDIT_20261203.md)
 
-候选 `27352a1825e0ca0439bbd92523629ec648a99e78` 修复了多只未登记 Meme 同轮触发时，第二只短暂等待分类便漏入邮件队列的问题。资金深查省去来源已明确标为失败的交易原件读取，签名和分页范围保留。离线 663 项 Python、231 项 Node 和 3 项 Mac Chrome 通过。运行版本见上方，自然买入和长深查实源耗时待验。 [反例、只读检查点与回归](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-分类等待与资金历史读取)
+候选 `27352a1825e0ca0439bbd92523629ec648a99e78` 修复了多只未登记 Meme 同轮触发时，第二只短暂等待分类便漏入邮件队列的问题。资金深查省去来源已明确标为失败的交易原件读取，签名和分页范围保留。离线 663 项 Python、231 项 Node 和 3 项 Mac Chrome 通过。运行版本见上方，实际入列延时和长深查耗时待验。 [反例、只读检查点与回归](../../docs/frank-functional/FRANK_REBUILD_VALIDATION_20261125.md#2026-11-29-分类等待与资金历史读取)
 
 ## 近期历史验收记录
 
