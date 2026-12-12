@@ -1,13 +1,12 @@
-"""Opening-market evidence from a chain-verified Pump bonding curve."""
+"""Opening-market evidence from a chain-verified launch pool."""
 
 from collections import Counter, defaultdict
-from decimal import Decimal
 import hashlib
 
 from ..frank.parser import WSOL
 from .cluster import CA_BLOCK_SIGNATURE_OPTIONS, RPCJobBudgetExceeded
 from .historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
-from .holder_ranks import LEGACY_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, on_ed25519_curve, valid_pubkey
+from .holder_ranks import LEGACY_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, holder_percent, on_ed25519_curve, valid_pubkey
 from .launch_identity import PUMP_PROGRAM
 from .pool_vaults import PROGRAM as PUMP_SWAP_PROGRAM
 from .transaction_batch import OPTIONS as TX_OPTIONS
@@ -445,7 +444,7 @@ def _multi_hop_curve_buy(ix, parent, children, names, token_owners, signers, min
     return "BUY", trader, raw
 
 
-def _opening_actions(tx, row, mint, curve):
+def _opening_actions(tx, row, mint, curve, dbc=None):
     if not isinstance(tx, dict) or tx.get("slot") != row["slot"] or type(tx.get("slot")) is not int:
         raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
     wrapper, meta = tx.get("transaction"), tx.get("meta")
@@ -479,6 +478,10 @@ def _opening_actions(tx, row, mint, curve):
         if type(index) is not int or not 0 <= index < len(instructions) or index in grouped or not isinstance(members, list):
             raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
         grouped[index] = members
+
+    if dbc is not None:
+        from .dbc_opening import actions as dbc_actions
+        return dbc_actions(dbc, names, signers, instructions, grouped, meta)
 
     actions = []
     token_owners = transient_sources = None
@@ -621,7 +624,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     def pct(raw):
         if raw is None or not supply_raw:
             return None
-        return str((Decimal(raw) * 100 / Decimal(supply_raw)).quantize(Decimal("0.0001")))
+        return holder_percent(int(raw), int(supply_raw))
 
     dev = None
     if creator:
@@ -639,12 +642,22 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
                            "signal_scope": "EARLY_TRADE_BEHAVIOUR_NOT_CONTROL_PROOF",
                            "purchase": "PUMP_PROGRAM_INSTRUCTION_AND_BOUND_TOKEN_TRANSFER",
                            "buyer": "ONCHAIN_TRADE_ACCOUNT"}}
+    dbc = None
     if not verified:
-        return {**out, "status": "UNAVAILABLE", "reason": "MARKET_LAUNCH_ADDRESS_NOT_VERIFIED"}
+        reason = "MARKET_LAUNCH_ADDRESS_NOT_VERIFIED"
+        if (pump.get("status") == "NOT_PUMP_LAUNCH" and valid_pubkey(mint)
+                and type(pump.get("slot")) is int and pump["slot"] > 0):
+            from .dbc_opening import discover
+            dbc, reason = discover(mint, pump["slot"], rpc)
+        if dbc is None:
+            return {**out, "status": "UNAVAILABLE", "reason": reason}
+        curve = dbc["pool"]
+        out.update(address=curve, address_kind="METEORA_DBC_VIRTUAL_POOL")
+        out["definitions"]["purchase"] = "METEORA_DBC_SWAP_AND_BOUND_TOKEN_TRANSFERS"
 
     pages, parsed, previous_slot, before, seen = [], 0, None, None, set()
     out.update(signature_requests=0, signature_count=0, window_method="CURVE_CURSOR_TO_PROVIDER_EMPTY")
-    curve_slot = pump.get("slot")
+    curve_slot = (dbc or pump).get("slot")
     anchored_slot = None
     while True:
         options = {"commitment": "finalized", "limit": SIGNATURE_PAGE}
@@ -698,7 +711,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             error_slots[slot] += 1
             continue
         try:
-            actions = _opening_actions(tx, row, mint, curve)
+            actions = _opening_actions(tx, row, mint, curve, dbc) if dbc else _opening_actions(tx, row, mint, curve)
         except OpeningEvidenceError:
             error_slots[slot] += 1
             continue
@@ -706,10 +719,18 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         if progress is not None and parsed % 25 == 0:
             progress(parsed)
         if any(action == "CREATE" for action, _, _ in actions):
-            if create is not None:
+            if create is not None or sum(action == "CREATE" for action, _, _ in actions) != 1:
                 return {**out, "status": "PARTIAL", "reason": "CONFLICTING_LAUNCH_CREATION"}
+            if dbc:
+                creator = next(owner for action, owner, _ in actions if action == "CREATE")
+                current = current_balances.get(creator, 0) if known_balance else None
+                dev = {"creator": creator, "current_raw": str(current) if current is not None else None,
+                       "current_pct": pct(current), "early_bought_raw": None, "status": "UNRESOLVED",
+                       "sell_status": "UNRESOLVED", "verified_sell": None,
+                       "scope": "LAUNCH_CREATOR_INSTRUCTION; OPENING_WINDOW_TRADES"}
+                out.update(creator=creator, dev=dev)
             create = {"signature": signature, "slot": slot, "block_time": row.get("blockTime"),
-                      "create_instruction_observed": True, "basis": "PUMP_MINT_AND_CURVE_CREATE"}
+                      "create_instruction_observed": True, "basis": "METEORA_DBC_POOL_INITIALIZE" if dbc else "PUMP_MINT_AND_CURVE_CREATE"}
         tx_buyers, tx_sellers = Counter(), Counter()
         for action, owner, amount in actions:
             if action == "BUY" and owner not in excluded:

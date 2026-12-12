@@ -472,6 +472,11 @@ class CheckpointRPC:
     def transaction_batch_stats(self):
         return dict(self.checkpoint.meta.get('transaction_batch_transport',{}))
 
+    def can_read_optional(self, method, params, *, ttl):
+        """Keep a newly added read from replacing the next entry in an older journal."""
+        return self.checkpoint.index == len(self.checkpoint.entries) or self.replays_request(
+            method, params, ttl=ttl)
+
     def replays_request(self, method, params, *, ttl):
         index = self.checkpoint.index
         if index >= len(self.checkpoint.entries):
@@ -593,7 +598,18 @@ class CheckpointClient:
         self.checkpoint, self.client, self.channel = checkpoint, client, channel
 
     def _call(self, method, *args):
-        return self.checkpoint.invoke(self.channel, method, args, {}, lambda: getattr(self.client, method)(*args))
+        # An older journal already recorded the same request before routing was
+        # mint-bound. Consume its original arguments when replaying that entry.
+        saved_args=args
+        if method in {"collect","collect_origin"} and self.checkpoint.index < len(self.checkpoint.entries):
+            request=self.checkpoint.entries[self.checkpoint.index]["request"]
+            hints=args[-1]
+            if isinstance(hints,dict) and "verified_pump_mint" in hints:
+                previous={k:v for k,v in hints.items() if k!="verified_pump_mint"}
+                legacy=[*args[:-1],previous]
+                if request=={"channel":self.channel,"operation":method,"args":legacy,"kwargs":{}}:
+                    saved_args=legacy
+        return self.checkpoint.invoke(self.channel, method, saved_args, {}, lambda: getattr(self.client, method)(*args))
 
     def token_snapshot(self, mint): return self._call('token_snapshot', mint)
     def pool_snapshot(self, mint, pool, quote): return self._call('pool_snapshot', mint, pool, quote)

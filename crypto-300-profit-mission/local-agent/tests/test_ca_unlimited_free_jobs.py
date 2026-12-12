@@ -118,15 +118,14 @@ def test_standard_manual_query_uses_source_completion_and_no_total_request_or_ti
 
 
 def test_secondary_provider_has_no_artificial_aggregate_quota(monkeypatch):
-    from mission_agent.mission_control import server
+    from mission_agent.meme import independent_check
     captured = []
     class RPC:
         def __init__(self, endpoint, **kwargs): captured.append(kwargs)
-    monkeypatch.setattr(server, 'SolanaReadOnlyRPC', RPC)
-    monkeypatch.setenv('SOLANA_RPC_SECONDARY', 'https://secondary.invalid')
-    manager = object.__new__(ClusterJobManager)
-    manager.rpc_endpoints = ['https://primary.invalid']
-    manager._independent_rpc()()
+    monkeypatch.setattr(independent_check, 'SolanaReadOnlyRPC', RPC)
+    reader = independent_check.independent_rpc_factory(['https://primary.invalid'], 'https://secondary.invalid')
+    assert captured == []
+    reader()
     assert captured == [{'fallback_endpoints': []}]
 
 

@@ -460,14 +460,14 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#d7dce3}
 #decision-history{margin-top:8px}
 #decision-history>summary{padding:10px 14px;cursor:pointer;font-size:12px;color:#a7b3bd;list-style:revert}
 #signals-view>.panel>.feed{max-height:610px}
-#cluster-result>.cluster-summary{grid-template-columns:2fr 2fr repeat(3,minmax(0,1fr))}
+#cluster-result .cluster-summary{grid-template-columns:2fr 2fr repeat(3,minmax(0,1fr))}
 .holder-table{min-width:850px}
 .holder-table td:nth-child(5),.holder-table td:nth-child(6){min-width:140px}
 .trade-core strong{font-size:15px}
 .trade-core span{font-size:12px}
 .feed-row{font-size:12px;grid-template-columns:90px minmax(0,1fr) 152px}
-@media(max-width:1100px){#cluster-result>.cluster-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:650px){#cluster-result>.cluster-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){#cluster-result .cluster-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){#cluster-result .cluster-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Read-only Frank observed tokens. Independent from follow signal eligibility. */
 .frank-watch-panel{margin:12px 0}
@@ -853,7 +853,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view :is(.ok-text,.flow-buy,.confidence.confirmed_relation,.copy-btn.copied) { color: var(--green); }
 #cluster-view :is(.warn-text,.unresolved,.unresolved-role,.confidence.probable_control_cluster) { color: var(--yellow); }
 #cluster-view :is(.narrative-link,.confidence.probable_execution_cluster) { color: var(--blue); }
-#cluster-result > .cluster-summary {
+#cluster-result .cluster-summary {
   grid-template-columns: repeat(8,minmax(0,1fr));
   gap: 0;
   background: #fff;
@@ -882,12 +882,44 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .cluster-summary-card:first-child { position: relative; }
 .ca-token-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #cluster-view .ca-token-heading > strong { align-items: center; margin: 0; gap: 5px 10px; }
-#cluster-view .ca-inline-narrative > summary {
-  justify-content: space-between;
-  text-align: start;
+.ca-market-head { position: relative; min-width: 0; }
+#cluster-view .ca-story-popover {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 12px;
 }
-#cluster-view .ca-inline-narrative[open] > summary { border-bottom: 1px solid var(--line); }
-.ca-narrative-body { padding: 4px 0 10px; }
+#cluster-view .ca-story-popover > summary {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+#cluster-view .ca-market-head .cluster-summary-card:nth-child(2) { padding-inline-end: 110px; }
+.ca-narrative-body {
+  position: fixed;
+  z-index: 12;
+  width: min(25rem, calc(100vw - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0 10px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 6px 24px rgb(22 39 43 / 16%);
+}
+#cluster-close-story {
+  float: right;
+  margin: 4px 6px 0 4px;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--control-ink);
+  background: transparent;
+  font: 22px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#cluster-close-story:hover { background: var(--panel2); }
 #cluster-view .ca-token-avatar {
   position: relative;
   display: inline-grid;
@@ -931,8 +963,8 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 #cluster-view .cluster-detail-fold > summary:focus-visible { outline-offset: -3px; }
 #cluster-view .cluster-story { padding: 10px 16px; }
 #cluster-view .cluster-story p { max-width: 74ch; }
-#cluster-view .ca-inline-narrative .cluster-narrative { padding: 0 16px; }
-#cluster-view .ca-inline-narrative :is(.cluster-story-source,.cluster-story-claim) {
+#cluster-view .ca-story-popover .cluster-narrative { padding: 0 16px; }
+#cluster-view .ca-story-popover :is(.cluster-story-source,.cluster-story-claim) {
   color: var(--ink);
   font-size: 13px;
 }
@@ -1046,7 +1078,8 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   #cluster-form .primary-btn { min-width: 80px; }
   #cluster-view .cluster-summary-card { grid-column: span 4; }
   #cluster-view .cluster-summary-card:nth-child(-n+2) { grid-column: 1 / -1; }
-  #cluster-view .cluster-summary-card:first-child { border-bottom: 0; padding-bottom: 0; }
+  #cluster-view .cluster-summary-card:first-child { border-bottom: 0; padding-bottom: 0; padding-inline-end: 105px; }
+  #cluster-view .ca-market-head .cluster-summary-card:nth-child(2) { padding-inline-end: 14px; }
   #cluster-view .cluster-summary-card:nth-child(2) { justify-content: start; padding-top: 4px; }
   #cluster-view .cluster-summary-card:nth-child(5) { border-inline-start: 0; }
   #cluster-view .cluster-summary-card:nth-child(n+5) { border-top: 1px solid var(--line); }

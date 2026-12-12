@@ -277,11 +277,12 @@ def test_cluster_job_memory_retention_is_bounded(tmp_path):
     assert len(manager.jobs)==manager.max_retained_jobs
 
 
-def test_dashboard_frontend_restores_latest_cluster_report():
+def test_dashboard_frontend_offers_manual_history_and_pending_job_recovery():
     from mission_agent.mission_control.server import Handler
     js=(Handler.static_root/"app.js").read_text()
     assert "/api/cluster-latest?mint=" in js
-    assert "mission-meme-last-cluster-ca" in js
+    assert "mission-meme-last-cluster-ca" not in js
+    assert "clusterReadSavedReport" in js and "clusterRestorePending" in js
 
 
 def test_dashboard_cluster_report_shows_observation_age_and_shared_infra_label():

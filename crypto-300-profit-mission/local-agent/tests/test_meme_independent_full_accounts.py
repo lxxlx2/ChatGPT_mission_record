@@ -260,10 +260,7 @@ def test_full_set_balance_reread_and_independent_enumeration_are_distinct(slot,c
 
 
 def test_second_rpc_rejects_primary_fallback_host_alias_under_another_path(monkeypatch):
-    from mission_agent.mission_control.server import ClusterJobManager
-    manager=object.__new__(ClusterJobManager)
-    manager.rpc_endpoints=['https://private.example','https://public.example/primary']
-    monkeypatch.setenv('SOLANA_RPC_SECONDARY','https://PUBLIC.example/secondary')
-    assert manager._independent_rpc() is None
-    monkeypatch.setenv('SOLANA_RPC_SECONDARY','https://other.example')
-    assert callable(manager._independent_rpc())
+    from mission_agent.meme.independent_check import independent_rpc_factory
+    primary = ['https://private.example','https://public.example/primary']
+    assert independent_rpc_factory(primary, 'https://PUBLIC.example/secondary') is None
+    assert callable(independent_rpc_factory(primary, 'https://other.example'))

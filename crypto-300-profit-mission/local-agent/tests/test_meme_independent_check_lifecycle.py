@@ -1,13 +1,14 @@
 """Independent RPC budgets start at their first use; no live transport."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from mission_agent.meme.cluster import RPCError, RPCJobBudgetExceeded, SolanaReadOnlyRPC
+from mission_agent.meme.cluster import RPCError, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer
 from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM
 from mission_agent.meme.independent_check import collect_independent_balance_check
 from mission_agent.meme.job_checkpoint import CheckpointError
-from mission_agent.mission_control import server
+from mission_agent.meme import independent_check
 
 
 MINT = 'So11111111111111111111111111111111111111112'
@@ -41,10 +42,9 @@ class Parsed:
         return payload()
 
 
-def manager():
-    value = server.ClusterJobManager.__new__(server.ClusterJobManager)
-    value.rpc_endpoints = ['https://primary.example']
-    return value
+def requested_secondary(url):
+    primary = SimpleNamespace(endpoints=['https://primary.example'])
+    return WalletClusterAnalyzer(MINT, rpc=primary, independent_rpc=url).independent_rpc
 
 
 def install_fake_secondary(monkeypatch, clock, created, reads):
@@ -58,14 +58,13 @@ def install_fake_secondary(monkeypatch, clock, created, reads):
                              open_url=transport, sleep=clock.advance)
             created.append(self)
 
-    monkeypatch.setattr(server, 'SolanaReadOnlyRPC', Secondary)
-    monkeypatch.setenv('SOLANA_RPC_SECONDARY', 'https://secondary.example')
+    monkeypatch.setattr(independent_check, 'SolanaReadOnlyRPC', Secondary)
 
 
 def test_manager_defers_secondary_construction_until_collector_use(monkeypatch):
     clock, created, reads = Clock(), [], []
     install_fake_secondary(monkeypatch, clock, created, reads)
-    deferred = manager()._independent_rpc()
+    deferred = requested_secondary('https://secondary.example')
     assert created == [] and reads == []
     assert callable(deferred)
 
@@ -73,7 +72,7 @@ def test_manager_defers_secondary_construction_until_collector_use(monkeypatch):
 def test_slow_primary_work_does_not_preexpire_secondary_first_wire(monkeypatch):
     clock, created, reads = Clock(), [], []
     install_fake_secondary(monkeypatch, clock, created, reads)
-    deferred = manager()._independent_rpc()
+    deferred = requested_secondary('https://secondary.example')
     clock.advance(120)  # Prior main analysis exceeds the secondary's 60 seconds.
 
     def transport(request, timeout):
@@ -97,8 +96,7 @@ def test_slow_primary_work_does_not_preexpire_secondary_first_wire(monkeypatch):
 
 @pytest.mark.parametrize('disabled', ['', '0', 'https://primary.example'])
 def test_disabled_secondary_does_not_create_a_factory_or_read_primary(monkeypatch, disabled):
-    monkeypatch.setenv('SOLANA_RPC_SECONDARY', disabled)
-    secondary = manager()._independent_rpc()
+    secondary = requested_secondary(disabled)
     primary = Parsed()
     result = collect_independent_balance_check(MINT, [], primary, secondary)
     assert secondary is None and result['status'] == 'NOT_REQUESTED' and primary.calls == 0

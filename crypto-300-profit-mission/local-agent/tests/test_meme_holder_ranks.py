@@ -576,6 +576,33 @@ def indexed_result():
     ]}
 
 
+def test_missing_supply_still_pages_at_largest_slot_without_certifying_shares():
+    class Pages(IndexedRPC):
+        def call(self, method, params, ttl=0):
+            if method != ranks.INDEXED_HOLDER_METHOD:
+                return super().call(method, params, ttl)
+            assert params["slot"] == 100 and params["mint"] == MINT
+            self.requests.append((method, params))
+            rows = self.indexed["holders"]
+            if "pageKey" not in params:
+                return {**self.indexed, "holders":rows[:2], "pageKey":"tail"}
+            assert params["pageKey"] == "tail"
+            return {**self.indexed, "holders":rows[2:]}
+
+    rpc = Pages([], indexed_result())
+    report = ranks.collect_mint_holder_ranks(
+        MINT, P22, 0, 0, None, rpc, lambda *_: ("ORDINARY", "fixture"),
+        expected_top_accounts={key(2):400}, largest_slot=100,
+    )
+    assert report["status"] == "INCOMPLETE_EVIDENCE" and report["reason"] == "SUPPLY_UNAVAILABLE"
+    assert report["supply_slot"] is None and report["snapshot_slot"] == 100
+    assert report["source_page_count"] == 2 and report["top20_reconciled"] is True
+    assert [(r["owner"],r["raw"]) for r in report["owners"]] == [(key(301),"600"),(key(302),"400")]
+    assert all(r["supply_pct"] == "UNRESOLVED" for r in report["owners"])
+    assert set(report["metrics"].values()) == {"UNRESOLVED"}
+    assert [method for method,_ in rpc.requests] == [ranks.INDEXED_HOLDER_METHOD]*2 + ["getMultipleAccounts"]
+
+
 def test_same_slot_index_reconciles_full_positive_supply_without_gpa():
     from mission_agent.meme.special_roles import apply_sufficient_top10
 

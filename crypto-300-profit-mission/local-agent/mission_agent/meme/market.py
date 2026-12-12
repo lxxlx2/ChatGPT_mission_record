@@ -163,6 +163,15 @@ class DexScreenerMarketClient:
             except (InvalidOperation,ValueError,TypeError):return Decimal(0)
         pairs.sort(key=liquidity,reverse=True)
         main=pairs[0]
+        # A target may trade in SOL and stablecoin pools in the same response.
+        # Keep the most liquid directly quoted price for each settlement mint.
+        native_pairs = {}
+        for pair in pairs:
+            currency = (pair.get("quoteToken") or {}).get("address")
+            price = _num(pair.get("priceNative"))
+            if isinstance(currency, str) and currency not in native_pairs and price and Decimal(price) > 0:
+                native_pairs[currency] = {"base_address": mint, "quote_address": currency,
+                                          "pair_address": pair.get("pairAddress"), "price_native": price}
         base=main.get("baseToken") or {};quote=main.get("quoteToken") or {}
         info=main["info"] if isinstance(main.get("info"),dict) else {}
         known_liquidity=[_num((x.get("liquidity") or {}).get("usd")) for x in pairs]
@@ -190,6 +199,7 @@ class DexScreenerMarketClient:
             "price_usd":_num(main.get("priceUsd")),
             "market_cap_usd":_num(main.get("marketCap")),
             "fdv_usd":_num(main.get("fdv")),
+            "native_pairs":native_pairs,
             "main_pair":{
                 "dex_id":main.get("dexId"),
                 "pair_address":main.get("pairAddress"),

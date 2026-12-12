@@ -92,7 +92,17 @@ def test_mixed_quote_and_unpriced_sale_never_look_like_a_single_profit_amount():
     events = priced_events()
     events[1]["quote"] = (USDC, 6, 6_000_000)
     events[-1]["balances"][0]["post_raw"] = 400
-    result = project(events, snapshot(400), lambda _: pytest.fail("unexpected mark"))
+    requested = []
+    def native_pair(currency):
+        requested.append(currency)
+        return market(currency)
+    result = project(events, snapshot(400), native_pair)
+    assert sorted(requested) == sorted([WSOL, USDC])
+    groups = {row["mint"]: row for row in result["by_quote"]}
+    assert groups[WSOL]["avg_cost"] == sol("1.5")
+    assert groups[WSOL]["unrealized"] == sol("0.9")
+    assert groups[USDC]["avg_cost"]["value"] == "2"
+    assert groups[USDC]["unrealized"]["value"] == "1.2"
     assert result["realized"] == sol("4.5")
     assert result["avg_cost"] is result["unrealized"] is None
 
@@ -249,3 +259,65 @@ def test_same_slot_reports_only_values_shared_by_every_valid_balance_order():
             if len(candidates) == 1 or tied[field] is not None:
                 assert all(tied[field] == option[field] for option in candidates), (case, field)
     assert unique and ambiguous
+
+def test_realized_sales_by_settlement_currency_without_trade_time_exchange_rate():
+    rows = [event(10, 0, 100, "BUY", (WSOL, 9, 2_000_000_000)),
+            event(11, 100, 0, "SELL", (WSOL, 9, 3_000_000_000)),
+            event(12, 0, 100, "BUY", (USDC, 6, 3_000_000)),
+            event(13, 100, 0, "SELL", (USDC, 6, 5_000_000))]
+    result = project(rows, snapshot(0, 15, 120), lambda _: pytest.fail("no open inventory"))
+    groups = {row["mint"]: row for row in result["by_quote"]}
+    assert result["realized"] is result["unrealized"] is result["avg_cost"] is None
+    assert groups[WSOL]["realized"] == sol(1)
+    assert groups[USDC]["realized"] == {"value": "2", "mint": USDC, "denomination": "USDC"}
+    assert all(row["avg_cost"] is row["unrealized"] is None for row in groups.values())
+    # The second sale is in USDC, but its FIFO acquisition has no basis.
+    rows[2]["quote"] = None
+    result = project(rows, snapshot(0, 15, 120))
+    groups = {row["mint"]: row for row in result["by_quote"]}
+    assert result["realized"] is groups[USDC]["realized"] is None
+    assert groups[WSOL]["realized"] == sol(1)
+
+
+def test_mixed_sale_preserves_global_fifo_and_missing_quote_pair():
+    rows = [event(10, 0, 200, "BUY", (WSOL, 9, 3_000_000_000)),
+            event(11, 200, 400, "BUY", (USDC, 6, 2_000_000)),
+            event(12, 400, 250, "SELL", (USDC, 6, 8_000_000))]
+    result = project(rows, snapshot(250, 15, 120), market(USDC, observed_at=120))
+    groups = {row["mint"]: row for row in result["by_quote"]}
+    assert groups[USDC]["realized"] is None
+    assert groups[USDC]["remaining_token_raw"] == "200"
+    assert groups[USDC]["avg_cost"]["value"] == "1" and groups[USDC]["unrealized"]["value"] == "2.8"
+    assert groups[WSOL]["remaining_token_raw"] == "50"
+    assert groups[WSOL]["avg_cost"] == sol("1.5") and groups[WSOL]["unrealized"] is None
+
+
+def test_many_same_slot_forced_transitions_are_unlimited(monkeypatch):
+    from mission_agent.meme import wallet_pnl
+    monkeypatch.setattr(wallet_pnl, "JOINT_ORDER_ALTERNATIVES", 0)
+    rows = [tied_trade(f"buy-{n:03d}", ACCOUNT, n*100, (n+1)*100, 2) for n in range(48)]
+    for n, row in enumerate(rows):
+        row["balances"].append({"account": OTHER, "pre_raw": 0, "post_raw": 0})
+    sale = event(32, 4800, 4700, "SELL", (WSOL, 9, 3_000_000_000))
+    result = project(list(reversed(rows)) + [sale], tied_snapshot(a=4700), market(observed_at=133))
+    assert len(result["transactions"]) == 49
+    assert result["avg_cost"] == sol(2) and result["realized"] == sol(1)
+    assert result["unrealized"] == sol("18.8")
+
+
+def test_market_snapshot_keeps_directly_quoted_prices_by_settlement_mint():
+    from mission_agent.meme.market import DexScreenerMarketClient
+    def pair(currency, price, liquidity):
+        return {"chainId": "solana", "baseToken": {"address": MINT}, "quoteToken": {"address": currency},
+                "liquidity": {"usd": liquidity}, "priceNative": price, "priceUsd": "9999"}
+    native = DexScreenerMarketClient()._snapshot_from_payload(MINT, [
+        pair(USDC, "0.1", 20), pair(WSOL, "3", 30), pair(USDC, "4", 25),
+        {**pair(USDC, "777", 90), "baseToken": {"address": USDC}, "quoteToken": {"address": MINT}},
+    ], 120, None)
+    rows = [event(10, 0, 100, "BUY", (WSOL, 9, 1_000_000_000)),
+            event(11, 100, 200, "BUY", (USDC, 6, 3_000_000))]
+    result = project(rows, snapshot(200, 15, 120), native)
+    groups = {row["mint"]: row for row in result["by_quote"]}
+    assert groups[WSOL]["unrealized"] == sol(2)
+    assert groups[USDC]["unrealized"]["value"] == "1"
+    assert result["unrealized"] is None

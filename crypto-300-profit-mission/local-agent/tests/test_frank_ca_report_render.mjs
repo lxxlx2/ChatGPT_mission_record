@@ -11,7 +11,7 @@ const mint='22222222222222222222222222222222';
 const jobId='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const fixture={
   mint,observed_at:1792683606,
-  coverage:{special_normalization_complete:false,top_accounts_resolved:1,deep_holders_scanned:1,rpc_endpoint_failures:{}},
+  coverage:{snapshot_slots:{supply:101,account_batches:[101,101]},special_normalization_complete:false,top_accounts_resolved:1,deep_holders_scanned:1,rpc_endpoint_failures:{}},
   market:{status:'UNAVAILABLE',mint,chain:'solana',name:'FIXTURE_REPORT',symbol:'QA',main_pair:{}},
   metrics:{},assessment:{chain_permission_status:'UNRESOLVED',cluster_status:'WALLET_CLUSTER_UNRESOLVED'},
   token_profile:{status:'UNAVAILABLE'},holders:[],limitations:['FIXTURE_ONLY_NOT_CHAIN_DATA'],
@@ -166,31 +166,30 @@ test('resumed report visibly retains its historical source epoch',()=>{
   assert.equal(observed.hidden,true);
 });
 
-test('startup historical load labels the remembered CA as unverified and uses GET only',async()=>{
-  const store=new Map([['local:mission-meme-last-cluster-ca',mint]]);
-  const h=harness({store,responseFor:async url=>url.startsWith('/api/cluster-latest?')
-    ? {ok:true,status:200,json:async()=>fixture} : new Promise(()=>{})});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(h.element('cluster-mint').value,mint);
+test('first entry with a remembered CA only lists saved reports until a report is selected',async()=>{
+  const stored={id:jobId,mint,scope:'overview',observed_at:fixture.observed_at,name:'RECENT_REPORT'};
+  const store=new Map([['local:mission-meme-last-cluster-ca',mint],
+    ['local:mission-meme-cluster-reports-v1',JSON.stringify([stored])]]);
+  const h=harness({store,responseFor:async url=>url.includes('job_id='+jobId)
+    ? {ok:true,json:async()=>({...fixture,ca_job_id:jobId})} : new Promise(()=>{})});
+  await tick();
+  assert.equal(h.element('cluster-mint').value,'');
+  assert.equal(h.element('cluster-result').hidden,true);
+  assert.match(h.element('cluster-reports').innerHTML,/RECENT_REPORT/);
+  assert.deepEqual(h.requests,[]);
+  await selectSavedReport(h,jobId);
+  assert.deepEqual(h.requests,[{url:'/api/cluster-latest?mint='+mint+'&job_id='+jobId,method:'GET'}]);
   assert.equal(h.element('cluster-result').hidden,false);
-  assert.match(h.element('cluster-status').innerHTML,/历史报告/);
-  assert.match(h.element('cluster-status').innerHTML,/历史报告/);
-  assert.deepEqual(h.requests.filter(x=>x.url.startsWith('/api/cluster-latest?')),
-    [{url:'/api/cluster-latest?mint='+mint,method:'GET'}]);
-  assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
 });
 
-test('startup prefilled CA takes precedence over the previous CA cache',async()=>{
+test('prefilling CA from the buy page waits for a query or explicit history selection',async()=>{
   const selected='33333333333333333333333333333333';
   const store=new Map([['local:mission-meme-last-cluster-ca',mint]]);
-  const h=harness({store,initialMint:selected,responseFor:async url=>url.startsWith('/api/cluster-latest?')
-    ? {ok:true,status:200,json:async()=>({...fixture,mint:selected})} : new Promise(()=>{})});
-  await new Promise(resolve=>setImmediate(resolve));
+  const h=harness({store,initialMint:selected});
+  await tick();
   assert.equal(h.element('cluster-mint').value,selected);
-  assert.deepEqual(h.requests.filter(x=>x.url.startsWith('/api/cluster-latest?')),
-    [{url:'/api/cluster-latest?mint='+selected,method:'GET'}]);
-  assert.match(h.element('cluster-status').innerHTML,/历史报告/);
-  assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
+  assert.equal(h.element('cluster-result').hidden,true);
+  assert.deepEqual(h.requests,[]);
 });
 
 test('startup historical cache cannot preempt a pending task',async()=>{
@@ -761,9 +760,13 @@ test('archived inconclusive Pump response and finalized absence have distinct di
 test('the holder table pages through the complete ranking and opens any ranked wallet',()=>{
   const h=harness(), withScope={...fixture,ca_job_id:jobId,query_scope:'overview'};
   const owners=[...'123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz']
-    .slice(0,52).map(code=>({owner:'1'.repeat(31)+code,supply_pct:'1.23456'}));
-  h.context.renderClusterReport({...withScope,holder_rankings:{
-    status:'COMPLETE_SNAPSHOT', snapshot_slot:100, supply_slot:100, owners,
+    .slice(0,52).map(code=>({owner:'1'.repeat(31)+code,raw:'123456',supply_pct:'1.23456'}));
+  owners[0].raw=String(10000000-51*123456);
+  owners[0].supply_pct='37.03744';
+  h.context.renderClusterReport({...withScope,supply_raw:'10000000',holder_rankings:{
+    status:'COMPLETE_SNAPSHOT', snapshot_slot:100, supply_slot:100, owners, supply_raw:'10000000',
+    total_raw:'10000000', nonzero_owner_count:52, mint, response_sha256:'b'.repeat(64),
+    source:'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS',
   }});
   const body=h.element('cluster-holders'), range=h.element('cluster-holder-range');
   const next=h.element('cluster-holder-next'), previous=h.element('cluster-holder-prev');
@@ -783,6 +786,9 @@ test('the holder table pages through the complete ranking and opens any ranked w
   assert.equal(next.disabled,true);
   previous.listeners.get('click')();
   assert.equal(range.textContent,'26–50 / 52');
+  h.context.renderClusterReport({...withScope,holder_rankings:{status:'COMPLETE_SNAPSHOT',
+    snapshot_slot:100,supply_slot:100,owners:[{owner:owners[1].owner,supply_pct:'1.23456'}]}});
+  assert.doesNotMatch(body.innerHTML,/%/);
   h.context.renderClusterReport(withScope);
   assert.equal(h.element('cluster-holder-pages').hidden,true);
 });
@@ -1992,7 +1998,7 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   const summary={first_buyers:{count:31},snipers:{count:0}};
   const report={
     ...fixture, supply_raw:'1000000', holders:[{owner:'7'.repeat(32),raw:'358325',role:'ORDINARY'}],
-    coverage:{gaps:[]}, token_profile:{status:'OK',chain_permission_status:'PASS',
+    coverage:{...fixture.coverage,gaps:[]}, token_profile:{status:'OK',chain_permission_status:'PASS',
       mint_authority:null,freeze_authority:null}, assessment:{chain_permission_status:'PASS'},
     launch_flow:{status:'OK',summary},
   };
@@ -2369,7 +2375,7 @@ test('holder valuation multiplies exact raw units before formatting, and require
     {main_pair:{...base.market.main_pair,base_address:tradePeer}},
   ]) {
     const missing=render({...base,market:{...base.market,...patch}});
-    assert.match(missing,/<td>—<\/td><td>0\.049%<\/td>/);
+    assert.match(missing,/<td>9007199254740992 枚<\/td><td>0\.049%<\/td>/);
     assert.doesNotMatch(missing,/≈\$/);
   }
   for (const decimals of [undefined,-1,256,'0']) {
@@ -2532,4 +2538,116 @@ test('full report from an overview admits its separately saved opening only with
   assert.match(el.innerHTML,/狙击<\/dt><dd>11 人/);
   h.context.renderClusterOpening({...full,base_report_sha256:'9d'.repeat(32)});
   assert.match(el.innerHTML,/狙击<\/dt><dd>4 人<\/dd><small>已核实样本/);
+});
+
+test('new and historical full reports distinguish partial evidence from an unassessed old report',()=>{
+  const {context}=harness();
+  const old={query_scope:'full'}, partial={...old,analysis_completeness:{status:'INCOMPLETE_EVIDENCE'}};
+  assert.equal(context.clusterReportTitle(old),'完整尽调报告已生成');
+  assert.equal(context.clusterReportTitle(partial),'完整尽调报告已生成 · 数据有缺项');
+  assert.equal(context.clusterReportTitle(partial,true),'完整尽调历史报告 · 数据有缺项');
+  assert.equal(context.clusterReportTitle(old,true),'完整尽调历史报告');
+});
+
+test('recent trades identify source-window and provider count even after local filtering',()=>{
+  const h=harness();
+  h.element('cluster-series-side').value='SELL';
+  vm.runInContext("clusterTrades={trades:{status:'OK',rows:[],coverage:{scope:'FIRST_PAGE_LAST_24H_ONLY',provider_rows:300,has_more:true}}};renderClusterTrades()",h.context);
+  assert.match(h.element('cluster-series-trades').innerHTML,/本池近 24 小时 · 来源返回 300 笔 · 仅显示来源首批/);
+  vm.runInContext("clusterTrades.trades.coverage={scope:'FIRST_PAGE_LAST_24H_ONLY',provider_rows:8,has_more:false};renderClusterTrades()",h.context);
+  assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/首批/);
+});
+
+test('wallet shows native FIFO figures side by side and keeps saved single-quote details readable',()=>{
+  const {context}=harness();
+  const sol='So11111111111111111111111111111111111111112';
+  const usdc='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const money=(mint,denomination,value)=>({mint,denomination,value});
+  const old={transactions:[],realized:money(sol,'SOL','1.002333')};
+  const legacy=context.renderClusterWalletPnl(old,2);
+  assert.match(legacy,/1\.0023 SOL/);
+  assert.doesNotMatch(legacy,/分币种盈亏/);
+  const pnl={transactions:[],by_quote:[
+    {mint:sol,denomination:'SOL',remaining_token_raw:'100',avg_cost:money(sol,'SOL','0.2'),realized:money(sol,'SOL','1.002333')},
+    {mint:usdc,denomination:'USDC',remaining_token_raw:'0',realized:money(usdc,'USDC','-2')},
+  ]};
+  const mixed=context.renderClusterWalletPnl(pnl,2);
+  assert.match(mixed,/分币种盈亏/);
+  assert.match(mixed,/1\.0023 SOL/);
+  assert.match(mixed,/-2 USDC/);
+  assert.match(mixed,/—/);
+  assert.doesNotMatch(mixed,/\$|合计/);
+});
+
+test('partial wallet balance survives missing supply and is separate from the independent balance',()=>{
+  const h=harness(), owner='4'.repeat(32), first='5'.repeat(32), second='6'.repeat(32);
+  const report={...fixture,focus_owner:owner,supply_raw:'50000',decimals:2,
+    holders:[{owner,token_account:first,raw:'1200'},{owner,token_account:first,raw:'1200'},
+      {owner,token_account:second,raw:'300'}],wallet_detail:{owner,raw:null},
+    coverage:{snapshot_slots:{account_batches:[63],supply:62}}};
+  h.context.renderClusterWalletReport(report);
+  const detail=()=>h.element('cluster-wallet-detail').innerHTML;
+  assert.match(detail(),/已读账户余额（样本）<\/span><strong>15<\/strong>/);
+  assert.doesNotMatch(detail(),/3%/);
+  h.context.renderClusterWalletReport({...report,coverage:{snapshot_slots:{account_batches:[62],supply:62}}});
+  assert.match(detail(),/样本占比<\/span><strong>3%<\/strong>/);
+  h.context.renderClusterWalletReport({...report,holders:[]});
+  assert.doesNotMatch(detail(),/已读账户余额（样本）|3%/);
+  h.context.renderClusterOpening({...report,launch_flow:{status:'PARTIAL',buyers:[{rank:1,owner,bought_raw:'5000'}]}});
+  assert.match(h.element('cluster-launch-buyers').innerHTML,/15（样本）/);
+  assert.doesNotMatch(h.element('cluster-launch-buyers').innerHTML,/当前余额减少|当前余额为 0/);
+  const top=h.context.clusterTopHolders(report);
+  assert.equal(top.rows[0].raw,'1500');
+  const conflict={...report,holders:[...report.holders,{owner,token_account:first,raw:'1301'}]};
+  assert.equal(h.context.clusterTopHolders(conflict).rows[0].raw,'300');
+  h.context.renderClusterWalletReport(conflict);
+  assert.match(detail(),/已读账户余额（样本）<\/span><strong>3<\/strong>/);
+});
+
+test('an unaligned mint enumeration cannot borrow an aligned Top20 denominator',()=>{
+  const h=harness(),owner='4'.repeat(32),r={...fixture,supply_raw:'100',decimals:0,focus_owner:owner,
+    holders:[{owner,token_account:'5'.repeat(32),raw:'9',supply_pct:'9'}],
+    wallet_detail:{owner,raw:null,supply_pct:'80'},
+    launch_flow:{status:'PARTIAL',buyers:[{rank:1,owner,bought_raw:'51'}]},
+    holder_rankings:{status:'INCOMPLETE_EVIDENCE',reason:'SNAPSHOT_SLOT_UNRECONCILED',mint,
+      source:'SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS',snapshot_slot:500,nonzero_owner_count:1,
+      total_raw:'21',response_sha256:'a'.repeat(64),owners:[{owner,raw:'21',supply_pct:'21'}]}};
+  h.context.renderClusterHolders(r);
+  h.context.renderClusterOpening(r);
+  h.context.renderClusterWalletReport(r);
+  for (const id of ['cluster-wallet-detail','cluster-holders','cluster-launch-buyers']) {
+    const html=h.element(id).innerHTML;
+    assert.match(html,/21/);
+    assert.doesNotMatch(html,/%/);
+  }
+  const stale={...r,wallet_detail:{owner,raw:'21',supply_pct:'21'}};
+  h.context.renderClusterWalletReport(stale);
+  assert.doesNotMatch(h.element('cluster-wallet-detail').innerHTML,/21%/);
+  const malformed={...r,holder_rankings:{...r.holder_rankings,reason:'MINT_MISMATCH'}};
+  assert.equal(h.context.clusterQuantityRankedOwners(malformed),null);
+});
+
+test('launch links require the exact mint and DBC identity survives a linked partial report',()=>{
+  const {context:c}=harness();
+  const report={...fixture,launch_identity:{version:1,pump:{status:'NOT_PUMP_LAUNCH'}}};
+  const origin=url=>c.renderNarrativeOrigin({...report,narrative:{origin:{version:1,
+    creator_metadata:{links:{createdOn:url}}}}});
+  assert.doesNotMatch(origin('https://pump.fun/coin/'+mint),/pump\.fun|发行页面/);
+  assert.doesNotMatch(origin('https://studio.example/launch/'+mint+'9'),/发行页面/);
+  assert.match(origin('https://studio.example/launch/'+mint),/studio\.example.*发行页面/);
+  const oldPage={source_url:'https://pump.fun/coin/'+mint,classification:'THIRD_PARTY_CLAIM',
+    excerpt:'旧版猜错了发射台',response_sha256:'a'.repeat(64)};
+  const saved={...report,narrative:{evidence:[oldPage]}};
+  assert.equal(c.clusterNarrativePages(saved).length,0);
+  assert.doesNotMatch(c.renderNarrativeSources(saved,''),/pump\.fun|猜错/);
+  const flow={address_kind:'METEORA_DBC_VIRTUAL_POOL',address:'3'.repeat(32),creator:'4'.repeat(32),
+    create:{basis:'METEORA_DBC_POOL_INITIALIZE',create_instruction_observed:true,slot:101}};
+  const full={...report,query_scope:'full',base_job_id:jobId,launch_flow:{status:'PARTIAL'},
+    overview_opening:{mint,ca_job_id:jobId,launch_flow:flow}};
+  assert.match(c.renderLaunchIdentity(full),/Meteora DBC.*开盘池地址.*创建者地址/);
+  assert.doesNotMatch(c.renderLaunchIdentity({...full,base_job_id:'b'.repeat(32)}),/Meteora/);
+  assert.doesNotMatch(c.renderLaunchIdentity({...full,mint:'3'.repeat(32)}),/Meteora/);
+  report.launch_identity.pump.status='VERIFIED_CHAIN_STATE';
+  assert.equal(c.clusterNarrativePages(saved).length,1);
+  assert.match(origin('https://pump.fun/coin/'+mint),/pump\.fun.*发行页面/);
 });

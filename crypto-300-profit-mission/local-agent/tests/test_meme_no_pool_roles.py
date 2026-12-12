@@ -8,8 +8,10 @@ from test_meme_special_roles import label
 from test_meme_pool_vaults import P, POOL, BASE_VAULT, account, market
 
 
-def setup_case(slot=101):
+def setup_case(slot=101, *, cached=False):
     mint,source,_,_,_=inputs()
+    if not cached:
+        source.pop("raw_balance_check")
     m=bytearray(82);m[36:44]=(1000).to_bytes(8,'little');m[45]=1
     values={mint:account(P,m),POOL:account(P,b'unsupported')}
     for row in source['accounts']:
@@ -98,3 +100,23 @@ def test_holder_fallback_preserves_discovery_slot_lower_bound():
     out=collect_special_roles(mint,source,market(),rpc)
     assert rpc.calls[-1][1][1]['minContextSlot']==103
     assert out['rankings']['metrics']['known_ex_special']['status']=='UNRESOLVED'
+
+
+@pytest.mark.parametrize('discovery', ['none', 'unsupported', 'invalid_response'])
+def test_no_pool_reuses_bound_snapshot_without_second_holder_read(discovery):
+    mint, source, _, rpc = setup_case(cached=True)
+    index = {} if discovery == 'none' else market()
+    if discovery == 'invalid_response':
+        def invalid(method, params, ttl=0):
+            assert params[0] == [POOL]
+            rpc.calls.append((method, params))
+            return {'context': {'slot': 101}, 'value': []}
+        rpc.call = invalid
+    out = collect_special_roles(mint, source, index, rpc, {'role_evidence':[label(mint,BASE_VAULT,'LOCK')]})
+    special = out['rankings']['metrics']['known_ex_special']
+    assert out['audit_path'] == 'HOLDER_ONLY_NO_BOUND_POOL'
+    assert out['rankings']['holder_mass_verified'] is True
+    assert special['deducted_raw'] == '600' and special['remaining_raw'] == '400'
+    assert special['top10_pct_of_mint_supply'] == '38.0000'
+    assert special['top10_pct_of_remaining'] == '95.0000'
+    assert [params[0] for _, params in rpc.calls] == ([] if discovery == 'none' else [[POOL]])

@@ -58,6 +58,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     page.on('pageerror', error=>errors.push(String(error)));
     await page.addInitScript(seed=>{
       localStorage.setItem('mission-meme-cluster-reports-v1',JSON.stringify(seed));
+      localStorage.setItem('mission-meme-last-cluster-ca',seed[1].mint);
       globalThis.translationActivations=[];
       globalThis.LanguageDetector={
         availability:async()=> 'available',
@@ -136,7 +137,13 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(await page.locator('.view-tab').allTextContents(),['买入记录','CA 查询']);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.matches(':focus-visible')),true);
+    await page.getByRole('button',{name:'CA 查询',exact:true}).click();
+    assert.equal(await page.locator('#cluster-mint').inputValue(),'');
+    assert.equal(await page.locator('#cluster-result').isVisible(),false);
+    assert.equal(apiRequests.some(path=>path.startsWith('/api/cluster-')),false);
+    await page.getByRole('button',{name:'买入记录',exact:true}).click();
     await page.locator('#frank-buy-rows').getByRole('button',{name:'查 CA'}).first().click();
+    assert.equal(apiRequests.some(path=>path.startsWith('/api/cluster-')),false);
     assert.equal(await page.locator('#cluster-mint').inputValue(),a);
     assert.equal(await page.locator('h1').innerText(),'Meme 研究台');
     const choose=async mint=>{
@@ -190,7 +197,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.equal(await page.getByRole('button',{name:'在本机翻译'}).count(),0);
     assert.equal(await original.isVisible(),false);
     assert.equal(await story.evaluate(el=>el.open),false);
-    const visibleClosedFolds=await page.locator('#cluster-result details:not(.cluster-popover,.ca-inline-narrative):visible:not([open])').count();
+    const visibleClosedFolds=await page.locator('#cluster-result details:not(.cluster-popover):visible:not([open])').count();
     assert.equal(visibleClosedFolds,0);
     const readSummaryStyle=locator=>locator.evaluate(el=>{
       const css=getComputedStyle(el), arrow=getComputedStyle(el,'::after');
@@ -211,22 +218,41 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       assert.equal(style.arrowHeight,'8px');
       assert.equal(style.arrowColor,style.color);
     }
-    const summaryBounds=await page.locator('#cluster-summary').boundingBox();
-    const riskTop=()=>page.locator('.ca-notes').evaluate(el=>el.getBoundingClientRect().top+scrollY);
-    const riskBefore=await riskTop();
-    const storyBounds=await story.boundingBox();
-    assert.ok(storyBounds.y>=summaryBounds.y+summaryBounds.height);
+    const market=page.locator('#cluster-summary');
+    const indicators=page.locator('#cluster-quick-check .ca-risk-indicators');
+    const card=story.locator('.ca-narrative-body');
+    const riskPosition=()=>indicators.evaluate(el=>el.getBoundingClientRect().top+scrollY);
+    const separated=(a,b)=>a.x+a.width<=b.x || b.x+b.width<=a.x || a.y+a.height<=b.y || b.y+b.height<=a.y;
+    async function checkPosition(before) {
+      assert.equal(await riskPosition(),before);
+      const panel=await card.boundingBox();
+      assert.ok(panel && panel.width>100 && panel.height>60, JSON.stringify(panel));
+      assert.ok(separated(panel,await market.boundingBox()),'market remains readable');
+      assert.ok(separated(panel,await indicators.boundingBox()),'risk indicators remain readable');
+    }
     const closedArrow=(await readSummaryStyle(storyLabel)).arrowDirection;
     assert.deepEqual(await page.evaluate(()=>translationActivations),[]);
-    await storyLabel.click();
-    assert.notEqual((await readSummaryStyle(storyLabel)).arrowDirection,closedArrow);
+    const riskBefore=await riskPosition();
+    await storyLabel.hover();
+    await original.waitFor({state:'visible'});
     await waitText('#cluster-story-translation','公园早上九点开门。',true);
-    assert.deepEqual(await page.evaluate(()=>translationActivations),[{source:'en',target:'zh',downloads:false}]);
+    await checkPosition(riskBefore);
+    await card.hover();
+    await original.waitFor({state:'visible'});
+    await page.locator('h1').hover();
+    await card.waitFor({state:'hidden'});
+    await storyLabel.click();
+    await page.locator('h1').hover();
     assert.equal(await original.isVisible(),true);
-    assert.ok((await riskTop())>riskBefore);
-    assert.equal(await story.locator('#cluster-narrative').isVisible(),true);
+    assert.notEqual((await readSummaryStyle(storyLabel)).arrowDirection,closedArrow);
     await page.keyboard.press('Escape');
     assert.equal(await story.evaluate(el=>el.open),false);
+    assert.equal(await storyLabel.evaluate(el=>el===document.activeElement),true);
+    await page.keyboard.press('Enter');
+    await original.waitFor({state:'visible'});
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'cluster-close-story');
+    await page.keyboard.press('Enter');
     assert.equal(await storyLabel.evaluate(el=>el===document.activeElement),true);
     await storyLabel.click();
     await page.locator('h1').click();
@@ -285,14 +311,34 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       await waitText('#frank-buy-rows','$120.13');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.getByRole('button',{name:'CA 查询'}).click();
+      const before=await riskPosition();
       await storyLabel.click();
+      await checkPosition(before);
       const popup=await story.locator('.ca-narrative-body').boundingBox();
       assert.ok(popup && popup.x>=0 && popup.x+popup.width<=width, JSON.stringify(popup));
       await page.keyboard.press('Escape');
     }
+    const painted=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const view={width:740,height:350};
+    await page.setViewportSize(view);
+    await storyLabel.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await storyLabel.focus();
+    const shortRisk=await riskPosition();
+    await page.keyboard.press('Enter');
+    await painted();
+    await checkPosition(shortRisk);
+    const visiblePanel=await card.boundingBox();
+    assert.ok(visiblePanel.y>=0 && visiblePanel.y+visiblePanel.height<=view.height+1,JSON.stringify(visiblePanel));
+    await page.keyboard.press('Escape');
+    // Keep the popover pinned while the four values move into view in landscape.
+    await storyLabel.click();
+    await indicators.evaluate(el=>el.scrollIntoView({block:'end'}));
+    await painted();
+    await checkPosition(shortRisk);
+    await page.keyboard.press('Escape');
     assert.deepEqual(forbidden,[]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      unique_ca:2,frank_default:'PASS',usd_124_second_auto_recovery:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_in_flow:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
+      unique_ca:2,frank_default:'PASS',usd_124_second_auto_recovery:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',manual_history_only:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',landscape_740x350:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

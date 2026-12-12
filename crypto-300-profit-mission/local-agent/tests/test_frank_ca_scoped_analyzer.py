@@ -255,6 +255,9 @@ def test_wallet_scope_can_drill_a_visible_sample_without_claiming_full_balance(m
     assert report["wallet_detail"]["deep_scanned"] is True
     assert report["wallet_detail"]["first_acquisition"]["signature"] == "shared"
     assert report["wallet_detail"]["raw"] is None
+    assert report["wallet_detail"]["sample_balance"] == {
+        "raw": "100", "slot": 100, "account_count": 1, "supply_pct": "10.0000",
+    }
     assert report["coverage"]["owner_account_history"][0]["account_source_status"] == "OBSERVED_TOP20_ACCOUNTS"
     ata=canonical_token_account(A,MINT,P)
     assert {address for address, _ in rpc.history} <= {T1, ata}
@@ -301,6 +304,29 @@ def test_wallet_scope_can_read_small_ranked_owner_without_expanding_other_wallet
     assert {address for address, _ in rpc.history} == {small_account, ata}
     assert out["wallet_detail"]["canonical_ata_history"]["address"]==ata
     assert all(window["owner"] == small_owner for window in out["coverage"]["history_windows"])
+
+
+@pytest.mark.parametrize("reason", ["SNAPSHOT_SLOT_UNRECONCILED", "SUPPLY_UNAVAILABLE", "SUPPLY_SUM_MISMATCH"])
+def test_partial_mint_observations_allow_scoped_drill_without_certifying_total(monkeypatch, reason):
+    owner, address = key(303), key(5)
+    records = [account(1, 301, 100), account(2, 301, 50), account(3, 301, 0),
+               account(4, 302, 849), account(5, 303, 1)]
+    full, _ = analyzer(monkeypatch, records=records, query_scope="full", exhaust_history=True)
+    base = full.analyze()
+    assert owner not in {r["owner"] for r in base["holders"]}
+    ranks = base["holder_rankings"]
+    ranks.update(status="INCOMPLETE_EVIDENCE", reason=reason, supply_slot=99)
+    wallet, rpc = analyzer(monkeypatch, records=records, query_scope="wallet", focus_owner=owner,
+                           wallet_base=base, windows={address: ["opening"]}, times={"opening": 100},
+                           exhaust_history=True)
+    report = wallet.analyze()
+    detail = report["wallet_detail"]
+    assert detail["sample_balance"] == {"raw":"1", "source":"OBSERVED_MINT_ACCOUNTS",
+                                        "slot":ranks["snapshot_slot"], "supply_pct":None}
+    assert detail["raw"] is None and detail["supply_pct"] is None
+    assert detail["first_acquisition"]["signature"] == "opening"
+    assert {a for a, _ in rpc.history} == {address, canonical_token_account(owner, MINT, P)}
+    assert all(w["owner"] == owner for w in report["coverage"]["history_windows"])
 
 
 def test_wallet_funding_reuses_bound_buy_beyond_eight_pages_without_owner_reads(monkeypatch):

@@ -37,7 +37,7 @@ def collect_pages(pages, websites=None):
         return response(pages[url])
 
     report = PublicNarrativeClient(fetch=fetch, clock=lambda: 100).collect(
-        MINT, {'websites': websites or list(pages), 'socials': []})
+        MINT, {'verified_pump_mint':MINT, 'websites': websites or list(pages), 'socials': []})
     return report, calls
 
 

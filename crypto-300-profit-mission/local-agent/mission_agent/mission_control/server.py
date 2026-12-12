@@ -1977,6 +1977,8 @@ class Handler(BaseHTTPRequestHandler):
                 except WatchMetadataError as exc:
                     return self._json({"error":exc.code},exc.http_status)
             return self._json(self.state.frank_observed_watchlist())
+        if path == "/api/frank-notification-audit":
+            return self._notification_audit_get()
         if path == "/api/frank-d2-at-slot":
             if not self._d2_same_origin_read():
                 return self._json({"error": "D2_SAME_ORIGIN_READ_REQUIRED"}, 403)

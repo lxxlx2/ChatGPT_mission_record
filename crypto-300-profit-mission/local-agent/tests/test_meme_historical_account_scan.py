@@ -10,23 +10,37 @@ H=ACCOUNT;H2=key(601)
 
 def historical_analyzer(monkeypatch):
     a,rpc=analyzer(monkeypatch);base=rpc.call
+    from mission_agent.meme import cluster
+    classify = cluster.classify
+    def classify_fixture(sig, transaction, owner):
+        if sig in {'close-proof', 'next-proof'}:
+            return {'classification': 'ACCOUNT_CLOSE'}
+        return classify(sig, transaction, owner)
+    monkeypatch.setattr(cluster, 'classify', classify_fixture)
     def proof(sig,slot,address=H,closed=True):
         value=tx(post=not closed,close=closed);value['slot']=slot;value['blockTime']=slot
         value['transaction']['signatures']=[sig]
         value['transaction']['message']['accountKeys'][1]['pubkey']=address
+        if closed:
+            source=TZ if sig=='close-proof' else H
+            value['transaction']['message']['accountKeys'].append({'pubkey':source,'source':'transaction'})
+            for field in ('preBalances','postBalances'):
+                value['meta'][field].append(2039280)
         if closed:value['transaction']['message']['instructions'][0]['parsed']['info']['account']=address
         return value
     def call(method,params,ttl=0):
         if method=='getSignaturesForAddress' and params[0]==A:
-            rpc.history.append((params[0],dict(params[1])))
-            before=params[1].get('before')
-            if before=='oldest':return [{'signature':'close-proof','slot':90,'blockTime':90}]
-            if before=='ancient':return [{'signature':'next-proof','slot':70,'blockTime':70}]
-            return []
+            pytest.fail('target-mint discovery must not read unrelated wallet history')
+        if method=='getSignaturesForAddress' and params[0]==TZ:
+            page=base(method,params,ttl)
+            if not params[1].get('before'):
+                return [*page, {'signature':'close-proof','slot':90,'blockTime':90}]
+            return page
         if method=='getSignaturesForAddress' and params[0]==H:
             rpc.history.append((params[0],dict(params[1])))
             if rpc.fail_address==H:raise RPCJobBudgetExceeded('RPC_JOB_WIRE_BUDGET_EXHAUSTED')
-            return [{'signature':'ancient','slot':80,'blockTime':80}]
+            return [{'signature':'ancient','slot':80,'blockTime':80},
+                    {'signature':'next-proof','slot':70,'blockTime':70}]
         if method=='getTransaction' and params[0] in {'close-proof','ancient','next-proof'}:
             sig=params[0];rpc.transactions.append(sig)
             return proof(sig,90) if sig=='close-proof' else proof(sig,80,closed=False) if sig=='ancient' else proof(sig,70,H2)
@@ -38,7 +52,8 @@ def historical_analyzer(monkeypatch):
 def test_funding_discovery_reads_historical_account_and_moves_earliest_buy_anchor(monkeypatch):
     a,rpc=historical_analyzer(monkeypatch);out=a.analyze()
     assert out['holders'][0]['first_acquisition']['signature']=='ancient'
-    assert any(address==A and cfg.get('before')=='ancient' for address,cfg in rpc.history)
+    assert H in {address for address, _ in rpc.history}
+    assert A not in {address for address, _ in rpc.history}
     assert rpc.transactions.count('ancient')==1
     records=out['historical_account_evidence']
     assert any(r['account']==H and r['signature']=='close-proof' and r['closure_at_transaction_end']=='CONFIRMED_CLOSED_AT_TRANSACTION_END' for r in records)
@@ -48,6 +63,21 @@ def test_funding_discovery_reads_historical_account_and_moves_earliest_buy_ancho
     assert H2 not in {address for address,_ in rpc.history}
     assert out['coverage']['additional_history_accounts_selected']==3
     assert out['analysis_completeness']['status']=='INCOMPLETE_EVIDENCE'
+
+
+def test_explicit_funding_reader_uses_the_earlier_historical_buy_as_cursor(monkeypatch):
+    a,rpc=historical_analyzer(monkeypatch)
+    out=a.analyze()
+    first=out['holders'][0]['first_acquisition']
+    original=rpc.call
+    def funding_page(method,params,ttl=0):
+        if method=='getSignaturesForAddress' and params[0]==A:
+            rpc.history.append((A,dict(params[1])))
+            return []
+        return original(method,params,ttl)
+    rpc.call=funding_page
+    a._scan_funding(a.holders()[2][0], first, {A})
+    assert any(address==A and cfg.get('before')=='ancient' for address,cfg in rpc.history)
 
 
 def test_historical_reads_share_current_owner_account_limit(monkeypatch):

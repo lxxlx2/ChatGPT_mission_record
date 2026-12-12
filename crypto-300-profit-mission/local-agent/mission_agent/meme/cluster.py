@@ -29,7 +29,7 @@ from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
 from .token_avatar import report_token_avatar
 from .pump_mayhem import MAYHEM_BUY, MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
-from .wallet_pnl import project_wallet_pnl
+from .wallet_pnl import project_wallet_pnl, wallet_quote_pair
 from .wallet_pnl_evidence import owned_accounts, wallet_movement
 from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
@@ -541,7 +541,8 @@ class SolanaReadOnlyRPC:
         holder_scan=False
         if method=="getProgramAccounts":
             from .pool_discovery import valid_pool_discovery_query
-            pool_discovery_query=valid_pool_discovery_query(params)
+            from .dbc_opening import valid_query as valid_dbc_pool_query
+            pool_discovery_query=valid_pool_discovery_query(params) or valid_dbc_pool_query(params)
             holder_scan=not pool_discovery_query
             if (holder_scan and not valid_enumeration_query(params)
                     and not (self.supports_paged_holder_scan and valid_paged_enumeration_query(params))):
@@ -831,6 +832,9 @@ class WalletClusterAnalyzer:
         self.opening_base=opening_base
         self.mint=mint;self.rpc=rpc;self.registry=special_registry or {};self.history_per_holder=int(history_per_holder);self.deep_holders=int(deep_holders);self.funding_lookback=int(funding_lookback);self.material_pct=Decimal(material_pct)
         self.audit_holder_binary=audit_holder_binary is True
+        if isinstance(independent_rpc, str):
+            from .independent_check import independent_rpc_factory
+            independent_rpc = independent_rpc_factory(getattr(rpc, "endpoints", ()), independent_rpc)
         self.independent_rpc=independent_rpc
         self.read_launch_identity=read_launch_identity is True
         self.read_launch_flow=read_launch_flow is True and query_scope=="full"
@@ -949,6 +953,19 @@ class WalletClusterAnalyzer:
         # A failed balance/slot reconciliation never promotes an account set.
         candidates={}
         for h in holders:candidates.setdefault(h.owner,{})[h.token_account]=h
+        if self.query_scope=="wallet" and self._partial_rank_available(rankings):
+            # Retain only this wallet's observed mint accounts. A partial list
+            # never certifies a wallet total or expands the set of other owners.
+            selected={}
+            for row in rankings.get("accounts") or []:
+                if row.get("owner")!=self.focus_owner:
+                    continue
+                address=row["token_account"]
+                selected[address]=Holder(address,self.focus_owner,int(row["raw"]),row["decimals"],
+                                         "UNRESOLVED","OBSERVED_MINT_ACCOUNTS")
+            if selected:
+                candidates.setdefault(self.focus_owner,{}).update(selected)
+                self._owner_account_source="OBSERVED_MINT_ACCOUNTS"
         if rankings.get("status")=="COMPLETE_SNAPSHOT" and isinstance(rankings.get("accounts"),list):
             current_owners={r["token_account"]:r["owner"] for r in rankings["accounts"]}
             if any(current_owners.get(h.token_account)!=h.owner for h in holders):
@@ -963,6 +980,14 @@ class WalletClusterAnalyzer:
                     row["token_account"],owner,int(row["raw"]),row["decimals"],
                     role.get("role","UNRESOLVED"),role.get("role_source","FULL_MINT_ACCOUNT_SOURCE"))
         self._owner_history_candidates=candidates
+
+    def _partial_rank_available(self,rankings):
+        return (rankings.get("status")=="INCOMPLETE_EVIDENCE" and rankings.get("mint")==self.mint
+                and rankings.get("reason") in {"SUPPLY_UNAVAILABLE","SUPPLY_SUM_MISMATCH","SNAPSHOT_SLOT_UNRECONCILED"}
+                and rankings.get("top20_reconciled") is not False
+                and rankings.get("program_id")==self._expected_mint_program
+                and rankings.get("decimals")==self._history_decimals
+                and not self._top_account_context_errors)
 
     def _additional_material_holders(self,supply,sample_owners):
         if not self.exhaust_history or self._owner_account_source!="VERIFIED_CURRENT_MINT_ACCOUNTS" or supply<=0:
@@ -1035,22 +1060,27 @@ class WalletClusterAnalyzer:
         complete = not (unclassified or unreadable or incomplete_history)
         latest_trade = max((row["block_time"] or 0 for row in movements), default=0)
 
+        refreshed_market = None
+        refresh_attempted = False
+
         def price(quote_mint):
-            pair = market.get("main_pair") or {}
+            nonlocal refreshed_market, refresh_attempted
+            pair = wallet_quote_pair(market, self.mint, quote_mint)
             observed = market.get("observed_at")
             anchor = self._wallet_balance.get("observed_at") or 0
             if (market.get("status") == "OK" and pair.get("quote_address") == quote_mint
                     and _positive_number(pair.get("price_native")) and type(observed) in (int, float)
                     and latest_trade <= observed and 0 <= anchor - observed <= 300):
                 return market
-            if self.market_client is not None:
+            if self.market_client is not None and not refresh_attempted:
+                refresh_attempted = True
                 try:
-                    return self.market_client.token_snapshot(self.mint)
+                    refreshed_market = self.market_client.token_snapshot(self.mint)
                 except RPCJobBudgetExceeded:
                     raise
                 except (OSError, TypeError, ValueError):
-                    return None
-            return None
+                    pass
+            return refreshed_market
 
         pnl = project_wallet_pnl(self.mint, self.focus_owner, decimals, movements,
                                  history_complete=complete, balance=self._wallet_balance, market=price)
@@ -1440,10 +1470,13 @@ class WalletClusterAnalyzer:
         metadata=getattr(self,"_launch_metadata",None)
         chain_linked=isinstance(metadata,dict) and metadata.get("status")=="VERIFIED_CHAIN_STATE" and metadata.get("mint")==self.mint
         market_linked=market.get("status")=="OK" and market.get("source")=="DEXSCREENER_API" and market.get("mint")==self.mint
-        if not market_linked and not chain_linked:
+        curve=getattr(self,"_verified_pump_curve",None)
+        if not market_linked and not chain_linked and not curve:
             return {**empty,"reason":"PRIMARY_MARKET_IDENTITY_UNVERIFIED"}
         self._progress("NARRATIVE_SOURCES",scanned=0)
         hints=dict(market) if market_linked else {}
+        hints.pop("verified_pump_mint",None)
+        if curve:hints["verified_pump_mint"]=self.mint
         result=self.narrative_client.collect(self.mint,hints)
         if not isinstance(result,dict):return {**empty,"status":"UNAVAILABLE","reason":"NARRATIVE_RESULT_INVALID"}
         if hasattr(self.narrative_client,"collect_origin"):
@@ -1457,8 +1490,14 @@ class WalletClusterAnalyzer:
             except Exception:origin={"version":1,"status":"UNAVAILABLE","reason":"NARRATIVE_ORIGIN_SOURCE_UNAVAILABLE"}
             if isinstance(origin,dict):
                 result["origin"]=origin
-                if origin.get("creator_website_evidence"):
-                    result["evidence"]=[*(result.get("evidence") or []),origin["creator_website_evidence"]]
+                extra=[origin[key] for key in ("creator_website_evidence","creator_launchpad_evidence") if origin.get(key)]
+                if extra:
+                    result["evidence"]=list(result.get("evidence") or [])
+                    existing={claim.get("content_sha256") for claim in result["evidence"]}
+                    for claim in extra:
+                        if claim.get("content_sha256") not in existing:
+                            result["evidence"].append(claim)
+                            existing.add(claim.get("content_sha256"))
                     from .narrative import story_summary
                     result["story_summary"]=story_summary(result["evidence"])
                 if origin.get("status")=="PARTIAL" or result.get("evidence"):
@@ -2193,6 +2232,8 @@ class WalletClusterAnalyzer:
                         break
                     if reverse.get("reason") in {"HTTP_429", "RATE_LIMIT"} or len(attempted) >= 2:
                         break
+        pump=launch.get("pump") or {}
+        self._verified_pump_curve=pump.get("bonding_curve") if pump.get("status")=="VERIFIED_CHAIN_STATE" else None
         self._launch_metadata=launch.get("metadata")
         if self.query_scope=="overview":
             self._progress("BASE_READY",token_profile=token_profile,market=market,launch_identity=launch)
@@ -2758,11 +2799,19 @@ class WalletClusterAnalyzer:
                         "LARGEST_PROBABLE_EXECUTION_CLUSTER_PCT","DEV_LINKED_CLUSTER_PCT",
                         "CLUSTER_ADJUSTED_TOP10_PCT","KNOWN_CLUSTER_ADJUSTED_TOP10_PCT"):
                 metrics[key]="UNRESOLVED"
+        balance_slots=self._snapshot_slots.get("account_batches") or []
+        sample_slot=balance_slots[0] if balance_slots else None
+        sample_conflict=pool_holder_roles.get("status")=="SAME_SLOT_CONTRADICTION" or bool(self._top_account_context_errors)
+        sample_share_known=(type(sample_slot) is int and sample_slot>0
+                            and sample_slot==self._snapshot_slots.get("supply") and supply>0
+                            and not sample_conflict)
         holder_rows=[]
         for i,h in enumerate(holders):
             holder_rows.append({
                 "rank":i+1,"token_account":h.token_account,"owner":h.owner,"raw":str(h.raw),
-                "quantity":str(h.quantity),"supply_pct":self._pct(h.raw,supply) if pool_holder_roles.get("status")!="SAME_SLOT_CONTRADICTION" and not self._top_account_context_errors else "UNRESOLVED","role":h.role,
+                "quantity":str(h.quantity),"role":h.role,
+                "supply_pct":("UNRESOLVED" if sample_conflict else self._pct(h.raw,supply)
+                              if sample_share_known and h.raw<=supply else None),
                 "role_source":h.role_source,"account_program":h.account_program,
                 "deep_scanned":h.owner in scanned_owners,
                 "first_acquisition":acquisition(h.owner),
@@ -2937,6 +2986,20 @@ class WalletClusterAnalyzer:
                                      "balance_observed_at":self.wallet_base.get("observed_at"),
                                      "raw":known_rank.get("raw") if source_complete and known_rank else None,
                                      "supply_pct":known_rank.get("supply_pct") if source_complete and known_rank else None}
+            # A bound Top20 sample proves these accounts only. Keep its subtotal
+            # separate from the complete wallet balance (including a proven zero).
+            accounts={h.token_account:h.raw for h in holders if h.owner==owner}
+            if known_rank and self._partial_rank_available(holder_rankings) and not sample_conflict:
+                report["wallet_detail"]["sample_balance"]={
+                    "raw":known_rank["raw"],"slot":holder_rankings["snapshot_slot"],
+                    "source":"OBSERVED_MINT_ACCOUNTS","supply_pct":None,
+                }
+            elif accounts and not source_complete:
+                subtotal=sum(accounts.values())
+                report["wallet_detail"]["sample_balance"]={
+                    "raw":str(subtotal),"account_count":len(accounts),"slot":sample_slot,
+                    "supply_pct":self._pct(subtotal,supply) if sample_share_known and subtotal<=supply else None,
+                }
             if ata is not None:report["wallet_detail"]["canonical_ata_history"]=ata
             if self._wallet_movements is not None:
                 report["wallet_detail"]["pnl"]=self._wallet_pnl_report(market,decimals)

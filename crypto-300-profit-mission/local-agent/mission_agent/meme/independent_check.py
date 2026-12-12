@@ -8,7 +8,8 @@ enumerate holders or prove that the supplied address set is exhaustive.
 """
 import re
 import time
-from .cluster import RPCJobBudgetExceeded
+from urllib.parse import urlsplit
+from .cluster import RPCJobBudgetExceeded, SolanaReadOnlyRPC
 from .holder_ranks import PROGRAMS, HolderRankSourceError, read_mint_account_set, valid_pubkey
 from .job_checkpoint import CheckpointError
 
@@ -16,6 +17,22 @@ MAX_ACCOUNTS=30
 # PublicNode's free endpoint returns HTTP403 / JSON-RPC -32602 above ten
 # addresses. This is a per-request service constraint, not a report quota.
 RPC_BATCH_SIZE=10
+
+
+def independent_rpc_factory(primary_endpoints, url):
+    """Construct an explicitly requested independent reader only on first use."""
+    if not primary_endpoints:
+        return None
+    try:
+        secondary = urlsplit(url)
+        primary_hosts = {urlsplit(endpoint).hostname for endpoint in primary_endpoints}
+    except ValueError:
+        return None
+    if (secondary.scheme != 'https' or not secondary.hostname or secondary.username
+            or secondary.password or secondary.fragment or None in primary_hosts
+            or any(c.isspace() for c in url) or secondary.hostname in primary_hosts):
+        return None
+    return lambda: SolanaReadOnlyRPC(url, fallback_endpoints=[])
 
 
 def _safe_reason(error):
@@ -261,7 +278,7 @@ def _collect_full_set(mint,accounts,primary,secondary,label,clock,progress,enume
             'last_source_error':_last_source_error(rpc)}
 
 
-def collect_independent_balance_check(mint,accounts,primary,secondary,*,label='PUBLICNODE',clock=time.time,full_accounts=False,progress=None,enumeration=None):
+def collect_independent_balance_check(mint,accounts,primary,secondary,*,label='INDEPENDENT_RPC',clock=time.time,full_accounts=False,progress=None,enumeration=None):
     if full_accounts:return _collect_full_set(mint,accounts,primary,secondary,label,clock,progress,enumeration)
     base={'version':1,'status':'UNAVAILABLE','secondary_provider':label,'scope':'LARGEST_TOKEN_ACCOUNTS_AND_MINT_SUPPLY; NOT_FULL_ENUMERATION','secondary_wire_attempts':0,'last_source_error':None}
     if secondary is None:return {**base,'status':'NOT_REQUESTED','reason':'NO_SECONDARY_PROVIDER'}

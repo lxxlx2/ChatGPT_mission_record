@@ -112,7 +112,7 @@ def test_collection_keeps_failure_and_alternative_claim_separate():
         calls.append(url)
         if 'pump.fun' in url:return {'status':'UNAVAILABLE','reason':'HTTP_403'}
         return {'status':'OK','body_b64':base64.b64encode(html()).decode()}
-    out=PublicNarrativeClient(fetch=fetch,clock=lambda:100).collect(MINT,{'websites':[URL],'socials':[]})
+    out=PublicNarrativeClient(fetch=fetch,clock=lambda:100).collect(MINT,{'verified_pump_mint':MINT,'websites':[URL],'socials':[]})
     assert len(calls)==2 and len(out['evidence'])==1
     assert out['status']=='PARTIAL' and out['official_recognition']=='UNVERIFIED'
     assert out['attempts'][0]['reason']=='HTTP_403'
@@ -122,7 +122,7 @@ def test_collection_keeps_failure_and_alternative_claim_separate():
 def test_collection_attempts_all_supplied_roots_without_crawling_unrelated_links():
     calls=[]
     def fetch(url):calls.append(url);return {'status':'OK','body_b64':base64.b64encode(html(description='Source '+url+' describes a fictional cat exploring distant planets.',body='<a href="https://another.example.org/">More</a>')).decode()}
-    out=PublicNarrativeClient(fetch=fetch,clock=lambda:100).collect(MINT,{'websites':[URL,'https://two.example.org/','https://three.example.org/'],'socials':[{'platform':'twitter','url':'https://x.com/fixture/status/123'}]})
+    out=PublicNarrativeClient(fetch=fetch,clock=lambda:100).collect(MINT,{'verified_pump_mint':MINT,'websites':[URL,'https://two.example.org/','https://three.example.org/'],'socials':[{'platform':'twitter','url':'https://x.com/fixture/status/123'}]})
     assert len(calls)==5 and len(out['evidence'])==5
     assert not any('another.example.org' in url for url in calls)
     assert out['exhaustive'] is False
@@ -147,7 +147,7 @@ def test_tls_connects_to_pinned_ip_but_verifies_original_hostname(monkeypatch):
 
 
 def test_provider_error_text_is_never_echoed():
-    out=PublicNarrativeClient(fetch=lambda url:{'status':'UNAVAILABLE','reason':'SECRET_PROVIDER_TEXT'}).collect(MINT,{'websites':[]})
+    out=PublicNarrativeClient(fetch=lambda url:{'status':'UNAVAILABLE','reason':'SECRET_PROVIDER_TEXT'}).collect(MINT,{'verified_pump_mint':MINT,'websites':[]})
     assert 'SECRET_PROVIDER_TEXT' not in str(out)
 
 
@@ -194,7 +194,7 @@ def test_standard_only_narrative_flag_keeps_legacy_paths_and_uses_authorized_fre
 
 def test_documented_platform_handle_maps_to_public_hint_not_verified_account():
     calls=[]
-    out=PublicNarrativeClient(fetch=lambda url:(calls.append(url) or {'status':'UNAVAILABLE','reason':'HTTP_403'})).collect(MINT,{'websites':[],'socials':[{'platform':'twitter','handle':'@fixture'}]})
+    out=PublicNarrativeClient(fetch=lambda url:(calls.append(url) or {'status':'UNAVAILABLE','reason':'HTTP_403'})).collect(MINT,{'verified_pump_mint':MINT,'websites':[],'socials':[{'platform':'twitter','handle':'@fixture'}]})
     assert calls==['https://pump.fun/coin/'+MINT,'https://x.com/fixture']
     assert out['official_recognition']=='UNVERIFIED'
 
@@ -220,7 +220,7 @@ def test_redirect_does_not_trigger_a_second_request_or_record_private_location()
 
 
 def test_mirrored_page_claims_are_not_counted_as_independent_corroboration():
-    out=PublicNarrativeClient(fetch=lambda url:{'status':'OK','body_b64':base64.b64encode(html()).decode()}).collect(MINT,{'websites':[URL]})
+    out=PublicNarrativeClient(fetch=lambda url:{'status':'OK','body_b64':base64.b64encode(html()).decode()}).collect(MINT,{'verified_pump_mint':MINT,'websites':[URL]})
     assert len(out['evidence'])==1
     assert out['attempts'][1]['reason']=='DUPLICATE_CONTENT'
     assert out['official_recognition']=='UNVERIFIED'

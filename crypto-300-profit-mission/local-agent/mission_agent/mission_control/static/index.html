@@ -474,15 +474,18 @@
       <section id="cluster-preview" class="cluster-preview" hidden aria-live="polite"></section>
 
       <section id="cluster-result" class="cluster-result" hidden>
-        <div class="cluster-summary" id="cluster-summary"></div>
+        <div class="ca-market-head">
+          <div class="cluster-summary" id="cluster-summary"></div>
+          <details class="cluster-popover ca-story-popover" id="cluster-narrative-popover">
+            <summary aria-controls="cluster-story-panel">叙事</summary>
+            <div id="cluster-story-panel" class="ca-narrative-body" role="region" aria-label="代币叙事">
+              <button type="button" id="cluster-close-story" aria-label="关闭叙事">×</button>
+              <div class="cluster-story" id="cluster-story"></div>
+              <div class="cluster-narrative" id="cluster-narrative"></div>
+            </div>
+          </details>
+        </div>
         <p id="cluster-report-observed" hidden></p>
-        <details class="panel cluster-detail-fold ca-inline-narrative" id="cluster-narrative-popover">
-          <summary class="ca-narrative-button">叙事</summary>
-          <div class="ca-narrative-body">
-            <div class="cluster-story" id="cluster-story"></div>
-            <div class="cluster-narrative" id="cluster-narrative"></div>
-          </div>
-        </details>
         <aside class="ca-notes" aria-label="筹码与风险">
           <section class="panel">
             <div class="panel-title ca-risk-bar">

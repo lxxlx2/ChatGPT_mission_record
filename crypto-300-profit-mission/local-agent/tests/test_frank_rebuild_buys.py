@@ -878,6 +878,10 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                 expect(rows).to_have_count(1)
                 page.locator("#frank-buy-rows").get_by_role("button",name="查 CA").click()
                 expect(page.locator("#cluster-mint")).to_have_value(MINT)
+                assert "/api/cluster-latest" not in served_paths
+                page.locator("details.workspace-history > summary").click()
+                with page.expect_response(lambda reply: "/api/cluster-latest?" in reply.url):
+                    page.locator("#cluster-read-cached").click()
                 page.goto(base+"/#signals",wait_until="domcontentloaded")
                 page.locator("#signed-activity-days").select_option("all")
                 signed_rows = page.locator("#signed-activity-rows tr")

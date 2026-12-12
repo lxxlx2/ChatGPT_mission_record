@@ -191,6 +191,14 @@ def _read_claim(fetch,clock,kind,url,mint):
     return attempt,claim
 
 
+def _pump_url(url):
+    return urlsplit(url).hostname in {'pump.fun', 'www.pump.fun'}
+
+
+def _token_page(url, mint):
+    return mint in urlsplit(url).path.split('/')
+
+
 class PublicNarrativeClient:
     def __init__(self,*,fetch=read_public_html,clock=time.time,fetch_json=None):self.fetch=fetch;self.clock=clock;self.fetch_json=fetch_json
 
@@ -205,7 +213,8 @@ class PublicNarrativeClient:
              'recursive_crawl':False,'earliest_origin':'UNVERIFIED'}
         if not valid_pubkey(mint):return {**out,'reason':'MINT_IDENTITY_UNVERIFIED'}
         websites=market.get('websites') if isinstance(market,dict) else None
-        candidates=[('LAUNCHPAD_PAGE','https://pump.fun/coin/'+mint)]
+        pump_page='https://pump.fun/coin/'+mint if isinstance(market,dict) and market.get('verified_pump_mint')==mint else None
+        candidates=[('LAUNCHPAD_PAGE',pump_page)] if pump_page else []
         if isinstance(websites,list):
             candidates.extend(('MARKET_WEBSITE_HINT',url) for url in websites if isinstance(url,str))
         candidates.extend(('MARKET_SOCIAL_HINT',url) for url in _social_urls(market))
@@ -213,6 +222,7 @@ class PublicNarrativeClient:
             try:url=canonical_url(hint)
             except ValueError:
                 attempts.append({'kind':kind,'status':'UNAVAILABLE','reason':'URL_NOT_ALLOWED','requested':False});continue
+            if _pump_url(url) and (not pump_page or not _token_page(url,mint)):continue
             if url in seen:continue
             seen.add(url)
             attempt,claim=_read_claim(self.fetch,self.clock,kind,url,mint)
@@ -391,10 +401,20 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
                 out['unresolved_links'].append({'kind':'CREATOR_METADATA_TWITTER','url':links['twitter'],
                                                 'reason':'PROFILE_OR_NON_POST_LINK'})
         already_read=market.get('narrative_read_urls') if isinstance(market,dict) else None
-        if links.get('website') and links['website'] not in (already_read if isinstance(already_read,list) else []):
-            attempt,claim=_read_claim(fetch_html,clock,'CREATOR_METADATA_WEBSITE',links['website'],mint)
-            out['reads'].append({**attempt,'url':attempt['source_url']})
-            out['creator_website_evidence']=claim
+        visited=set(already_read) if isinstance(already_read,list) else set()
+        for field,kind,evidence_key in (
+            ('website','CREATOR_METADATA_WEBSITE','creator_website_evidence'),
+            ('createdOn','CREATOR_METADATA_LAUNCHPAD','creator_launchpad_evidence'),
+        ):
+            url=links.get(field)
+            if not url or url in visited or (field=='createdOn' and not _token_page(url,mint)):
+                continue
+            if _pump_url(url) and (not isinstance(market,dict) or market.get('verified_pump_mint')!=mint or not _token_page(url,mint)):
+                continue
+            visited.add(url)
+            attempt,claim=_read_claim(fetch_html,clock,kind,url,mint)
+            out['reads'].append({**attempt,'url':url})
+            out[evidence_key]=claim
             if claim:
                 page_links=[*(page_links if isinstance(page_links,list) else []),*claim['story']['post_links']]
     for url in _social_urls(market):

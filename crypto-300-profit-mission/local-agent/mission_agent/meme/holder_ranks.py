@@ -381,7 +381,8 @@ def _read_indexed_positive_accounts(mint,program,decimals,supply,slot,rpc,*,max_
             if getattr(rpc, 'checkpoint', None) is not None:
                 raise CheckpointError('CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED') from exc
             raise
-    if sum(int(row['raw']) for row in by_address.values()) != supply:
+    total = sum(int(row['raw']) for row in by_address.values())
+    if total >= 2**64 or (supply > 0 and total != supply):
         raise HolderRankSourceError('INDEXED_HOLDER_SUPPLY_MISMATCH')
     # Preserve the original single-page receipt and bind multi-page evidence
     # to every raw response in cursor order.
@@ -401,10 +402,13 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
     indexed_pages=None
     resolution=None
     indexed_error=None
-    if supply>0 and _slot(supply_slot) and getattr(rpc,'supports_indexed_holder_snapshot',False) is True:
+    # The largest-account receipt can anchor a paginated balance read when
+    # supply is unavailable. It does not establish a supply or a complete rank.
+    index_slot = supply_slot if supply > 0 else (largest_slot if expected_top_accounts else None)
+    if _slot(index_slot) and getattr(rpc,'supports_indexed_holder_snapshot',False) is True:
         try:
-            indexed,page_count,resolution=_read_indexed_positive_accounts(mint,program,decimals,supply,supply_slot,rpc,max_accounts=max_accounts)
-            if largest_slot==supply_slot and expected_top_accounts is not None:
+            indexed,page_count,resolution=_read_indexed_positive_accounts(mint,program,decimals,supply,index_slot,rpc,max_accounts=max_accounts)
+            if largest_slot==index_slot and expected_top_accounts is not None:
                 observed={row['token_account']:int(row['raw']) for row in indexed[1]}
                 if any(observed.get(address,0)!=raw for address,raw in expected_top_accounts.items()):
                     raise HolderRankSourceError('TOP20_RECONCILIATION_MISMATCH')

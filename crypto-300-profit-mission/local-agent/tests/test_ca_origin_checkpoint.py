@@ -1,4 +1,5 @@
 """Origin evidence follows the production checkpoint path; all I/O is injected."""
+import base64
 import hashlib
 import json
 import sqlite3
@@ -7,6 +8,7 @@ import pytest
 
 from mission_agent.meme.cluster import RPCJobBudgetExceeded, WalletClusterAnalyzer
 from mission_agent.meme.job_checkpoint import CheckpointClient, CheckpointError, JobCheckpoint
+from mission_agent.meme.launch_identity import BONDING_CURVE_DISCRIMINATOR, PUMP_PROGRAM, pump_bonding_curve_address
 from mission_agent.meme.narrative import PublicNarrativeClient, collect_origin
 
 
@@ -14,7 +16,103 @@ MINT = 'So11111111111111111111111111111111111111112'
 JOB = 'b' * 32
 METADATA = {'status': 'VERIFIED_CHAIN_STATE', 'mint': MINT, 'uri': 'https://metadata.example/token.json',
             'name': 'Fixture', 'symbol': 'FIX', 'is_mutable': False}
-MARKET = {'status': 'OK', 'source': 'DEXSCREENER_API', 'mint': MINT}
+MARKET = {'status': 'OK', 'source': 'DEXSCREENER_API', 'mint': MINT, 'websites':['https://project.example/token']}
+SUFFIX_MINT = MINT[:-4] + 'pump'
+
+
+def platform_snapshot(mint, market, metadata, *, verified=False):
+    """Exercise the analyzer's routing from finalized curve state to the actual HTML fetches."""
+    reads = []
+
+    class CurveRPC:
+        def call(self, method, params, ttl):
+            assert method == 'getAccountInfo' and params[0] == pump_bonding_curve_address(mint)[0]
+            assert params[1]['commitment'] == 'finalized'
+            data = base64.b64encode(BONDING_CURVE_DISCRIMINATOR + bytes(73)).decode()
+            value = {'owner': PUMP_PROGRAM, 'data': [data, 'base64']} if verified else None
+            return {'context': {'slot': 42}, 'value': value}
+
+    def fetch_json(url):
+        reads.append(url)
+        return {'status': 'OK', 'response_sha256': 'c' * 64, 'json': metadata}
+
+    def fetch_html(url):
+        reads.append(url)
+        page = b'<p>A fictional crawler explores the virtual world.</p>'
+        return {'status': 'OK', 'body_b64': base64.b64encode(page).decode()}
+
+    narrative = PublicNarrativeClient(fetch=fetch_html, fetch_json=fetch_json, clock=lambda: 10)
+    value = WalletClusterAnalyzer(mint, rpc=CurveRPC(), narrative_client=narrative, read_launch_identity=True)
+    value.token_profile = lambda: {'token_metadata': {'mint': mint, 'uri': METADATA['uri']}}
+    value.market_snapshot = lambda: market
+    _, launch, _, result = value._identity_and_narrative()
+    assert launch['pump']['status'] == ('VERIFIED_CHAIN_STATE' if verified else 'NOT_PUMP_LAUNCH')
+    return result, reads
+
+
+@pytest.mark.parametrize('mint', [MINT, SUFFIX_MINT])
+def test_suffix_and_rogue_market_hints_cannot_authorize_pump_reads(mint):
+    page = 'https://pump.fun/coin/' + mint
+    mirror = 'https://www.pump.fun/coin/' + mint
+    market = {**MARKET, 'mint': mint, 'verified_pump_mint': mint,
+              'websites': [page], 'socials': [{'url': mirror}]}
+    result, reads = platform_snapshot(mint, market, {'website': mirror, 'createdOn': page})
+    assert reads == [METADATA['uri']]
+    assert not result['attempts'] and not result['evidence']
+    assert not result['origin'].get('creator_launchpad_evidence')
+
+
+@pytest.mark.parametrize('path', ['/', '/token/' + SUFFIX_MINT, '/token/' + MINT + 'extra',
+                                   '/token/prefix' + MINT, '/token?mint=' + MINT])
+def test_non_pump_created_on_rejects_unbound_pages(path):
+    result, reads = platform_snapshot(MINT, {}, {'createdOn': 'https://launch.example' + path})
+    assert reads == [METADATA['uri']]
+    assert not result['evidence'] and not result['origin'].get('creator_launchpad_evidence')
+
+
+def test_non_pump_created_on_exact_mint_contributes_one_source_claim():
+    page = 'https://launch.example/token/' + MINT + '/'
+    result, reads = platform_snapshot(MINT, {}, {'createdOn': page})
+    assert reads == [METADATA['uri'], page]
+    claim = result['origin']['creator_launchpad_evidence']
+    assert claim['source_kind'] == 'CREATOR_METADATA_LAUNCHPAD' and claim['source_url'] == page
+    assert result['evidence'] == [claim] and result['story_summary']['sources_read'] == 1
+    assert '爬虫／智能体' in result['story_summary']['themes']
+    assert result['status'] == 'PARTIAL' and result['official_recognition'] == 'LINK_ONLY'
+
+
+def test_created_on_already_read_from_market_is_not_counted_twice():
+    page = 'https://launch.example/coin/' + MINT
+    result, reads = platform_snapshot(MINT, {**MARKET, 'websites': [page]}, {'createdOn': page})
+    assert reads == [page, METADATA['uri']]
+    assert len(result['evidence']) == result['story_summary']['sources_read'] == 1
+
+
+def test_mirrored_creator_and_non_pump_launch_pages_count_as_one_claim():
+    website = 'https://project.example/site'
+    page = 'https://launch.example/token/' + MINT
+    result, reads = platform_snapshot(MINT, {}, {'website': website, 'createdOn': page})
+    assert reads == [METADATA['uri'], website, page]
+    assert result['origin']['creator_launchpad_evidence']['source_url'] == page
+    assert len(result['evidence']) == result['story_summary']['sources_read'] == 1
+
+
+def test_verified_curve_alone_can_supply_the_canonical_pump_page():
+    reads = []
+    value = analyzer(client(reads), metadata=None)
+    value._verified_pump_curve = pump_bonding_curve_address(MINT)[0]
+    result = value.narrative_snapshot({})
+    assert reads == [('html', 'https://pump.fun/coin/' + MINT)]
+    assert result['attempts'][0]['reason'] == 'HTTP_403' and not result['evidence']
+
+
+@pytest.mark.parametrize('market', [{}, {**MARKET, 'websites': ['https://pump.fun/coin/' + SUFFIX_MINT]}])
+def test_verified_pump_reads_only_current_mint_even_without_market(market):
+    page = 'https://pump.fun/coin/' + MINT
+    result, reads = platform_snapshot(MINT, market, {'createdOn': page}, verified=True)
+    assert reads == [page, METADATA['uri']]
+    assert [(row['source_kind'], row['source_url']) for row in result['evidence']] == [('LAUNCHPAD_PAGE', page)]
+    assert result['story_summary']['sources_read'] == 1
 
 
 def checkpoint(path):
