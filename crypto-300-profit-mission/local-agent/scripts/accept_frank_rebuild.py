@@ -51,6 +51,7 @@ REQUIRED_PYTHON_TESTS = (
     "tests/test_meme_no_pool_roles.py", "tests/test_ca_meteora_opening.py",
     "tests/test_ca_origin_checkpoint.py", "tests/test_inspect_frank_solana_root_window.py",
     "tests/test_frank_swap_amounts.py", "tests/test_frank_swap_projection.py",
+    "tests/test_frank_archive_receipt.py",
 )
 PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
     path.relative_to(ROOT).as_posix()

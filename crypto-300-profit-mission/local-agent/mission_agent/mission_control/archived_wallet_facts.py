@@ -303,11 +303,101 @@ def _bound_archive(archive_root, row, legacy_archive_root):
     return tx, names, tier
 
 
+def _third_party_mint(tx, wallet):
+    """Recognize only an isolated, checked mint credit. No inference from net balance alone."""
+    message, meta = tx["transaction"]["message"], tx["meta"]
+    keys = message["accountKeys"]
+    names = [k["pubkey"] for k in keys]
+    index = names.index(wallet)
+    if (meta["err"] is not None or keys[index]["signer"] is not False or keys[index]["writable"] is not False
+            or keys[0]["signer"] is not True or meta["preBalances"][index] != meta["postBalances"][index]):
+        return False
+    before = [r for r in meta["preTokenBalances"] if r["owner"] == wallet]
+    after = [r for r in meta["postTokenBalances"] if r["owner"] == wallet]
+    if len(after) != 1 or len(before) > 1:
+        return False
+    account = after[0]
+    mint, program, i = account["mint"], account["programId"], account["accountIndex"]
+    if (not valid_pubkey(mint) or program not in PROGRAMS or type(i) is not int or not 0 <= i < len(names)
+            or keys[i]["writable"] is not True or mint not in names):
+        return False
+    balance = account["uiTokenAmount"]
+    decimals = balance["decimals"]
+    if type(decimals) is not int or not 0 <= decimals <= 255:
+        return False
+    for rows in (meta["preTokenBalances"], meta["postTokenBalances"]):
+        if len({r["accountIndex"] for r in rows}) != len(rows):
+            return False
+    if before and (any(before[0][k] != account[k] for k in ("accountIndex", "mint", "programId"))
+                   or before[0]["uiTokenAmount"]["decimals"] != decimals):
+        return False
+
+    def units(value):
+        if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", value) or int(value) >= 2**64:
+            raise ValueError("INVALID_RAW_AMOUNT")
+        return int(value)
+
+    delta = units(balance["amount"]) - (units(before[0]["uiTokenAmount"]["amount"]) if before else 0)
+    if delta <= 0:
+        return False
+    mint_count = 0
+    initialized = False
+    for _, ix in _instructions(tx):
+        pid = _program_id(ix, names)
+        if pid == "ComputeBudget111111111111111111111111111111":
+            continue
+        parsed = ix["parsed"]
+        kind, info = parsed["type"], parsed["info"]
+        if pid == ASSOCIATED and kind in ("create", "createIdempotent"):
+            if (info["wallet"] != wallet or info["account"] != names[i] or info["mint"] != mint
+                    or info["source"] == wallet or info["tokenProgram"] != program):
+                return False
+        elif pid == SYSTEM and kind == "createAccount":
+            if info["newAccount"] != names[i] or info["owner"] != program or info["source"] == wallet:
+                return False
+        elif pid != program:
+            return False
+        elif kind == "getAccountDataSize" and info["mint"] == mint:
+            continue
+        elif kind == "initializeImmutableOwner" and info["account"] == names[i]:
+            continue
+        elif kind in ("initializeAccount", "initializeAccount2", "initializeAccount3"):
+            if (before or initialized or info["account"] != names[i] or info["owner"] != wallet
+                    or info["mint"] != mint):
+                return False
+            initialized = True
+        elif kind == "mintToChecked":
+            authority = info["mintAuthority"]
+            amount = info["tokenAmount"]
+            if (not (before or initialized) or info["account"] != names[i] or info["mint"] != mint
+                    or authority == wallet or keys[names.index(authority)]["signer"] is not True
+                    or type(amount["decimals"]) is not int or amount["decimals"] != decimals
+                    or units(amount["amount"]) != delta):
+                return False
+            mint_count += 1
+        else:
+            return False
+    return mint_count == 1
+
+
+def _classify_archive(signature, tx, wallet):
+    event = classify(signature, tx, wallet)
+    # Refine only read-only replay. Leave the recorded classifier and alert policy intact.
+    if (event.get("classification") == "UNKNOWN_NEEDS_REVIEW"
+            and (event.get("evidence") or {}).get("mechanical_classification") == "PASSIVE_RECEIPT_LIKE"):
+        try:
+            if _third_party_mint(tx, wallet):
+                event.update(classification="PASSIVE_TRANSFER", classification_reason="THIRD_PARTY_MINT_CREDIT")
+        except SOURCE_ERRORS:
+            pass
+    return event
+
+
 def read_archived_trade(archive_root, row, *, legacy_archive_root=None):
     """Return the original and its classification from one identity-checked read."""
     try:
         tx, _, _ = _bound_archive(archive_root, row, legacy_archive_root)
-        return tx, classify(row["sig"], tx, row["wallet"])
+        return tx, _classify_archive(row["sig"], tx, row["wallet"])
     except SOURCE_ERRORS:
         return None, None
 
@@ -341,7 +431,7 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
         result["raw_sha256"] = expected_hash
         result["archive_tier"] = tier
         result["block_time_status"] = "MATCHED" if at is not None else "UNKNOWN"
-        replay = classify(signature, tx, wallet)
+        replay = _classify_archive(signature, tx, wallet)
         evidence = replay.get("evidence")
         if not isinstance(evidence, dict):
             return unresolved("ARCHIVE_METADATA_UNSUPPORTED")

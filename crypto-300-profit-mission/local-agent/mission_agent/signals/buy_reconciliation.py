@@ -172,6 +172,21 @@ def audit_buys(db, reference, result, path, sha256, as_of, *,
                 db, source, event, assets, wallet, sig, tx["slot"], archive_root, legacy_archive_root,
             )
         mint = facts[0][1] if len(facts) == 1 else None
+        replay_reason = None
+        if (explicit and expected is False and indexed == "MATCH" and not facts and not unresolved
+                and archive_root is not None and event.get("classification") == "UNKNOWN_NEEDS_REVIEW"
+                and not event.get("trade") and not event.get("trade_legs")
+                and type(tx.get("block_time")) is int and tx["block_time"] == source["block_time"]
+                and not db.execute("SELECT 1 FROM trades WHERE wallet=? AND signature=?", (wallet, sig)).fetchone()):
+            # A formerly unknown passive mint can resolve the admission question,
+            # never the original label, delivery or independent expected outcome.
+            replay = read_archived_classification(archive_root, {
+                "sig": sig, "wallet": wallet, "slot": tx["slot"], "at": source["block_time"],
+                "raw_sha256": source["raw_hash"],
+            }, legacy_archive_root=legacy_archive_root)
+            if (replay and replay.get("classification") == "PASSIVE_TRANSFER"
+                    and replay.get("classification_reason") == "THIRD_PARTY_MINT_CREDIT"):
+                replay_reason = replay["classification_reason"]
         if not explicit:
             status = "UNRESOLVED"
         elif indexed == "UNKNOWN":
@@ -181,7 +196,7 @@ def audit_buys(db, reference, result, path, sha256, as_of, *,
         elif expected is False:
             # A known buy disproves this exclusion even when another leg is unknown.
             status = ("UNEXPECTED" if facts else "MATCHED_OUT" if not unresolved
-                      and (excluded_legs or _recognized_exclusion(event, assets)) else "UNRESOLVED")
+                      and (excluded_legs or replay_reason or _recognized_exclusion(event, assets)) else "UNRESOLVED")
         elif unresolved:
             status = "UNRESOLVED"
         elif not facts:
@@ -192,6 +207,8 @@ def audit_buys(db, reference, result, path, sha256, as_of, *,
             status = "MATCHED_IN" if mint == expected else "WRONG_MINT"
         counts[status] += 1
         admission = {"status": status, "expected_mint_or_false": tx.get("expected_frank_buy"), "projected_mint": mint}
+        if replay_reason:
+            admission["archive_exclusion"] = replay_reason
         if isinstance(expected, list) or len(facts) > 1:
             admission["projected_buys"] = [
                 {"leg_index": index, "mint": projected} for index, projected in sorted(

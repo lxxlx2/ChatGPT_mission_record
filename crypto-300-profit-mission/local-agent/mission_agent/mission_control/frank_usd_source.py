@@ -124,7 +124,7 @@ class FrankUSDSource:
             return {"status": "UNAVAILABLE", "reason": reason, "terminal": True}
         return None
 
-    def _persist(self, key, url, raw):
+    def _persist(self, key, url, raw, *, missing_only=False):
         self._root.mkdir(mode=0o700, exist_ok=True)
         if self._root.is_symlink():
             raise OSError("USD_CACHE_DIRECTORY_REQUIRED")
@@ -137,9 +137,31 @@ class FrankUSDSource:
                 file.flush()
                 os.fsync(file.fileno())
                 file.close()
-                os.replace(temporary, self._path(key))
+                if missing_only:
+                    os.link(temporary, self._path(key))
+                else:
+                    os.replace(temporary, self._path(key))
             finally:
                 temporary.unlink(missing_ok=True)
+
+    def import_capture(self, asset, second, *, url, raw, sha256):
+        """Install one pinned exact-second backfill, without contacting Kraken or overwriting data."""
+        key = (asset, second)
+        if (url != capture_url(asset, second) or not isinstance(raw, bytes)
+                or hashlib.sha256(raw).hexdigest() != sha256):
+            raise ValueError("USD_CAPTURE_IDENTITY_MISMATCH")
+        observed = observe_usd_tick(asset, second, url=url, raw=raw)
+        if observed["status"] != _OBSERVED and observed.get("reason") != "NO_TRADE_IN_SECOND":
+            raise ValueError("USD_CAPTURE_NOT_DEFINITIVE")
+        try:
+            self._persist(key, url, raw, missing_only=True)
+        except FileExistsError:
+            existing = self._cached(key, url)
+            if existing and ((existing["status"] == _OBSERVED and existing["source_sha256"] == sha256)
+                             or existing.get("reason") == observed.get("reason") == "NO_TRADE_IN_SECOND"):
+                return "ALREADY_PRESENT"
+            raise ValueError("USD_CAPTURE_CONFLICT") from None
+        return observed.get("reason", observed["status"])
 
     def cached_rates(self, keys):
         """Return cached rates only, without starting a worker or touching the source."""

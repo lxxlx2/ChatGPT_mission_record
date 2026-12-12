@@ -12,7 +12,7 @@ from urllib.response import addinfourl
 import pytest
 
 from mission_agent.mission_control.frank_usd_source import FrankUSDSource, _NoRedirects
-from mission_agent.signals.historical_usd_tick import _MAX_CAPTURE
+from mission_agent.signals.historical_usd_tick import _MAX_CAPTURE, capture_url
 
 
 SECOND = 1700000000
@@ -41,6 +41,46 @@ def drain(source):
     if thread is not None:
         thread.join(timeout=2)
         assert not thread.is_alive()
+
+
+def test_backfill_beyond_a_page_keeps_empty_seconds_empty_and_never_queues(tmp_path):
+    from datetime import datetime, timezone
+    source = FrankUSDSource(tmp_path, opener=lambda *_a, **_k: pytest.fail("unexpected network"))
+    keys = [("USDC", SECOND+i) for i in range(33)]
+    for i, key in enumerate(keys):
+        stamp = datetime.fromtimestamp(key[1], timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.999999999Z")
+        prices = ("0.9999",) if i in (0, 32) else ()
+        raw = capture("USDC", prices, stamp=stamp)
+        kwargs = dict(url=capture_url(*key), raw=raw, sha256=hashlib.sha256(raw).hexdigest())
+        assert source.import_capture(*key, **kwargs) == (
+            "OBSERVED_SECOND_CONVERSION" if prices else "NO_TRADE_IN_SECOND")
+        assert source.import_capture(*key, **kwargs) == "ALREADY_PRESENT"
+    assert source.cached_rates(keys) == {keys[i]: Decimal("0.9999") for i in (0, 32)}
+    states = source.lookup_or_queue(keys)
+    assert len(states) == 33 and sum(r.get("reason") == "NO_TRADE_IN_SECOND" for r in states.values()) == 31
+    assert source._thread is None
+
+
+@pytest.mark.parametrize("fault", ["second", "currency", "hash", "conflict", "disagreement", "old_tick"])
+def test_pinned_backfill_refuses_wrong_second_currency_and_overwrite(tmp_path, fault):
+    source = FrankUSDSource(tmp_path)
+    url = capture_url(*OTHER)
+    raw = capture("USDC", ("0.9998",))
+    if fault == "conflict":
+        source.import_capture(*OTHER, url=url, raw=raw, sha256=hashlib.sha256(raw).hexdigest())
+        raw = capture("USDC", ())
+    elif fault == "second":
+        url = capture_url("USDC", SECOND-1)
+    elif fault == "currency":
+        raw = capture("SOL")
+    elif fault == "disagreement":
+        raw = capture("USDC", ("0.99", "1.00"))
+    elif fault == "old_tick":
+        raw = capture("USDC", stamp="2023-11-14T22:13:19.999999999Z")
+    with pytest.raises(ValueError):
+        source.import_capture(*OTHER, url=url, raw=raw,
+                              sha256="0"*64 if fault == "hash" else hashlib.sha256(raw).hexdigest())
+    assert source.cached_rates([OTHER]) == ({OTHER: Decimal("0.9998")} if fault == "conflict" else {})
 
 
 def test_only_an_explicit_refresh_sends_one_private_bounded_request_per_key(tmp_path):
