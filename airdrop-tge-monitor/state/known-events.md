@@ -481,3 +481,14 @@ Hard scope rule: do not create a new monitor/task/file for a user-specific futur
 - canonical_blob_sha: 87c842a94e1e6761f6abf2422eb10316a4807d81
 - future_alert: only issuer-confirmed NEW separate asset claim route or deadline, material public rights change or verified account-specific entitlement; do not re-send unchanged Dec5/Dec15
 - do_not_confuse: Gravity L1/G token remain running; platform Quest/ID/Passport services wind down; no private key needed
+
+## 2026-12-13 Hylo security incident — existing active Shard 1, unresolved verification
+- event_key: hylo:earn_pool_security_incident:2026-12-11
+- family_key: hylo:earn_pool_security_incident
+- material_version: preliminary-incident-2026-12-12-VERIFYING (not an admitted issuer-bound ACTION version)
+- status: VERIFYING / SOURCE_GAP; decision_materiality: HIGH, potential capital safety. Existing active project, no scope or fixed urgent membership change.
+- original monitoring evidence: runs/2026-12-13/005704-final.md recorded official protocol pause banner at 00:57 ICT, but publication date and incident detail unresolved. No full scan or no-update claim.
+- issuer route: https://hylo.so/protocol-stats and https://x.com/hylo_so . Fresh issuer search index shows paused for incident investigation; direct manual web read returned stale cached body, exact current dated issuer post not read. Do not promote search index to Tier A original-read receipt.
+- independent leads: https://bitquery.io/investigations/hylo-exploit-solana-stablecoin and https://www.coindesk.com/business/2026/12/12/defi-protocol-collected-usd2-68-million-in-fees-as-a-hack-wiped-out-usd9-9-million-in-its-deposits report approximate 9.86m hyUSD Earn Pool loss on Dec11 UTC; exact onchain loss, reserves, recovery and compensation not independently verified in this audit. No user balance/claim/amount inferred.
+- actual existing Crypto Daily Dec13 manually delivered this conditional safety information, Sent 1a26d6315bb289f2, canonical crypto-daily/reports/daily/2026/2026-12/2026-12-13.md. This is public-risk reporting, not TGE ACTION/claim delivery or proof of user's acknowledgement. No duplicate generic alert; if first-party or chain evidence establishes distinct material funds-at-risk, recovery, withdrawal or compensation terms relevant to user, apply original ACTION_GATE and Sent/version dedupe; never mark claimed or closed based on this report.
+- next existing Shard 1 / authorized risk-lead verification: exact dated issuer update or independently verifiable chain receipt; distinguish eHYUSD vs other products, actual pause/withdrawal, any official compensation/eligibility, personal exposure UNKNOWN. Preserve original scope, fixed Urgent 0, no new task, no app output. Do not claim dynamic urgent eligibility until original current risk/rights proof satisfies policy.
