@@ -90,11 +90,16 @@ def qualification_path(path=None, *, default=None):
     return Path(configured) if configured else None
 
 
-def effective_qualification(manual_path, category_path, as_of, *, scanner_db=None, auto_mint=None):
+def effective_qualification(manual_path, category_path, as_of, *, scanner_db=None, auto_mint=None,
+                            dashboard_receipts=None):
     """Apply explicit local manual choices over validated category receipts."""
     from .category_evidence import read_category_evidence
 
     receipts = read_category_evidence(category_path, as_of)
+    if dashboard_receipts:
+        # Historical supplements are supplied by the read-only projection only.
+        from .category_evidence import merge_category_assets
+        merge_category_assets(receipts, dashboard_receipts)
     if scanner_db is not None:
         from .category_evidence import merge_category_assets, read_scanner_category_evidence
 

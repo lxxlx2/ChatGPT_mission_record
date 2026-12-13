@@ -102,6 +102,10 @@ def scan_wallet_batch(scanner, wallets):
     for wallet in clocks:
         try:
             cycles[wallet] = scanner.cycle(wallet)
+            if cycles[wallet].get("raw_pending"):
+                # Continue collecting new signatures on the next poll but do
+                # not advance the model through unresolved observations.
+                failures[wallet] = "RAW_PENDING"
         except Exception as exc:
             failures[wallet] = type(exc).__name__
     return clocks, cycles, failures
@@ -187,6 +191,11 @@ def main():
             clocks, wallet_cycles, wallet_failures = scan_wallet_batch(scanner, wallets)
             cycles = list(wallet_cycles.values())
             health['wallet_scan_failures'] = len(wallet_failures)
+            health['late_trade_reviews'] = sum(c.get('late_trade_reviews', 0) for c in cycles)
+            health['raw_pending'] = ledger.db.execute(
+                "SELECT count(*) FROM signature_detections WHERE state='RAW_PENDING'").fetchone()[0]
+            if wallet_failures or health['raw_pending']:
+                health['lag_seconds'] = None
             health['new_signatures'] = sum(c['new_signatures'] for c in cycles)
             # Keyless classification resumes from committed trades, including during a wallet RPC outage.
             if categories and (cycles or a.keyless_buy_categories):
@@ -197,7 +206,7 @@ def main():
                                                        'error_type': type(exc).__name__}
             # V1 can aggregate wallets for Frank, so pending chain facts must
             # stay ahead of any scheduled model stages or new deliveries.
-            if wallet_failures:
+            if wallet_failures or health['raw_pending']:
                 raise RuntimeError('WALLET_BATCH_INCOMPLETE')
             engine.drain(until=min(c['block_time'] for c in clocks.values()))
             deliveries=drain(ledger,notifier,delivery_gate=delivery_gate)

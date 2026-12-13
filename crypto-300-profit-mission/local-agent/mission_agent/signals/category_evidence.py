@@ -23,9 +23,16 @@ _CONFLICT = "CATEGORY_EVIDENCE_CONFLICT"
 def _parse(row, as_of):
     if not isinstance(row, dict):
         return None
+    return parse_exact_category(row, as_of, url=COINGECKO_SOLANA + str(row.get("mint")))
+
+
+def parse_exact_category(row, as_of, *, url, coin_id=None):
+    """Share the same exact Solana identity and label checks across source URLs."""
+    if not isinstance(row, dict):
+        return None
     mint, at, body = (row.get(field) for field in ("mint", "observed_at", "body"))
     if (not exact_mint(mint) or mint in EXCLUDED_MINTS or type(at) is not int or not 0 < at <= as_of
-            or row.get("url") != COINGECKO_SOLANA + mint or not isinstance(body, str)):
+            or row.get("url") != url or not isinstance(body, str)):
         return None
     try:
         raw = body.encode("utf-8")
@@ -37,7 +44,8 @@ def _parse(row, as_of):
     if digest != row.get("sha256"):
         return None
     payload = _object(raw)
-    if not payload or "error" in payload or payload.get("preview_listing") is not False:
+    if (not payload or "error" in payload or payload.get("preview_listing") is not False
+            or (coin_id is not None and payload.get("id") != coin_id)):
         return None
     platforms, details = payload.get("platforms"), payload.get("detail_platforms")
     solana = details.get("solana") if isinstance(details, dict) else None
@@ -53,7 +61,7 @@ def _parse(row, as_of):
               "EXCLUDED" if negative and not positive else "PENDING")
     name = payload.get("name")
     name = name.strip() if isinstance(name, str) and 0 < len(name.strip()) <= 80 else None
-    source = COINGECKO_SOLANA + mint + "#sha256=" + digest
+    source = url + "#sha256=" + digest
     return mint, Asset(status, _CONFLICT if positive and negative else source, at, name)
 
 

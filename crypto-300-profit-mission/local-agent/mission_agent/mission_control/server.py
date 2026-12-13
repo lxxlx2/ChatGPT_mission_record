@@ -1467,6 +1467,7 @@ class DashboardState:
                            legacy_archive_root=self.evidence_manifests.legacy_archive_root,
                            usd_evidence_path=self.control_root / "frank-buy-usd-evidence.json",
                            category_evidence_path=self.control_root / "frank-buy-category-evidence.json",
+                           category_index_path=self.control_root / "frank-buy-category-index.json",
                            usd_source=self.frank_buy_usd_source, refresh_usd=refresh_usd, **query)
         if result["status"] == "LOCAL_EVIDENCE_ONLY" and not result["rows"]:
             result["scanner_coverage"] = self.frank.buy_scan_coverage(now)

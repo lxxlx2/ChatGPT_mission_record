@@ -11,6 +11,7 @@ import sqlite3
 import stat
 
 from .archived_wallet_facts import read_archived_trade
+from .frank_category_index import read_index
 from .frank_swap_amounts import has_external_target_transfer, has_external_usdc_transfer, prove_swap_amounts
 from .wallet_activity import connect
 from .wallet_activity_paging import _source
@@ -201,7 +202,7 @@ def _decode(cursor, binding):
         version, source, cutoff, rowmax, sigmax, at, rowid = values
         if version != 2 or source != binding or any(
                 type(n) is not int or not 0 <= n < 2**63 for n in (cutoff, rowmax, sigmax, at)
-        ) or not 0 < at <= cutoff or type(rowid) is not int or not rowid or not -sigmax <= rowid <= rowmax:
+        ) or not 0 < at <= cutoff or type(rowid) is not int or not rowid or not -(2**63) < rowid <= rowmax:
             raise ValueError()
         return cutoff, rowmax, sigmax, at, rowid
     except (TypeError, ValueError):
@@ -303,7 +304,7 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
 
 
 def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax, boundary, row_ids,
-                mint, assets, pending):
+                mint, assets, pending, timeline):
     """Merge signed, previously unindexed swaps without rewriting the ledger.
 
     Negative keys are private cursor IDs in a namespace distinct from trade
@@ -312,12 +313,25 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
     if not sigmax:
         return
     records = db.execute("""
-        SELECT -s.rowid AS trade_id,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
-        FROM signatures s WHERE s.person_id='frank' AND s.block_time BETWEEN ? AND ? AND s.rowid<=?
-          AND instr(s.body, 'UNKNOWN_NEEDS_REVIEW') AND instr(s.body, ?)
+        WITH projections AS (
+            -- Assign one stable negative key per original (or per late leg).
+            -- Apply the date and Mint filters *after* numbering so the same
+            -- leg keeps its key across page, price and timeline requests.
+            SELECT s.rowid AS source_id, leg.key AS leg_number,
+                   -row_number() OVER (ORDER BY s.rowid,leg.key DESC) AS trade_id
+            FROM signatures s LEFT JOIN json_each(
+                CASE WHEN s.alert_reason='LATE_ACTIVE_TRADE_REVIEW' AND json_valid(s.body)
+                     THEN json_extract(s.body,'$.late_trade_evidence.trade_legs') END
+            ) leg WHERE s.rowid<=?
+        )
+        SELECT p.trade_id,p.leg_number,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
+        FROM projections p JOIN signatures s ON s.rowid=p.source_id
+        WHERE s.person_id='frank' AND s.block_time BETWEEN ? AND ?
+          AND instr(s.body, 'UNKNOWN_NEEDS_REVIEW')
+          AND (instr(s.body, ?) OR s.alert_reason='LATE_ACTIVE_TRADE_REVIEW')
           AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.signature=s.signature AND t.wallet=s.wallet)
-        ORDER BY s.block_time DESC,s.rowid
-    """, (start, cutoff, sigmax, USDC))
+        ORDER BY s.block_time DESC,p.trade_id DESC
+    """, (sigmax, start, cutoff, USDC))
     for row in records:
         if boundary and (row["block_time"], row["trade_id"]) >= boundary:
             continue
@@ -335,7 +349,30 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
             "sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
             "at": row["block_time"], "raw_sha256": row["raw_hash"],
         }, legacy_archive_root=legacy_archive_root)
-        item = route_buy(tx, replay)
+        if event.get("classification_reason") == "LATE_ACTIVE_TRADE_REVIEW":
+            # A late signature must not feed the live model. Recover individual
+            # payments only from the original, including multi-buy transactions.
+            if not replay or replay.get("classification") != "ACTIVE_TRADE":
+                continue
+            fields = ("classification", "classification_reason", "trade", "trade_legs")
+            if event.get("late_trade_evidence") != {key: replay.get(key) for key in fields}:
+                continue
+            legs = replay.get("trade_legs")
+            n = row["leg_number"]
+            if n is None:
+                leg = replay.get("trade")
+            elif isinstance(legs, list) and type(n) is int and 0 <= n < len(legs):
+                leg = legs[n]
+            else:
+                continue
+            if not isinstance(leg, dict) or (leg.get("direction") == "SELL" and not timeline):
+                continue
+            details = dict(row, side=leg["direction"], leg_index=leg.get("leg_index"), mint=leg["mint"])
+            identity = {key: details[key] for key in _TRADE_IDENTITY}
+            item = _trade_fact(replay, identity, details, archive_root, legacy_archive_root,
+                               timeline=timeline, allow_replay=True)
+        else:
+            item = route_buy(tx, replay)
         if not item or (mint and item["mint"] != mint):
             continue
         asset = assets.get(item["mint"])
@@ -364,7 +401,7 @@ def _pending_reasons(db):
 
 def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=None, scope="verified",
               archive_root=None, legacy_archive_root=None, usd_evidence_path=None,
-              category_evidence_path=None, person_scope=None, usd_source=None, refresh_usd=False, timeline=False):
+              category_evidence_path=None, category_index_path=None, person_scope=None, usd_source=None, refresh_usd=False, timeline=False):
     # The normal Dashboard does not pass a person scope. This internal seam
     # accepts a trusted local partition, not a recipient or arbitrary HTTP input.
     if person_scope is not None and not isinstance(person_scope, PersonWalletScope):
@@ -384,16 +421,21 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         db.execute("BEGIN")
         if _source(database) != source:
             raise ValueError("INVALID_OR_STALE_CURSOR")
+        index = read_index(category_index_path, as_of) if person_scope is None else {}
         try:
-            assets = effective_qualification(qualifications, category_evidence_path, as_of, scanner_db=db)
+            assets = effective_qualification(qualifications, category_evidence_path, as_of, scanner_db=db,
+                                             dashboard_receipts=index)
         except FileNotFoundError:
             if not pending:
                 return {"status": "QUALIFICATION_UNAVAILABLE", "rows": [], "next_cursor": None}
             assets = {}
         inputs = (source, days, mint, sorted(assets.items()), archive_root, legacy_archive_root, evidence_sha)
         if pending:
-            inputs += ("pending",)
             reasons = _pending_reasons(db)
+            for address, receipt in index.items():
+                if receipt.status == "PENDING" and reasons.get(address) in (None, "分类源暂无收录"):
+                    reasons[address] = "未标注 Meme"
+            inputs += ("pending", sorted(reasons.items()))
         if timeline:
             inputs += ("single-mint-timeline",)
         if person_scope is not None:
@@ -454,7 +496,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         items, visible_ids, next_cursor = [], [], None
         additional = _route_rows(db, archive_root, legacy_archive_root, start=start, cutoff=cutoff,
                                  sigmax=sigmax, boundary=boundary, row_ids=row_ids,
-                                 mint=mint, assets=assets, pending=pending)
+                                 mint=mint, assets=assets, pending=pending, timeline=timeline)
         for row in merge(records, additional, key=lambda r: (r["block_time"], r["trade_id"]), reverse=True):
             try:
                 event = json.loads(row["body"])
@@ -467,8 +509,8 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                 event, identity, row, archive_root, legacy_archive_root, timeline=timeline,
                 allow_replay=(person_scope is None or person_scope.person_id == "frank"),
             )
-            if timeline and row["trade_id"] < 0:
-                item["direction"] = "BUY"
+            if timeline and row["trade_id"] < 0 and item:
+                item.setdefault("direction", "BUY")
             if not item:
                 continue
             asset = assets.get(item["mint"])
