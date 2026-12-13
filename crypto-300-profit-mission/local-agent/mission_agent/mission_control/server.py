@@ -1918,11 +1918,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
             try:
                 timeline = path == "/api/frank-buy-timeline"
-                query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=3)
-                allowed = {"mint", "cursor"} if timeline else {"days", "mint", "cursor"}
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=4)
+                allowed = {"mint", "cursor", "scope"} if timeline else {"days", "mint", "cursor", "scope"}
                 if set(query) - allowed or any(len(value) != 1 for value in query.values()):
                     raise ValueError("INVALID_BUY_QUERY")
                 query = {key: values[0] for key, values in query.items()}
+                if "scope" in query and query["scope"] != "pending":
+                    raise ValueError("INVALID_BUY_QUERY")
                 if timeline:
                     if "mint" not in query:
                         raise ValueError("INVALID_BUY_QUERY")

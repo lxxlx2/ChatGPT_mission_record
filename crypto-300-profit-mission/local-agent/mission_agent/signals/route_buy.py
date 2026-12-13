@@ -1,0 +1,212 @@
+"""Prove a router receipt independently of model trades and mail eligibility.
+
+Use only with the original transaction and its fresh parser result. This is a
+projection: it never makes a position, marks a trade active or authorizes mail.
+"""
+from collections import Counter, defaultdict
+
+from ..frank.parser import WSOL
+from ..meme.fomo_crosschain import SOL_ROUTERS
+from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS
+from .buy_admission import EXCLUDED_MINTS, _units, exact_mint
+from .policy import USDC
+
+SYSTEM = "11111111111111111111111111111111"
+
+
+def _require(condition):
+    if not condition:
+        raise ValueError("INCOMPLETE_ROUTE")
+
+
+def _movement(ix, flow, wallet, owner, precision):
+    parsed = ix["parsed"]
+    info = parsed["info"]
+    _require(ix["programId"] in PROGRAMS and parsed["type"] in ("transfer", "transferChecked"))
+    _require(info["source"] == flow["source"] and info["destination"] == flow["destination"])
+    asset = flow["mint"]
+    for key in ("source", "destination"):
+        token, account_owner, program = owner[info[key]]
+        _require(token == asset and program == ix["programId"]
+                 and (account_owner == wallet) == ((key == "source") == (flow["direction"] == "OUT")))
+    if parsed["type"] == "transferChecked":
+        _require(info["mint"] == asset and info["tokenAmount"]["decimals"] == precision[asset])
+    if flow["direction"] == "OUT":
+        _require(info["authority"] == wallet)
+    else:
+        _require(flow["direction"] == "IN")
+    raw = (info["tokenAmount"]["amount"] if parsed["type"] == "transferChecked" else info["amount"])
+    _require(raw == flow["raw_amount"] and 0 < int(raw) < 2**64)
+    return int(raw)
+
+
+def _extract(tx, event):
+    ev, wallet = event["evidence"], event["wallet"]
+    meta, msg = tx["meta"], tx["transaction"]["message"]
+    _require(event["classification"] in ("UNKNOWN_NEEDS_REVIEW", "ACTIVE_TRADE")
+             and meta["err"] is None and ev["tx_err"] is None and ev["wallet"] == wallet
+             and event["frank_is_signer"] is True and ev["wallet_is_signer"] is True
+             and tx["transaction"]["signatures"][0] == event["signature"] == ev["signature"]
+             and tx["slot"] == event["slot"] and tx["blockTime"] == event["block_time"])
+    keys = [a["pubkey"] for a in msg["accountKeys"]]
+    _require(len(keys) == len(set(keys)) and msg["accountKeys"][keys.index(wallet)]["signer"] is True)
+    flows = ev["wallet_token_transfer_flows"]
+    route, = {f["outer_index"] for f in flows if f["scope"] == "inner"}
+    outer = msg["instructions"]
+    router = outer[route]
+    _require(router["programId"] in SOL_ROUTERS and wallet in router["accounts"]
+             and set(router["accounts"]) <= set(keys))
+    inner, = [group["instructions"] for group in meta["innerInstructions"] if group["index"] == route]
+    seen, by_call, changes = set(), defaultdict(list), Counter()
+    received, spent, other = set(), set(), 0
+    owner, precision = {}, {USDC: 6, WSOL: 9}
+    for side in ("preTokenBalances", "postTokenBalances"):
+        indices = set()
+        for b in meta[side]:
+            _require(0 <= b["accountIndex"] < len(keys) and b["accountIndex"] not in indices)
+            indices.add(b["accountIndex"])
+            address = keys[b["accountIndex"]]
+            identity = (b["mint"], b["owner"], b["programId"])
+            dp = b["uiTokenAmount"]["decimals"]
+            _require(type(dp) is int and precision.setdefault(b["mint"], dp) == dp)
+            _require(owner.setdefault(address, identity) == identity)
+    # ATA creation and closure within this transaction leave no balance row.
+    temporary, closed, harvested, refunds = set(), set(), set(), set()
+    for ix in [child for g in meta["innerInstructions"] for child in g["instructions"]] + outer:
+        if ix["programId"] not in PROGRAMS:
+            continue
+        parsed = ix["parsed"]
+        info = parsed.get("info", {})
+        if parsed["type"] in ("initializeAccount", "initializeAccount2", "initializeAccount3"):
+            account = info["account"]
+            _require(account in keys)
+            identity = (info["mint"], info["owner"], ix["programId"])
+            if account not in owner:
+                temporary.add(account)
+            _require(owner.setdefault(account, identity) == identity)
+        elif parsed["type"] == "closeAccount" and info["owner"] == wallet:
+            closed.add(info["account"])
+            if info["destination"] == wallet:
+                refunds.add(info["account"])
+        elif parsed["type"] == "harvestWithheldTokensToMint" and ix["programId"] != LEGACY_TOKEN_PROGRAM:
+            for address in info["sourceAccounts"]:
+                if owner.get(address) == (info["mint"], wallet, ix["programId"]):
+                    harvested.add(info["mint"])
+    _require(temporary <= closed)
+    balances, decimals = Counter(), {}
+    for b in ev["token_balance_deltas"]:
+        if b["wallet_owned"]:
+            asset = b["mint"]
+            balances[asset] += int(b["delta"])
+            _require(decimals.setdefault(asset, b["decimals"]) == b["decimals"])
+    _require(balances[USDC] < 0 and decimals[USDC] == 6)
+    for flow in flows:
+        asset, i, j = flow["mint"], flow["outer_index"], flow["inner_index"]
+        _require((i, j) not in seen)
+        seen.add((i, j))
+        if flow["scope"] != "inner":
+            _require(flow["scope"] == "outer" and i > route and asset == USDC and j == -1
+                     and flow["direction"] == "OUT" and flow["destination"] not in router["accounts"])
+            other += _movement(outer[i], flow, wallet, owner, precision)
+            continue
+        _require(i == route and j >= 0 and flow["source"] in router["accounts"]
+                 and flow["destination"] in router["accounts"])
+        amount = _movement(inner[j], flow, wallet, owner, precision)
+        out = flow["direction"] == "OUT"
+        (spent if out else received).add(asset)
+        changes[asset] += -amount if out else amount
+        # A step may use its own incoming tokens, never earlier inventory.
+        _require(asset == USDC or changes[asset] >= 0)
+        if inner[j]["stackHeight"] == 2:
+            _require(out and asset == USDC)
+            continue
+        parent = next(k for k in range(j - 1, -1, -1) if inner[k]["stackHeight"] == 2)
+        _require(inner[j]["stackHeight"] == 3 and inner[parent]["programId"] not in PROGRAMS
+                 and inner[parent]["programId"] != SYSTEM and inner[parent]["programId"] in router["accounts"]
+                 and {flow["source"], flow["destination"]} <= set(inner[parent]["accounts"]))
+        by_call[parent].append(flow)
+    target, = received - spent - {WSOL}
+    _require(exact_mint(target) and target not in EXCLUDED_MINTS and USDC not in received
+             and balances[target] > 0 and changes[USDC] - other == balances[USDC]
+             and changes[USDC] < 0 and changes[target] >= balances[target])
+    _require(all(delta >= 0 or asset in (USDC, WSOL) for asset, delta in balances.items()))
+    _require(all(not delta or asset in received or asset == USDC for asset, delta in balances.items()))
+    for asset in received - {WSOL}:
+        if changes[asset] == balances[asset]:
+            continue
+        # Token-2022 may withhold in transit. Only a proven net receipt
+        # or a closed intermediate that harvested its fees is usable.
+        _require(changes[asset] > balances[asset] and (
+            (asset == target and all(owner[f["destination"]][2] != LEGACY_TOKEN_PROGRAM
+                                     for f in flows if f["mint"] == asset))
+            or (asset in harvested and not balances[asset])))
+    # Connect each pool's input and output in the same CPI. Unrelated credits,
+    # a second terminal asset or an unrelated payment cannot prove this buy.
+    reachable = {USDC}
+    unwrapped, pool_payment = 0, None
+    for parent, group in sorted(by_call.items()):
+        outgoing = {f["mint"] for f in group if f["direction"] == "OUT"}
+        incoming = {f["mint"] for f in group if f["direction"] == "IN"}
+        if not outgoing and incoming == {target} and WSOL in reachable:
+            # Unwrapped WSOL must be consumed by a system transfer to the
+            # same pool that actually sent the target, in its swap call.
+            pool, = {owner[f["source"]][1] for f in group}
+            end = next((k for k in range(parent+1, len(inner)) if inner[k]["stackHeight"] == 2), len(inner))
+            pay, = [ix["parsed"]["info"] for ix in inner[parent+1:end] if ix["programId"] == SYSTEM
+                    and ix["parsed"]["type"] == "transfer" and ix["parsed"]["info"]["source"] == wallet]
+            unwrap, = [ix["parsed"]["info"] for ix in inner[:parent] if ix["programId"] == LEGACY_TOKEN_PROGRAM
+                       and ix["parsed"]["type"] == "unwrapLamports"]
+            _require(unwrap["authority"] == unwrap["destination"] == wallet and pay["destination"] == pool
+                     and any(f["mint"] == WSOL and f["destination"] == unwrap["source"] for f in flows)
+                     and unwrapped == 0 and int(unwrap["amount"]) == pay["lamports"] > 0)
+            unwrapped = pay["lamports"]
+            pool_payment = pay
+            outgoing = {WSOL}
+        _require(len(outgoing) == 1 and outgoing <= reachable and len(incoming) == 1
+                 and outgoing.isdisjoint(incoming))
+        reachable.update(incoming)
+    _require(target in reachable and changes[WSOL] == unwrapped)
+    qty = _units(str(balances[target]), decimals[target])
+    _require(qty is not None)
+    result = dict(mint=target, signature=event["signature"], slot=event["slot"], at=event["block_time"],
+                  quantity=qty, paid=None, currency=None)
+    # A separate SOL payment inside this route is not a USDC cost. Permit
+    # only the matched unwrap and a return of the temporary account deposit.
+    deposits = Counter()
+    for ix in inner:
+        if ix["programId"] != SYSTEM:
+            continue
+        parsed = ix["parsed"]
+        info = parsed["info"]
+        if parsed["type"] == "createAccount" and info["newAccount"] in temporary & refunds:
+            deposits[(info["source"], info["lamports"])] += 1
+        if info.get("source") == wallet and info is not pool_payment:
+            key = (info.get("destination"), info.get("lamports"))
+            if parsed["type"] != "transfer" or deposits[key] <= 0:
+                return result
+            deposits[key] -= 1
+    if any(delta for asset, delta in balances.items() if asset not in (target, USDC, WSOL)):
+        return result
+    if balances[WSOL] != 0:
+        # A pre-existing WSOL account may be closed back to the signer.
+        closed = [ix["parsed"]["info"] for ix in outer[route+1:] if ix["programId"] == LEGACY_TOKEN_PROGRAM
+                  and ix["parsed"]["type"] == "closeAccount" and ix["parsed"]["info"]["destination"] == wallet
+                  and ix["parsed"]["info"]["owner"] == wallet]
+        if not (balances[WSOL] < 0 and len(closed) == 1 and changes[WSOL] == 0
+                and owner.get(closed[0]["account"]) == (WSOL, wallet, LEGACY_TOKEN_PROGRAM)
+                and meta["postBalances"][keys.index(wallet)] - meta["preBalances"][keys.index(wallet)] == -balances[WSOL]):
+            return result
+    paid = _units(str(-changes[USDC]), 6)
+    result.update(paid=paid, currency="USDC", swap_amounts={
+        "currency": "USDC", "instruction_index": route, "dex_amount": paid,
+        "wallet_amount": _units(str(-balances[USDC]), 6),
+        "other_outflow": _units(str(other), 6) if other else "0",
+    })
+    return result
+
+
+def route_buy(tx, event):
+    try:
+        return _extract(tx, event)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, StopIteration, OverflowError):
+        return None

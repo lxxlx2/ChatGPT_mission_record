@@ -592,12 +592,27 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   font-size: 13px;
   white-space: nowrap;
 }
-:where(#buys-view,#cluster-view) :is(.link-btn,.copy-btn):hover { background: #edf7f5; }
+:where(#buys-view,#cluster-view) :is(.link-btn,.copy-btn):hover { background: #edf7f5; color: var(--control-ink); }
 :where(#buys-view,#cluster-view) .primary-btn { background: var(--action); border-color: var(--action); color: #fff; font-weight: 700; }
 :where(#buys-view,#cluster-view) .primary-btn:hover { background: #075f59; }
 :where(#buys-view,#cluster-view) :is(.link-btn,.copy-btn,.primary-btn)[hidden] { display: none; }
 
 .buy-ledger, #cluster-view .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.buy-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+.buy-scope { display: flex; gap: 3px; padding: 3px; background: #edf4f4; border-radius: 7px; }
+.buy-scope button {
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 7px 16px;
+  cursor: pointer;
+}
+.buy-scope button:hover { color: var(--control-ink); }
+.buy-scope button[aria-pressed="true"] { color: #fff; background: var(--action); }
 #frank-buy-filter { padding: 16px 18px; }
 .buy-ca-field { flex: 1 1 18rem; max-width: 34rem; }
 .buy-status { margin: 0; padding: 12px 18px; color: var(--muted); }
@@ -610,6 +625,11 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 .buy-table thead th:nth-child(3) { width: 14%; }
 .buy-table thead th:nth-child(4) { width: 17%; }
 .buy-table thead th:nth-child(5) { width: 28%; }
+.buy-table.pending thead th:nth-child(3) { width: 17%; }
+.buy-table.pending thead th:nth-child(4) { width: 22%; }
+.buy-table.pending thead th:nth-child(5) { width: 20%; }
+.buy-table.pending td.buy-value { white-space: normal; overflow-wrap: anywhere; }
+.buy-reason { color: var(--yellow); overflow-wrap: anywhere; font-size: 14px; }
 .buy-token { overflow-wrap: anywhere; }
 .buy-time { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .buy-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1061,6 +1081,8 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   .workspace-bar .view-tab { padding-inline: 9px; font-size: 13px; }
   body:has(#buys-view.active) main,
   body:has(#cluster-view.active) main { padding: 12px 10px 24px; }
+  .buy-tools { padding: 8px 12px; }
+  .buy-scope button { padding-inline: 10px; font-size: 13px; }
   #frank-buy-filter {
     display: grid;
     grid-template-columns: 8.625rem minmax(0,1fr) auto;
@@ -1099,7 +1121,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
 }
 @media (max-width:350px) {
   #frank-buy-filter { grid-template-columns: 8.625rem minmax(0,1fr); }
-  #frank-buy-filter .primary-btn { justify-self: start; }
+  #frank-buy-filter .primary-btn { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace-header *, #buys-view *, #cluster-view * { animation: none; transition: none; scroll-behavior: auto; }

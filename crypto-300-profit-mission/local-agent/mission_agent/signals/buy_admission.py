@@ -13,7 +13,7 @@ import stat
 import time
 
 from ..meme.holder_ranks import valid_pubkey
-from ..frank.parser import DEX_PROGRAMS
+from ..frank.parser import DEX_PROGRAMS, WSOL
 from .classifier import QUOTE_MINTS, USDT, transaction_market_trades
 from .policy import BUY_DELIVERY_MAX_AGE_SECONDS, USDC
 from .reconciliation import _base58_size
@@ -249,6 +249,46 @@ def signed_swap_evidence(event, *, wallet, signature, slot, block_time, raw_hash
             ("dex_program_interaction", "swap_instruction_evidence", "opposing_economic_flows"))
 
 
+def _matches_receipt(trade):
+    before, after = trade.get("referenced_pre_raw"), trade.get("referenced_post_raw")
+    return (isinstance(before, str) and isinstance(after, str)
+            and re.fullmatch(r"[0-9]{1,30}", before) and re.fullmatch(r"[0-9]{1,30}", after)
+            and int(after) - int(before) == int(trade["token_amount_raw"]))
+
+
+_AUXILIARY_BUY = "SIGNED_DEX_SWAP_SINGLE_TARGET_PRIMARY_QUOTE_WITH_AUXILIARY_LEGS"
+
+
+def _auxiliary_receipt(event, trade, primary):
+    """One wallet debit, one acquired target and additional quote credits.
+
+    The credit may be an intermediate unwrap. It does not establish a second
+    payment or prove how much of the primary debit paid for this token.
+    """
+    details, legs = event.get("classification_details"), trade.get("quote_legs")
+    if (event.get("classification_reason") != _AUXILIARY_BUY
+            or event.get("trade_legs") is not None or not isinstance(details, dict)
+            or not isinstance(legs, list) or not 2 <= len(legs) <= 3 or not _matches_receipt(trade)
+            or details.get("target_assets") != [trade["mint"]]):
+        return False
+    quote = {"SOL": WSOL, USDC: USDC, USDT: USDT}
+    if details.get("opposing_quote_assets") != [quote[primary["asset"]]]:
+        return False
+    expected = {trade["mint"]: (trade["token_amount_raw"], trade["token_decimals"])}
+    for leg in legs:
+        if not isinstance(leg, dict) or leg.get("asset") not in ("SOL", USDC, USDT):
+            return False
+        asset, decimals = quote[leg["asset"]], leg.get("decimals")
+        if (asset in expected or type(decimals) is not int or decimals != (9 if asset == WSOL else 6)
+                or (leg != primary and not _units(leg.get("raw_delta"), decimals))):
+            return False
+        expected[asset] = (leg["raw_delta"], decimals)
+    changed = details.get("changed_assets")
+    return (primary in legs and isinstance(changed, list) and len(changed) == len(expected)
+            and changed == [{"mint": asset, "delta": delta, "decimals": decimals}
+                            for asset, (delta, decimals) in sorted(expected.items())])
+
+
 def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, allow_unpriced=False, leg_index=None):
     """Bind an active buy to the archived wallet event before applying category evidence."""
     if mint in EXCLUDED_MINTS or not exact_mint(mint):
@@ -264,23 +304,24 @@ def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, all
     paid = _units(quote_raw, quote_decimals)
     currency = trade.get("quote_asset")
     legs = trade.get("quote_legs")
-    if (tokens is None or paid is None or currency not in ("SOL", USDC, USDT)
-            or legs != [{"asset": currency, "raw_delta": "-" + quote_raw, "decimals": quote_decimals}]):
+    if tokens is None or paid is None or currency not in ("SOL", USDC, USDT):
         return None
+    primary = {"asset": currency, "raw_delta": "-" + quote_raw, "decimals": quote_decimals}
+    if legs != [primary] or event.get("classification_reason") == _AUXILIARY_BUY:
+        if not allow_unpriced or not _auxiliary_receipt(event, trade, primary):
+            return None
+        paid, currency = None, None
     route_evidence = trade.get("route_intermediate_evidence_status")
     route_amount = trade.get("route_amount_semantics")
     if route_evidence != "NO_INTERMEDIATE_TRANSFER_OBSERVED" or route_amount != "DIRECT_OR_SINGLE_TARGET_QUOTE":
         # A routed swap may prove the wallet's single final receipt while its
         # total outflow cannot be attributed to the target. Only the read-only
         # buy page can show that receipt without attaching an amount paid.
-        before, after = trade.get("referenced_pre_raw"), trade.get("referenced_post_raw")
         intermediates = trade.get("route_intermediate_assets")
         if (not allow_unpriced or route_evidence != "UNVERIFIED"
                 or route_amount != "GROSS_QUOTE_OUT_NOT_EXACT_FINAL_TARGET_COST"
                 or not isinstance(intermediates, list) or not intermediates
-                or not isinstance(before, str) or not isinstance(after, str)
-                or not re.fullmatch(r"[0-9]{1,30}", before) or not re.fullmatch(r"[0-9]{1,30}", after)
-                or int(after) - int(before) != int(trade["token_amount_raw"])):
+                or not _matches_receipt(trade)):
             return None
         paid, currency = None, None
     fact = {"mint": mint, "signature": signature, "slot": slot, "at": block_time,

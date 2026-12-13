@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Meme 研究台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261130-holder-nav">
+  <link rel="stylesheet" href="/static/styles.css?v=20261213-buy-scope">
 </head>
 <body>
   <header class="topbar workspace-header">
@@ -21,6 +21,13 @@
   <main>
     <section id="buys-view" class="view-pane active" aria-label="买入记录">
       <div class="buy-ledger">
+        <div class="buy-tools">
+          <div class="buy-scope" role="group" aria-label="买入分类">
+            <button type="button" data-buy-scope="buys" aria-controls="frank-buy-table" aria-pressed="true">已确认 Meme</button>
+            <button type="button" data-buy-scope="pending" aria-controls="frank-buy-table" aria-pressed="false">待核</button>
+          </div>
+          <button type="button" id="frank-buy-open-watch" class="link-btn">收藏与备注</button>
+        </div>
         <form id="frank-buy-filter" class="workspace-controls" aria-label="筛选买入">
           <div class="workspace-field">
             <label for="frank-buy-days">时间</label>
@@ -34,14 +41,13 @@
             <input id="frank-buy-mint" type="search" autocomplete="off" spellcheck="false" placeholder="输入完整地址">
           </div>
           <button type="submit" class="primary-btn">筛选</button>
-          <button type="button" id="frank-buy-open-watch" class="link-btn">收藏与备注</button>
         </form>
         <p id="frank-buy-status" class="buy-status" role="status"></p>
         <table id="frank-buy-table" class="buy-table" aria-label="买入记录" role="table" hidden>
           <thead role="rowgroup"><tr role="row">
             <th scope="col" role="columnheader">代币</th><th scope="col" role="columnheader">时间</th>
-            <th class="buy-value" scope="col" role="columnheader">花费（USD）</th>
-            <th class="buy-value" scope="col" role="columnheader">买入价（USD/枚）</th>
+            <th id="frank-buy-paid-heading" class="buy-value" scope="col" role="columnheader">花费（USD）</th>
+            <th id="frank-buy-price-heading" class="buy-value" scope="col" role="columnheader">买入价（USD/枚）</th>
             <th scope="col" role="columnheader">操作</th>
           </tr></thead>
           <tbody id="frank-buy-rows" role="rowgroup"></tbody>
@@ -574,7 +580,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=20261130-holder-nav"></script>
+  <script src="/static/app.js?v=20261213-buy-scope"></script>
   <script src="/static/frank_research.js?v=source-contract-v1"></script>
   <script src="/static/frank_watch_metadata.js?v=watch-metadata-v2"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>

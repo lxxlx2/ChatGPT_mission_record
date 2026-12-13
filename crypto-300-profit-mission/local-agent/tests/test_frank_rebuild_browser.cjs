@@ -363,7 +363,9 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.keyboard.press('Escape');
     assert.deepEqual(forbidden,[]);
     assert.deepEqual(errors,[]);
+    await require('./test_frank_pending_browser.cjs')(chrome);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
+      frank_pending_scope:'PASS',
       unique_ca:2,frank_default:'PASS',usd_124_second_auto_recovery:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',manual_history_only:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',landscape_740x350:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

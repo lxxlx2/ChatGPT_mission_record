@@ -1495,6 +1495,30 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
 }
 
 let frankBuyLoadId=0, frankBuyCursor=null, frankBuyQuery=null;
+let frankPending=false;
+const frankBuyFilters = new Map([[true, {days:'all', mint:''}]]);
+function switchFrankScope(pending) {
+  const days=$('frank-buy-days'), mint=$('frank-buy-mint');
+  frankBuyFilters.set(frankPending, {days:days.value, mint:mint.value});
+  frankPending=pending;
+  const saved=frankBuyFilters.get(pending);
+  days.value=saved.days;
+  mint.value=saved.mint;
+  document.querySelectorAll('[data-buy-scope]').forEach(button => {
+    button.setAttribute('aria-pressed', String((button.dataset.buyScope==='pending')===pending));
+  });
+  const table=$('frank-buy-table');
+  table.classList.toggle('pending',pending);
+  table.setAttribute('aria-label',pending ? '待核买入' : '买入记录');
+  $('frank-buy-paid-heading').textContent=pending ? '兑换实付' : '花费（USD）';
+  $('frank-buy-price-heading').textContent=pending ? '待核原因' : '买入价（USD/枚）';
+  $('frank-buy-price-heading').classList.toggle('buy-value',!pending);
+}
+
+function frankScopeMatches(result) {
+  return frankPending ? result.scope==='pending' : result.scope==null || result.scope==='verified';
+}
+
 const frankUsdPages = new Set();
 const frankBuyUsdRefreshDelays = [1000, 2500, 5000, 8000];
 function buyUsd(value) {
@@ -1514,20 +1538,29 @@ function frankBuyKey(item) {
   return typeof item.usd_row_key==='string' && /^[0-9a-f]{64}$/.test(item.usd_row_key) ? item.usd_row_key : null;
 }
 
+function frankPayment(value,currency) {
+  const amount=formatMoney(value,{missing:'—',zero:false});
+  return amount==='—' || !['SOL','USDC','USDT'].includes(currency) ? '—' : amount+' '+currency;
+}
+
 function frankBuyRow(item) {
   const mint = String(item.mint || '');
-  const label = item.name || (mint.length>13 ? mint.slice(0,6)+'…'+mint.slice(-5) : mint);
+  const label = String(item.name || '').trim() || (mint.length>13 ? mint.slice(0,6)+'…'+mint.slice(-5) : mint);
   const time = new Date(item.at*1000);
-  const key = frankBuyKey(item);
+  const key = !frankPending && frankBuyKey(item);
+  const values = frankPending ? `
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">兑换实付</span>${esc(frankPayment(item.paid,item.currency))}</td>
+    <td role="cell" class="buy-reason"><span class="buy-mobile-label" aria-hidden="true">待核原因</span>${esc(item.pending_reason || '分类待核')}</td>` : `
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span></td>
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span><span data-buy-usd>${buyUsdCell(item,true)}</span></td>`;
   return `<tr role="row"${key?' data-frank-buy-key="'+key+'"':''}>
     <th scope="row" role="rowheader" class="buy-token"><button type="button" class="buy-token-detail"
       data-frank-buy-detail="${esc(mint)}" data-frank-buy-label="${esc(label)}"
       aria-haspopup="dialog" aria-label="查看 ${esc(label)} 的买卖与付款">${esc(label)}</button></th>
     <td role="cell" class="buy-time"><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
-    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span></td>
-    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span><span data-buy-usd>${buyUsdCell(item,true)}</span></td>
+    ${values}
     <td role="cell" class="buy-actions"><div>
-      <button class="link-btn" type="button" data-cluster-ca="${esc(mint)}">查 CA</button>
+      ${frankPending ? '' : `<button class="link-btn" type="button" data-cluster-ca="${esc(mint)}">查 CA</button>`}
       ${copyButton(mint,'复制 CA')}
       <a class="link-btn" href="https://solscan.io/tx/${encodeURIComponent(item.signature)}" target="_blank" rel="noreferrer">原交易</a>
     </div></td>
@@ -1535,9 +1568,9 @@ function frankBuyRow(item) {
 }
 
 function frankBuyRequest(query) {
-  return fetch('/api/frank-buys?' + query, {
-    cache:'no-store', headers:{'X-Frank-Research-Read':'1', 'X-Frank-USD-Refresh':'1'},
-  });
+  const headers={'X-Frank-Research-Read':'1'};
+  if (!query.has('scope')) headers['X-Frank-USD-Refresh']='1';
+  return fetch('/api/frank-buys?' + query, {cache:'no-store',headers});
 }
 
 function cancelFrankUsdPages() {
@@ -1575,7 +1608,7 @@ async function pollFrankBuyUsd(page) {
     }
     result = await response.json();
     if (!frankUsdPages.has(page)) return;
-    if (result.status !== 'LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) {
+    if (!frankScopeMatches(result) || result.status !== 'LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) {
       frankUsdPages.delete(page);
       return;
     }
@@ -1613,6 +1646,7 @@ async function loadFrankBuys(more=false) {
     frankBuyCursor=null;
     if (table) table.hidden=true;
     frankBuyQuery=new URLSearchParams({days:$('frank-buy-days').value});
+    if (frankPending) frankBuyQuery.set('scope','pending');
     const mint=$('frank-buy-mint').value.trim();
     if (mint) {
       if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
@@ -1649,17 +1683,18 @@ async function loadFrankBuys(more=false) {
       status.textContent='买入记录暂不可用。';
       return;
     }
-    if (result.status!=='LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) throw new Error('LOCAL_BUY_READ_FAILED');
+    if (!frankScopeMatches(result) || result.status!=='LOCAL_EVIDENCE_ONLY' || !Array.isArray(result.rows)) throw new Error('LOCAL_BUY_READ_FAILED');
     rows.insertAdjacentHTML('beforeend',result.rows.map(frankBuyRow).join(''));
     frankBuyCursor=result.next_cursor;
     button.hidden=!frankBuyCursor;
     if (table) table.hidden=!rows.childElementCount;
+    const records=frankPending ? '待核买入记录' : '已核实的买入记录';
     status.textContent=rows.childElementCount ? '' : result.scanner_coverage === 'CAUGHT_UP'
-      ? '这段时间没有已核实的买入记录。'
+      ? '这段时间没有'+records+'。'
       : result.scanner_coverage === 'CATCHING_UP' || result.scanner_caught_up === false
-        ? '采集尚未追平，暂无已核实的买入记录。'
-        : '暂无已核实的买入记录，采集进度待确认。';
-    if (result.usd_pending === true) {
+        ? '采集尚未追平，暂无'+records+'。'
+        : '暂无'+records+'，采集进度待确认。';
+    if (!frankPending && result.usd_pending === true) {
       if (result.usd_refresh_cursor) query.set('cursor', result.usd_refresh_cursor);
       const page = {query, attempt: 0, running: false};
       frankUsdPages.add(page);
@@ -1678,9 +1713,8 @@ function frankBuyDetailRow(item) {
   const time = new Date(item.at * 1000);
   const sold = item.direction === 'SELL';
   const direction = sold ? '卖出' : item.reentry === true ? '再买' : '买入';
-  const value = formatMoney(sold ? item.received : item.paid, {missing:'—'});
-  const payment = value === '—' || !['SOL','USDC','USDT'].includes(item.currency) ? '—'
-    : (sold ? '收 ' : '付 ') + value + ' ' + item.currency;
+  const value = frankPayment(sold ? item.received : item.paid,item.currency);
+  const payment = value === '—' ? '—' : (sold ? '收 ' : '付 ') + value;
   const swap=item.swap_amounts;
   const split=payment!=='—' && item.currency==='USDC' && swap?.currency===item.currency &&
     swap.dex_amount===(sold ? item.received : item.paid) &&
@@ -1703,6 +1737,7 @@ async function loadFrankBuyDetail(more=false) {
   const status=$('frank-buy-detail-status'), button=$('frank-buy-detail-more');
   const current=()=>version===frankBuyDetailVersion && dialog.open;
   const query=new URLSearchParams({mint});
+  if (frankPending) query.set('scope','pending');
   if (more) query.set('cursor',frankBuyDetailCursor);
   status.hidden=false;
   status.textContent='正在读取同币买卖…';
@@ -1714,7 +1749,7 @@ async function loadFrankBuyDetail(more=false) {
     if (!response.ok) throw new Error('LOCAL_BUY_DETAIL_UNAVAILABLE');
     const result=await response.json();
     if (!current()) return;
-    if (result.status!=='LOCAL_EVIDENCE_ONLY' || result.mint!==mint || !Array.isArray(result.rows)
+    if (!frankScopeMatches(result) || result.status!=='LOCAL_EVIDENCE_ONLY' || result.mint!==mint || !Array.isArray(result.rows)
         || result.rows.some(row=>row.mint!==mint || !['BUY','SELL'].includes(row.direction))) {
       throw new Error('LOCAL_BUY_DETAIL_UNAVAILABLE');
     }
@@ -1751,6 +1786,9 @@ function openFrankBuyDetail(mint=null, label='') {
 }
 
 if ($('buys-view')) {
+  document.querySelectorAll('[data-buy-scope]').forEach(button => {
+    button.addEventListener('click',()=>setView(button.dataset.buyScope));
+  });
   $('frank-buy-detail-close')?.addEventListener('click',()=> $('frank-buy-detail').close());
   $('frank-buy-detail-more')?.addEventListener('click',()=> void loadFrankBuyDetail(true));
   $('frank-buy-open-watch')?.addEventListener('click',()=> openFrankBuyDetail());
@@ -1769,7 +1807,13 @@ function setView(name) {
   const hasBuyView=!!$('buys-view');
   const view = name === 'cluster' ? 'cluster' : name === 'signals' || !hasBuyView ? 'signals' : 'buys';
   const previousView=clusterCurrentView;
+  const scopeChanged=view==='buys' && frankPending!==(name==='pending');
   clusterCurrentView=view;
+  if (hasBuyView && (scopeChanged || view!=='buys') && $('frank-buy-detail')?.open) {
+    frankBuyDetailVersion++;
+    $('frank-buy-detail').close();
+  }
+  if (scopeChanged) switchFrankScope(name==='pending');
   if (previousView==='buys' && view!=='buys') {
     frankBuyLoadId++;
     cancelFrankUsdPages();
@@ -1794,11 +1838,12 @@ function setView(name) {
   if (hasBuyView) {
     $('buys-view').classList.toggle('active',view==='buys');
     $('runtime').hidden=view!=='signals';
-    if (view==='buys' && previousView!=='buys') void loadFrankBuys();
+    if (view==='buys' && (scopeChanged || previousView!=='buys')) void loadFrankBuys();
     if (view==='signals') startFrankAudit();
     else stopFrankAudit();
   }
-  if (window.location.hash !== '#' + view) history.replaceState(null,'','#' + view);
+  const hash = view==='buys' && frankPending ? '#pending' : '#'+view;
+  if (window.location.hash !== hash) history.replaceState(null,'',hash);
   if (view==='cluster' && clusterNarrativeSupplementReport && !$('cluster-result').hidden)
     void loadClusterNarrativeSupplement(clusterNarrativeSupplementReport);
 

@@ -5,6 +5,7 @@ from ..frank.rpc import SolanaRPC
 from ..frank.archive import publish
 from ..hashing import digest
 from .classifier import classify
+from .route_buy import route_buy
 
 def _validated_transaction_bytes(tx, signature, slot):
     if not isinstance(tx,dict):
@@ -108,7 +109,14 @@ class Scanner:
                     if tx is None:raise ValueError('RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED')
                 payload=_validated_transaction_bytes(tx,sig,row['slot'])
                 if not archived:publish(path,gzip.compress(payload,mtime=0))
-                self.ledger.put(self.wallets[wallet],classify(sig,tx,wallet),hashlib.sha256(payload).hexdigest(),
+                event = classify(sig, tx, wallet)
+                if self.wallets[wallet] == "frank" and event.get("classification") == "UNKNOWN_NEEDS_REVIEW":
+                    # A routed receipt may qualify for category research without
+                    # changing positions, model input, or the delivery trigger.
+                    receipt = route_buy(tx, event)
+                    if receipt:
+                        event["research_buy"] = receipt
+                self.ledger.put(self.wallets[wallet],event,hashlib.sha256(payload).hexdigest(),
                                 str(path),advance=True,dry_run=True,mark_detection_durable=True)
             health={'last_successful_poll':time.time(),'last_chain_signature':head['signature'] if head else None,'last_local_signature':self.ledger.cursor(wallet)['signature'],'lag_seconds':0 if head and head['signature']==self.ledger.cursor(wallet)['signature'] else None,'consecutive_errors':0,'status':'RUNNING' if self.mode=='LIVE' else 'RUNNING_SHADOW_DELIVERY_DISABLED'}
         except Exception as exc:
