@@ -19,3 +19,5 @@ last_verified_complete_at: 2026-10-10T07:52:16+07:00
 
 Manual gap review: runs/2026-11-30/manual-shard1-gap-recovery-final.md; does not advance automatic coverage.
 Unresolved: xONYC original X and chain; Tydro renewal; Thalassa dated source; Republic definitive terms; all personal rights. Known events and exclusions remain in Registry and known-events.
+
+Latest unassigned bounded partial: runs/2026-12-13/205559-final.md (2026-12-13 20:55:59 ICT; DISPATCH_SLOT_UNVERIFIED; no automatic shard or complete coverage advancement).
