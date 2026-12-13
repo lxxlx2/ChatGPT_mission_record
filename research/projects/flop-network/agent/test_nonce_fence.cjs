@@ -84,3 +84,16 @@ test('either preserved same-nonce hash can be the finalized winner',()=>{
  assert.equal(retired(both,{...e,tx:newer.tx,block:5100}),false);
  assert.equal(retired({...both,nonce_fence_history:[newer]},e),false);
 });
+
+test('maintenance journal save does not restart original session age gate',()=>{
+ const {retryEligible}=require('./nonce_fence.cjs');
+ const prior={...fenced,phase_at_epoch:4500,nonce_fence:{...fenced.nonce_fence,head:H,runtime:1014049,era:64,voucher_raw:j.before_voucher}};
+ const obs={...o,height:5128,prior_canonical:true,zero_exposure:true,fresh:true};
+ assert.equal(eligible({...prior,nonce_fence:null},obs),false);
+ assert.equal(retryEligible(prior,obs),true);
+ assert.equal(retryEligible({...prior,phase_at_epoch:4601},obs),false);
+ assert.equal(retryEligible(prior,{...obs,height:5127}),false);
+ assert.equal(retryEligible(prior,{...obs,fee_raw:'25000000000000001'}),false);
+ assert.equal(retryEligible(prior,{...obs,best_absent:false}),false);
+ assert.equal(retryEligible(prior,{...obs,zero_exposure:false}),false);
+});

@@ -102,7 +102,7 @@ def verify_preservable(root,data,old,target,git,journals,active):
 
 def verify_pending_fence(root,data,old,target,git,journals,active):
     # Reviewed migration only; no journal mutation or new submission.
-    require(old=="f19e36b5d18c300e2fc068129a73b1fbf36d6cb7","PENDING_FENCE_SOURCE_NOT_REVIEWED")
+    require(old in {"f19e36b5d18c300e2fc068129a73b1fbf36d6cb7","595f5bfbb6935cf715dd514f7761c3a1a56e1609"},"PENDING_FENCE_SOURCE_NOT_REVIEWED")
     base="faeaf311dc46e488677f77a629d896b9f36f7cb2"
     git("merge-base","--is-ancestor",base,target)
     allowed={ROOT+x for x in ("nonce_fence.cjs","scored_session.cjs","scored.py","retire_prepared.py","upgrade_existing.py","test_nonce_fence.cjs","DEC12_JOINT_ACCEPTANCE.md")}

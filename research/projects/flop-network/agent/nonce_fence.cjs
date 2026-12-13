@@ -3,13 +3,15 @@
 const HEX=/^0x[0-9a-f]{64}$/i;
 const digits=x=>typeof x==='string'&&/^[0-9]+$/.test(x);
 const CAP=25000000000000000n; // quote limit only, not a protocol fee cap
-function eligible(j,o){
+function eligible(j,o){return checkEvidence(j,o,true)}
+function checkEvidence(j,o,requireOriginalAge){
  if(!j||!o||j.state!=='CHANNEL_PREPARED'||!HEX.test(j.channel||'')||j.nonce_fence||j.reported_tx||
     j.sdk_version!=='0.16.0'||j.before_runtime!==1014049||o.runtime!==1014049||
     !digits(j.before_nonce)||j.channel_scan_nonce!==j.before_nonce||
     !digits(j.before_free_raw)||!digits(j.before_voucher)||
     !Number.isSafeInteger(j.before_height)||j.before_height<1||
-    !Number.isFinite(j.phase_at_epoch)||!Number.isFinite(o.now)||o.now-j.phase_at_epoch<3600||
+    !Number.isFinite(j.phase_at_epoch)||!Number.isFinite(o.now)||o.now<j.phase_at_epoch||
+    (requireOriginalAge&&o.now-j.phase_at_epoch<3600)||
     !j.fee_check||j.fee_check.code!=='FEE_ESTIMATED'||j.fee_check.runtime!==1014049||
     j.fee_check.free_raw!==j.before_free_raw||j.fee_check.escrow_raw!==j.budget_raw||
     !digits(j.minimum_remaining_raw)||BigInt(j.minimum_remaining_raw)<550000000000000000n||
@@ -36,12 +38,15 @@ function retryEligible(j,o){
  const fs=candidates(j),f=fs[0];
  // Exactly one prior attempt, same nonce, no assumed expiry. Both hashes
  // must be retained because either same-nonce transaction could win.
+ // The prior durable fence was written only after first-attempt age/evidence
+ // checks. save() updates phase_at_epoch for that fence; do not restart the
+ // original session's one-hour delay. Keep the independent 128-block gate.
  return fs.length===1&&f===j.nonce_fence&&HEX.test(f.tx||'')&&HEX.test(f.head||'')&&
   f.nonce===j.before_nonce&&f.runtime===1014049&&f.era===64&&
   f.free_raw===j.before_free_raw&&f.voucher_raw===j.before_voucher&&
   Number.isSafeInteger(f.height)&&f.height>=j.before_height&&
   o.height>=f.height+128&&o.prior_canonical===true&&o.zero_exposure===true&&
-  o.fresh===true&&eligible({...j,nonce_fence:null},o);
+  o.fresh===true&&checkEvidence({...j,nonce_fence:null},o,false);
 }
 function retired(j,e){
  const f=candidates(j).find(x=>x.tx===e?.tx);
