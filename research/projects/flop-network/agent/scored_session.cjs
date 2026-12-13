@@ -7,6 +7,7 @@ const fence=require('./nonce_fence.cjs');
 const {bridge}=require('./scan_reuse.cjs');
 const walletInventory=require('./wallet_inventory.cjs');
 const sdkFeeGuard=require('./sdk_fee_guard.cjs');
+const rpcFreshness=require('./rpc_freshness.cjs');
 const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
 const maintenance=['retire-prepared','retire-prepared-check'].includes(mode);
 let maintenanceStage='CONNECT';
@@ -111,6 +112,22 @@ async function main(){
   }
   if(maintenance)maintenanceStage='FINALIZED_SNAPSHOT';
   let s=await snap();
+  async function freshness(snapshot,minHeight=0){
+   try{return await rpcFreshness.sample(api,snapshot,minHeight)}
+   catch(e){return {code:'RPC_FRESHNESS_UNVERIFIED',height:snapshot.height}}
+  }
+  async function requireFresh(snapshot,minHeight=0){
+   const f=await freshness(snapshot,minHeight);
+   if(f.code!=='RPC_FRESHNESS_READY')throw Error(f.code);
+   return f;
+  }
+  if(mode==='inspect-fresh'){
+   if(!/^\d+$/.test(reconcileReport||'')||!Number.isSafeInteger(Number(reconcileReport)))throw Error('MINIMUM_HEIGHT_REQUIRED');
+   const health=await freshness(s,Number(reconcileReport));
+   out({ok:health.code==='RPC_FRESHNESS_READY',mode:'READ_ONLY_RPC_HEALTH',...health});
+   if(health.code!=='RPC_FRESHNESS_READY')return;
+  }
+  if(mode==='run'||maintenance)await requireFresh(s);
   async function sdkMultiplier(snapshot){
    if(liveSpec!==1014049||snapshot.spec!==1014049||sdkVersion()!=='0.16.0')return {sdk_fee_gate:'UNVERIFIED'};
    const q=api.query.transactionPayment?.nextFeeMultiplier,fq=snapshot.at.query.transactionPayment?.nextFeeMultiplier;
@@ -448,6 +465,7 @@ async function main(){
    pair.decodePkcs8(fs.readFileSync(path.join(d,'agent-password'),'utf8').trim());
    if(acct(pair.address)!==acct(id.address))throw Error('SIGNER_MISMATCH');
    maintenanceStage='SIGN';
+   await requireFresh(await snap(),s.height);
    tx=await tx.signAsync(pair,{nonce,era:64,tip:0});
    maintenanceStage='SIGNED_FIELDS';
    const fieldError=fence.signedFields(tx,expectedAddress,j.before_nonce,expectedMethod);
@@ -467,6 +485,7 @@ async function main(){
    const finalFee=(await api.call.transactionPaymentApi.queryInfo(bytes,bytes.length)).partialFee.toString();
    const finalEvidence={...await absentPreparedEvidence(),fee_raw:finalFee};
    maintenanceStage='FINAL_EVIDENCE_GATE';
+   await requireFresh(await snap(),s.height);
    if(s.spec!==liveSpec||!fence.eligible(j,finalEvidence))
       throw Error('FENCE_STATE_CHANGED_BEFORE_BROADCAST');
    maintenanceStage='PERSIST';
@@ -644,7 +663,7 @@ async function main(){
         previous_count:j.previous_channels.length,fee_marker_absent:true,channel_marker_absent:true,
         spent_raw:'0'});return;
   }
-  if(mode==='inspect'){
+  if(mode==='inspect'||mode==='inspect-fresh'){
    if(!HEX.test(j.channel||'')){
     out({ok:true,state:'UNKNOWN_NO_CHANNEL',voucher_raw:s.voucher});return;
    }
@@ -722,6 +741,7 @@ async function main(){
   }
   if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
   await checkRoute(j,acct,id);
+  await requireFresh(await snap(),s.height);
   if(liveSpec===1014049){
    const gate=await sdkMultiplier(await snap());
    if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
@@ -740,6 +760,8 @@ async function main(){
    if(!feeAware(liveSpec))return;
    try{
     if(method!=='forceOpen'||!Array.isArray(args))throw Error('FEE_OPEN_METHOD_UNVERIFIED');
+    const freshHead=await freshness(await snap(),s.height);
+    if(freshHead.code!=='RPC_FRESHNESS_READY')throw Error('FEE_RPC_'+freshHead.code);
     if(liveSpec===1014049){
      const gate=await sdkMultiplier(await snap());
      if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
@@ -803,6 +825,10 @@ main().then(()=>process.exit(0)).catch(e=>{
  if(maintenance){
   result.stage=maintenanceStage;
   result.error_type=['Error','TypeError','RangeError','RpcError','SyntaxError'].includes(e.name)?e.name:'OTHER';
+  if(maintenanceStage==='BROADCAST'){
+   if(Number.isSafeInteger(e.code))result.rpc_code=e.code;
+   result.outcome='UNKNOWN_RECONCILE_BEFORE_RETRY';
+  }
   // Only public read-only stages can show a bounded sanitized error message.
   if(['CONNECT','IDENTITY','FINALIZED_SNAPSHOT','GUARD','REMARK_METADATA','QUOTE','HISTORICAL_BLOCK','HISTORICAL_AND_CURRENT_STATE','PRIOR_CHANNELS','EVIDENCE_GATE','PUBLIC_CODEC_PREFLIGHT','PUBLIC_CODEC_FEE_QUERY','POST_SIGN_SNAPSHOT','SIGNED_QUOTE','FINAL_EVIDENCE_GATE'].includes(maintenanceStage)){
    result.detail=String(e.message||'').replace(/0x[0-9a-f]{8,}/gi,'[hex]').replace(/[1-9A-HJ-NP-Za-km-z]{42,}/g,'[value]').replace(/https?:\/\/\S+|wss?:\/\/\S+/g,'[endpoint]').slice(0,240);
