@@ -14,7 +14,9 @@ import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from ..signals.historical_usd_tick import _MAX_CAPTURE, capture_url, observe_usd_tick
+from ..signals.historical_usd_tick import (
+    _MAX_CAPTURE, capture_url, observe_usd_tick, observe_usdc_window, usdc_window_urls,
+)
 from ..signals.reconciliation import _object
 
 
@@ -100,31 +102,61 @@ class FrankUSDSource:
         asset, second = key
         return self._root / f"{asset}-{second}.capture"
 
-    def _cached(self, key, url):
+    def _read_capture(self, key, url, *, venue=None):
+        invalid = None if venue is None else {
+            "status": "UNAVAILABLE", "reason": "CAPTURE_INVALID", "terminal": True,
+        }
         try:
             if self._root.is_symlink():
-                return None
-            fd = os.open(self._path(key), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                return invalid
+            path = self._path(key)
+            if venue:
+                path = path.with_suffix(f".{venue}.capture")
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
             expected_url = url.encode("ascii")
             with os.fdopen(fd, "rb") as file:
                 if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                    return None
+                    return invalid
                 payload = file.read(_MAX_CAPTURE + len(expected_url) + 67)
             stored_url, digest, raw = payload.split(b"\n", 2)
             if stored_url != expected_url or digest != hashlib.sha256(raw).hexdigest().encode("ascii"):
-                return None
-            observation = observe_usd_tick(*key, url=url, raw=raw)
-        except (OSError, ValueError, RecursionError):
+                return invalid
+            observation = (observe_usdc_window(key[1], url=url, raw=raw) if venue
+                           else observe_usd_tick(*key, url=url, raw=raw))
+        except FileNotFoundError:
             return None
+        except (OSError, ValueError, RecursionError):
+            return invalid
         if observation["status"] == _OBSERVED:
             return {field: observation[field] for field in
                     ("status", "usd_per_quote_unit", "source", "source_at", "source_sha256")}
         reason = observation.get("reason")
         if reason in _CONCLUSIVE_MISSES:
-            return {"status": "UNAVAILABLE", "reason": reason, "terminal": True}
-        return None
+            result = {"status": "UNAVAILABLE", "reason": reason, "terminal": True}
+            if venue:
+                result["source_sha256"] = digest.decode("ascii")
+            return result
+        return invalid
 
-    def _persist(self, key, url, raw, *, missing_only=False):
+    def _cached(self, key, url):
+        primary = self._read_capture(key, url)
+        if key[0] != "USDC" or not primary or primary.get("reason") != "NO_TRADE_IN_SECOND":
+            return primary
+        # A missing primary, a conflict and an empty second are distinct outcomes.
+        # Supplement only a proven empty second. Page reads never call secondary venues.
+        selected = None
+        for venue, target in usdc_window_urls(key[1]).items():
+            row = self._read_capture(key, target, venue=venue)
+            if not row or row.get("reason") == "NO_TRADE_IN_SECOND":
+                continue
+            if row["status"] != _OBSERVED:
+                return row
+            if selected and Decimal(row["usd_per_quote_unit"]) != Decimal(selected["usd_per_quote_unit"]):
+                return {"status": "UNAVAILABLE", "reason": "IN_SECOND_PRICES_DISAGREE", "terminal": True}
+            selected = row
+        return selected or primary
+
+    def _persist(self, key, url, raw, *, missing_only=False, venue=None):
         self._root.mkdir(mode=0o700, exist_ok=True)
         if self._root.is_symlink():
             raise OSError("USD_CACHE_DIRECTORY_REQUIRED")
@@ -138,7 +170,8 @@ class FrankUSDSource:
                 os.fsync(file.fileno())
                 file.close()
                 if missing_only:
-                    os.link(temporary, self._path(key))
+                    path = self._path(key)
+                    os.link(temporary, path.with_suffix(f".{venue}.capture") if venue else path)
                 else:
                     os.replace(temporary, self._path(key))
             finally:
@@ -156,9 +189,30 @@ class FrankUSDSource:
         try:
             self._persist(key, url, raw, missing_only=True)
         except FileExistsError:
-            existing = self._cached(key, url)
+            existing = self._read_capture(key, url)
             if existing and ((existing["status"] == _OBSERVED and existing["source_sha256"] == sha256)
                              or existing.get("reason") == observed.get("reason") == "NO_TRADE_IN_SECOND"):
+                return "ALREADY_PRESENT"
+            raise ValueError("USD_CAPTURE_CONFLICT") from None
+        return observed.get("reason", observed["status"])
+
+    def import_usdc_supplement(self, second, *, url, raw, sha256):
+        """Attach a pinned market response only to a previously verified empty Kraken second."""
+        key = ("USDC", second)
+        original = self._read_capture(key, capture_url(*key))
+        if not original or original.get("reason") != "NO_TRADE_IN_SECOND":
+            raise ValueError("VERIFIED_EMPTY_SECOND_REQUIRED")
+        venue = next((k for k, v in usdc_window_urls(second).items() if v == url), None)
+        if not venue or not isinstance(raw, bytes) or hashlib.sha256(raw).hexdigest() != sha256:
+            raise ValueError("USD_CAPTURE_IDENTITY_MISMATCH")
+        observed = observe_usdc_window(second, url=url, raw=raw)
+        if observed["status"] != _OBSERVED and observed.get("reason") not in _CONCLUSIVE_MISSES:
+            raise ValueError("USD_CAPTURE_NOT_DEFINITIVE")
+        try:
+            self._persist(key, url, raw, missing_only=True, venue=venue)
+        except FileExistsError:
+            row = self._read_capture(key, url, venue=venue)
+            if row and row.get("source_sha256") == sha256:
                 return "ALREADY_PRESENT"
             raise ValueError("USD_CAPTURE_CONFLICT") from None
         return observed.get("reason", observed["status"])

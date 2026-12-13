@@ -1,4 +1,4 @@
-"""Offline exact-second interpretation of local Kraken Spot PostTrade captures.
+"""Offline exact-second interpretation of spot market trade captures.
 
 The caller owns authenticated collection and the separate signed-buy binding.
 A market print is a payment-asset conversion, never that buy's fiat fill.
@@ -6,10 +6,11 @@ A market print is a payment-asset conversion, never that buy's fiat fill.
 from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
+import json
 import re
 from urllib.parse import urlencode
 
-from .reconciliation import _object
+from .reconciliation import _object, _unique_pairs
 
 _BASE = "https://api.kraken.com/0/public/PostTrade"
 _ASSETS = frozenset({"SOL", "USDC", "USDT"})
@@ -37,6 +38,62 @@ def capture_url(asset, block_time):
         "symbol": asset + "/USD", "from_ts": _second(block_time-1) + ".999999999Z",
         "to_ts": target + ".999999999Z", "count": _COUNT,
     })
+
+
+def usdc_window_urls(second):
+    """The pair and both bounds must be present on the actual request."""
+    _second(second)
+    start = second * 1000
+    return {
+        "binance_us": "https://api.binance.us/api/v3/aggTrades?" + urlencode({
+            "symbol": "USDCUSD", "startTime": start, "endTime": start + 999, "limit": _COUNT,
+        }),
+        "bitfinex": "https://api-pub.bitfinex.com/v2/trades/tUDCUSD/hist?" + urlencode({
+            "start": start, "end": start + 999, "limit": _COUNT, "sort": 1,
+        }),
+    }
+
+
+def observe_usdc_window(second, *, url, raw):
+    """Read a bounded Binance.US or Bitfinex response without trusting a derived rate."""
+    venue = next((name for name, target in usdc_window_urls(second).items() if target == url), None)
+    if venue is None or not isinstance(raw, bytes) or len(raw) > _MAX_CAPTURE:
+        return {"status": "UNAVAILABLE", "reason": "CAPTURE_INVALID"}
+    try:
+        rows = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_pairs)
+        if not isinstance(rows, list):
+            raise ValueError
+        if len(rows) >= _COUNT:
+            return {"status": "UNAVAILABLE", "reason": "SOURCE_WINDOW_SATURATED"}
+        ids, prices = set(), set()
+        for row in rows:
+            if venue == "binance_us":
+                ident, ms, price, size = (row[k] for k in ("a", "T", "p", "q"))
+                if (not isinstance(row, dict) or not _DECIMAL.fullmatch(price)
+                        or not _DECIMAL.fullmatch(size) or Decimal(size) <= 0):
+                    raise ValueError
+            else:
+                if not isinstance(row, list) or len(row) != 4:
+                    raise ValueError
+                ident, ms, size, price = row
+                # Bitfinex uses signed size to distinguish buyer and seller.
+                if (type(size) not in (int, Decimal) or not size or type(price) not in (int, Decimal)
+                        or not _DECIMAL.fullmatch(str(price))):
+                    raise ValueError
+            if (type(ms) is not int or ms // 1000 != second or type(ident) is not int
+                    or ident < 0 or ident in ids or Decimal(price) <= 0):
+                raise ValueError
+            ids.add(ident)
+            prices.add(Decimal(price))
+    except (LookupError, ValueError, TypeError, ArithmeticError, RecursionError):
+        return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
+    if not prices:
+        return {"status": "UNAVAILABLE", "reason": "NO_TRADE_IN_SECOND"}
+    if len(prices) != 1:
+        return {"status": "UNAVAILABLE", "reason": "IN_SECOND_PRICES_DISAGREE"}
+    return {"status": "OBSERVED_SECOND_CONVERSION", "source": venue, "source_at": second,
+            "source_sha256": hashlib.sha256(raw).hexdigest(), "matched_trade_count": len(ids),
+            "usd_per_quote_unit": format(prices.pop(), "f")}
 
 
 def observe_usd_tick(asset, block_time, *, url, raw):
