@@ -20,4 +20,24 @@ async function sample(api,snapshot,minHeight=0){
  return {...observations,code:assess(observations),finalized_hash:snapshot.head,
   finalized_age_ms:now-stamp,best_finalized_gap:best-height};
 }
-module.exports={assess,sample};
+const RETRYABLE=new Set(['RPC_BACKEND_SYNCING','RPC_FINALITY_LAG','RPC_FINALITY_STALE','RPC_FINALITY_REGRESSED']);
+async function selectHealthy({connect,observe,close,wait}){
+ const reports=[];
+ for(let i=0;i<2;i++){
+  const api=await connect();
+  let selected=false;
+  try{
+   const observation=await observe(api);
+   reports.push(observation);
+   if(observation.code==='RPC_FRESHNESS_READY'){
+    selected=true;return {api,observation,reports};
+   }
+   if(i===1||!RETRYABLE.has(observation.code)){
+    const e=Error(observation.code);e.rpc_reports=reports;throw e;
+   }
+  }finally{if(!selected)await close(api)}
+  await wait(3000);
+ }
+ throw Error('RPC_FRESHNESS_UNVERIFIED');
+}
+module.exports={assess,sample,selectHealthy};

@@ -141,6 +141,14 @@ def observe(c,*,folder=None,clock=time.time,call=None):
         if state=='SCORED_FEE_WINDOW_WAIT':
             put(c,'scored_health_idle_since','')
             return status(state,'手续费下界超过可用资金；原调度器继续只读检查，未提交付款。')
+        if state=='SCORED_RPC_UNHEALTHY':
+            since=get(c,'scored_rpc_unhealthy_since','')
+            try:since=float(since)
+            except (TypeError,ValueError):since=stamp;put(c,'scored_rpc_unhealthy_since',stamp)
+            if stamp-since>=1800:
+                retry_alert(c,terminal,claim_identity,'RPC_UNHEALTHY','官方RPC连续阻塞至少30分钟；未归因矿工。')
+            return status(state,'RPC连接异常，原任务有限退避；无新增付款。')
+        put(c,'scored_rpc_unhealthy_since','')
         if state=='SCORED_CHANNEL_SCAN_CHECKPOINTED':
             return status(state,'全量扫描未结束，已保留最终快照断点；禁止付款。')
         if state in ('SCORED_FAILURE_COOLDOWN','SCORED_ROUTE_QUARANTINE'):
@@ -190,6 +198,8 @@ def observe(c,*,folder=None,clock=time.time,call=None):
                 if 0<=terminal_age<2400 and state=='SCORED_PRECHECK_FAILED':
                     put(c,'scored_health_idle_since','')
                     return status('PRE_FUNDING_RECONCILED','原未知会话已核账，无付款；等待原调度器重新评估。')
+            elif liquidity.rpc_fault(reason):
+                return status('SCORED_RPC_UNHEALTHY','最近未付款预检失败归因RPC，不触发矿工告警。')
             else:
                 retry_alert(c,terminal,claim_identity,'MINER_PREFLIGHT_FAILED',
                             '预检失败；未提交本次付款。原因：'+reason,reason=reason)

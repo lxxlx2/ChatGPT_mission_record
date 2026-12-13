@@ -158,6 +158,15 @@ class LiquidityTests(unittest.TestCase):
         routes=[{'miner':'a'},{'miner':'b'}]
         x={'miner':'a','state':'REFUNDED','created':100,'phase_at_epoch':2000}
         self.assertEqual(choose(routes,[x],2100)[0]['miner'],'b')
+    def test_rpc_precheck_does_not_quarantine_miner(self):
+        j={'state':'PRECHECK_FAILED','created':100,'miner':'a','reason':'RPC_BACKEND_SYNCING'}
+        r=failure_policy([j,{**j,'reason':'FEE_RPC_RPC_FINALITY_STALE'}],110)
+        self.assertEqual(r['rpc_24h'],2)
+        self.assertEqual(r['precheck_24h'],0)
+        self.assertEqual(r['quarantine'],{})
+        self.assertEqual(r['all_30m'],0)
+        self.assertEqual(choose([{'miner':'a'}],[j],110),[{'miner':'a'}])
+        self.assertEqual(failure_policy([{**j,'state':'REFUNDED','channel':'x'}],110)['paid_24h'],1)
     def test_budget_invariants_grid(self):
         for g in range(1,6):
             for risk in (False,True):

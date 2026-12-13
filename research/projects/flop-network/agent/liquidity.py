@@ -142,9 +142,12 @@ def verified_maintenance(j):
                 and int(f['free_raw'])-int(e['free_raw'])==int(e['fee_raw']))
     except (KeyError,ValueError,TypeError):return False
 
+def rpc_fault(reason):
+    return isinstance(reason,str) and (reason.startswith('RPC_') or reason.startswith('FEE_RPC_'))
+
 def failure_policy(history,now):
     """Retain failure statistics without an arbitrary global stop; rotate routes."""
-    recent=[];maintenance=[]
+    recent=[];maintenance=[];rpc=[]
     for x in history:
         if x.get('state') not in ('REFUNDED','PRECHECK_FAILED'):continue
         stamp=float(x.get('phase_at_epoch',x['created']))
@@ -152,6 +155,8 @@ def failure_policy(history,now):
             if verified_maintenance(x):
                 maintenance.append(int(x['reconciliation']['fee_raw']));continue
             unpaid=x['state']=='PRECHECK_FAILED' and not x.get('channel')
+            if unpaid and rpc_fault(x.get('reason')):
+                rpc.append(stamp);continue
             recent.append((stamp,x,unpaid))
     paid=sorted(t for t,x,u in recent if not u)
     short=sorted(t for t,x,u in recent if now-t<1800)
@@ -162,7 +167,7 @@ def failure_policy(history,now):
         until=t+(300 if u else 600)
         if until>now and x.get('miner') and not (u and str(x.get('reason','')).startswith('FEE_')):
             quarantine[x['miner']]=max(quarantine.get(x['miner'],0),until)
-    return {'maintenance_24h':len(maintenance),'maintenance_fee_raw':str(sum(maintenance)),
+    return {'rpc_24h':len(rpc),'rpc_30m':sum(now-t<1800 for t in rpc),'maintenance_24h':len(maintenance),'maintenance_fee_raw':str(sum(maintenance)),
             'paid_24h':len(paid),'precheck_24h':sum(u for t,x,u in recent),
             'all_30m':len(short),'next_allowed_epoch':0,
             'quarantine':quarantine,'blocked':False}

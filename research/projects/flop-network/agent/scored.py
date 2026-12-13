@@ -9,6 +9,7 @@ import faucet
 import liquidity
 import miner_routes
 import fee_wait
+import auto_recovery
 from cycle import get,put,emit,GENESIS,UNIT
 
 # Fixed reviewed endpoint/identity pairs; per-session proof still mandatory.
@@ -127,6 +128,20 @@ def runtime_cli_allowed(spec,version):
 def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
     """Reconcile first, then bounded serial research while preserving refill runway."""
     poll_deadline=time.monotonic()+fee_wait.TICK_BUDGET
+    live_call=call is child
+    raw_call=call
+    def call(script,args,timeout):
+        result=raw_call(script,args,timeout)
+        if live_call and script=='scored_session.cjs':
+            reports=result.get('rpc_selection')
+            if isinstance(reports,list):
+                put(c,'scored_rpc_selection',json.dumps({'observed_at':utc(),'mode':str(args[0]),'reports':reports},sort_keys=True))
+        return result
+    def rpc_wait(result):
+        reason=str(result.get('code',''))
+        if not liquidity.rpc_fault(reason):return False
+        put(c,'scored_last_sdk_result',reason)
+        return True
     def state(s):
         put(c,'scored_status',s)
         return s
@@ -182,10 +197,26 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             ev=call('scored_session.cjs',['reconcile-unfunded',p,get(c,'channel_scan_report','{}')],180)
         else:
             ev=call('scored_session.cjs',['inspect',p],90)
-        if not ev.get('ok'):return state('SCORED_CHAIN_RECONCILIATION_PENDING')
+        if not ev.get('ok'):return state('SCORED_RPC_UNHEALTHY' if rpc_wait(ev) else 'SCORED_CHAIN_RECONCILIATION_PENDING')
         put(c,'scored_voucher_raw',ev.get('voucher_raw','UNVERIFIED'))
         put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
         st=ev.get('state')
+        if st in ('CHANNEL_NOT_FOUND','FENCE_RECONCILIATION_PENDING') and live_call and effective=='1014049':
+            plan=auto_recovery.action(j,ev,time.time())
+            if plan:
+                if not auto_recovery.enabled(DATA,wallet):
+                    return state('SCORED_MAINTENANCE_CONSENT_REQUIRED')
+                try:busy=auto_recovery.signer_busy()
+                except (OSError,subprocess.SubprocessError):busy=True
+                if busy:return state('SCORED_MAINTENANCE_PROCESS_BUSY')
+                mode,height=plan
+                result=call('scored_session.cjs',[mode,p,'CONFIRM_ONE_TESTNET_FEE',str(height)],180)
+                put(c,'scored_maintenance_report',json.dumps({'at':utc(),'mode':mode,'ok':result.get('ok'),'code':result.get('code'),'state':result.get('state'),'tx':result.get('tx'),'quoted_fee_raw':result.get('quoted_fee_raw')},sort_keys=True))
+                if rpc_wait(result):return state('SCORED_RPC_UNHEALTHY')
+                if result.get('state')=='FENCE_SUBMITTED_AWAIT_FINALITY':return state('SCORED_FENCE_RECONCILIATION_PENDING')
+                return state('SCORED_MAINTENANCE_RECHECK')
+            if st=='FENCE_RECONCILIATION_PENDING' and j.get('nonce_fence_history'):
+                return state('SCORED_MAINTENANCE_BOTH_CANDIDATES_PENDING')
         if st=='PRE_FUNDING_RECONCILED' and recover_v2:
             if not unfunded_v2_evidence(j,ev,wallet):return state('SCORED_UNKNOWN_NO_CHANNEL')
             retire_unfunded_v2(p,j,ev,wallet)
@@ -289,11 +320,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     # Apply the same reserve screen to both reviewed fee-aware runtimes.
     # Offline injected fixtures and the older runtime retain their contract.
-    recovery_mode=call is child and effective in ('1014047','1014049') and spent<liquidity.REFILL_TARGET
+    recovery_mode=live_call and effective in ('1014047','1014049') and spent<liquidity.REFILL_TARGET
     put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'NORMAL')
-    fee_aware=call is child and effective in ('1014047','1014049')
+    fee_aware=live_call and effective in ('1014047','1014049')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
-    if not balance.get('ok'):return state('SCORED_VOUCHER_BALANCE_UNVERIFIED')
+    if not balance.get('ok'):return state('SCORED_RPC_UNHEALTHY' if rpc_wait(balance) else 'SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
     free=int(balance['free_raw'])
@@ -311,6 +342,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         channels=call('scored_session.cjs',['channels',wallet],660)
         put(c,'channel_scan_report',json.dumps({k:channels.get(k) for k in ('code','complete','open_found','pages','scanned','count','height','nonce','resumed','snapshot','reuse','scope','reservation_count','known_absent')}))
         if channels.get('ok') is not True:
+            if rpc_wait(channels):return None,state('SCORED_RPC_UNHEALTHY')
             return None,state('SCORED_CHANNEL_SCAN_CHECKPOINTED' if channels.get('code')=='CHANNEL_SCAN_CHECKPOINTED' else 'SCORED_CHANNEL_LIST_UNVERIFIED')
         if channels.get('open_found') is True:return None,state('SCORED_EXTERNAL_CHANNEL_OPEN')
         if channels.get('complete') is not True or not isinstance(channels.get('nonce'),str) or not channels['nonce'].isdigit():
@@ -324,7 +356,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
 
     # Advisory discovery is independent of the fee gate. Never use the waiting
     # snapshot to sign: the original fresh discovery and SDK proof still run.
-    loader=route_loader or (miner_routes.discover if call is child else None)
+    loader=route_loader or (miner_routes.discover if live_call else None)
     def discover_live():
         try:
             live,report=loader(wallet=wallet)
@@ -454,7 +486,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
         return None
     route=affordable[0]
-    if call is child:
+    if live_call:
         # Probe at most six reviewed miners on the existing tick before creating
         # any payment intent. Unavailable endpoints do not consume the on-chain
         # failure budget; each failed probe waits one existing tick.
@@ -492,7 +524,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # Wallet-local inventory is preferred on the reviewed runtime. Full map
     # scan is only a fallback when scoped evidence cannot be established.
     scan_nonce=None
-    if call is child:
+    if live_call:
         channels,problem=scan_live()
         if problem:return problem
         scan_nonce=channels['nonce']
@@ -510,6 +542,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # bound after it, before creating an intent. Keep the exact SDK hook too.
     if fee_aware:
         fresh=call('scored_session.cjs',['balance-window',wallet],60)
+        if rpc_wait(fresh):return state('SCORED_RPC_UNHEALTHY')
         w=fresh.get('fee_window') if fresh.get('ok') is True else None
         if (not isinstance(w,dict) or w.get('ok') is not True or w.get('runtime')!=int(effective)
                 or fresh.get('nonce')!=scan_nonce or w.get('nonce')!=scan_nonce
@@ -545,6 +578,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if current['state']=='PRECOMMITTED' and result.get('ok') is not True:
         current.update(state='PRECHECK_FAILED',phase_at_epoch=time.time(),reason=result.get('code','PRECHECK_UNAVAILABLE'))
         tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
+        if rpc_wait(result):return state('SCORED_RPC_UNHEALTHY')
         if str(current.get('reason','')).startswith('FEE_'):
             put(c,'scored_fee_report',json.dumps(current.get('fee_check',{'code':current['reason']}),sort_keys=True))
             return state('SCORED_FEE_PREFLIGHT_BLOCKED')

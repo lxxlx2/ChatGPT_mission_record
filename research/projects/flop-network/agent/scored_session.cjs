@@ -20,7 +20,8 @@ const norm=s=>String(s).replace(/[^a-z0-9]/gi,'').toLowerCase();
 const has=(o,k)=>o&&Object.prototype.hasOwnProperty.call(o,k);
 const raw=x=>{if(!/^(0x[0-9a-f]+|[0-9]+)$/i.test(String(x)))throw Error('BAD_AMOUNT');return BigInt(x)};
 const hex=x=>typeof x==='string'?x:(x&&'0x'+Buffer.from(x).toString('hex'));
-const out=o=>console.log(JSON.stringify(o,(_,v)=>typeof v==='bigint'?v.toString():v));
+let rpcReports=null;
+const out=o=>console.log(JSON.stringify(rpcReports&&Object.hasOwn(o,'ok')?{...o,rpc_selection:rpcReports}:o,(_,v)=>typeof v==='bigint'?v.toString():v));
 const req=createRequire(fs.realpathSync(cli)),sdkreq=createRequire(req.resolve('@flop-labs/sdk'));
 const sdk=req('@flop-labs/sdk');
 function sdkVersion(){
@@ -82,7 +83,25 @@ async function checkRoute(j,acct,id){
 
 }
 async function main(){
- const api=(mode==='run'||maintenance)?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):await ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
+ const connect=()=> (mode==='run'||maintenance)?sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
+ // Choose only before wallet operations; never replay a write.
+ const healthMode=maintenance||['run','inspect','inspect-fresh','balance','balance-window','channels','wallet-fast-check','reconcile-unfunded','reconcile-unfunded-v2'].includes(mode);
+ let selected;
+ if(healthMode){
+  const min=(mode==='inspect-fresh'?reconcileReport:retryFence?retryMinimum:'0');
+  if(!/^\d+$/.test(min||'')||!Number.isSafeInteger(Number(min)))throw Error('MINIMUM_HEIGHT_REQUIRED');
+  selected=await rpcFreshness.selectHealthy({
+   connect,close:async a=>{await a.disconnect()},wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+   observe:async a=>{
+    if(a.genesisHash.toHex()!==GENESIS||!reviewedSpec(a.runtimeVersion.specVersion.toNumber()))throw Error('NETWORK_OR_RUNTIME');
+    const head=await a.rpc.chain.getFinalizedHead(),at=await a.at(head);
+    const height=(await a.rpc.chain.getHeader(head)).number.toNumber();
+    return rpcFreshness.sample(a,{head:head.toHex(),height,at},Number(min));
+   }
+  });
+  rpcReports=selected.reports;
+ }
+ const api=selected?selected.api:await connect();
  try{
   if(maintenance)maintenanceStage='IDENTITY';
   const liveSpec=api.runtimeVersion.specVersion.toNumber();
@@ -128,7 +147,7 @@ async function main(){
    out({ok:health.code==='RPC_FRESHNESS_READY',mode:'READ_ONLY_RPC_HEALTH',...health});
    if(health.code!=='RPC_FRESHNESS_READY')return;
   }
-  if(mode==='run'||maintenance)await requireFresh(s);
+  if(healthMode)await requireFresh(s,selected.observation.height);
   async function sdkMultiplier(snapshot){
    if(liveSpec!==1014049||snapshot.spec!==1014049||sdkVersion()!=='0.16.0')return {sdk_fee_gate:'UNVERIFIED'};
    const q=api.query.transactionPayment?.nextFeeMultiplier,fq=snapshot.at.query.transactionPayment?.nextFeeMultiplier;
@@ -434,7 +453,11 @@ async function main(){
     return {...observation,prior_canonical:canonical.toHex()===f.head,
       zero_exposure:walletInventory.zeroExposure(exposure),fresh:health.code==='RPC_FRESHNESS_READY'};
    }
-   const permitted=(o)=>retryFence?fence.retryEligible(j,o):fence.eligible(j,o);
+   const permitted=(o)=>o.maintenance_zero_exposure===true&&(retryFence?fence.retryEligible(j,o):fence.eligible(j,o));
+   async function maintenanceEvidence(fee){
+    return withRetryEvidence({...await absentPreparedEvidence(),fee_raw:fee,
+     maintenance_zero_exposure:walletInventory.zeroExposure(await walletExposure(s))});
+   }
    maintenanceStage='REMARK_METADATA';
    if(typeof api.tx.system?.remark!=='function')throw Error('REMARK_UNAVAILABLE');
    let tx=api.tx.system.remark('0x');
@@ -444,7 +467,7 @@ async function main(){
    const nonce=api.registry.createType('Index',j.before_nonce);
    maintenanceStage='QUOTE';
    const fee=(await tx.paymentInfo(id.address,{nonce,era:64,tip:0})).partialFee.toString();
-   const evidence=await withRetryEvidence({...await absentPreparedEvidence(),fee_raw:fee});
+   const evidence=await maintenanceEvidence(fee);
    maintenanceStage='EVIDENCE_GATE';
    if(!permitted(evidence)){
     // Print public chain observations only; never raw journal, prompts or keys.
@@ -500,7 +523,7 @@ async function main(){
    // again. This is a read-only runtime API call, never a submission.
    const bytes=tx.toU8a();
    const finalFee=(await api.call.transactionPaymentApi.queryInfo(bytes,bytes.length)).partialFee.toString();
-   const finalEvidence=await withRetryEvidence({...await absentPreparedEvidence(),fee_raw:finalFee});
+   const finalEvidence=await maintenanceEvidence(finalFee);
    maintenanceStage='FINAL_EVIDENCE_GATE';
    await requireFresh(await snap(),Math.max(s.height,minHeight));
    if(s.spec!==liveSpec||!permitted(finalEvidence))
@@ -697,7 +720,7 @@ async function main(){
    const e=await s.at.query.computeChannel.channels(j.channel);
    if(!e.isSome){
     if(j.nonce_fence){const ev=await inspectFence();if(ev){out(ev);return}}
-    out({ok:true,state:j.nonce_fence?'FENCE_RECONCILIATION_PENDING':'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce});return
+    out({ok:true,state:j.nonce_fence?'FENCE_RECONCILIATION_PENDING':'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce,height:s.height});return
    }
    const c=e.unwrap().toJSON();
    if(acct(c.agent)!==acct(id.address)||acct(c.miner)!==acct(j.miner))throw Error('CHANNEL_PARTIES');
@@ -848,7 +871,8 @@ async function main(){
  }finally{await api.disconnect()}
 }
 main().then(()=>process.exit(0)).catch(e=>{
- const result={ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'SDK_OR_RPC_ERROR'};
+ if(Array.isArray(e.rpc_reports))rpcReports=e.rpc_reports;
+  const result={ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'SDK_OR_RPC_ERROR'};
  if(maintenance){
   result.stage=maintenanceStage;
   result.error_type=['Error','TypeError','RangeError','RpcError','SyntaxError'].includes(e.name)?e.name:'OTHER';

@@ -79,6 +79,7 @@ def render(kv,mail,rows,errors,live):
     STATES.update({'SCORED_RUNTIME_REVIEW_REQUIRED':'Runtime 兼容性待核验，停止付款','WAITING_VERIFIED_TESTNET_MINER_MODEL':'旧推理流程阻塞','SCORED_FAILURE_COOLDOWN':'短期失败退避','SCORED_ROUTE_QUARANTINE':'等待其他可用矿工','SCORED_FEE_PREFLIGHT_BLOCKED':'手续费预检阻塞，未付款','SCORED_CHANNEL_SCAN_CHECKPOINTED':'通道扫描已保存断点，未付款'})
     STATES.update({'SCORED_FEE_WINDOW_WAIT':'等待低手续费窗口，未付款','SCORED_FEE_WINDOW_UNVERIFIED':'手续费窗口未核实，未付款','SCORED_CHANNEL_NOT_FOUND':'通道未落链，等待安全核账','SCORED_FENCE_RECONCILIATION_PENDING':'维护交易待最终核账，禁止新付款','SCORED_PREPARED_NONCE_RETIRED':'原通道未落链，旧 nonce 已安全结束'})
     STATES.update({'SCORED_RESERVE_HOLD':'保留余额，等待续领','SCORED_GRANT_SPEND_LIMIT':'本轮消费达到上限','SCORED_CLAIM_PRIORITY':'优先领取或核账','SCORED_JOURNAL_EVIDENCE_INVALID':'会话证据异常'})
+    STATES.update({'SCORED_RPC_UNHEALTHY':'官方RPC暂不可用，未新增付款','SCORED_MAINTENANCE_CONSENT_REQUIRED':'待授权测试网维护','SCORED_MAINTENANCE_PROCESS_BUSY':'等待现有签名进程结束','SCORED_MAINTENANCE_RECHECK':'异常会话维护核验中','SCORED_MAINTENANCE_BOTH_CANDIDATES_PENDING':'两个同nonce候选待核账，禁止新增付款'})
     print("自动任务："+("已启用" if kv.get("scored_enabled")=="true" else "未启用或未核实")+"；"+label(STATES,state))
     if len(active)==1:
         j=active[0]
@@ -131,6 +132,14 @@ def render(kv,mail,rows,errors,live):
             if w.get('runtime')==1014049:
                 print('SDK手续费倍率：实时 '+amount(w.get('sdk_fee_multiplier_raw'))+'x；最终 '+amount(w.get('sdk_fee_finalized_raw'))+'x；上限 50x；门禁 '+str(w.get('sdk_fee_gate','UNVERIFIED')))
         except (ValueError,TypeError,AttributeError):pass
+    try:
+        rr=json.loads(kv.get('scored_rpc_selection','{}'));obs=rr.get('reports',[])
+        if obs:print('RPC连接选择：'+str(obs[-1].get('code'))+'；尝试 '+str(len(obs))+'；最终区块 '+str(obs[-1].get('height'))+'；观测 '+local_time(rr.get('observed_at')))
+        ar=json.loads(kv.get('scored_maintenance_report','{}'))
+        if ar:print('最近自动维护：'+str(ar.get('state') or ar.get('code') or '未核实')+'；'+local_time(ar.get('at')))
+        import auto_recovery
+        print('测试网自动维护：'+('已授权' if auto_recovery.enabled(DATA,kv.get('wallet_address')) else '未授权'))
+    except (OSError,ValueError,TypeError,AttributeError):pass
     if kv.get('scored_last_sdk_result'):
         print('最近SDK结果：'+kv['scored_last_sdk_result'][:100])
     if kv.get("scored_fee_poll_policy"):
@@ -151,7 +160,7 @@ def render(kv,mail,rows,errors,live):
             r=liquidity.failure_policy(rows,time.time())
             retry=r.get("next_allowed_epoch",0)
             retry_text=("；下次预算开放 "+datetime.fromtimestamp(float(retry),BKK).strftime("%m-%d %H:%M:%S")) if retry else ""
-            print("失败记录：链上失败 "+str(r.get("paid_24h","未核实"))+"（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；近30分钟总失败 "+str(r.get("all_30m","未核实"))+"；短暂冷却矿工 "+str(len(r.get("quarantine",{})))+"；维护交易 "+str(r.get("maintenance_24h",0))+"（手续费 "+amount(r.get("maintenance_fee_raw","0"))+" FLOP）"+retry_text)
+            print("失败记录：链上失败 "+str(r.get("paid_24h","未核实"))+"（24小时）；未付款预检失败 "+str(r.get("precheck_24h","未核实"))+"（24小时）；RPC预检失败 "+str(r.get("rpc_24h",0))+"（24小时）；近30分钟矿工/链上失败 "+str(r.get("all_30m","未核实"))+"；短暂冷却矿工 "+str(len(r.get("quarantine",{})))+"；维护交易 "+str(r.get("maintenance_24h",0))+"（手续费 "+amount(r.get("maintenance_fee_raw","0"))+" FLOP）"+retry_text)
         except (ValueError,TypeError,AttributeError,OverflowError,OSError):pass
     if kv.get("miner_discovery_report"):
         try:
