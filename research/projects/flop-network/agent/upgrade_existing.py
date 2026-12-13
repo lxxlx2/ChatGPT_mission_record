@@ -100,7 +100,31 @@ def verify_preservable(root,data,old,target,git,journals,active):
             "PRESERVE_WALLET_STATE_UNVERIFIED")
     require(read_journals(data)==journals,"PRESERVE_JOURNAL_CHANGED")
 
-def upgrade(repo,target,apply,preserve_unfunded=False):
+def verify_pending_fence(root,data,old,target,git,journals,active):
+    # Reviewed migration only; no journal mutation or new submission.
+    require(old=="f19e36b5d18c300e2fc068129a73b1fbf36d6cb7","PENDING_FENCE_SOURCE_NOT_REVIEWED")
+    base="faeaf311dc46e488677f77a629d896b9f36f7cb2"
+    git("merge-base","--is-ancestor",base,target)
+    allowed={ROOT+x for x in ("nonce_fence.cjs","scored_session.cjs","scored.py","retire_prepared.py","upgrade_existing.py","test_nonce_fence.cjs","DEC12_JOINT_ACCEPTANCE.md")}
+    require(set(git("diff","--name-only",base,target).splitlines())<=allowed,"PENDING_FENCE_TARGET_UNREVIEWED")
+    require(len(active)==1,"EXACTLY_ONE_PENDING_FENCE_REQUIRED")
+    ident=json.loads((data/"agent-identity.json").read_text())
+    wallet=ident.get("address")
+    require(ident.get("purpose")=="FLOP_TESTNET_ONLY" and isinstance(wallet,str) and bool(wallet),"PENDING_FENCE_IDENTITY")
+    require(all(json.loads(v).get("wallet")==wallet and json.loads(v).get("genesis")==GENESIS for v in journals.values()),"PENDING_FENCE_FOREIGN_JOURNAL")
+    j=active[0];f=j.get("nonce_fence")
+    hx=lambda x:isinstance(x,str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",x) is not None
+    require(j.get("state")=="CHANNEL_PREPARED" and hx(j.get("channel")) and j.get("sdk_version")=="0.16.0"
+            and j.get("before_runtime")==1014049 and isinstance(f,dict) and hx(f.get("tx")) and hx(f.get("head"))
+            and f.get("runtime")==1014049 and f.get("era")==64 and f.get("nonce")==j.get("before_nonce")==j.get("channel_scan_nonce")
+            and isinstance(f.get("nonce"),str) and f["nonce"].isascii() and f["nonce"].isdigit()
+            and f.get("free_raw")==j.get("before_free_raw") and f.get("voucher_raw")==j.get("before_voucher")
+            and not j.get("nonce_fence_history") and not j.get("reported_tx"),"PENDING_FENCE_SHAPE_UNVERIFIED")
+    procs=cmd("ps","-axo","command")
+    require(not any("scored_session.cjs" in line and any(x in line for x in (" run "," retire-prepared "," retry-prepared ")) for line in procs.splitlines()),"PENDING_FENCE_SIGNER_ACTIVE")
+    require(read_journals(data)==journals,"PENDING_FENCE_JOURNAL_CHANGED")
+
+def upgrade(repo,target,apply,preserve_unfunded=False,preserve_pending_fence=False):
     require(sys.platform=="darwin","MAC_REQUIRED")
     require(re.fullmatch(r"[0-9a-f]{40}",target) is not None,"PINNED_SHA_REQUIRED")
     repo=repo.resolve(); root=repo/"research/projects/flop-network/agent"
@@ -143,8 +167,11 @@ def upgrade(repo,target,apply,preserve_unfunded=False):
         journals=read_journals(data)
         active=[json.loads(v) for v in journals.values() if json.loads(v).get("state") not in TERMINAL]
         if active:
-            require(preserve_unfunded,"UNRECONCILED_SCORED_SESSION")
-            verify_preservable(root,data,old,target,git,journals,active)
+            if preserve_pending_fence:
+                verify_pending_fence(root,data,old,target,git,journals,active)
+            else:
+                require(preserve_unfunded,"UNRECONCILED_SCORED_SESSION")
+                verify_preservable(root,data,old,target,git,journals,active)
         h=health(port)
         require(h.get("service")=="flop-dashboard" and h.get("source_path")==str(root)
                 and h.get("git_head_sha")==old and type(h.get("pid")) is int,"OLD_DASHBOARD_NOT_VERIFIED")
@@ -175,4 +202,5 @@ def upgrade(repo,target,apply,preserve_unfunded=False):
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--repo",required=True,type=Path);p.add_argument("--target",required=True);p.add_argument("--apply",action="store_true")
     p.add_argument("--preserve-unfunded-intent",action="store_true")
-    a=p.parse_args();print(json.dumps(upgrade(a.repo,a.target,a.apply,a.preserve_unfunded_intent),indent=2))
+    p.add_argument('--preserve-pending-fence',action='store_true')
+    a=p.parse_args();print(json.dumps(upgrade(a.repo,a.target,a.apply,a.preserve_unfunded_intent,a.preserve_pending_fence),indent=2))

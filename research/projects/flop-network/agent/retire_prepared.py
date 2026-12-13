@@ -10,7 +10,12 @@ def main():
     mode.add_argument('--check',action='store_true',help='Read-only preflight; never load keys or submit')
     mode.add_argument('--confirm-testnet-fee',action='store_true',
                     help='Authorize one nonce-pinned Testnet system.remark; quoted fee <=0.025 FLOP, actual fee may differ')
+    mode.add_argument('--retry-check',action='store_true')
+    mode.add_argument('--retry-testnet-fee',action='store_true',help='Explicitly authorize one same-nonce Testnet retry; preserve prior hash')
+    ap.add_argument('--min-height',type=int,default=0)
     args=ap.parse_args()
+    retry=args.retry_check or args.retry_testnet_fee
+    if retry and args.min_height<1:raise SystemExit('MIN_HEIGHT_REQUIRED')
     data=Path.home()/'.local/share/flop-agent'
     folder=data/'scored-sessions'
     lock=data/'runtime.lock'
@@ -25,7 +30,7 @@ def main():
                 if time.monotonic()>=deadline:raise SystemExit('RUNTIME_BUSY_NO_MAINTENANCE_SUBMITTED')
                 time.sleep(1)
         ps=subprocess.check_output(['ps','-axo','command='],text=True)
-        if any('scored_session.cjs' in line and ' run ' in line for line in ps.splitlines()):
+        if any('scored_session.cjs' in line and any(x in line for x in (' run ',' retire-prepared ',' retry-prepared ')) for line in ps.splitlines()):
             raise SystemExit('EXISTING_SIGNING_PROCESS_REVIEW_REQUIRED')
         active=[]
         for p in folder.glob('attempt-*.json'):
@@ -33,11 +38,14 @@ def main():
             if j.get('state') not in ('VOUCHER_VERIFIED','REFUNDED','PRECHECK_FAILED'):active.append((p,j))
         if len(active)!=1:raise SystemExit('EXACTLY_ONE_ACTIVE_JOURNAL_REQUIRED')
         p,j=active[0]
-        if j.get('nonce_fence'):raise SystemExit('FENCE_ALREADY_RECORDED_NO_RETRY')
+        if retry:
+            if not j.get('nonce_fence') or j.get('nonce_fence_history'):raise SystemExit('EXACTLY_ONE_PRIOR_FENCE_REQUIRED')
+        elif j.get('nonce_fence'):raise SystemExit('FENCE_ALREADY_RECORDED_NO_RETRY')
         env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
+        readonly=args.check or args.retry_check
+        action=('retry-prepared-check' if readonly else 'retry-prepared') if retry else ('retire-prepared-check' if readonly else 'retire-prepared')
         r=subprocess.run([node,str(Path(__file__).with_name('scored_session.cjs')),cli,
-                          'retire-prepared-check' if args.check else 'retire-prepared',str(p),
-                          'READ_ONLY' if args.check else 'CONFIRM_ONE_TESTNET_FEE'],
+                          action,str(p),'READ_ONLY' if readonly else 'CONFIRM_ONE_TESTNET_FEE',str(args.min_height)],
                          env=env,timeout=180,capture_output=True,text=True)
         # Do not print arbitrary dependency stderr or secrets. Structured result only.
         for line in reversed(r.stdout.splitlines()):

@@ -63,3 +63,24 @@ test('signed fields require exact signer nonce mortal period tip and call',()=>{
  assert.equal(signedFields({...tx,tip:{toString:()=> '1'}},id,'7',method),'FENCE_TIP_MISMATCH');
  assert.equal(signedFields({...tx,isSigned:false},id,'7',method),'FENCE_UNSIGNED');
 });
+
+test('one explicitly authorized same-nonce retry requires fresh unchanged evidence',()=>{
+ const {retryEligible}=require('./nonce_fence.cjs');
+ const old={...fenced,nonce_fence:{...fenced.nonce_fence,head:H,runtime:1014049,era:64,voucher_raw:j.before_voucher}};
+ const obs={...o,height:5128,prior_canonical:true,zero_exposure:true,fresh:true};
+ assert.equal(retryEligible(old,obs),true);
+ for(const [k,v] of Object.entries({height:5127,prior_canonical:false,zero_exposure:false,fresh:false,pool_nonce:'8',final_free:'1'}))
+  assert.equal(retryEligible(old,{...obs,[k]:v}),false,k);
+ assert.equal(retryEligible({...old,nonce_fence_history:[{...old.nonce_fence,tx:'0x'+'c'.repeat(64)}]},obs),false);
+});
+test('either preserved same-nonce hash can be the finalized winner',()=>{
+ const {retired,candidates}=require('./nonce_fence.cjs');
+ const older=fenced.nonce_fence;
+ const newer={...older,tx:'0x'+'c'.repeat(64),height:5100};
+ const both={...fenced,nonce_fence:newer,nonce_fence_history:[older]};
+ assert.equal(candidates(both).length,2);
+ assert.equal(retired(both,e),true);
+ assert.equal(retired(both,{...e,tx:newer.tx,block:5101}),true);
+ assert.equal(retired(both,{...e,tx:newer.tx,block:5100}),false);
+ assert.equal(retired({...both,nonce_fence_history:[newer]},e),false);
+});

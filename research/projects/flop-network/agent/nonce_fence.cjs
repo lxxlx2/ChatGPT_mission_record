@@ -25,8 +25,26 @@ function eligible(j,o){
     o.previous_closed!==true)return false;
  return true;
 }
+function candidates(j){
+ const history=j?.nonce_fence_history??[];
+ if(!Array.isArray(history)||history.length>1)return [];
+ const all=[...history,j?.nonce_fence].filter(Boolean);
+ if(new Set(all.map(x=>x.tx)).size!==all.length)return [];
+ return all;
+}
+function retryEligible(j,o){
+ const fs=candidates(j),f=fs[0];
+ // Exactly one prior attempt, same nonce, no assumed expiry. Both hashes
+ // must be retained because either same-nonce transaction could win.
+ return fs.length===1&&f===j.nonce_fence&&HEX.test(f.tx||'')&&HEX.test(f.head||'')&&
+  f.nonce===j.before_nonce&&f.runtime===1014049&&f.era===64&&
+  f.free_raw===j.before_free_raw&&f.voucher_raw===j.before_voucher&&
+  Number.isSafeInteger(f.height)&&f.height>=j.before_height&&
+  o.height>=f.height+128&&o.prior_canonical===true&&o.zero_exposure===true&&
+  o.fresh===true&&eligible({...j,nonce_fence:null},o);
+}
 function retired(j,e){
- const f=j&&j.nonce_fence;
+ const f=candidates(j).find(x=>x.tx===e?.tx);
  return !!(f&&e&&j.state==='CHANNEL_PREPARED'&&HEX.test(j.channel||'')&&
    HEX.test(f.tx||'')&&e.tx===f.tx&&e.channel===j.channel&&
    digits(f.nonce)&&f.nonce===j.before_nonce&&e.nonce_before===f.nonce&&
@@ -64,4 +82,4 @@ function codecShape(codec){
  try{return {type:String(codec.toRawType()).slice(0,80),encoded_length:codec.toU8a().length};}
  catch{return {type:'UNAVAILABLE',encoded_length:null}}
 }
-module.exports={eligible,retired,CAP,addressBytes,signedFields,codecShape};
+module.exports={eligible,retryEligible,candidates,retired,CAP,addressBytes,signedFields,codecShape};

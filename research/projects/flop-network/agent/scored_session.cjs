@@ -8,8 +8,9 @@ const {bridge}=require('./scan_reuse.cjs');
 const walletInventory=require('./wallet_inventory.cjs');
 const sdkFeeGuard=require('./sdk_fee_guard.cjs');
 const rpcFreshness=require('./rpc_freshness.cjs');
-const [cli,mode,filename,reconcileReport]=process.argv.slice(2);
-const maintenance=['retire-prepared','retire-prepared-check'].includes(mode);
+const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
+const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
+const maintenance=retryFence||['retire-prepared','retire-prepared-check'].includes(mode);
 let maintenanceStage='CONNECT';
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
@@ -412,12 +413,28 @@ async function main(){
    // One explicitly requested, same-account-nonce maintenance transaction.
    // No automatic submission in inspect, and no new compute channel here.
    maintenanceStage='GUARD';
-   if((mode==='retire-prepared'&&reconcileReport!=='CONFIRM_ONE_TESTNET_FEE')||sdkVersion()!=='0.16.0'||s.spec!==liveSpec||
+   if((['retire-prepared','retry-prepared'].includes(mode)&&reconcileReport!=='CONFIRM_ONE_TESTNET_FEE')||sdkVersion()!=='0.16.0'||s.spec!==liveSpec||
       path.dirname(path.resolve(filename))!==path.join(d,'scored-sessions')||
       !/^attempt-[0-9]+\.json$/.test(path.basename(filename))||
       !HEX.test(j.channel||'')||!Number.isSafeInteger(j.before_height)||j.before_height<1||j.before_height>s.height||
-      j.state!=='CHANNEL_PREPARED'||j.nonce_fence||j.reported_tx)
+      j.state!=='CHANNEL_PREPARED'||(retryFence?!j.nonce_fence:!!j.nonce_fence)||j.reported_tx)
       throw Error('FENCE_REVIEW_REQUIRED');
+   let minHeight=0;
+   if(retryFence){
+    if(!/^\d+$/.test(retryMinimum||'')||!Number.isSafeInteger(Number(retryMinimum)))throw Error('FENCE_RETRY_MIN_HEIGHT_REQUIRED');
+    minHeight=Number(retryMinimum);
+    await requireFresh(s,minHeight);
+   }
+   async function withRetryEvidence(observation){
+    if(!retryFence)return observation;
+    const f=j.nonce_fence;
+    if(!Number.isSafeInteger(f.height)||f.height<1||f.height>=s.height||!HEX.test(f.head||''))throw Error('FENCE_PRIOR_ANCHOR_UNVERIFIED');
+    const [canonical,exposure,health]=await Promise.all([
+      api.rpc.chain.getBlockHash(f.height),walletExposure(s),freshness(s,minHeight)]);
+    return {...observation,prior_canonical:canonical.toHex()===f.head,
+      zero_exposure:walletInventory.zeroExposure(exposure),fresh:health.code==='RPC_FRESHNESS_READY'};
+   }
+   const permitted=(o)=>retryFence?fence.retryEligible(j,o):fence.eligible(j,o);
    maintenanceStage='REMARK_METADATA';
    if(typeof api.tx.system?.remark!=='function')throw Error('REMARK_UNAVAILABLE');
    let tx=api.tx.system.remark('0x');
@@ -427,9 +444,9 @@ async function main(){
    const nonce=api.registry.createType('Index',j.before_nonce);
    maintenanceStage='QUOTE';
    const fee=(await tx.paymentInfo(id.address,{nonce,era:64,tip:0})).partialFee.toString();
-   const evidence={...await absentPreparedEvidence(),fee_raw:fee};
+   const evidence=await withRetryEvidence({...await absentPreparedEvidence(),fee_raw:fee});
    maintenanceStage='EVIDENCE_GATE';
-   if(!fence.eligible(j,evidence)){
+   if(!permitted(evidence)){
     // Print public chain observations only; never raw journal, prompts or keys.
     out({ok:false,code:'FENCE_EVIDENCE_OR_FEE_REJECTED',stage:maintenanceStage,evidence});
     return;
@@ -451,8 +468,8 @@ async function main(){
    maintenanceStage='PUBLIC_CODEC_FEE_QUERY';
    const fakeBytes=decoded.toU8a();
    const codecFee=(await api.call.transactionPaymentApi.queryInfo(fakeBytes,fakeBytes.length)).partialFee.toString();
-   if(!fence.eligible(j,{...evidence,fee_raw:codecFee}))throw Error('FENCE_CODEC_FEE_REJECTED');
-   if(mode==='retire-prepared-check'){
+   if(!permitted({...evidence,fee_raw:codecFee}))throw Error('FENCE_CODEC_FEE_REJECTED');
+   if(mode==='retire-prepared-check'||mode==='retry-prepared-check'){
     out({ok:true,state:'FENCE_PREFLIGHT_PASS',stage:maintenanceStage,fee_raw:codecFee,
          nonce:j.before_nonce,height:s.height,channel_absent:true,previous_closed:true,
          address_codec:fence.codecShape(decoded.signer),public_codec_roundtrip:true,
@@ -483,12 +500,16 @@ async function main(){
    // again. This is a read-only runtime API call, never a submission.
    const bytes=tx.toU8a();
    const finalFee=(await api.call.transactionPaymentApi.queryInfo(bytes,bytes.length)).partialFee.toString();
-   const finalEvidence={...await absentPreparedEvidence(),fee_raw:finalFee};
+   const finalEvidence=await withRetryEvidence({...await absentPreparedEvidence(),fee_raw:finalFee});
    maintenanceStage='FINAL_EVIDENCE_GATE';
-   await requireFresh(await snap(),s.height);
-   if(s.spec!==liveSpec||!fence.eligible(j,finalEvidence))
+   await requireFresh(await snap(),Math.max(s.height,minHeight));
+   if(s.spec!==liveSpec||!permitted(finalEvidence))
       throw Error('FENCE_STATE_CHANGED_BEFORE_BROADCAST');
    maintenanceStage='PERSIST';
+   if(retryFence){
+    if(tx.hash.toHex()===j.nonce_fence.tx)throw Error('FENCE_DUPLICATE_HASH');
+    j.nonce_fence_history=[j.nonce_fence];
+   }
    j.nonce_fence={tx:tx.hash.toHex(),nonce:j.before_nonce,height:s.height,head:s.head,
       free_raw:s.free,voucher_raw:s.voucher,quoted_fee_raw:finalFee,runtime:liveSpec,era:64};
    save(j);
@@ -502,8 +523,7 @@ async function main(){
    if(hash.toHex()!==j.nonce_fence.tx)throw Error('FENCE_SUBMISSION_HASH_MISMATCH');
    out({ok:true,state:'FENCE_SUBMITTED_AWAIT_FINALITY',tx:hash.toHex(),quoted_fee_raw:finalFee});return;
   }
-  async function inspectFence(){
-   const f=j.nonce_fence;
+  async function inspectFenceCandidate(f){
    if(!f||!HEX.test(f.tx||'')||!HEX.test(f.head||'')||f.runtime!==1014049||
       f.nonce!==j.before_nonce||!/^\d+$/.test(f.nonce||'')||
       !Number.isSafeInteger(f.height)||f.height<1||f.height>=s.height||
@@ -541,6 +561,13 @@ async function main(){
       channel_absent:!bestChannel.isSome,pool_clear:best.nonce.toString()===s.nonce&&pool.toString()===s.nonce&&best.data.reserved.toString()==='0'&&best.data.free.toString()===s.free,
       reserved_raw:s.reserved,voucher_raw:s.voucher,free_raw:s.free,fee_raw:raw(paid[0].event.data[1].toString()).toString(),spent_raw:'0'};
    return fence.retired(j,ev)?ev:null;
+  }
+  async function inspectFence(){
+   if((await freshness(s)).code!=='RPC_FRESHNESS_READY')return null;
+   for(const f of fence.candidates(j)){
+    const ev=await inspectFenceCandidate(f);if(ev)return ev;
+   }
+   return null;
   }
   if(mode==='reconcile-unfunded-v2'){
    // Read-only: missing durable markers on the reviewed force SDK, exact old

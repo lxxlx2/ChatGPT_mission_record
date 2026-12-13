@@ -212,7 +212,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # An exact finalized, same-nonce maintenance remark is not a
             # scored settlement or a refund. Preserve the original channel ID
             # and report the finalized maintenance fee separately from miner failures.
-            f=j.get('nonce_fence')
+            history=j.get('nonce_fence_history',[])
+            if not isinstance(history,list) or len(history)>1:return state('SCORED_FENCE_RECONCILIATION_PENDING')
+            candidates=[x for x in [*history,j.get('nonce_fence')] if isinstance(x,dict)]
+            matches=[x for x in candidates if x.get('tx')==ev.get('tx')]
+            if len(matches)!=1:return state('SCORED_FENCE_RECONCILIATION_PENDING')
+            f=matches[0]
             def digits(x):return isinstance(x,str) and x.isascii() and x.isdigit()
             if (not isinstance(f,dict) or j.get('state')!='CHANNEL_PREPARED'
                     or j.get('before_runtime')!=1014049 or ev.get('runtime')!=1014049
@@ -231,6 +236,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                     or not digits(ev.get('free_raw')) or not digits(ev.get('fee_raw'))
                     or int(ev['fee_raw'])<=0 or int(f['free_raw'])-int(ev['free_raw'])!=int(ev['fee_raw'])):
                 return state('SCORED_FENCE_RECONCILIATION_PENDING')
+            j['nonce_fence_history']=[x for x in candidates if x is not f]
+            j['nonce_fence']=f
             j.update(state='PRECHECK_FAILED',reason='PREPARED_NONCE_RETIRED_NO_OPEN',
                      reconciliation=ev,phase_at_epoch=time.time())
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
