@@ -23,3 +23,5 @@ Unresolved: xONYC original X and chain; Tydro renewal; Thalassa dated source; Re
 Latest unassigned bounded partial: runs/2026-12-13/205559-final.md (2026-12-13 20:55:59 ICT; DISPATCH_SLOT_UNVERIFIED; no automatic shard or complete coverage advancement).
 
 Latest provisional Shard 3 partial review: runs/2026-12-14/030409-final.md (2026-12-14 03:04:09 ICT, INFERRED; 7 visited, 2 dated bodies, 0 full rights; no email; existing automatic shard pointers and last_verified_complete_at unchanged).
+
+Latest provisional Shard 0 partial review: runs/2026-12-14/035711-final.md (03:57:11 ICT, INFERRED nearest 04:00; 8 visited, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
