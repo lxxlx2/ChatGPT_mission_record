@@ -103,6 +103,7 @@ def terminal_busy(response):
             and response.get('outcome') not in ('unknown','accepted','included','finalized')
             and response.get('action') not in ('fix_request','report_to_operator')
             and response.get('retryable') is not True
+            and response.get('queue') not in ('busy','pending')
             and not any(response.get(k) for k in ('tx_hash','txHash','transactionHash')))
 
 def retry_delay(response,attempts=1):

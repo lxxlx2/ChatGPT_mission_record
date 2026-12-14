@@ -100,6 +100,18 @@ def render(kv,mail,rows,errors,live):
             print("Voucher 规则待核验：链上发行 "+amount(review.get('observed_issued_raw'))+"；押金 "+amount(review.get('escrow_raw'))+" FLOP；尚未计入本地有效消费")
     except (ValueError,TypeError,AttributeError):pass
     print("本轮已计分消费："+amount(kv.get("scored_grant_spent_raw"))+" FLOP；最低储备："+amount(kv.get("scored_reserve_raw"))+" FLOP")
+    if not errors:
+        try:
+            import grant_accounting
+            g=grant_accounting.report(kv,rows)
+            if g:
+                print('最近实际到账：'+amount(g['grant_raw'])+' FLOP；最终区块 '+str(g['grant_height'])+'；本轮核验结算 '+str(g['sessions'])+' 次')
+                print('本轮独立核算：有效消费 '+amount(g['spent_raw'])+' FLOP；Voucher '+amount(g['issued_raw'])+'；矿工实收 '+amount(g['miner_paid_raw'])+' FLOP')
+                print('已核实终态手续费：'+amount(g['known_terminal_fees_raw'])+' FLOP（不含开通费；未知 '+str(g['unknown_terminal_fee_sessions'])+' 次）；已记录输出token '+str(g['known_output_tokens'])+'（未知 '+str(g['unknown_output_token_sessions'])+' 次）')
+                if g.get('refill_scenario_raw'):
+                    print('下轮续领研究估算：'+amount(g['refill_scenario_raw'])+' FLOP（非官方承诺，未核实最终公式及归属）')
+            else:print('本轮独立到账/消费核算：未核实')
+        except (ValueError,TypeError,AttributeError):pass
     claim=kv.get("faucet_claim_status","未核实")
     reason=kv.get("faucet_claim_reason","")
     when=kv.get("faucet_claim_retry_at","")
@@ -113,6 +125,8 @@ def render(kv,mail,rows,errors,live):
     elif gate=="EXISTING_NONCE_LANE_READY":gate="原 nonce 专属通道核验通过"
     elif gate=="AGGREGATE_READY":gate="整体门禁通过"
     print("续领："+claim+("；"+reason if reason and reason not in ("NONE","UNVERIFIED") else "")+("；"+retry_text+"；"+gate if claim!="CHAIN_FINALIZED" else ""))
+    if kv.get('faucet_receipt_status') not in (None,'UNVERIFIED'):
+        print('异步回执状态：'+kv['faucet_receipt_status']+'；最近查询 '+local_time(kv.get('faucet_receipt_checked_at')))
     try:
         due=datetime.fromtimestamp(int(kv.get("faucet_refill_due_epoch","")),BKK)
         print("续领资格："+("已核验" if kv.get("faucet_refill_eligible")=="true" else "未满足或未核实")+"；冷却截止 "+due.strftime("%m-%d %H:%M:%S")+("（已到期）" if due<=datetime.now(BKK) else ""))
@@ -126,6 +140,7 @@ def render(kv,mail,rows,errors,live):
     print("业务循环："+kv.get("cycle_status","未核实")+"；已核验执行 Runtime "+kv.get("scored_runtime_effective_spec","未核实")+"；CLI "+kv.get("scored_cli_version","未核实"))
     if kv.get("scored_recovery_mode")=="REFILL_FIRST":
         print("恢复策略：优先达到续领消费门槛，选择可核实的最小押金")
+    if kv.get('scored_fee_window_report'):
         try:
             w=json.loads(kv.get("scored_fee_window_report","{}"))
             print("手续费窗口："+str(w.get("code","未核实"))+"；退款估价 "+amount(w.get("recovery_raw"))+" FLOP；手续费预留下界 "+amount(w.get("fee_lower_bound_raw"))+" FLOP（不含开通费）；采样 "+local_time(w.get("observed_at")))

@@ -374,6 +374,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     key=faucet.active_claim_key(c,wallet)
     grant_raw=get(c,key)
     grant=json.loads(grant_raw) if grant_raw else None
+    if grant and grant.get('address')==wallet and grant.get('genesis')==GENESIS and grant.get('nonce'):
+        grant=faucet.poll_known_receipt(c,key,grant,clock())
     ready=(get(c,'faucet_ready')=='true' and get(c,'faucet_matches_rpc')=='true'
            and get(c,'faucet_policy_supported')=='true'
            and get(c,'faucet_lane_status')=='open' and get(c,'faucet_claim_path')=='/v1/testnet/agent-claims'
@@ -553,6 +555,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             return status(c,'WAITING_GRANT_CHAIN_VERIFICATION')
         if grant and grant.get('status')=='REFUSED_NO_AUTO_RETRY':
             return status(c,'GRANT_REFUSED_REQUIRES_REVIEW')
+        if grant and grant.get('receipt_status') in ('ASYNC_PENDING','RECEIPT_STATUS_UNVERIFIED'):
+            return status(c,'WAITING_GRANT_FINALITY')
         if ready:
             outcome=faucet.request_initial(c,GENESIS,cli_runner=runner,clock=clock,recheck_reported=True)
             put(c,'faucet_claim_status',outcome.get('status','UNVERIFIED'))

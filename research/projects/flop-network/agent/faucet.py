@@ -14,6 +14,7 @@ from datetime import datetime
 from agent import DATA, utc
 from mail import enqueue
 from liquidity import retry_delay, terminal_busy
+import faucet_receipt
 
 IDENTITY=DATA/'agent-identity.json'
 GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'
@@ -155,7 +156,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
     save('funding_observed_at',utc())
     save('wallet_funding_state','UNVERIFIED')
     save('faucet_claim_status','NOT_ATTEMPTED_OR_NOT_RECORDED')
-    for k in ('faucet_claim_at','faucet_claim_nonce','faucet_claim_tx','faucet_claim_reason','faucet_claim_retry_at','faucet_claim_last_attempt_epoch','faucet_claim_attempt_count'):
+    for k in ('faucet_claim_at','faucet_claim_nonce','faucet_claim_tx','faucet_claim_reason','faucet_claim_retry_at','faucet_claim_last_attempt_epoch','faucet_claim_attempt_count','faucet_receipt_status','faucet_receipt_checked_at'):
         save(k,'UNVERIFIED')
     try:
         obj=json.loads(IDENTITY.read_text())
@@ -169,7 +170,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
             claim=json.loads(row[0])
             for field,k in (('status','faucet_claim_status'),('at','faucet_claim_at'),
                             ('nonce','faucet_claim_nonce'),('tx_hash','faucet_claim_tx'),
-                            ('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('last_attempt_epoch','faucet_claim_last_attempt_epoch'),('attempt_count','faucet_claim_attempt_count')):
+                            ('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('last_attempt_epoch','faucet_claim_last_attempt_epoch'),('attempt_count','faucet_claim_attempt_count'),('receipt_status','faucet_receipt_status'),('receipt_checked_at','faucet_receipt_checked_at')):
                 save(k,claim.get(field,'UNVERIFIED'))
     except (OSError,ValueError,TypeError,AttributeError):
         address=None
@@ -278,6 +279,43 @@ def active_claim_key(conn,address):
         return key
     return base
 
+def receipt_update(conn,key,attempt):
+    conn.execute('UPDATE kv SET value=? WHERE key=?',(json.dumps(attempt),key))
+    for field,name in (('status','faucet_claim_status'),('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),
+                       ('receipt_status','faucet_receipt_status'),('receipt_checked_at','faucet_receipt_checked_at')):
+        conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(name,str(attempt.get(field,'UNVERIFIED'))))
+    conn.commit()
+    return attempt
+
+
+def poll_known_receipt(conn,key,grant,now,*,reader=None):
+    """One read-only official poll per due tick; known receipt never re-submits."""
+    if not isinstance(grant,dict) or grant.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or grant.get('tx_hash'):
+        return grant
+    try:
+        token=faucet_receipt.load(IDENTITY.parent,key,grant.get('nonce'))
+    except (OSError,ValueError,TypeError):
+        return receipt_update(conn,key,{**grant,'status':'REFUSED_NO_AUTO_RETRY','reason':'RECEIPT_LOCAL_EVIDENCE_UNVERIFIED','receipt_status':'LOCAL_RECEIPT_REVIEW'})
+    if token is None:
+        if grant.get('receipt_status') in ('ASYNC_PENDING','RECEIPT_STATUS_UNVERIFIED'):
+            return receipt_update(conn,key,{**grant,'status':'REFUSED_NO_AUTO_RETRY','reason':'RECEIPT_MISSING','receipt_status':'LOCAL_RECEIPT_REVIEW'})
+        return grant
+    if type(grant.get('retry_at')) is not int or now<grant['retry_at']:return grant
+    try:
+        http,body,header=(reader or faucet_receipt.read_status)(token)
+        event=faucet_receipt.classify(http,body,header,now)
+    except (OSError,ValueError,TypeError,AttributeError):
+        event={'receipt_status':'RECEIPT_STATUS_UNVERIFIED','retry_at':int(now)+900}
+    updated={**grant,**event,'receipt_checked_at':utc()}
+    if event['receipt_status']=='ASYNC_TRANSFER_FAILED_REVIEW':
+        updated.update(status='REFUSED_NO_AUTO_RETRY',reason='ASYNC_TRANSFER_FAILED_REVIEW')
+    elif event.get('tx_hash'):
+        updated.update(status='CLI_FINALIZED_REPORTED' if event.get('reported_status')=='finalized' else 'SAME_NONCE_RECONCILIATION_PENDING',reason='KNOWN_TX_CHAIN_CHECK_PENDING')
+    else:
+        updated.update(status='SAME_NONCE_RECONCILIATION_PENDING',reason=event['receipt_status'])
+    return receipt_update(conn,key,updated)
+
+
 def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock=time.time, recheck_reported=False):
     if confirmed_genesis!=GENESIS:
         return {'status':'BLOCKED_NETWORK_GENESIS_NOT_VERIFIED'}
@@ -307,6 +345,13 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         # Known transaction: reconcile independently; never replay the request.
         if attempt.get('tx_hash') or attempt.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or (attempt.get('status')=='CLI_FINALIZED_REPORTED' and not recheck_reported):
             return {'status':attempt['status'],'receipt':attempt}
+        # A private receipt may have been persisted just before a crash.
+        # Never issue another signed request when it exists or is expected.
+        try:token=faucet_receipt.load(IDENTITY.parent,key,attempt['nonce'])
+        except (OSError,ValueError,TypeError):
+            return receipt_update(conn,key,{**attempt,'status':'REFUSED_NO_AUTO_RETRY','reason':'RECEIPT_LOCAL_EVIDENCE_UNVERIFIED','receipt_status':'LOCAL_RECEIPT_REVIEW'})
+        if token is not None or attempt.get('receipt_status') in ('ASYNC_PENDING','RECEIPT_STATUS_UNVERIFIED'):
+            return {'status':'SAME_NONCE_RECONCILIATION_PENDING'}
         if now < attempt.get('retry_at',0):
             return {'status':'SAME_NONCE_BACKOFF'}
     else:
@@ -381,7 +426,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         attempt['last_response_fields']={}
         if type(response.get('retryable')) is bool:
             attempt['last_response_fields']['retryable']=response['retryable']
-        for field in ('status','outcome','reason','code','action','retryAfterSeconds','retry_after_seconds'):
+        for field in ('status','outcome','reason','code','action','queue','retryAfterSeconds','retry_after_seconds'):
             value=response.get(field)
             if type(value) is int and 0<=value<=10**9 or isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',value):
                 attempt['last_response_fields'][field]=value
@@ -403,7 +448,14 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
             if type(value) in (str,int) and re.fullmatch(r'[0-9]{1,12}',str(value)):
                 attempt['block_number']=int(value)
                 break
-        if cp.returncode==0 and (response.get('finalized') is True or response.get('status')=='finalized' or response.get('transferStatus')=='finalized') and attempt.get('tx_hash'):
+        if response.get('status')=='pending' and not attempt.get('tx_hash') and isinstance(response.get('receipt'),str):
+            try:
+                faucet_receipt.save(IDENTITY.parent,key,attempt['nonce'],response['receipt'])
+                attempt.update(status='SAME_NONCE_RECONCILIATION_PENDING',receipt_status='ASYNC_PENDING',
+                               reason='ASYNC_PENDING',retry_at=int(clock())+faucet_receipt.wait_seconds(response,None,int(clock())))
+            except (OSError,ValueError,TypeError):
+                attempt.update(status='REFUSED_NO_AUTO_RETRY',reason='RECEIPT_STORAGE_FAILED',receipt_status='LOCAL_RECEIPT_REVIEW')
+        elif cp.returncode==0 and (response.get('finalized') is True or response.get('status')=='finalized' or response.get('transferStatus')=='finalized') and attempt.get('tx_hash'):
             attempt['status']='CLI_FINALIZED_REPORTED'
         elif response.get('action') in ('fix_request','report_to_operator') or response.get('status') in (403,'403'):
             attempt['status']='REFUSED_NO_AUTO_RETRY'
@@ -418,7 +470,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         env.pop('FLOP_KEY_PASSWORD',None)
         password=''
     conn.execute('UPDATE kv SET value=? WHERE key=?',(json.dumps(attempt),key))
-    for field,name in (('status','faucet_claim_status'),('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('at','faucet_claim_at'),('nonce','faucet_claim_nonce'),('last_attempt_epoch','faucet_claim_last_attempt_epoch'),('attempt_count','faucet_claim_attempt_count')):
+    for field,name in (('status','faucet_claim_status'),('reason','faucet_claim_reason'),('retry_at','faucet_claim_retry_at'),('at','faucet_claim_at'),('nonce','faucet_claim_nonce'),('last_attempt_epoch','faucet_claim_last_attempt_epoch'),('attempt_count','faucet_claim_attempt_count'),('receipt_status','faucet_receipt_status'),('receipt_checked_at','faucet_receipt_checked_at')):
         conn.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',(name,str(attempt.get(field,'UNVERIFIED'))))
     conn.commit()
     if attempt['status']=='CLI_FINALIZED_REPORTED' and not conn.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',('faucet-finalized-'+hashlib.sha256(key.encode()).hexdigest()[:15],)).fetchone():

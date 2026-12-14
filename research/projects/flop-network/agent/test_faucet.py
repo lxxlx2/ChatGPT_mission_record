@@ -144,6 +144,46 @@ class FaucetTests(unittest.TestCase):
         third=req()
         self.assertEqual(calls[1],calls[2])
         self.assertEqual(third['retry_at'],self.t+7200)
+    def test_async_receipt_never_replays_and_never_enters_kv(self):
+        self.cli_version='0.12.1'
+        token='synthetic-private-receipt'
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            self.calls.append(argv)
+            return SimpleNamespace(returncode=0,stdout=json.dumps({'status':'pending','receipt':token,'retryAfterSeconds':1200}),stderr='')
+        key=faucet.base_claim_key(ADDR)
+        r=faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)
+        self.assertEqual(r['receipt_status'],'ASYNC_PENDING')
+        self.assertNotIn(token,json.dumps(r))
+        self.assertNotIn(token,str(self.db.execute('SELECT value FROM kv').fetchall()))
+        self.t=r['retry_at']-1
+        def status_reader(_):self.fail('early poll')
+        self.assertEqual(faucet.poll_known_receipt(self.db,key,r,self.t,reader=status_reader),r)
+        self.t+=1
+        self.assertEqual(faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)['status'],'SAME_NONCE_RECONCILIATION_PENDING')
+        self.assertEqual(len(self.calls),1)
+        def included(t):
+            self.assertEqual(t,token)
+            return 200,{'status':'included','txHash':'0x'+'a'*64,'blockNumber':123},None
+        latest=faucet.poll_known_receipt(self.db,key,r,self.t,reader=included)
+        self.assertEqual(latest['tx_hash'],'0x'+'a'*64)
+        self.assertNotEqual(latest['status'],'CHAIN_FINALIZED')
+        self.assertEqual(latest['attempt_count'],1)
+        self.assertNotIn(token,str(self.db.execute('SELECT value FROM kv WHERE key=?',(key,)).fetchone()[0]))
+        self.assertEqual(faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)['receipt']['tx_hash'],latest['tx_hash'])
+        self.assertEqual(len(self.calls),1)
+    def test_edge_busy_keeps_nonce_even_on_legacy_cli(self):
+        self.cli_version='0.10.5'
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            self.calls.append(argv)
+            return SimpleNamespace(returncode=1,stdout='',stderr=json.dumps({'status':503,'reason':'faucet_busy','code':'FAUCET_REFUSED','queue':'busy','retryAfterSeconds':1}))
+        req=lambda:faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)
+        first=req()
+        self.assertEqual(first['last_response_fields']['queue'],'busy')
+        self.t=first['retry_at']
+        second=req()
+        self.assertEqual(first['nonce'],second['nonce'])
     def test_pending_known_transaction_never_replayed(self):
         key=faucet.base_claim_key(ADDR)
         self.db.execute('INSERT INTO kv VALUES (?,?)',(key,json.dumps({'status':'SAME_NONCE_RECONCILIATION_PENDING','nonce':'123','tx_hash':'0x'+'a'*64})))

@@ -38,7 +38,7 @@ def research_prompt(c,task,free,spent,grants,failures):
     claim=get(c,'faucet_claim_status','UNVERIFIED')
     if claim not in ('CHAIN_FINALIZED','SAME_NONCE_RECONCILIATION_PENDING','REFUSED_NO_AUTO_RETRY','CLI_FINALIZED_REPORTED','OUTCOME_UNKNOWN_PRECOMMITTED','NOT_ATTEMPTED_OR_NOT_RECORDED'):claim='UNVERIFIED'
     data=dict(finalized_free_raw=str(free),verified_scored_spent_raw=str(spent),verified_grants=grants,observed_failed_attempts=failures,claim_status=claim)
-    return TASKS[task%len(TASKS)]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note; do not invent missing evidence.'
+    return TASKS[task%len(TASKS)]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note: distinguish observed facts from unknowns, propose one concrete read-only diagnostic or reproducible test, and state the expected evidence. Do not invent data, suggest bypassing eligibility, or request additional payment.'
 def child(script,args,timeout):
     cli=shutil.which('flop');node=shutil.which('node')
     if not cli or not node:raise ValueError('CLI_MISSING')
@@ -392,6 +392,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     fee_buffer=liquidity.FEE
     if fee_aware:
         def assess_window(observed):
+            if rpc_wait(observed):
+                put(c,'scored_fee_window_report',json.dumps({'code':observed.get('code'),'observed_at':utc()}))
+                return 'RPC',None
             w=observed.get('fee_window') if observed.get('ok') is True else None
             if (not isinstance(w,dict) or w.get('ok') is not True
                     or w.get('runtime')!=int(effective) or w.get('nonce')!=balance.get('nonce')
@@ -421,6 +424,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             return 'WAIT',None
 
         verdict,value=assess_window(balance)
+        if verdict=='RPC':return state('SCORED_RPC_UNHEALTHY')
         if verdict=='INVALID':return state('SCORED_FEE_WINDOW_UNVERIFIED')
         if verdict=='WAIT':
             # Keep a fresh advisory snapshot even when high gas prevents payment.
@@ -435,6 +439,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             result=fee_wait.poll_window(sample,discover_live if loader else lambda:None,poll_deadline)
             if result is None:return state('SCORED_FEE_WINDOW_WAIT')
             verdict,value=result
+            if verdict=='RPC':return state('SCORED_RPC_UNHEALTHY')
             if verdict!='READY':return state('SCORED_FEE_WINDOW_UNVERIFIED')
         balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
@@ -550,7 +555,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 or int(w['recovery_raw'])<=0 or fresh.get('voucher_raw')!=balance['voucher_raw']):
             return state('SCORED_FEE_WINDOW_UNVERIFIED')
         verdict,value=assess_window(fresh)
-        if verdict!='READY':return state('SCORED_FEE_WINDOW_WAIT' if verdict=='WAIT' else 'SCORED_FEE_WINDOW_UNVERIFIED')
+        if verdict!='READY':return state('SCORED_RPC_UNHEALTHY' if verdict=='RPC' else 'SCORED_FEE_WINDOW_WAIT' if verdict=='WAIT' else 'SCORED_FEE_WINDOW_UNVERIFIED')
         balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
         put(c,'scored_reserve_raw',floor)
