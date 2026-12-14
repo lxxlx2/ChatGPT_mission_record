@@ -375,7 +375,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     grant_raw=get(c,key)
     grant=json.loads(grant_raw) if grant_raw else None
     if grant and grant.get('address')==wallet and grant.get('genesis')==GENESIS and grant.get('nonce'):
-        grant=faucet.poll_known_receipt(c,key,grant,clock())
+        grant=faucet.poll_known_receipt(c,key,grant,clock(),clock=clock)
     ready=(get(c,'faucet_ready')=='true' and get(c,'faucet_matches_rpc')=='true'
            and get(c,'faucet_policy_supported')=='true'
            and get(c,'faucet_lane_status')=='open' and get(c,'faucet_claim_path')=='/v1/testnet/agent-claims'

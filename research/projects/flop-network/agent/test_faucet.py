@@ -164,8 +164,10 @@ class FaucetTests(unittest.TestCase):
         self.assertEqual(len(self.calls),1)
         def included(t):
             self.assertEqual(t,token)
-            return 200,{'status':'included','txHash':'0x'+'a'*64,'blockNumber':123},None
-        latest=faucet.poll_known_receipt(self.db,key,r,self.t,reader=included)
+            self.t+=12
+            return 200,{'status':'included','txHash':'0x'+'a'*64,'blockNumber':123},'1200'
+        latest=faucet.poll_known_receipt(self.db,key,r,self.t,reader=included,clock=lambda:self.t)
+        self.assertEqual(latest['retry_at'],self.t+1200)
         self.assertEqual(latest['tx_hash'],'0x'+'a'*64)
         self.assertNotEqual(latest['status'],'CHAIN_FINALIZED')
         self.assertEqual(latest['attempt_count'],1)

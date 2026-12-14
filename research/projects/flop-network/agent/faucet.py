@@ -288,7 +288,7 @@ def receipt_update(conn,key,attempt):
     return attempt
 
 
-def poll_known_receipt(conn,key,grant,now,*,reader=None):
+def poll_known_receipt(conn,key,grant,now,*,reader=None,clock=None):
     """One read-only official poll per due tick; known receipt never re-submits."""
     if not isinstance(grant,dict) or grant.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or grant.get('tx_hash'):
         return grant
@@ -303,9 +303,11 @@ def poll_known_receipt(conn,key,grant,now,*,reader=None):
     if type(grant.get('retry_at')) is not int or now<grant['retry_at']:return grant
     try:
         http,body,header=(reader or faucet_receipt.read_status)(token)
-        event=faucet_receipt.classify(http,body,header,now)
+        ended=max(now,clock()) if clock is not None else now
+        event=faucet_receipt.classify(http,body,header,ended)
     except (OSError,ValueError,TypeError,AttributeError):
-        event={'receipt_status':'RECEIPT_STATUS_UNVERIFIED','retry_at':int(now)+900}
+        ended=max(now,clock()) if clock is not None else now
+        event={'receipt_status':'RECEIPT_STATUS_UNVERIFIED','retry_at':int(ended)+900}
     updated={**grant,**event,'receipt_checked_at':utc()}
     if event['receipt_status']=='ASYNC_TRANSFER_FAILED_REVIEW':
         updated.update(status='REFUSED_NO_AUTO_RETRY',reason='ASYNC_TRANSFER_FAILED_REVIEW')
