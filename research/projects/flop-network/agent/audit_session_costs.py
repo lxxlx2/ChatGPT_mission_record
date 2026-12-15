@@ -19,6 +19,8 @@ def audit(p,j,cli,node):
     out={'state':j['state'],'verified_output_tokens':j.get('output_tokens'),
          'prompt_sha256':text_digest(j.get('prompt')),'reply_sha256':text_digest(j.get('reply')),
          'reply_chars':len(j['reply']) if isinstance(j.get('reply'),str) else None,
+         'verified_output_hash':j.get('verified_output_hash') if hash_ok(j.get('verified_output_hash')) else None,
+         'verified_output_saved':bool(j.get('verified_output_base64')) if isinstance(j.get('verified_output_base64'),str) else False,
          'spent_raw':j['evidence'].get('spent_raw'),'terminal_fee_raw':j['evidence'].get('terminal_fee_agent_raw')}
     try:
         cp=subprocess.run([node,str(SOURCE/'scored_session.cjs'),cli,'audit-opening',str(p)],
