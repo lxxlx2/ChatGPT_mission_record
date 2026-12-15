@@ -18,12 +18,14 @@ CURRENT_PACK_SHA='2e92eabe04819c182c0af92b66de42f3afd5feb724268996a43406e8cdbc34
 def inspect_manifest(pack):
     if file_sha(pack)!=CURRENT_PACK_SHA:
         return read_pack(pack)
+    # The checksum-verified 20261215-2 archive has pack.json, not releases.json.
     with tarfile.open(pack,'r:gz') as t:
-        candidates=[m for m in t.getmembers() if m.isfile() and Path(m.name).name=='releases.json']
-        if len(candidates)!=1 or candidates[0].size>8*1024*1024:
+        member=t.getmember('flop-miner-pack/pack.json')
+        if not member.isfile() or member.size>8*1024*1024:
             raise ValueError('CURRENT_MANIFEST_UNVERIFIED')
-        with t.extractfile(candidates[0]) as f:
-            return json.load(f)
+        with t.extractfile(member) as f:
+            config=json.load(f)['config']
+        return {'miner-vllm-toploc':{'image':config['FLOP_BACKEND_IMAGE']}}
 
 BASE="https://ghcr.io"
 REPO="flop-labs/flop-core/miner-vllm-toploc"
