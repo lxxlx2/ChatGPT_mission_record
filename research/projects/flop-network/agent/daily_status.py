@@ -108,6 +108,9 @@ def render(kv,mail,rows,errors,live):
                 print('最近实际到账：'+amount(g['grant_raw'])+' FLOP；最终区块 '+str(g['grant_height'])+'；本轮核验结算 '+str(g['sessions'])+' 次')
                 print('本轮独立核算：有效消费 '+amount(g['spent_raw'])+' FLOP；Voucher '+amount(g['issued_raw'])+'；矿工实收 '+amount(g['miner_paid_raw'])+' FLOP')
                 print('已核实终态手续费：'+amount(g['known_terminal_fees_raw'])+' FLOP（不含开通费；未知 '+str(g['unknown_terminal_fee_sessions'])+' 次）；已记录输出token '+str(g['known_output_tokens'])+'（未知 '+str(g['unknown_output_token_sessions'])+' 次）')
+                history=grant_accounting.recent_grants(kv,rows,limit=4)
+                if len(history)>1:
+                    print('近期实际领取：'+' / '.join(amount(x['grant_raw'])+' FLOP（核验结算 '+str(x['sessions'])+' 次）' for x in history))
                 if g.get('refill_scenario_raw'):
                     print('下轮续领研究估算：'+amount(g['refill_scenario_raw'])+' FLOP（非官方承诺，未核实最终公式及归属）')
             else:print('本轮独立到账/消费核算：未核实')

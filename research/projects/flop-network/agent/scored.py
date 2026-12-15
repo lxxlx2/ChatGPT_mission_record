@@ -436,7 +436,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             def sample():
                 observed=call('scored_session.cjs',['balance-window',wallet],fee_wait.SAMPLE_TIMEOUT)
                 return assess_window(observed)
-            result=fee_wait.poll_window(sample,discover_live if loader else lambda:None,poll_deadline)
+            # On the wallet-scoped runtime the initial advisory discovery is
+            # sufficient while fees block. Preserve the mandatory fresh scan
+            # after a READY sample; do not spend the polling window rescanning.
+            refresh=discover_live if loader and effective!='1014049' else lambda:None
+            result=fee_wait.poll_window(sample,refresh,poll_deadline)
             if result is None:return state('SCORED_FEE_WINDOW_WAIT')
             verdict,value=result
             if verdict=='RPC':return state('SCORED_RPC_UNHEALTHY')

@@ -3,7 +3,7 @@
 import hashlib,json,os,re,shutil,sqlite3,subprocess
 from pathlib import Path
 from contextlib import closing
-from grant_accounting import GENESIS,report,raw,hash_ok
+from grant_accounting import GENESIS,report,recent_grants,raw,hash_ok
 DATA=Path.home()/'.local/share/flop-agent'
 SOURCE=Path(__file__).resolve().parent
 def text_digest(v):
@@ -53,15 +53,16 @@ def main():
     if not g:raise SystemExit('CURRENT_GRANT_UNVERIFIED')
     wallet=kv['wallet_address']
     base='initial-faucet-'+hashlib.sha256((GENESIS+':'+wallet).encode()).hexdigest()[:24]
-    keys=[k for k,v in kv.items() if (k==base or re.fullmatch(re.escape(base)+r'-cycle-[1-9][0-9]{0,9}',k)) and json.loads(v).get('tx_hash')==g['grant_tx']]
-    if len(keys)!=1:raise SystemExit('GRANT_KEY_UNVERIFIED')
-    selected=[(p,j) for p,j in zip(paths,rows) if j.get('grant_key')==keys[0] and j.get('state') in ('VOUCHER_VERIFIED','REFUNDED') and j.get('wallet')==wallet and j.get('genesis')==GENESIS and isinstance(j.get('evidence'),dict)]
+    history=recent_grants(kv,rows,limit=4)
+    if not history:raise SystemExit('GRANT_HISTORY_UNVERIFIED')
+    keys={x['grant_key'] for x in history[-2:]}
+    selected=[(p,j) for p,j in zip(paths,rows) if j.get('grant_key') in keys and j.get('state') in ('VOUCHER_VERIFIED','REFUNDED') and j.get('wallet')==wallet and j.get('genesis')==GENESIS and isinstance(j.get('evidence'),dict)]
     selected.sort(key=lambda pair:pair[1]['evidence'].get('block',0),reverse=True)
-    # Only the four most recent terminal sessions in this grant, no unbounded history scan.
+    # Latest four terminal sessions across current and previous grant.
     selected=selected[:4]
-    results=[audit(p,j,cli,node) for p,j in selected]
+    results=[{**audit(p,j,cli,node),'grant_height':next(x['grant_height'] for x in history if x['grant_key']==j['grant_key'])} for p,j in selected]
     known=[r for r in results if r.get('code')=='OPENING_FEE_VERIFIED']
-    print(json.dumps({'scope':'CURRENT_GRANT_LATEST_FOUR_TERMINAL_SESSIONS','grant_raw':g['grant_raw'],
+    print(json.dumps({'scope':'CURRENT_AND_PREVIOUS_GRANT_LATEST_FOUR_TERMINAL_SESSIONS','recent_grants':[{k:v for k,v in x.items() if k not in ('grant_key','grant_tx')} for x in history],'grant_raw':g['grant_raw'],
       'verified_current_grant_sessions':g['sessions'],'audited':len(results),'opening_fee_verified':len(known),
       'known_opening_fees_raw':str(sum(raw(r['opening_fee_raw']) for r in known)),
       'unknown_opening_fee_count':len(results)-len(known),'sessions':results,

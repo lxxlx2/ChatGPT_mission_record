@@ -23,13 +23,13 @@ try{
   }
  }
  walk(dir,0);
- const markers=['LongSession','DirectSessionOptions','beforeOpen','onPrepared','onVerified','maxFeeMultiplierRaw','maxTurns','maxDuration','maxFlop','chatTurn','openLongSession'];
+ const markers=['LongSession','LongSessionOptions','DirectSessionOptions','beforeOpen','onPrepared','onVerified','maxFeeMultiplierRaw','maxTurns','maxDuration','maxFlop','chatTurn','openLongSession','resume','close','settle','checkpoint','onChannelOpened'];
  const hits={};
  for(const marker of markers)hits[marker]=[];
  for(const p of files){
   const lines=fs.readFileSync(p,'utf8').split(/\r?\n/);
   for(const m of markers)for(let i=0;i<lines.length&&hits[m].length<4;i++){
-   if(new RegExp('\\b'+m+'\\b').test(lines[i]))hits[m].push({file:path.relative(dir,p),line:i+1,declaration:lines[i].trim().slice(0,220)});
+   if(new RegExp('\\b'+m+'\\b').test(lines[i]))hits[m].push({file:path.relative(dir,p),line:i+1,declaration:lines.slice(Math.max(0,i-1),i+3).join('\n').trim().slice(0,600)});
   }
  }
  console.log(JSON.stringify({code:'STATIC_SDK_DECLARATIONS',sdk_version:meta.version,declarations:files.length,markers:hits,
