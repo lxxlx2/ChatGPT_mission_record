@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Native MLX model-calibration evidence and text-turn rehearsal. Local only."""
+from __future__ import annotations
 import argparse
 import ast
 import hashlib
