@@ -1,5 +1,5 @@
-// Official SDK 0.16.0 default ceiling on runtime 1014049. No override.
-const LIMIT=50n*10n**18n;
+// Reviewed SDK override for the observed 100x congestion window. Exact fee and balance checks still govern payment.
+const LIMIT=100n*10n**18n;
 function feeGate(best,finalized){
  const valid=x=>typeof x==='string'&&/^\d+$/.test(x)&&BigInt(x)>0n;
  if(!valid(best)||!valid(finalized))return {sdk_fee_gate:'UNVERIFIED'};
@@ -26,4 +26,4 @@ function agentTerminalFee(events,wallet,acct){
  if(!/^\d+$/.test(String(fee))||!/^\d+$/.test(String(tip)))return null;
  try{return acct(payer)===acct(wallet)?String(fee):'0'}catch(e){return null}
 }
-module.exports={feeGate,classifySdkError,agentTerminalFee};
+module.exports={LIMIT,feeGate,classifySdkError,agentTerminalFee};

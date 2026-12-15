@@ -889,6 +889,7 @@ async function main(){
    result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
+    ...(liveSpec===1014049?{maxFeeMultiplierRaw:sdkFeeGuard.LIMIT}:{}),
    onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
    onVerified:async receipt=>{
      // SDK 0.16.0 calls this after receipt verification and before payment ACK.

@@ -14,10 +14,10 @@ class FeeWaitTests(unittest.TestCase):
         return result,samples,refreshes
 
     def test_sdk_fee_multiplier_gate(self):
-        base={'runtime':1014049,'sdk_fee_multiplier_raw':str(50*10**18),
-              'sdk_fee_finalized_raw':str(10**18),'sdk_fee_limit_raw':str(50*10**18),'sdk_fee_gate':'READY'}
+        base={'runtime':1014049,'sdk_fee_multiplier_raw':str(100*10**18),
+              'sdk_fee_finalized_raw':str(10**18),'sdk_fee_limit_raw':str(100*10**18),'sdk_fee_gate':'READY'}
         self.assertEqual(sdk_multiplier_verdict(base),'READY')
-        high={**base,'sdk_fee_multiplier_raw':str(50*10**18+1),'sdk_fee_gate':'WAIT'}
+        high={**base,'sdk_fee_multiplier_raw':str(100*10**18+1),'sdk_fee_gate':'WAIT'}
         self.assertEqual(sdk_multiplier_verdict(high),'WAIT')
         self.assertEqual(sdk_multiplier_verdict({**high,'sdk_fee_gate':'READY'}),'INVALID')
         self.assertEqual(sdk_multiplier_verdict({**base,'sdk_fee_finalized_raw':'missing'}),'INVALID')

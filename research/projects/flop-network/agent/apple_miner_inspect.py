@@ -11,7 +11,19 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request,urlopen
-from apple_miner_prepare import read_pack
+from apple_miner_prepare import read_pack, file_sha
+
+CURRENT_PACK_SHA='2e92eabe04819c182c0af92b66de42f3afd5feb724268996a43406e8cdbc34b2'
+
+def inspect_manifest(pack):
+    if file_sha(pack)!=CURRENT_PACK_SHA:
+        return read_pack(pack)
+    with tarfile.open(pack,'r:gz') as t:
+        candidates=[m for m in t.getmembers() if m.isfile() and Path(m.name).name=='releases.json']
+        if len(candidates)!=1 or candidates[0].size>8*1024*1024:
+            raise ValueError('CURRENT_MANIFEST_UNVERIFIED')
+        with t.extractfile(candidates[0]) as f:
+            return json.load(f)
 
 BASE="https://ghcr.io"
 REPO="flop-labs/flop-core/miner-vllm-toploc"
@@ -59,7 +71,8 @@ def layer_sources(raw,output,seen):
     return found
 
 def inspect(pack,output):
-    ref=read_pack(pack)["miner-vllm-toploc"]["image"]
+    manifest=inspect_manifest(pack)
+    ref=manifest["miner-vllm-toploc"]["image"]
     if not re.fullmatch(r"ghcr\.io/"+re.escape(REPO)+r":[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}",ref):
         raise ValueError("UNEXPECTED_IMAGE_REFERENCE")
     digest=ref.split("@")[-1]
@@ -91,7 +104,7 @@ def inspect(pack,output):
         attempts.append(item)
         if {"service.py","chat_codec.py","lane_producer.py","calibration.py"} <= {Path(x["path"]).name for x in found}:break
     return {"status":"PUBLIC_CODE_FILES_FOUND" if found else "NO_CODE_FILES_WITHIN_DOWNLOAD_BOUND",
-            "image":ref,"scope":"HISTORICAL_PACK_IMAGE_INSPECTION_ONLY","attempted_layer_bytes":total,
+            "image":ref,"scope":"CURRENT_PACK_IMAGE_INSPECTION_ONLY" if file_sha(pack)==CURRENT_PACK_SHA else "HISTORICAL_PACK_IMAGE_INSPECTION_ONLY","attempted_layer_bytes":total,
             "layer_count":len(layers),"attempts":attempts,"found":found,
             "provider_ready":False}
 
