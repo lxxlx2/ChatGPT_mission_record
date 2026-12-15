@@ -8,6 +8,7 @@ const {bridge}=require('./scan_reuse.cjs');
 const walletInventory=require('./wallet_inventory.cjs');
 const sdkFeeGuard=require('./sdk_fee_guard.cjs');
 const rpcFreshness=require('./rpc_freshness.cjs');
+const openingFee=require('./opening_fee.cjs');
 const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
 const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
 const maintenance=retryFence||['retire-prepared','retire-prepared-check'].includes(mode);
@@ -85,7 +86,7 @@ async function checkRoute(j,acct,id){
 async function main(){
  const connect=()=> (mode==='run'||maintenance)?sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  // Choose only before wallet operations; never replay a write.
- const healthMode=maintenance||['run','inspect','inspect-fresh','balance','balance-window','channels','wallet-fast-check','reconcile-unfunded','reconcile-unfunded-v2'].includes(mode);
+ const healthMode=maintenance||['run','inspect','inspect-fresh','audit-opening','balance','balance-window','channels','wallet-fast-check','reconcile-unfunded','reconcile-unfunded-v2'].includes(mode);
  let selected;
  if(healthMode){
   const min=(mode==='inspect-fresh'?reconcileReport:retryFence?retryMinimum:'0');
@@ -712,6 +713,40 @@ async function main(){
         reserved_raw:fresh.reserved,voucher_raw:fresh.voucher,free_raw:fresh.free,
         previous_count:j.previous_channels.length,fee_marker_absent:true,channel_marker_absent:true,
         spent_raw:'0'});return;
+  }
+  if(mode==='audit-opening'){
+   // Standalone read-only audit, not part of the paid-session critical path.
+   // openedAt is not necessarily the inclusion height: locate the first
+   // finalized storage transition, then require the matching forceOpen event.
+   const evidence=j.evidence;
+   if(!['VOUCHER_VERIFIED','REFUNDED'].includes(j.state)||!evidence||evidence.state!==j.state||
+      !HEX.test(j.channel||'')||evidence.channel!==j.channel||!HEX.test(evidence.tx||'')||
+      !Number.isSafeInteger(j.before_height)||j.before_height<=0||
+      !Number.isSafeInteger(evidence.block)||evidence.block<=j.before_height||evidence.block>s.height||
+      !/^\d+$/.test(j.before_nonce||''))throw Error('OPENING_AUDIT_JOURNAL_UNVERIFIED');
+   const read=async h=>{
+    const bh=await api.rpc.chain.getBlockHash(h), at=await api.at(bh);
+    const entry=await at.query.computeChannel.channels(j.channel);
+    if(!entry.isSome)return {bh,at,exists:false};
+    const c=entry.unwrap().toJSON();
+    if(acct(c.agent)!==acct(id.address)||acct(c.miner)!==acct(j.miner)||raw(c.escrow)>raw(j.budget_raw))throw Error('OPENING_AUDIT_PARTIES');
+    return {bh,at,exists:true,c};
+   };
+   let lo=j.before_height,hi=evidence.block;
+   const [initial,terminal]=await Promise.all([read(lo),read(hi)]);
+   if(initial.exists||!terminal.exists||!has(terminal.c.state,'closed'))throw Error('OPENING_AUDIT_BOUNDARY_UNVERIFIED');
+   while(hi-lo>1){
+    const mid=Math.floor((lo+hi)/2);
+    if((await read(mid)).exists)hi=mid;else lo=mid;
+   }
+   const [previous,first]=await Promise.all([read(hi-1),read(hi)]);
+   if(previous.exists||!first.exists)throw Error('OPENING_AUDIT_TRANSITION_UNVERIFIED');
+   const [events,block]=await Promise.all([first.at.query.system.events(),api.rpc.chain.getBlock(first.bh)]);
+   const records=events.filter(e=>e.phase.isApplyExtrinsic).map(e=>({index:e.phase.asApplyExtrinsic.toNumber(),section:e.event.section,method:e.event.method,data:Array.from(e.event.data,v=>v.toString())}));
+   const calls=Array.from(block.block.extrinsics,x=>({signed:x.isSigned,section:x.method.section,method:x.method.method,signer:x.isSigned?x.signer.toString():null,nonce:x.isSigned?x.nonce.toString():null,hash:x.hash.toHex()}));
+   const fee=openingFee.attribute(records,calls,j,acct);
+   if(!fee)throw Error('OPENING_AUDIT_EVENT_UNVERIFIED');
+   out({ok:true,code:'OPENING_FEE_VERIFIED',channel:j.channel,terminal_tx:evidence.tx,opening_block:hi,opening_block_hash:first.bh.toHex(),...fee});return;
   }
   if(mode==='inspect'||mode==='inspect-fresh'){
    if(!HEX.test(j.channel||'')){
