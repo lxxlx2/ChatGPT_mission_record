@@ -890,7 +890,12 @@ async function main(){
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
    onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
-   onVerified:async receipt=>{j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}});
+   onVerified:async receipt=>{
+     // SDK 0.16.0 calls this after receipt verification and before payment ACK.
+     // Preserve the signed output bytes, not a guessed decoding of the framed chat output.
+     j.verified_output_base64=Buffer.from(receipt.output).toString('base64');
+     j.verified_output_hash=hex(receipt.hOut);
+     j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}});
   }catch(e){
    // Only an explicit documented pre-broadcast hook rejection, with no
    // prepared channel, can return to the unsigned precommit.
