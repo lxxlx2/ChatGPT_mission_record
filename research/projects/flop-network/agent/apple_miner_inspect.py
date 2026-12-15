@@ -32,7 +32,9 @@ REPO="flop-labs/flop-core/miner-vllm-toploc"
 MAX_LAYER=32*1024*1024
 MAX_TOTAL=64*1024*1024
 NAMES={"service.py","chat_codec.py","decode_policy.py","lane_producer.py","calibration.py",
-       "flatten.py","serving_profile.py","engine_capture.py","precision.py"}
+       "flatten.py","serving_profile.py","engine_capture.py","precision.py",
+       "capture_bind.py","capture_hook.py","position_capture.py","model_locator.py",
+       "replay_chat_activations.py","validate_capture.py"}
 ACCEPT="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
 
 def fetch(url,token=None,limit=4*1024*1024,accept=None):
@@ -55,7 +57,8 @@ def layer_sources(raw,output,seen):
     with tarfile.open(fileobj=io.BytesIO(raw),mode="r:*") as t:
         for m in t:
             path=Path(m.name)
-            if not m.isfile() or path.name not in NAMES or m.size>1024*1024:
+            artifact_source=("flop_model_artifact" in path.parts and path.suffix==".py")
+            if not m.isfile() or (path.name not in NAMES and not artifact_source) or m.size>1024*1024:
                 continue
             if any(x in path.parts for x in ("site-packages","dist-packages","node_modules")):
                 continue

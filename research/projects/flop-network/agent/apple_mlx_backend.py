@@ -73,7 +73,7 @@ class Engine:
     def infer(self,prompt,n):
         return self.infer_ids(self.tok.encode(prompt,add_special_tokens=False),n)
 
-    def infer_ids(self,ids,n,*,sampled=False):
+    def infer_ids(self,ids,n,*,sampled=False,ignore_eos=False,capture_rows=None,sampling_seed=1):
         mx=self.mx
         if not 1<=len(ids)<=MAX_PROMPT:
             raise ValueError("PROMPT_TOKEN_LIMIT")
@@ -81,7 +81,7 @@ class Engine:
             start=time.monotonic()
             if sampled:
                 from mlx_lm.sample_utils import make_sampler
-                mx.random.seed(1)
+                mx.random.seed(sampling_seed)
                 sampler=make_sampler(temp=0.7,top_p=0.95,top_k=40)
             cache=self.cache(self.model)
             output=[]
@@ -112,11 +112,14 @@ class Engine:
                 mx.eval(row,logits)
                 if row.dtype!=mx.bfloat16 or row.shape!=(2048,):
                     raise RuntimeError("CAPTURE_SHAPE_OR_DTYPE")
+                if capture_rows is not None:
+                    # Every actual prefill row, then exactly one row per decode forward.
+                    capture_rows.extend(self.np.asarray(hidden[0].astype(mx.float32)).tolist())
                 digest.update(self.np.asarray(row.view(mx.uint16),dtype="<u2").tobytes())
                 scores=logits[0,-1].astype(mx.float32)
                 token=int((sampler(scores) if sampled else mx.argmax(scores)).item())
                 output.append(token)
-                if token in eos:
+                if not ignore_eos and token in eos:
                     stop="stop"
                     break
             self.capture.clear()
