@@ -153,6 +153,8 @@ def render(kv,mail,rows,errors,live):
     try:
         rr=json.loads(kv.get('scored_rpc_selection','{}'));obs=rr.get('reports',[])
         if obs:print('RPC连接选择：'+str(obs[-1].get('code'))+'；尝试 '+str(len(obs))+'；最终区块 '+str(obs[-1].get('height'))+'；观测 '+local_time(rr.get('observed_at')))
+        timing=json.loads(kv.get('scored_prepare_timing','{}'))
+        if timing:print('最近费用满足至SDK启动：'+str(timing.get('ready_to_sdk_launch_s'))+' 秒；'+local_time(timing.get('observed_at')))
         ar=json.loads(kv.get('scored_maintenance_report','{}'))
         if ar:print('最近自动维护：'+str(ar.get('state') or ar.get('code') or '未核实')+'；'+local_time(ar.get('at')))
         import auto_recovery

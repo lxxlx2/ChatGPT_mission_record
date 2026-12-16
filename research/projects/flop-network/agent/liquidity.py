@@ -75,6 +75,24 @@ def settlement_rank(route,history,now):
     return (0 if last=='VOUCHER_VERIFIED' else 2,-sum(x[1]=='VOUCHER_VERIFIED' for x in observed))
 
 
+def observed_route_rank(route,history,now):
+    """Finalized outcomes and local end-to-end duration; no miner latency claim."""
+    key=tuple(route.get(k) for k in ('miner','endpoint','model'))
+    outcomes=[];durations=[]
+    for j in history:
+        if tuple(j.get(k) for k in ('miner','endpoint','model'))!=key:continue
+        state=j.get('state');e=j.get('evidence')
+        if state not in ('VOUCHER_VERIFIED','REFUNDED') or not isinstance(e,dict) or e.get('state')!=state or not j.get('channel') or e.get('channel')!=j['channel'] or not e.get('tx'):continue
+        try:stamp=float(j.get('phase_at_epoch',0));created=float(j.get('created',0))
+        except (ValueError,TypeError):continue
+        if not 0<=now-stamp<86400:continue
+        good=state=='VOUCHER_VERIFIED';outcomes.append(good)
+        if good and created>0 and 0<=stamp-created<=86400:durations.append(stamp-created)
+    return (not outcomes,-sum(outcomes)/len(outcomes) if outcomes else 0,
+            not durations,sum(durations)/len(durations) if durations else 0,
+            len(outcomes)-sum(outcomes))
+
+
 def recovery_budget(free_raw,spent_raw,verified_grants,refill_at_risk,minimum,recovery_fee,*,limit=CAP,floor=None,fee_buffer=None):
     """Prefer the minimum useful settlement until refill spend is established."""
     if type(recovery_fee) is not int or recovery_fee<=0 or type(minimum) is not int or minimum<=0:

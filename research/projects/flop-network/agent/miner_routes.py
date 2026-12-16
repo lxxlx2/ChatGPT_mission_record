@@ -17,6 +17,7 @@ FEEDS={
  'tracking':'https://flop.trackingport.com/api/miners',
  'tensor':'https://flop.tensormesh.app/api/miners',
  'live':'https://live.138-201-203-184.sslip.io/live',
+ 'live_api':'https://live.138-201-203-184.sslip.io/api/miners',
  'mint':'https://flop.mintfleet.app/api/miners',
  'mesh':'https://flopmesh.com/api/miners',
  'surf':'https://flop.surf.computer/api/miners',
@@ -163,11 +164,19 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         try:return k,fetch(u),None
         except HTTPError as exc:return k,None,'HTTP_'+str(exc.code)
         except (OSError,ValueError,TypeError,KeyError) as exc:return k,None,type(exc).__name__
-    with ThreadPoolExecutor(max_workers=6) as pool:results=list(pool.map(read,urls.items()))
+    # Fixed public source set: fetch once in parallel rather than serial waves.
+    with ThreadPoolExecutor(max_workers=len(urls)) as pool:results=list(pool.map(read,urls.items()))
     docs={k:v for k,v,_ in results}
     errors={k:err for k,_,err in results if err is not None}
     supply=quotes(docs['gateway'],now)
     directory={k:rows(docs[k]) for k in FEEDS}
+    # The Mac-observed /api/miners schema adds explicit readiness and terms.
+    # Use it for exact reviewed pairs only; a missing or stale feed never vetoes /live.
+    api_doc=docs['live_api']
+    api_stamp=timestamp(api_doc.get('updatedAt')) if isinstance(api_doc,dict) else None
+    if not (isinstance(api_doc,dict) and api_doc.get('network')=='testnet'
+            and api_stamp is not None and -30<=now-api_stamp<=300):
+        directory['live_api']=[]
     output=[]
     excluded=[]
     known={(x['miner'],x['endpoint']) for x in CATALOG}
@@ -185,6 +194,11 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         expired_direct=item.get('direct_force') is True and not direct
         if supply is None and not item['legacy'] and not direct:reject('GATEWAY_UNVERIFIED');continue
         operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
+        if item['operator']=='live':
+            current=[r for r in directory['live_api'] if addr(r)==a and endpoint(r)==e
+                     and type(r.get('ready')) is bool and isinstance(r.get('model'),str)
+                     and minimum(r) is not None]
+            if current:operator=current
         # New direct-only operator routes require a fresh exact row from that
         # operator's own bulk API. Never infer readiness from an offer or an
         # unrelated directory. Existing SDK fee, identity and journal gates
@@ -261,6 +275,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
                            recovery_ready=recovery_ready,operator_ready=ready_now,live_terms=live_terms,
                            settled1h=min(recent) if recent else None,recent_settlement_age_s=settlement_age,
                            success_rate=min(rates) if rates else None,
+                           free_slots=min(free_slots) if free_slots else None,
                            waiting=max(loads) if loads else None,
                            in_progress=max(busy) if busy else None))
     output.sort(key=quality_key)

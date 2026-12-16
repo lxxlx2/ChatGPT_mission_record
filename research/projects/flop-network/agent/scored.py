@@ -401,6 +401,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         return state('SCORED_FEE_WINDOW_WAIT')
 
     recovery_fee=None
+    ready_started=None
     fee_buffer=liquidity.FEE
     if fee_aware:
         def assess_window(observed):
@@ -457,6 +458,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             verdict,value=result
             if verdict=='RPC':return state('SCORED_RPC_UNHEALTHY')
             if verdict!='READY':return state('SCORED_FEE_WINDOW_UNVERIFIED')
+        ready_started=time.monotonic()
         balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
         put(c,'scored_reserve_raw',floor)
@@ -487,9 +489,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             observed=miner_routes.settlement_signal(x)
             # Current readiness and queue precede recent/local historical success.
             load=(x.get('waiting') is None,x.get('waiting') or 0,
-                  x.get('in_progress') is None,x.get('in_progress') or 0)
+                  x.get('in_progress') is None,x.get('in_progress') or 0,
+                  x.get('free_slots') is None,-(x.get('free_slots') or 0))
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if recovery_mode else x['minimum_raw']
             return (not x.get('operator_ready',False),*load,*observed,*settled,
+                    *liquidity.observed_route_rank(x,history,rank_now),
                     x.get('miner') not in verified_miners,*q[5:8],not x.get('live_terms',False),minimum)
         candidates.sort(key=rank)
     affordable=[]
@@ -509,9 +513,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         return None
     route=affordable[0]
     if live_call:
-        # Probe at most six reviewed miners on the existing tick before creating
-        # any payment intent. Unavailable endpoints do not consume the on-chain
-        # failure budget; each failed probe waits one existing tick.
+        # Probe six reviewed routes concurrently per batch, continuing to other
+        # candidates within the existing preparation budget when needed.
         now=time.time()
         try:cool=json.loads(get(c,'miner_probe_cooldown','{}'))
         except (ValueError,TypeError):cool={}
@@ -598,6 +601,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_status','SCORED_SESSION_SUBMITTING')
     put(c,'execution_mode','SCORED_SESSION_SUBMITTING')
     put(c,'scored_submit_started_epoch',str(time.time()))
+    if ready_started is not None:
+        put(c,'scored_prepare_timing',json.dumps({'ready_to_sdk_launch_s':round(time.monotonic()-ready_started,3),'observed_at':utc()}))
     result=call('scored_session.cjs',['run',p],2100)
     current=json.loads(p.read_text())
     put(c,'scored_last_sdk_result',str(result.get('code') or result.get('state') or 'UNVERIFIED')[:100])
