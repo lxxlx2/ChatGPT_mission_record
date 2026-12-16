@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from functools import partial
 import hashlib
 import json
+import socket
 from threading import Event, current_thread
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -144,6 +145,13 @@ def test_discovery_lifetime_bound_to_local_8766_only(tmp_path, monkeypatch, port
     seen = Event()
     readers = []
     enabled = []
+    # The synthetic host never binds a socket. Keep resolution synthetic too:
+    # the isolated runner forbids even getaddrinfo on installed service ports.
+    def resolve(host, requested_port, *, type):
+        assert (host, requested_port, type) == ("127.0.0.1", port, socket.SOCK_STREAM)
+        return [(socket.AF_INET, type, socket.IPPROTO_TCP, "", (host, requested_port))]
+
+    monkeypatch.setattr(server.socket, "getaddrinfo", resolve)
     monkeypatch.setattr(server.Handler, "state", None, raising=False)
 
     def read(**kwargs):
