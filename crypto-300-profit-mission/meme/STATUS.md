@@ -2,9 +2,11 @@
 
 ## 当前重做主线
 
-现有分支 `codex/frank-rebuild-spec-20261122`。2026-12-13 本机 8766 与 Scanner 已更新到 [`c7ce24c4b`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/c7ce24c4b6cf7f633d0553ae7787e89bcfe7bba2)。原 33 份报告、25 个检查点、RPC 配置和 130 笔页面买入均保留。服务器暂停。[分类与上游采集专项验收](../../docs/frank-functional/FRANK_CATEGORY_SCANNER_AUDIT_20261213.md) · [上一版买入识别](../../docs/frank-functional/FRANK_RECEIPT_ADMISSION_20261213.md) · [此前进度复核及分支、需求对照](../../docs/frank-functional/FRANK_REAUDIT_20261213.md)
+现有分支 `codex/frank-rebuild-spec-20261122`。2026-12-17 本机 8766 已更新到 [`1ec42752c`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/1ec42752ca6e1bb8a000f35b68e347bc4b914be9)，Scanner 仍为 [`c7ce24c4b`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/c7ce24c4b6cf7f633d0553ae7787e89bcfe7bba2)。保留 33 份报告、25 个检查点、RPC 配置和 132 笔页面买入。服务器暂停。[美元补价专项验收](../../docs/frank-functional/FRANK_BUY_USD_20261217.md) · [分类与上游采集专项验收](../../docs/frank-functional/FRANK_CATEGORY_SCANNER_AUDIT_20261213.md) · [上一版买入识别](../../docs/frank-functional/FRANK_RECEIPT_ADMISSION_20261213.md) · [此前进度复核及分支、需求对照](../../docs/frank-functional/FRANK_REAUDIT_20261213.md)
 
-**当前已确认 68 笔，待核 62 笔。** 原 93 笔待核均已按原件复核，9 枚币的 31 笔按明确类别移入已确认。29 笔未标注 Meme，33 笔无唯一目录匹配。128 笔有兑换金额，另 2 笔缺单币成本，均留空。按历史分类凭证只更新研究页，信号、发件队列和回执未变。
+**美元补价专项通过，统一验收仍为 `PARTIAL`。** 原 68 笔已确认买入中保留 5 笔同秒估算，缺价的 63 笔补入 4 笔。其余 57 笔缺同秒汇率，2 笔缺单币实付。更新前又增加 1 笔已确认买入，缺同秒价。目前已确认 69 笔，其中 9 笔有美元估算，60 笔留空。另有 63 笔待核。8766 后台每分钟检查新确认的买入，无需打开页面。自动补价已通过隔离回放，更新后的自然买入仍待观察。
+
+**12 月 13 日分类基线为已确认 68 笔、待核 62 笔。** 原 93 笔待核均已按原件复核，9 枚币的 31 笔按明确类别移入已确认。29 笔未标注 Meme，33 笔无唯一目录匹配。128 笔有兑换金额，另 2 笔缺单币成本，均留空。按历史分类凭证只更新研究页，信号、发件队列和回执未变。
 
 **独立上游对账通过。** 从监控起点到曼谷时间 12 月 13 日 21:06:53，Frank 主地址的 13,024 条签名与账本逐笔一致，包含 366 笔失败。已修复同槽游标提前停止、缺失原件后续被忽略的问题。晚到买卖按原件恢复展示，未回放到模型。统一脚本仍为 `PARTIAL`，自然触发的补查、真实邮件送达和长尽调耗时仍待核实。
 
