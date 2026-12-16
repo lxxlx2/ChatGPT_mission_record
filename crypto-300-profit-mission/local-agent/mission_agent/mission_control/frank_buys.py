@@ -3,6 +3,7 @@ import base64
 from contextlib import closing
 from decimal import Decimal, InvalidOperation, localcontext
 import hashlib
+from fractions import Fraction
 from heapq import merge
 import json
 import os
@@ -140,6 +141,17 @@ def _buy_usd(item, identity, observations, captures):
     else:
         field, value = observation
     paid, quantity = Decimal(item["paid"]), Decimal(item["quantity"])
+    if isinstance(value, tuple):
+        # Keep both market legs exact through multiplication and division.
+        bridge, fraction = value
+        amount = Fraction(paid) * fraction
+        def decimal_text(ratio):
+            with localcontext() as context:
+                context.prec = 50
+                return format((Decimal(ratio.numerator) / ratio.denominator).normalize(), "f")
+        return {**empty, "estimated_spent_usd": decimal_text(amount),
+                "estimated_entry_price_usd": decimal_text(amount / Fraction(quantity)),
+                "usd_estimate_basis": "PAYMENT_ASSET_CROSS_SAME_SECOND", "usd_estimate_bridge": bridge}
     with localcontext() as context:
         context.prec = max(50, len(value.as_tuple().digits) + len(paid.as_tuple().digits))
         spent = value if field == "spent_usd" else paid * value
@@ -163,28 +175,36 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
     if not keys:
         return {}
     refresh_info = {}
+    states = {}
     try:
         if refresh:
             states = source.lookup_or_queue(keys)
-            rates = {
-                key: state.get("usd_per_quote_unit")
-                for key, state in states.items() if state["status"] == "OBSERVED_SECOND_CONVERSION"
-            }
             pending = [state for state in states.values()
                        if state["status"] in {"PENDING", "DEFERRED", "RETRYABLE"}]
             if pending:
                 refresh_info["usd_pending"] = True
                 if all(state.get("retry_after_seconds", 0) > 0 for state in pending):
                     refresh_info["usd_retry_after_seconds"] = min(state["retry_after_seconds"] for state in pending)
+        elif hasattr(source, "cached_observations"):
+            states = source.cached_observations(keys)
         else:
-            rates = source.cached_rates(keys)
+            states = {key: {"status": "OBSERVED_SECOND_CONVERSION", "usd_per_quote_unit": value}
+                      for key, value in source.cached_rates(keys).items()}
     except (OSError, sqlite3.OperationalError):
         # A local read failure must not retire the page's pending price timer.
         return {"usd_pending": True, "usd_retry_after_seconds": 15} if refresh else {}
     except (ValueError, sqlite3.Error):
         return {}
     for key in keys:
-        rate = number(rates.get(key))
+        state = states.get(key)
+        if not state or state.get("status") != "OBSERVED_SECOND_CONVERSION":
+            continue
+        if state.get("source") == "KRAKEN_SPOT_CROSS":
+            if (key == ("USDC", state.get("source_at")) and state.get("bridge") in ("BTC", "ETH", "SOL", "USDT")
+                    and isinstance(state.get("fraction"), Fraction) and state["fraction"] > 0):
+                captures[key] = (state["bridge"], state["fraction"])
+            continue
+        rate = number(state.get("usd_per_quote_unit"))
         if rate is not None and Decimal(rate) > 0:
             captures[key] = Decimal(rate)
     return refresh_info

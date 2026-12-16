@@ -33,11 +33,27 @@ def capture_url(asset, block_time):
     target = _second(block_time)
     if block_time == 0:
         raise ValueError("INVALID_TRADE_SECOND")
+    return _window(asset + "/USD", block_time, target)
+
+
+def _window(symbol, block_time, target):
     # Kraken begins strictly after from_ts and includes to_ts.
     return _BASE + "?" + urlencode({
-        "symbol": asset + "/USD", "from_ts": _second(block_time-1) + ".999999999Z",
+        "symbol": symbol, "from_ts": _second(block_time-1) + ".999999999Z",
         "to_ts": target + ".999999999Z", "count": _COUNT,
     })
+
+
+# Each bridge needs two actual executions in the same UTC second.
+# The USDC/USDT quote is inverted relative to BTC/USDC and needs USDT/USD.
+BRIDGES = (("BTC/USDC", "BTC/USD"), ("ETH/USDC", "ETH/USD"),
+           ("SOL/USDC", "SOL/USD"), ("USDC/USDT", "USDT/USD"))
+
+
+def bridge_url(symbol, second):
+    if symbol not in {pair for route in BRIDGES for pair in route}:
+        raise ValueError("INVALID_BRIDGE_PAIR")
+    return _window(symbol, second, _second(second))
 
 
 def usdc_window_urls(second):
@@ -99,6 +115,19 @@ def observe_usdc_window(second, *, url, raw):
 def observe_usd_tick(asset, block_time, *, url, raw):
     """Accept only an unambiguous bounded market observation in that second."""
     expected = capture_url(asset, block_time)
+    result = _observe_pair(asset, "USD", block_time, expected, url, raw, bridge=False)
+    if "quote_per_base" in result:
+        result["usd_per_quote_unit"] = result.pop("quote_per_base")
+        result["scope"] = "PAYMENT_ASSET_MARKET_TRADE_NOT_FIAT_FILL"
+    return result
+
+
+def observe_bridge_tick(symbol, second, *, url, raw):
+    expected = bridge_url(symbol, second)
+    return _observe_pair(*symbol.split("/"), second, expected, url, raw, bridge=True)
+
+
+def _observe_pair(asset, quote, block_time, expected, url, raw, *, bridge):
     if url != expected or not isinstance(raw, bytes) or len(raw) > _MAX_CAPTURE:
         return {"status": "UNAVAILABLE", "reason": "CAPTURE_INVALID"}
     payload = _object(raw)
@@ -112,31 +141,44 @@ def observe_usd_tick(asset, block_time, *, url, raw):
         return {"status": "UNAVAILABLE", "reason": "SOURCE_WINDOW_SATURATED"}
     if not rows:
         return {"status": "UNAVAILABLE", "reason": "NO_TRADE_IN_SECOND"}
-    seen, prices = {}, set()
+    seen, prices, venues = {}, set(), set()
     second = _second(block_time)
     for row in rows:
         if not isinstance(row, dict):
             return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
         stamp, ident, price = (row.get(key) for key in ("trade_ts", "trade_id", "price"))
         match = _TIMESTAMP.fullmatch(stamp) if isinstance(stamp, str) else None
-        if (row.get("symbol") != asset + "/USD" or row.get("base_asset") != asset
-                or row.get("quote_asset") != "USD" or match is None or match.group(1) != second
+        # Kraken publishes BTC symbols with ISO asset code XBT.
+        base_matches = row.get("base_asset") == asset or (
+            bridge and asset == "BTC" and row.get("base_asset") == "XBT")
+        if (row.get("symbol") != asset + "/" + quote or not base_matches
+                or row.get("quote_asset") != quote or match is None or match.group(1) != second
                 or not isinstance(ident, str) or not _ID.fullmatch(ident) or ident in seen
                 or not isinstance(price, str) or not _DECIMAL.fullmatch(price)):
+            return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
+        if bridge:
+            venue = row.get("trade_venue")
+            if not isinstance(venue, str) or not _ID.fullmatch(venue):
+                return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
+            venues.add(venue)
+        size = row.get("quantity")
+        if (bridge or size is not None) and (
+                not isinstance(size, str) or not _DECIMAL.fullmatch(size) or Decimal(size) <= 0):
             return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
         price = Decimal(price)
         if price <= 0:
             return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
         seen[ident] = stamp
         prices.add(price)
-    if len(prices) != 1:
+    if len(prices) != 1 or len(venues) > 1:
         return {"status": "UNAVAILABLE", "reason": "IN_SECOND_PRICES_DISAGREE"}
 
     rate = format(prices.pop(), "f")
     if "." in rate:
         rate = rate.rstrip("0").rstrip(".")
-    return {"status": "OBSERVED_SECOND_CONVERSION", "scope": "PAYMENT_ASSET_MARKET_TRADE_NOT_FIAT_FILL",
+    return {"status": "OBSERVED_SECOND_CONVERSION",
             "source": "KRAKEN_SPOT_POST_TRADE", "source_url": url,
             "source_at": block_time, "source_sha256": hashlib.sha256(raw).hexdigest(),
-            "matched_trade_count": len(seen), "usd_per_quote_unit": rate,
+            "matched_trade_count": len(seen), "quote_per_base": rate,
+            **({"trade_venue": venues.pop()} if bridge else {}),
             "matched_trades": [{"id": ident, "trade_ts": stamp} for ident, stamp in sorted(seen.items())]}

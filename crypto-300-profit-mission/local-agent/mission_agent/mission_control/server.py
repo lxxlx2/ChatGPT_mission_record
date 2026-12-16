@@ -2160,7 +2160,16 @@ def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", po
     if host not in {"127.0.0.1", "localhost", "::1"} or not _host_is_loopback(host, port):
         raise ValueError("MISSION_CONTROL_LOCALHOST_ONLY")
     from .frank_usd_source import FrankUSDSource
+    from .frank_usd_worker import FrankUSDWorker
 
-    Handler.state = DashboardState(production_root, control_root, usd_source=FrankUSDSource(control_root))
+    # Only the installed local Dashboard should discover prices without a browser.
+    automatic = port == 8766
+    source = FrankUSDSource(control_root, enable_supplements=True) if automatic else FrankUSDSource(control_root)
+    Handler.state = DashboardState(production_root, control_root, usd_source=source)
     server_cls = IPv6ThreadingHTTPServer if ":" in host else DashboardHTTPServer
-    server_cls((host, port), Handler).serve_forever()
+    with server_cls((host, port), Handler) as httpd:
+        if automatic:
+            with FrankUSDWorker(Handler.state.frank_buys):
+                httpd.serve_forever()
+        else:
+            httpd.serve_forever()

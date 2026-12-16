@@ -2684,3 +2684,15 @@ test('launch links require the exact mint and DBC identity survives a linked par
   assert.equal(c.clusterNarrativePages(saved).length,1);
   assert.match(origin('https://pump.fun/coin/'+mint),/pump\.fun.*发行页面/);
 });
+
+test('Frank cross conversion names the bridge and leaves unknown routes empty', () => {
+  const {context} = harness({initialView:'#buys'});
+  const item = {currency:'USDC', estimated_spent_usd:'1000.002333',
+    estimated_entry_price_usd:'0.000042839', usd_estimate_bridge:'ETH',
+    usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND'};
+  assert.match(context.buyUsdCell(item),/同秒.*ETH.*交叉估算.*≈\$1000\.0023</);
+  assert.match(context.buyUsdCell(item,true),/≈\$0\.000043</);
+  assert.equal(context.buyUsdCell({...item,usd_estimate_bridge:'unknown'}),'—');
+  assert.equal(context.buyUsdCell({...item,currency:'SOL'}),'—');
+  assert.equal(context.buyUsdCell({...item,spent_usd:'99.52'}),'$99.52');
+});
