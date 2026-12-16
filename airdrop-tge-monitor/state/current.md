@@ -27,3 +27,5 @@ Latest provisional Shard 3 partial review: runs/2026-12-14/030409-final.md (2026
 Latest provisional Shard 0 partial review: runs/2026-12-14/035711-final.md (03:57:11 ICT, INFERRED nearest 04:00; 8 visited, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
 Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:01:08 ICT, INFERRED nearest 13:00; 6 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
+
+Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
