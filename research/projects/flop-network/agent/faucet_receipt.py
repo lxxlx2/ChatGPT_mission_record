@@ -2,7 +2,7 @@
 import hashlib,json,os,re,stat,tempfile
 from datetime import datetime,timezone
 from email.utils import parsedate_to_datetime
-from urllib.request import Request,build_opener,HTTPRedirectHandler
+from urllib.request import Request,build_opener,HTTPRedirectHandler,ProxyHandler
 from urllib.error import HTTPError
 URL='https://faucet.flop.network/v1/testnet/agent-claims/status'
 TOKEN=re.compile(r'[A-Za-z0-9._~+/\-]{1,4096}={0,8}')
@@ -47,7 +47,7 @@ class NoRedirect(HTTPRedirectHandler):
 def read_status(token):
     if not valid_token(token):raise ValueError('RECEIPT_TOKEN_INVALID')
     req=Request(URL,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},method='GET')
-    opener=build_opener(NoRedirect())
+    opener=build_opener(ProxyHandler({}),NoRedirect())
     try:r=opener.open(req,timeout=12)
     except HTTPError as e:r=e
     with r:

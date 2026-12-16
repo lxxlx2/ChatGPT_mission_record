@@ -40,4 +40,42 @@ async function selectHealthy({connect,observe,close,wait}){
  }
  throw Error('RPC_FRESHNESS_UNVERIFIED');
 }
-module.exports={assess,sample,selectHealthy};
+const OFFICIAL='wss://testnet.flop.network';
+const PUBLICNODE='wss://flop-testnet-rpc.publicnode.com';
+async function connectReadOnly(ApiPromise,WsProvider,url,timeout=6000){
+ const provider=new WsProvider(url,1000);
+ let timer,expired=false;
+ const pending=ApiPromise.create({provider,noInitWarn:true}).then(async api=>{
+  if(expired){await api.disconnect();throw Error('RPC_CONNECT_TIMEOUT')}
+  return api;
+ });
+ try{return await Promise.race([pending,new Promise((_,reject)=>{
+  timer=setTimeout(()=>{expired=true;reject(Error('RPC_CONNECT_TIMEOUT'))},timeout);
+ })])}
+ catch(e){try{await provider.disconnect()}catch{}throw e}
+ finally{clearTimeout(timer)}
+}
+async function selectReadOnly({ApiPromise,WsProvider,observe,preferred=OFFICIAL}){
+ const endpoints=preferred===PUBLICNODE?[PUBLICNODE,OFFICIAL]:[OFFICIAL,PUBLICNODE];
+ const reports=[];
+ for(const endpoint of endpoints){
+  const started=Date.now();let api,selected=false,timer;
+  try{
+   api=await connectReadOnly(ApiPromise,WsProvider,endpoint);
+   const observation=await Promise.race([observe(api),new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(Error('RPC_OBSERVE_TIMEOUT')),6000);
+   })]);
+   reports.push({...observation,endpoint,elapsed_ms:Date.now()-started});
+   if(observation.code==='RPC_FRESHNESS_READY'){
+    selected=true;return {api,reports,observation};
+   }
+  }catch(e){
+   reports.push({endpoint,elapsed_ms:Date.now()-started,code:/^RPC_[A-Z_]+$/.test(e.message)?e.message:'RPC_READ_CONNECTION_UNAVAILABLE'});
+  }finally{
+   clearTimeout(timer);
+   if(api&&!selected)try{await api.disconnect()}catch{}
+  }
+ }
+ const e=Error(reports.at(-1)?.code||'RPC_READ_CONNECTION_UNAVAILABLE');e.rpc_reports=reports;throw e;
+}
+module.exports={assess,sample,selectHealthy,selectReadOnly,OFFICIAL,PUBLICNODE};

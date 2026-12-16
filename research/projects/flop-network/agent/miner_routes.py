@@ -182,7 +182,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
             excluded.append({'miner':a,'endpoint':e,'model':model,'reason':reason})
         if a==wallet:reject('SELF');continue
         direct=direct_terms(item,now)
-        if item.get('direct_force') is True and not direct:reject('DIRECT_TERMS_EXPIRED');continue
+        expired_direct=item.get('direct_force') is True and not direct
         if supply is None and not item['legacy'] and not direct:reject('GATEWAY_UNVERIFIED');continue
         operator=[r for r in directory[item['operator']] if addr(r)==a and endpoint(r)==e]
         # New direct-only operator routes require a fresh exact row from that
@@ -209,6 +209,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
             model=current
         elif models and models!={model}:reject('MODEL_MISMATCH');continue
         quote_present=supply is not None and (a,model) in supply
+        if expired_direct and not quote_present:reject('DIRECT_TERMS_EXPIRED');continue
         if supply is not None and not quote_present and not direct:reject('NO_ACTIVE_GATEWAY_QUOTE');continue
         if not item['legacy'] and not models and not direct:reject('MODEL_UNVERIFIED');continue
         observed=[minimum(r) for r in operator]
@@ -243,6 +244,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         # Require a current official quote and exact live minimum for any route
         # without the old trusted fallback. Direct proof is checked before payment.
         live_terms=(quote_present and bool(observed) and bool(operator) and bool(models))
+        if expired_direct and not live_terms:reject('DIRECT_TERMS_EXPIRED');continue
         if direct and floor>liquidity.CAP and not live_terms:reject('DIRECT_MINIMUM_UNVERIFIED');continue
         if not live_terms and not direct and (not item['legacy'] or floor>liquidity.CAP or (rates and min(rates)<0.7)):
             reject('LIVE_TERMS_UNVERIFIED');continue

@@ -43,6 +43,8 @@ def child(script,args,timeout):
     cli=shutil.which('flop');node=shutil.which('node')
     if not cli or not node:raise ValueError('CLI_MISSING')
     env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
+    if script=='scored_session.cjs' and getattr(child,'read_rpc',None):
+        env['FLOP_READ_RPC']=child.read_rpc
     p=subprocess.Popen([node,str(Path(__file__).with_name(script)),cli,*map(str,args)],env=env,
       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
     try:out,_=p.communicate(timeout=timeout)
@@ -54,7 +56,13 @@ def child(script,args,timeout):
     for line in reversed(out.splitlines()):
         try:
             v=json.loads(line)
-            if isinstance(v,dict) and 'ok' in v:return v
+            if isinstance(v,dict) and 'ok' in v:
+                reports=v.get('rpc_selection')
+                if script=='scored_session.cjs' and isinstance(reports,list):
+                    for observation in reversed(reports):
+                        if observation.get('code')=='RPC_FRESHNESS_READY' and observation.get('endpoint') in ('wss://testnet.flop.network','wss://flop-testnet-rpc.publicnode.com'):
+                            child.read_rpc=observation['endpoint'];break
+                return v
         except ValueError:pass
     return {'ok':False,'code':'NO_STRUCTURED_RESULT'}
 def record_verified(c,j,ev):
@@ -357,7 +365,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # Advisory discovery is independent of the fee gate. Never use the waiting
     # snapshot to sign: the original fresh discovery and SDK proof still run.
     loader=route_loader or (miner_routes.discover if live_call else None)
+    live_snapshot=[]
+    live_snapshot_at=0.0
     def discover_live():
+        nonlocal live_snapshot,live_snapshot_at
         try:
             live,report=loader(wallet=wallet)
         except (OSError,ValueError,TypeError,KeyError):
@@ -368,6 +379,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'miner_discovery_status',report['gateway'] if live else 'NO_ELIGIBLE_LIVE_ROUTE')
         put(c,'miner_discovery_report',json.dumps(report,sort_keys=True))
         put(c,'miner_discovery_at',utc())
+        live_snapshot,live_snapshot_at=live,time.monotonic()
         return live
 
     def wait_fee_window():
@@ -439,7 +451,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # On the wallet-scoped runtime the initial advisory discovery is
             # sufficient while fees block. Preserve the mandatory fresh scan
             # after a READY sample; do not spend the polling window rescanning.
-            refresh=discover_live if loader and effective!='1014049' else lambda:None
+            refresh=discover_live if loader else lambda:None
             result=fee_wait.poll_window(sample,refresh,poll_deadline)
             if result is None:return state('SCORED_FEE_WINDOW_WAIT')
             verdict,value=result
@@ -448,10 +460,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
         put(c,'scored_reserve_raw',floor)
-    # Discovery is deliberately repeated after the low fee trigger; the
-    # advisory cache is not an authorization, even if it is only seconds old.
+    # Reuse only current-tick advisory candidates while fresh. SDK probe,
+    # wallet inventory and exact beforeOpen fee checks remain authoritative.
     if loader:
-        live=discover_live()
+        live=live_snapshot if live_snapshot and time.monotonic()-live_snapshot_at<=fee_wait.REFRESH_INTERVAL else discover_live()
         if not live:
             put(c,'miner_probe_status','NOT_RUN_NO_CANDIDATES')
             return state('SCORED_NO_LIVE_ROUTE')
@@ -473,11 +485,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             q=miner_routes.quality_key(x)
             settled=liquidity.settlement_rank(x,history,rank_now)
             observed=miner_routes.settlement_signal(x)
-            if recovery_mode:
-                # Prefer actual recent settlement, then directory availability
-                # and affordable minimum. Never turn past success into admission.
-                return (*settled,*observed,*q[:3],*q[3:8],max(liquidity.RECOVERY_MIN,x['minimum_raw']),x.get('miner') not in verified_miners,*q[8:])
-            return (*settled,*observed,*q[:3],x.get('miner') not in verified_miners,*q[3:])
+            # Current readiness and queue precede recent/local historical success.
+            load=(x.get('waiting') is None,x.get('waiting') or 0,
+                  x.get('in_progress') is None,x.get('in_progress') or 0)
+            minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if recovery_mode else x['minimum_raw']
+            return (not x.get('operator_ready',False),*load,*observed,*settled,
+                    x.get('miner') not in verified_miners,*q[5:8],not x.get('live_terms',False),minimum)
         candidates.sort(key=rank)
     affordable=[]
     excluded_by_fee=False
@@ -504,27 +517,33 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         except (ValueError,TypeError):cool={}
         if not isinstance(cool,dict):cool={}
         cool={k:v for k,v in cool.items() if type(v) in (int,float) and now<v<=now+300}
-        batch=[x for x in affordable if x['endpoint'] not in cool][:6]
-        if not batch:
+        pending=[x for x in affordable if x['endpoint'] not in cool]
+        if not pending:
             put(c,'miner_probe_status','ALL_IN_COOLDOWN')
             return state('SCORED_NO_LIVE_ROUTE')
-        req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms')} for x in batch]
-        probed=call('scored_session.cjs',['probe',json.dumps(req,separators=(',',':'))],60)
-        if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
-            put(c,'miner_probe_status','PROBE_UNAVAILABLE')
-            return state('SCORED_NO_LIVE_ROUTE')
-        result_map={(x.get('miner'),x.get('endpoint'),x.get('model')):x for x in probed['results'] if isinstance(x,dict)}
         passed=[]
         report=[]
-        for x in batch:
-            r=result_map.get((x['miner'],x['endpoint'],x['model']),{})
-            ok=r.get('ok') is True
-            report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
-            if ok:passed.append({**x,'live_probe_verified':True})
-            else:cool[x['endpoint']]=now+300
+        for offset in range(0,len(pending),6):
+            if offset and time.monotonic()+20>poll_deadline:break
+            batch=pending[offset:offset+6]
+            req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms')} for x in batch]
+            probed=call('scored_session.cjs',['probe',json.dumps(req,separators=(',',':'))],60)
+            if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
+                put(c,'miner_probe_status','PROBE_UNAVAILABLE')
+                if rpc_wait(probed):return state('SCORED_RPC_UNHEALTHY')
+                break
+            result_map={(x.get('miner'),x.get('endpoint'),x.get('model')):x for x in probed['results'] if isinstance(x,dict)}
+            for x in batch:
+                r=result_map.get((x['miner'],x['endpoint'],x['model']),{})
+                ok=r.get('ok') is True
+                report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
+                if ok:passed.append({**x,'live_probe_verified':True})
+                elif r.get('ok') is False:cool[x['endpoint']]=time.time()+300
+            if passed:break
         put(c,'miner_probe_cooldown',json.dumps(cool))
         put(c,'miner_probe_report',json.dumps(report))
-        put(c,'miner_probe_status','READY' if passed else 'NO_READY_PROOF')
+        if passed:put(c,'miner_probe_status','READY')
+        elif report:put(c,'miner_probe_status','NO_READY_PROOF')
         if not passed:return state('SCORED_NO_LIVE_ROUTE')
         route=passed[0]
     put(c,'scored_selected_miner',route['miner'])

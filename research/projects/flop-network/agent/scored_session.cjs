@@ -46,7 +46,7 @@ const feeSdk=(spec,version)=>spec===1014049?version==='0.16.0':
 const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
 const {Keyring}=deps('@polkadot/keyring');
-const {cryptoWaitReady}=deps('@polkadot/util-crypto');
+const {cryptoWaitReady,decodeAddress}=deps('@polkadot/util-crypto');
 function save(j){
  j.phase_at_epoch=Date.now()/1000;
  const tmp=filename+'.tmp';
@@ -84,6 +84,20 @@ async function checkRoute(j,acct,id){
 
 }
 async function main(){
+ if(mode==='probe'){
+  const id=JSON.parse(fs.readFileSync(path.join(d,'agent-identity.json'),'utf8'));
+  if(id.purpose!=='FLOP_TESTNET_ONLY')throw Error('IDENTITY');
+  const acct=x=>'0x'+Buffer.from(decodeAddress(x)).toString('hex');
+   const candidates=JSON.parse(filename);
+   if(!Array.isArray(candidates)||candidates.length>6)throw Error('PROBE_LIMIT');
+   // Public anonymous proof only, no keystore, signer, channel or transaction.
+   const results=await Promise.all(candidates.map(async j=>{
+    try{await checkRoute(j,acct,id);return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:true}}
+    catch(e){return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'PROBE_UNAVAILABLE'}}
+   }));
+   out({ok:true,results});return;
+
+ }
  const connect=()=> (mode==='run'||maintenance)?sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  // Choose only before wallet operations; never replay a write.
  const healthMode=maintenance||['run','inspect','inspect-fresh','audit-opening','balance','balance-window','channels','wallet-fast-check','reconcile-unfunded','reconcile-unfunded-v2'].includes(mode);
@@ -91,15 +105,15 @@ async function main(){
  if(healthMode){
   const min=(mode==='inspect-fresh'?reconcileReport:retryFence?retryMinimum:'0');
   if(!/^\d+$/.test(min||'')||!Number.isSafeInteger(Number(min)))throw Error('MINIMUM_HEIGHT_REQUIRED');
-  selected=await rpcFreshness.selectHealthy({
-   connect,close:async a=>{await a.disconnect()},wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),
-   observe:async a=>{
+  const observe=async a=>{
     if(a.genesisHash.toHex()!==GENESIS||!reviewedSpec(a.runtimeVersion.specVersion.toNumber()))throw Error('NETWORK_OR_RUNTIME');
     const head=await a.rpc.chain.getFinalizedHead(),at=await a.at(head);
     const height=(await a.rpc.chain.getHeader(head)).number.toNumber();
     return rpcFreshness.sample(a,{head:head.toHex(),height,at},Number(min));
-   }
-  });
+  };
+  selected=(mode==='run'||maintenance)
+   ? await rpcFreshness.selectHealthy({connect,close:async a=>{await a.disconnect()},wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),observe})
+   : await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,observe,preferred:process.env.FLOP_READ_RPC});
   rpcReports=selected.reports;
  }
  const api=selected?selected.api:await connect();
@@ -120,16 +134,6 @@ async function main(){
    if(cfg?.deployment?.instruments?.[0]?.toLowerCase()!==ASSET)throw Error('AGENT_ASSET_NOT_VERIFIED');
    const v=await at.query.assets.account(ASSET,id.address), a=await at.query.system.account(id.address);
    return {at,head:head.toHex(),spec,height,nonce:a.nonce.toString(),free:a.data.free.toString(),reserved:a.data.reserved.toString(),voucher:v.isSome?v.unwrap().balance.toString():'0'};
-  }
-  if(mode==='probe'){
-   const candidates=JSON.parse(filename);
-   if(!Array.isArray(candidates)||candidates.length>6)throw Error('PROBE_LIMIT');
-   // Public anonymous proof only, no keystore, signer, channel or transaction.
-   const results=await Promise.all(candidates.map(async j=>{
-    try{await checkRoute(j,acct,id);return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:true}}
-    catch(e){return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'PROBE_UNAVAILABLE'}}
-   }));
-   out({ok:true,results});return;
   }
   if(maintenance)maintenanceStage='FINALIZED_SNAPSHOT';
   let s=await snap();
