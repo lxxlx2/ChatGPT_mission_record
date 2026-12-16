@@ -1,0 +1,7 @@
+# 2026-12-16 09:00 shard 1 gap — manual targeted recovery final
+
+Scheduled run 8e6f866e-54d4-8324-b469-469db6187c65 ended 09:01:30 ICT with nonempty unread result and missing full issuer/rights/final. Manual inspection separate; no complete shard scan claimed or checkpoint advanced.
+
+Hylo/Reflect highest known risk: existing Dec15 Crypto report already disclosed relevant incident. Hylo X original https://x.com/hylo_so/status/2132185322440315248 not readable; hylo.so app access did not yield a current dated incident notice. Reflect product pages https://reflect.money/assets/amplified-ehyusd and https://reflect.money/assets/protected-ehyusd read: review date 29 Oct 2026, document both underlying Hylo Earn Pool, amplified junior first-loss / protected senior limited buffer structure. These are pre-incident structural facts, not current restitution/withdrawal evidence. Independent report https://www.theblock.co/news/defi/2026-12-12-gg-no-re-hacker-nets-5-2-million-from-solana-protocol-hylo-in-12-seconds-455033 and prior known events do not establish newly confirmed user claim rights.
+
+No newer verified official claim/compensation/eligibility action in this targeted review. No email (duplicate/unverified action prohibited). Other original shard issuers and full chain/rights evidence remain unverified; retain existing complete checkpoint and scope. PARTIAL_COVERAGE / MANUAL_TARGETED_REVIEW / NO_ACTIONABLE_DELTA_VERIFIED. Not a complete scan or root-cause repair.
