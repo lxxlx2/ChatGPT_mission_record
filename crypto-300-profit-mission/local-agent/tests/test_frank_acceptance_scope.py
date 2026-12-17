@@ -96,3 +96,29 @@ def test_optional_targeted_replay_never_satisfies_complete_acceptance(monkeypatc
                           "--ca-wallet-replay-manifest", "new-set.json")
     assert code == 2 and result["status"] == "PARTIAL"
     assert result["ca_wallet_replay"]["checked_transactions"] == 5
+
+
+def test_required_integration_suites_cannot_disappear_with_a_deleted_file():
+    for suite in ("server_feature_wiring", "frank_state_invariants", "frank_public_markets",
+                  "frank_public_labels", "frank_usd_fault_matrix", "frank_signal_loop_recovery"):
+        assert f"tests/test_{suite}.py" in runner.REQUIRED_PYTHON_TESTS
+
+
+def test_history_worker_browser_failure_fails_chrome_gate(monkeypatch):
+    monkeypatch.setenv("FRANK_CHROME", runner.sys.executable)
+    monkeypatch.setattr(runner.importlib.util, "find_spec", lambda _: True)
+    runs = []
+
+    def outcome(command, **kwargs):
+        runs.append(command[-1])
+        return {"status": "FAIL" if command[-1] == "tests/test_frank_ca_browser.mjs" else "PASS"}
+
+    monkeypatch.setattr(runner, "_run", outcome)
+    result = runner._chrome()
+    assert result["status"] == "FAIL"
+    assert result["ca_history_worker"]["status"] == "FAIL"
+    assert sorted(runs) == sorted([
+        "tests/test_frank_ca_browser.mjs", "tests/test_frank_rebuild_browser.cjs",
+        "tests/test_frank_parallel_ca_browser.cjs",
+        "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
+    ])
