@@ -1,0 +1,116 @@
+"""Whole-route debits with an independently retained intermediate token."""
+import gzip
+import json
+
+import pytest
+
+from mission_agent.mission_control.frank_buys import read_buys
+from mission_agent.signals.classifier import classify
+from mission_agent.signals.policy import USDC
+from mission_agent.signals.store import Ledger
+from test_frank_route_receipt import _route, _replay
+from test_frank_swap_amounts import (
+    CASH, HOP, MINT, OTHER, OUTPUT, POOL, POOL_CASH, SIGNATURE, VAULT, WALLET, transfer,
+)
+
+
+def split_route(*, change=7_831, prior=200_053):
+    """USDC -> hop -> target, USDC -> target, router transfer and two separate debits."""
+    tx = _route(change=change, prior=prior)
+    outer = tx["transaction"]["message"]["instructions"]
+    inner = tx["meta"]["innerInstructions"][0]["instructions"]
+    # Retain total USDC debit and total target received, split across two fills.
+    inner[1]["parsed"]["info"]["tokenAmount"]["amount"] = "5777097"
+    inner[5]["parsed"]["info"]["tokenAmount"]["amount"] = "1555021"
+    inner += [dict(inner[0], accounts=[WALLET, CASH, POOL_CASH, VAULT, OUTPUT, POOL]),
+              dict(transfer(CASH, POOL_CASH, USDC, 4_203_000, WALLET), stackHeight=3),
+              dict(transfer(VAULT, OUTPUT, MINT, 2_444_979, POOL), stackHeight=3)]
+    inner.insert(0, dict(transfer(CASH, POOL_CASH, USDC, 19_903, WALLET), stackHeight=2))
+    outer[1:] = [transfer(CASH, OTHER, USDC, 19_008, WALLET),
+                 transfer(CASH, OTHER, USDC, 55_993, WALLET)]
+    return tx
+
+
+def expected():
+    return {"currency": "USDC", "instruction_index": 0, "route_amount": "10",
+            "other_outflow": "0.075001", "wallet_amount": "10.075001",
+            "residuals": [{"mint": HOP, "quantity": "0.007831"}]}
+
+
+@pytest.mark.parametrize("prior", [0, 200_053])
+def test_split_route_proves_whole_payment_and_retained_change_only(prior):
+    fact = _replay(split_route(prior=prior))
+    assert fact["quantity"] == "4" and fact["mint"] == MINT
+    assert fact["paid"] is fact["currency"] is None and "swap_amounts" not in fact
+    assert fact["route_payment"] == expected()
+
+
+def test_split_route_without_change_is_still_individually_priced():
+    result = _replay(split_route(change=0))
+    assert result["paid"] == "10" and "route_payment" not in result
+
+
+@pytest.mark.parametrize("fault", [
+    "residual_delta", "spend_prior", "usdc_delta", "unrelated_credit",
+    "other_payment", "wrong_output_authority", "extra_sol", "second_receipt",
+])
+def test_no_extra_payment_proof_for_unreconciled_route(fault):
+    tx = split_route(change=-5 if fault == "spend_prior" else 7_831)
+    meta = tx["meta"]
+    inner = meta["innerInstructions"][0]["instructions"]
+    if fault == "residual_delta":
+        meta["postTokenBalances"][2]["uiTokenAmount"]["amount"] = "207885"
+    elif fault == "usdc_delta":
+        meta["postTokenBalances"][1]["uiTokenAmount"]["amount"] = "4924998"
+    elif fault == "unrelated_credit":
+        del inner[8]
+    elif fault == "other_payment":
+        tx["transaction"]["message"]["instructions"][-1]["parsed"]["info"]["tokenAmount"]["amount"] = "1"
+    elif fault == "wrong_output_authority":
+        inner[5]["parsed"]["info"]["authority"] = POOL
+    elif fault == "extra_sol":
+        inner.append({"stackHeight": 2, "programId": "11111111111111111111111111111111",
+                      "parsed": {"type": "transfer", "info": {"source": WALLET,
+                                 "destination": OTHER, "lamports": 83000}}})
+    elif fault == "second_receipt":
+        del inner[5]
+    result = _replay(tx)
+    assert not result or (result["paid"] is None and "route_payment" not in result)
+
+
+def test_split_route_archive_replay_preserves_pending_and_verified_without_usd_or_delivery(tmp_path):
+    tx = split_route()
+    event = classify(SIGNATURE, tx, WALLET)
+    db, cfg, archive = tmp_path/"ledger.sqlite", tmp_path/"category.json", tmp_path/"raw"
+    archive.mkdir()
+    ledger = Ledger(db)
+    archive_file = archive/(SIGNATURE + ".json.gz")
+    archive_file.write_bytes(gzip.compress(json.dumps(tx).encode()))
+    assert ledger.put("frank", event, event["evidence"]["raw_transaction_sha256"], str(archive_file))
+
+    class NoQuotes:
+        def cached_observations(self, keys):
+            pytest.fail(f"Single-token cost unknown, unexpected market lookup for {keys!r}")
+
+    def rows(scope, **kwargs):
+        return read_buys(db, cfg, scope=scope, days="all", as_of=tx["blockTime"]+2,
+                         archive_root=archive, usd_source=NoQuotes(), **kwargs)["rows"]
+
+    cfg.write_text(json.dumps({"version": 1, "records": []}))
+    pending, = rows("pending")
+    assert pending["route_payment"] == expected() and pending["paid"] is None
+    cfg.write_text(json.dumps({"version": 1, "records": [
+        {"chain": "solana", "mint": MINT, "name": "Sample", "source": "local fixture",
+         "status": "VERIFIED_MEME", "observed_at": tx["blockTime"]},
+    ]}))
+    row, = rows("verified")
+    assert row["route_payment"] == expected() and row["paid"] is None
+    assert row["spent_usd"] is row["entry_price_usd"] is None
+    assert "estimated_spent_usd" not in row and "estimated_entry_price_usd" not in row
+    assert rows("verified", mint=MINT, timeline=True) == [dict(row, direction="BUY")]
+    assert rows("verified", mint=HOP) == []
+    tx["meta"]["fee"] += 1
+    archive_file.write_bytes(gzip.compress(json.dumps(tx).encode()))
+    assert rows("verified") == []
+    for table in ("trades", "signals", "outbox"):
+        assert ledger.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0

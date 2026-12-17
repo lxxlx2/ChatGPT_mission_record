@@ -2732,3 +2732,24 @@ test('a legacy LP label cannot erase unrelated token accounts held by a mixed va
                          {raw_balance_check:{...binary,full_positive_mass_reconciled:false}}])
     assert.doesNotMatch(project(rankings,{...ranks,...change}).basis,/排除已核实金库/);
 });
+
+test('Frank keeps a route-wide payment separate from the unpriced target',()=>{
+  const {context}=harness();
+  const row={mint,signature:mint,at:1792683606,paid:null,currency:null,
+    spent_usd:null,entry_price_usd:null,direction:'BUY',
+    route_payment:{currency:'USDC',instruction_index:0,route_amount:'1000.002333',
+      other_outflow:'0.017667',wallet_amount:'1000.02',residuals:[{mint:tradePool,quantity:'0.007831'}]}};
+  const list=context.frankBuyRow(row), detail=context.frankBuyDetailRow(row);
+  assert.equal((list.match(/data-buy-usd>—</g)||[]).length,2);
+  for (const html of [list,detail]) {
+    assert.match(html,/整笔兑换 1000\.0023 USDC/);
+    assert.doesNotMatch(html,/手续费|≈\$/);
+  }
+  assert.match(detail,/另转出 0\.018 USDC/);
+  assert.match(detail,/钱包净付 1000\.02 USDC/);
+  assert.match(detail,/中间币留存/);
+  assert.match(detail,/0\.0078/);
+  assert.match(detail,/单币成本/);
+  assert.doesNotMatch(context.frankBuyDetailRow({...row,direction:'SELL'}),/整笔兑换/);
+  assert.doesNotMatch(context.frankBuyRow({...row,route_payment:{...row.route_payment,residuals:[]}}),/整笔兑换/);
+});
