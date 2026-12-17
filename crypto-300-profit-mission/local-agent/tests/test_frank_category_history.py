@@ -416,3 +416,18 @@ def test_receipt_table_cannot_own_stale_demo_work_or_override_new_live_success(t
     assert not read_index(h.index, h.now)
     assert len(h.page(days="all")["rows"]) == 2
     ledger.db.close()
+
+
+def test_rate_limit_defers_wire_but_not_discovery_after_restart(tmp_path):
+    h = History(tmp_path)
+    config(h.cfg)
+    ledger = Ledger(h.db)
+    put(ledger, 7077, mint=UNKNOWN)
+    h.answers = [429]
+    assert h.tick() == 'RATE_LIMITED'
+    new = _b58(bytes([90])*32)
+    put(ledger, 7078, mint=new)
+    assert h.tick(60) == 'SOURCE_BACKOFF'
+    assert h.calls == [DIRECTORY]
+    assert {r[0] for r in h.queue()} == {UNKNOWN, new}
+    ledger.db.close()

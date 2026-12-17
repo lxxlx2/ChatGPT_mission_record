@@ -226,3 +226,21 @@ def test_first_background_refresh_of_unscoped_originals_keeps_prior_positive(tmp
     original = read_catalog(tmp_path,as_of=T)[A]
     refresh_catalog(tmp_path,[C],T+120,replies.__getitem__)
     assert read_catalog(tmp_path,as_of=T+121)[A] == original
+
+
+def test_missing_manual_file_does_not_hide_public_only_buy(tmp_path):
+    from mission_agent.mission_control.frank_buys import read_buys
+    from mission_agent.mission_control.frank_public_labels import refresh_catalog
+    from mission_agent.signals.store import Ledger
+    from test_frank_rebuild_buys import put, AS_OF
+    db = tmp_path / 'ledger.sqlite'
+    ledger = Ledger(db)
+    put(ledger, 8124, mint=A)
+    ledger.db.close()
+    def rows(scope):
+        return read_buys(db,tmp_path/'absent',as_of=AS_OF,scope=scope,
+                         category_index_path=tmp_path/'frank-buy-category-index.json')['rows']
+    assert [x['mint'] for x in rows('pending')] == [A]
+    refresh_catalog(tmp_path/'frank-public-coverage-v1',[A],AS_OF,responses().__getitem__)
+    assert not rows('pending')
+    assert [x['mint'] for x in rows('verified')] == [A]
