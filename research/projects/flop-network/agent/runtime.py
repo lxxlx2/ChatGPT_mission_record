@@ -28,6 +28,7 @@ import zoneinfo
 
 from agent import DATA, db, utc
 from mail import enqueue, pump, mail_status
+from faucet import inference_cli
 
 BKK = zoneinfo.ZoneInfo('Asia/Bangkok')
 LAUNCH_UTC = datetime(2026, 11, 24, 7, 0, tzinfo=timezone.utc)
@@ -302,7 +303,7 @@ w.addEventListener('open',async()=>{
 
 def cli_network_status(*, finality_probe=rpc_finality_observation):
     """Preserve observation even when official profile or faucet is not ready."""
-    binpath=shutil.which('flop')
+    binpath=inference_cli()
     if not binpath:
         return {'ready':False,'reason':'FLOP_CLI_NOT_IN_LAUNCHD_PATH'}
     cp=subprocess.run([binpath,'--network','testnet','network','status','--json'],
@@ -356,7 +357,7 @@ def cli_network_status(*, finality_probe=rpc_finality_observation):
         if (ev.get('ok') is True and ev.get('genesis')==GENESIS and ev.get('finalized') is True
                 and isinstance(ev.get('hash'),str) and re.fullmatch(r'0x[0-9a-fA-F]{64}',ev['hash'])
                 and type(ev.get('height')) is int and ev['height']>0
-                and ev.get('spec_version') in (1014042,1014047,1014049) and ev.get('live_spec_version')==ev.get('spec_version')
+                and ev.get('spec_version') in (1014042,1014047,1014049,1014057) and ev.get('live_spec_version')==ev.get('spec_version')
                 and rpc.get('spec_version') in (None,ev.get('spec_version'),str(ev.get('spec_version')))):
             obs.update(rpc_reachable=True,rpc_genesis_matches_expected=True,observed_genesis=GENESIS,
                        rpc_spec_version=ev['spec_version'],finalized_head=ev['hash'].lower(),
@@ -465,7 +466,7 @@ def do_direct_first(conn, config, *, run=subprocess.run):
     old=conn.execute('SELECT attempt_id FROM session_attempts LIMIT 1').fetchone()
     if old:
         return {'state':'BLOCKED_PRIOR_ATTEMPT_RECONCILE','attempt_id':old[0]}
-    cli=shutil.which('flop')
+    cli=inference_cli()
     if not cli:
         return {'state':'BLOCKED_CLI_NOT_INSTALLED'}
     budget=Decimal(config['total_test_flop_budget'])
