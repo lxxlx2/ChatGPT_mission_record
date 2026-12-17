@@ -213,3 +213,16 @@ def test_listing_does_not_publish_unrequested_mints_or_requery_an_existing_direc
     assert set(read_catalog(tmp_path)) == {A}
     refresh_catalog(tmp_path, [C], T+60, lambda url: pytest.fail(url))
     assert set(read_catalog(tmp_path)) == {A, C}
+
+
+def test_first_background_refresh_of_unscoped_originals_keeps_prior_positive(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+    replies = responses()
+    refresh_catalog(tmp_path, [A], T, replies.__getitem__)
+    path = tmp_path/'labels/cp.capture'
+    pair = json.loads(path.read_bytes())
+    del pair['cp-tags']['scope']
+    path.write_bytes(raw(pair))
+    original = read_catalog(tmp_path,as_of=T)[A]
+    refresh_catalog(tmp_path,[C],T+120,replies.__getitem__)
+    assert read_catalog(tmp_path,as_of=T+121)[A] == original
