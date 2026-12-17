@@ -173,7 +173,8 @@ def test_service_entrypoint_injects_explicit_endpoint_into_every_wallet(monkeypa
     monkeypatch.setattr(service, "LocalNotifier", lambda *a, **k: pytest.fail("test must not initialize a notifier"))
     received = []
 
-    def stop_before_transport(ledger, wallets, raw, *, rpcs, mode):
+    def stop_before_transport(ledger, wallets, raw, *, rpcs, mode, guarded):
+        assert guarded is True
         received.extend(rpcs)
         assert mode == "LIVE"
         assert set(wallets) == set(rpcs) == set(expected_wallets)

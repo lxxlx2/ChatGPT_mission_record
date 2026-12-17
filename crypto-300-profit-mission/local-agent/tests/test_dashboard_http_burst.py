@@ -21,7 +21,8 @@ def test_dashboard_serves_parallel_panel_reads_without_connection_resets(tmp_pat
     ready=threading.Event();instances=[]
     def factory(*args,**kwargs):
         instance=real_class(*args,**kwargs);instances.append(instance);ready.set();return instance
-    def make_state(production_root, control_root, *, usd_source):
+    def make_state(production_root, control_root, *, usd_source, allow_usd_refresh):
+        assert allow_usd_refresh is False
         assert usd_source is not None
         return state
     monkeypatch.setattr(product,'DashboardState',make_state)
