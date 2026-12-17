@@ -232,3 +232,33 @@ def test_broken_first_bridge_cannot_hide_complete_later_route(tmp_path):
     assert market.calls == [url, url]
     backup, = damaged.parent.glob("*.corrupt-*")
     assert backup.read_bytes() == b"damaged"
+
+
+def test_malformed_window_retry_does_not_starve_other_kraken_pairs(tmp_path):
+    sec = 1798332075
+    key = ("USDC", sec)
+    market = Market(tmp_path, sec)
+    source = market.source()
+    seed(source, key, EMPTY)
+    for venue in usdc_window_urls(sec):
+        seed(source, key, [], venue)
+    first = bridge_url("BTC/USDC", sec)
+    market.responses[first] = [{"error": ["unavailable pair"]}, EMPTY]
+    for pair, price in (("ETH/USDC", "200"), ("ETH/USD", "198")):
+        market.responses[bridge_url(pair, sec)] = [kraken(sec, pair, [price])]
+    for pair in ("SOL/USDC", "USDC/USDT"):
+        market.responses[bridge_url(pair, sec)] = [EMPTY]
+    expected = list(market.responses)
+    for offset in (0, 2, 4, 6, 8, 10):
+        market.now = sec + 300 + offset
+        source = market.source()
+        projection(source, sec, True)
+        drain(source)
+    assert market.calls == expected
+    assert source.cached_rates([key]) == {key: Decimal("0.99")}
+    market.now = sec + 315
+    source = market.source()
+    projection(source, sec, True)
+    drain(source)
+    assert market.calls == expected + [first]
+    assert source.cached_rates([key]) == {key: Decimal("0.99")}
