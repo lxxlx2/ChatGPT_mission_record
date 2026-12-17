@@ -2696,3 +2696,39 @@ test('Frank cross conversion names the bridge and leaves unknown routes empty', 
   assert.equal(context.buyUsdCell({...item,currency:'SOL'}),'—');
   assert.equal(context.buyUsdCell({...item,spent_usd:'99.52'}),'$99.52');
 });
+
+test('a legacy LP label cannot erase unrelated token accounts held by a mixed vault owner',()=>{
+  const {context}=harness();
+  const hash='a'.repeat(64), receipt='b'.repeat(64);
+  const owners=['3','4','5'].map((c,i)=>({owner:c.repeat(32),role:i?'ORDINARY':'LP',raw:['600','300','100'][i]}));
+  const binary={mint,status:'RECONCILED_NONZERO_BALANCE_MASS',snapshot_slot:101,mint_supply_raw:'1000',
+    full_positive_mass_reconciled:true,response_sha256:receipt,enumeration_slot:100,enumeration_response_sha256:hash};
+  const ranks={mint,owners,status:'COMPLETE_SNAPSHOT',snapshot_slot:100,supply_slot:100,supply_raw:'1000',
+    response_sha256:hash,normalization_complete:false,metrics:{GLOBAL_EX_LP_OWNER_TOP10_PCT:'UNRESOLVED'},
+    raw_balance_check:binary};
+  const coverage={status:'EXACT_OBSERVED_ROLE_PARTITION',holder_snapshot_slot:101,holder_response_sha256:receipt,
+    observed_raw:'1000',chain_role_raw:'500',attribution_claim_raw:'0',owners:owners.map(({owner,raw},i)=>({
+      owner,raw,chain_role_raw:['400','0','100'][i],unknown_role_raw:['200','300','0'][i],
+      mixed_evidence:i===0,chain_roles:i===1?[]:['PROTOCOL_VAULT']}))};
+  const net={status:'EXACT_KNOWN_EXCLUSION_ARITHMETIC',deducted_raw:'500',remaining_raw:'500',top10_raw:'500',
+    owners:[{owner:owners[1].owner,raw:'300'},{owner:owners[0].owner,raw:'200'}]};
+  const rankings={mint,holder_mass_verified:true,conflicts:[],holder_snapshot_slot:101,
+    holder_response_sha256:receipt,role_coverage:coverage,metrics:{known_ex_lp:net}};
+  const project=(audit=rankings,input=ranks)=>context.clusterTopHolders({...fixture,supply_raw:'1000',decimals:0,
+    holder_rankings:input,special_address_roles:{mint,rankings:audit}});
+  const top=project();
+  assert.equal(top.share,'50.0000');
+  assert.deepEqual(Array.from(top.rows,r=>[r.owner,r.raw]),net.owners.map(r=>[r.owner,r.raw]));
+  assert.equal(top.rows[1].role,'UNKNOWN');
+  assert.equal(owners[0].raw,'600');
+  assert.equal(owners[0].role,'LP');
+  for(const changed of [
+    {mint:'7'.repeat(32)}, {holder_snapshot_slot:100}, {holder_response_sha256:hash}, {holder_mass_verified:false},
+    {conflicts:[{reason:'conflicting claim'}]}, {role_coverage:{...coverage,holder_response_sha256:hash}},
+    {role_coverage:{...coverage,owners:coverage.owners.slice(1)}},
+    {metrics:{known_ex_lp:{...net,owners:[net.owners[0],net.owners[0]]}}},
+  ]) assert.doesNotMatch(project({...rankings,...changed}).basis,/排除已核实金库/);
+  for (const change of [{response_sha256:receipt},{snapshot_slot:101,supply_slot:101},
+                         {raw_balance_check:{...binary,full_positive_mass_reconciled:false}}])
+    assert.doesNotMatch(project(rankings,{...ranks,...change}).basis,/排除已核实金库/);
+});
