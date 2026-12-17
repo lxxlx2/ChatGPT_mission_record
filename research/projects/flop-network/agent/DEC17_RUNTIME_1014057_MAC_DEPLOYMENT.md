@@ -1,0 +1,5 @@
+# 2026-12-17 Mac deployment of FLOP Runtime 1014057 compatibility
+
+At approximately 11:28 Asia/Bangkok, after explicit user authorization, the existing Mac upgrader reported SOURCE_AND_DASHBOARD_UPGRADED from `52768f5c35ea542cb222458a113358cf71d7f8cd` to `1c0994ee2e5f546dbc8ad0628d0a2727a6260936`. A subsequent git HEAD read matched the target. Private Agent-only CLI 0.12.2 resolved SDK 0.17.2. The Dashboard restarted; wallet and launch jobs remained unchanged and no unresolved intent existed at deployment. No extra review, test suite, test tick, manual faucet request, signing or paid test was performed.
+
+The post-deployment read-only status confirmed 273.049085160171396397 Voucher and 4.54958850304709163 FLOP on-chain. The persisted runner snapshot displaying SCORED_RUNTIME_REVIEW_REQUIRED and CLI 0.11.1 was timestamped 11:27:41 Bangkok and preceded the deployment. The first real post-deployment scheduled cycle and any refill or paid settlement were not yet verified at that point. No additional launch job was installed.
