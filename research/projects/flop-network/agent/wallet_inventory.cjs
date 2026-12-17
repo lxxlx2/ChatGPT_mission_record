@@ -5,7 +5,7 @@ const {retired}=require('./nonce_fence.cjs');
 const HEX=/^0x[0-9a-f]{64}$/i;
 const digits=x=>typeof x==='string'&&/^\d+$/.test(x);
 function zeroExposure(o){
- return !!(o&&o.spec===1014049&&o.liveSpec===o.spec&&digits(o.nonce)&&
+ return !!(o&&[1014049,1014057].includes(o.spec)&&o.liveSpec===o.spec&&digits(o.nonce)&&
   o.bestNonce===o.nonce&&o.poolNonce===o.nonce&&
   o.reserved==='0'&&o.bestReserved==='0'&&o.finalCount==='0'&&o.bestCount==='0');
 }
