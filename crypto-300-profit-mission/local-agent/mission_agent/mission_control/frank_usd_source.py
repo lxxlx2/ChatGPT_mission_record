@@ -41,6 +41,10 @@ class _Request:
     damaged: tuple | None = None
 
     @property
+    def window(self):
+        return "window:" + hashlib.sha256(self.url.encode("ascii")).hexdigest()
+
+    @property
     def source(self):
         return self.venue if self.venue in ("binance_us", "bitfinex") else "kraken"
 
@@ -106,12 +110,14 @@ class FrankUSDSource:
 
     def __init__(self, control_root, *, opener=None, clock=time.time, enable_supplements=False,
                  verify_supplements=False):
+        self.public_root = Path(control_root) / "frank-public-coverage-v1"
         self._root = Path(control_root) / "frank-buy-usd-cache-v1"
         self._opener = opener if opener is not None else build_opener(_NoRedirects()).open
         self._clock = clock
         self._automatic = enable_supplements
-        # All Dashboard modes require both supplementary venues. The standalone
-        # pinned-import reader retains its original single-venue semantics.
+        # Pinned verification still requires the original complete evidence set.
+        # Automatic collection can publish an independently verified quote while
+        # repairing another window. Both modes validate any capped window.
         self._strict = verify_supplements or enable_supplements
         self._venue_ready = {}
         self._failures = {}
@@ -134,11 +140,13 @@ class FrankUSDSource:
             with os.fdopen(fd, "rb") as file:
                 if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
                     return
-                delays = json.loads(file.read(1024))
+                delays = json.loads(file.read(_MAX_CAPTURE))
             if not isinstance(delays, dict):
                 return
-            for venue in ("kraken", "binance_us", "bitfinex"):
-                expiry = delays.get(venue)
+            for venue, expiry in delays.items():
+                if (venue not in ("kraken", "binance_us", "bitfinex")
+                        and not (venue.startswith("window:") and len(venue) == 71)):
+                    continue
                 if type(expiry) in (int, float) and math.isfinite(expiry) and expiry > self._clock():
                     self._venue_ready[venue] = max(self._venue_ready.get(venue, 0), expiry)
             self._source_retry_at = self._venue_ready.get("kraken", 0)
@@ -159,7 +167,8 @@ class FrankUSDSource:
                 self._restore_limits()
                 with tempfile.NamedTemporaryFile(dir=self._root, delete=False) as tmp:
                     try:
-                        tmp.write(json.dumps(self._venue_ready).encode())
+                        now = self._clock()
+                        tmp.write(json.dumps({k: v for k, v in self._venue_ready.items() if v > now}).encode())
                         tmp.flush()
                         os.fsync(tmp.fileno())
                         tmp.close()
@@ -171,6 +180,9 @@ class FrankUSDSource:
         except OSError:
             # Continue honoring the in-memory limits on read-only volumes.
             pass
+
+    def _ready_at(self, job):
+        return max(self._venue_ready.get(job.source, 0), self._venue_ready.get(job.window, 0))
 
     def _path(self, key):
         asset, second = key
@@ -272,7 +284,55 @@ class FrankUSDSource:
             row.pop("source_sha256", None)
         return row
 
+    def _automatic_usdc(self, key, url, work):
+        """Keep quote eligibility separate from outstanding collection work."""
+        jobs = []
+        primary = self._read_capture(key, url, work=jobs)
+        rows = [primary]
+        direct = primary and primary["status"] == _OBSERVED
+        # Normally try Kraken first. If it is unavailable, complete both
+        # independent windows. If it later recovers, still check the receipts
+        # already collected during the outage for contradicting prices.
+        for venue, target in usdc_window_urls(key[1]).items():
+            extra = []
+            rows.append(self._read_capture(key, target, venue=venue, work=extra))
+            jobs.extend(j for j in extra if not direct or j.damaged or j.bounds)
+        quotes = [r for r in rows if r and r["status"] == _OBSERVED]
+        conflicts = any(r and r.get("reason") == "IN_SECOND_PRICES_DISAGREE" for r in rows)
+        if conflicts or len({Decimal(r["usd_per_quote_unit"]) for r in quotes}) > 1:
+            return {"status": "UNAVAILABLE", "reason": "IN_SECOND_PRICES_DISAGREE", "terminal": True}
+        blocked = next((r for r in rows if r and r["status"] != _OBSERVED
+                        and r.get("reason") != "NO_TRADE_IN_SECOND"), None)
+        if quotes:
+            result = quotes[0]
+        else:
+            # A split window may need many retries. It must not block the
+            # independent cross routes. Prefer a fresh direct request first.
+            bridge_jobs = []
+            cross = self._cross(key, bridge_jobs)
+            if cross.get("reason") == "IN_SECOND_PRICES_DISAGREE":
+                if work is not None:
+                    work.extend(bridge_jobs)
+                return cross
+            if not jobs or all(j.bounds or j.damaged or self._ready_at(j) > self._clock()
+                               for j in jobs):
+                jobs.extend(bridge_jobs)
+            result = cross if cross["status"] == _OBSERVED else None
+            if not result and not jobs:
+                return blocked or cross
+        if work is not None:
+            work.extend(jobs)
+        if result is None:
+            return None
+        if blocked:
+            result = dict(result, reason=blocked.get("reason"))
+            if blocked["status"] == "RETRYABLE":
+                result.update(repair_pending=True, retry_after_seconds=_RETRY_SECONDS)
+        return result
+
     def _cached(self, key, url, work=None):
+        if key[0] == "USDC" and self._automatic:
+            return self._automatic_usdc(key, url, work)
         primary = self._read_capture(key, url, work=work)
         if key[0] != "USDC" or not primary or primary.get("reason") != "NO_TRADE_IN_SECOND":
             return primary
@@ -295,8 +355,6 @@ class FrankUSDSource:
             if selected and Decimal(row["usd_per_quote_unit"]) != Decimal(selected["usd_per_quote_unit"]):
                 return {"status": "UNAVAILABLE", "reason": "IN_SECOND_PRICES_DISAGREE", "terminal": True}
             selected = row
-        if missing and self._automatic:
-            return None
         if blocked:
             return blocked
         if missing:
@@ -307,16 +365,21 @@ class FrankUSDSource:
             return selected
         cross = self._cross(key, work)
         if cross.get("next_pair"):
-            if self._automatic:
-                return None
             if self._strict:
                 return {"status": "UNAVAILABLE", "reason": "CROSS_INCOMPLETE"}
             return primary
         return cross
 
     def _cross(self, key, work=None):
-        return cross_observation(key[1], lambda pair: self._read_capture(
-            key, bridge_url(pair, key[1]), venue=pair, work=work))
+        def read(pair):
+            row = self._read_capture(key, bridge_url(pair, key[1]), venue=pair, work=work)
+            # During automatic recovery an absent bridge that has not been
+            # checked is different from a broken/saturated one under repair.
+            if (row is None and self._automatic and work
+                    and (work[-1].damaged or work[-1].bounds or work[-1].window in self._venue_ready)):
+                return {"status": "RETRYABLE", "reason": "BRIDGE_UNDER_REPAIR"}
+            return row
+        return cross_observation(key[1], read, independent=self._automatic)
 
     def _install_repair(self, path, temporary, damaged):
         version, digest = damaged
@@ -425,10 +488,10 @@ class FrankUSDSource:
             now = self._clock()
             self._retry = {key: value for key, value in self._retry.items() if value[0] > now}
             for key, result in results.items():
-                if result is not None:
+                if result is not None and (not self._automatic or not plans[key]):
                     continue
                 deadline, reason = self._retry.get(key, (0, None))
-                source_due = (min((self._venue_ready.get(job.source, 0) for job in plans[key]), default=0)
+                source_due = (min((self._ready_at(job) for job in plans[key]), default=0)
                               if self._automatic else self._source_retry_at)
                 if key in self._pending:
                     results[key] = {"status": "PENDING"}
@@ -448,6 +511,12 @@ class FrankUSDSource:
                     self._pending.add(key)
                     self._queue.append((key, urls[key]))
                     results[key] = {"status": "PENDING"}
+                if self._automatic and results[key]["status"] == "PENDING":
+                    # Let the worker wake for the next paced Kraken bridge
+                    # rather than waiting for the generic five-second poll.
+                    results[key]["retry_after_seconds"] = 2
+                if result is not None:
+                    results[key] = {**results[key], **result, "repair_pending": True}
             if self._queue and self._thread is None:
                 self._thread = Thread(target=self._run, daemon=True, name="frank-usd-observations")
                 try:
@@ -458,8 +527,10 @@ class FrankUSDSource:
                     for key in self._pending:
                         self._retry[key] = (now + _RETRY_SECONDS, "WORKER_UNAVAILABLE")
                         if key in results:
-                            results[key] = {"status": "RETRYABLE", "reason": "WORKER_UNAVAILABLE",
-                                            "retry_after_seconds": _RETRY_SECONDS}
+                            if results[key]["status"] != _OBSERVED:
+                                results[key] = {"status": "RETRYABLE"}
+                            results[key].update(reason="WORKER_UNAVAILABLE",
+                                                retry_after_seconds=_RETRY_SECONDS)
                     self._pending.clear()
         return results
 
@@ -515,7 +586,8 @@ class FrankUSDSource:
         attempted = set()
         while True:
             work = []
-            if self._cached(key, url, work) is not None or not work:
+            result = self._cached(key, url, work)
+            if not work or (result is not None and not self._automatic):
                 return None, None
             if not self._strict:
                 return self._fetch(key, work[0])
@@ -524,7 +596,7 @@ class FrankUSDSource:
             self._restore_limits()
             now = self._clock()
             job = next((j for j in work if j.source not in attempted
-                        and self._venue_ready.get(j.source, 0) <= now), None)
+                        and self._ready_at(j) <= now), None)
             if job is None:
                 return None, None
             source = job.source
@@ -533,11 +605,17 @@ class FrankUSDSource:
             now = self._clock()
             deadline = now + (4.2 if source == "bitfinex" else 1.2)
             if reason and reason != "CACHE_CHANGED":
-                attempt = min(8, self._failures.get(source, 0))
-                self._failures[source] = attempt + 1
-                deadline = max(deadline, retry or now + _RETRY_SECONDS * 2**attempt)
+                # A provider throttle applies to all pairs. A malformed
+                # response or timeout belongs to this exact request only.
+                if retry is not None or not self._automatic:
+                    deadline = max(deadline, retry or now + _RETRY_SECONDS)
+                else:
+                    attempt = min(8, self._failures.get(job.window, 0))
+                    self._failures[job.window] = attempt + 1
+                    self._venue_ready[job.window] = now + _RETRY_SECONDS * 2**attempt
             else:
-                self._failures.pop(source, None)
+                self._failures.pop(job.window, None)
+                self._venue_ready.pop(job.window, None)
             self._venue_ready[source] = deadline
             if source == "kraken":
                 self._source_retry_at = deadline

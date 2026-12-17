@@ -1532,7 +1532,8 @@ function buyUsdCell(item, unitPrice=false) {
   const cross = item.usd_estimate_basis === 'PAYMENT_ASSET_CROSS_SAME_SECOND'
     && item.currency === 'USDC' && ['BTC','ETH','SOL','USDT'].includes(item.usd_estimate_bridge);
   if (!cross && item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
-  const hint = cross ? '按成交同秒的两笔市场报价经 ' + item.usd_estimate_bridge + ' 交叉估算'
+  const venues = Array.isArray(item.usd_estimate_venues) ? item.usd_estimate_venues.join(' × ') + ' · ' : '';
+  const hint = cross ? venues + '按成交同秒的两笔市场报价经 ' + item.usd_estimate_bridge + ' 交叉估算'
     : '按成交同秒的支付币美元市价估算，并非美元实付';
   const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd);
   return estimate === '—' ? estimate :
@@ -1622,7 +1623,7 @@ async function pollFrankBuyUsd(page) {
       const item = incoming.get(row.dataset.frankBuyKey);
       if (item) row.querySelectorAll('[data-buy-usd]').forEach((cell,index) => {
         const amount = buyUsdCell(item,index === 1);
-        if (amount !== '—' && cell.textContent === '—') cell.innerHTML = amount;
+        if (cell.textContent === '—' || cell.querySelector('.buy-usd-estimate')) cell.innerHTML = amount;
       });
     }
   } catch (_) {
@@ -2749,6 +2750,47 @@ function clusterOrdinaryTopHolders(report,ranked,mayhem,supply) {
   return clusterHolderSummary(rows,supply,['普通钱包','排除已识别特殊地址']);
 }
 
+// Some historical LP tags described just one token account. Only use the
+// separately reconciled snapshot when its partition and net ranking agree.
+function legacyVaultTopHolders(report,ranked,mayhem,supply) {
+  const ranks=report.holder_rankings, check=ranks.raw_balance_check;
+  const audit=report.special_address_roles?.rankings, coverage=audit?.role_coverage;
+  const net=audit?.metrics?.known_ex_lp;
+  if (ranks.normalization_complete!==false || ranks.metrics?.GLOBAL_EX_LP_OWNER_TOP10_PCT!=='UNRESOLVED' ||
+      ranks.role_sufficient_top10 || ranks.verified_pool_authorities?.length ||
+      check?.status!=='RECONCILED_NONZERO_BALANCE_MASS' || check.full_positive_mass_reconciled!==true ||
+      !clusterNarrativeDigest(check.response_sha256) || !clusterNarrativeDigest(ranks.response_sha256) ||
+      check.enumeration_slot!==ranks.snapshot_slot || check.enumeration_response_sha256!==ranks.response_sha256 ||
+      check.mint!==report.mint || ranks.mint!==report.mint || holderRaw(check.mint_supply_raw)!==supply ||
+      !Number.isSafeInteger(check.snapshot_slot) || check.snapshot_slot<1 || holderSnapshotConflict(report,check.snapshot_slot) ||
+      audit?.mint!==report.mint || audit.holder_mass_verified!==true || audit.conflicts?.length!==0 ||
+      coverage?.status!=='EXACT_OBSERVED_ROLE_PARTITION' || coverage.attribution_claim_raw!=='0' ||
+      [audit,coverage].some(r=>r.holder_snapshot_slot!==check.snapshot_slot || r.holder_response_sha256!==check.response_sha256) ||
+      net?.status!=='EXACT_KNOWN_EXCLUSION_ARITHMETIC' || !Array.isArray(net.owners) ||
+      !Array.isArray(coverage.owners) || coverage.owners.length!==ranked.length || holderRaw(coverage.observed_raw)!==supply)
+    return null;
+  const groups=new Map(coverage.owners.map(row=>[row?.owner,row]));
+  const rows=[];
+  let deducted=0n,mixed=false;
+  for (const holder of ranked) {
+    const group=groups.get(holder.owner);
+    if (!group || group.raw!==holder.raw || mayhem.has(holder.owner)) return null;
+    const vault=holderRaw(group.chain_role_raw),raw=holderRaw(group.unknown_role_raw);
+    if (vault===null || raw===null || vault+raw!==holderRaw(group.raw) ||
+        (vault && (group.chain_roles?.length!==1 || group.chain_roles[0]!=='PROTOCOL_VAULT'))) return null;
+    if (holder.role==='LP' && group.mixed_evidence===true && vault && raw) mixed=true;
+    else if (raw && poolHolderRoles.has(holder.role)) return null;
+    deducted+=vault;
+    if (raw) rows.push({holder:vault ? {...holder,role:'UNKNOWN'} : holder,raw});
+  }
+  if (!mixed || deducted!==holderRaw(coverage.chain_role_raw) || deducted!==holderRaw(net.deducted_raw) ||
+      supply-deducted!==holderRaw(net.remaining_raw) || rows.length!==net.owners.length) return null;
+  const sorted=sortHolderBalances(rows);
+  if (sorted.some(({holder,raw},i)=>holder.owner!==net.owners[i]?.owner || raw!==holderRaw(net.owners[i].raw)) ||
+      sorted.slice(0,10).reduce((sum,row)=>sum+row.raw,0n)!==holderRaw(net.top10_raw)) return null;
+  return clusterHolderSummary(sorted,supply,['按账户排除已核实金库']);
+}
+
 function clusterTopHolders(report) {
   const ranks=report.holder_rankings || {};
   if (holderEvidenceConflict(report,ranks.snapshot_slot)) return null;
@@ -2787,6 +2829,8 @@ function clusterTopHolders(report) {
       if (seen.size===ranked.length && total===supply) {
         const ordinary=tiedOwnersOrdered ? clusterOrdinaryTopHolders(report,ranked,mayhem,supply) : null;
         if (ordinary) return ordinary;
+        const adjusted=legacyVaultTopHolders(report,ranked,mayhem,supply);
+        if (adjusted) return adjusted;
         const notes=[excludesPool ? '排除已核实池' : '按钱包余额'];
         if (excludesMayhem) notes.push('排除 Mayhem 金库');
         return clusterHolderSummary(eligible,supply,notes);

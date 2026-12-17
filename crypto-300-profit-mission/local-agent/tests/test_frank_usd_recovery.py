@@ -133,6 +133,14 @@ def test_recover_only_the_broken_window_after_failed_replacement_and_restart(tmp
             broken = seed(source, key, EMPTY, "SOL/USD")
             url = bridge_url("SOL/USD", sec)
             replacement = kraken(sec, "SOL/USD", ["99.97"])
+    # Seed every unrelated window, including the independently available
+    # fallbacks. Recovery must leave all those inodes untouched.
+    if case == "primary":
+        for venue in usdc_window_urls(sec):
+            seed(source, key, [], venue)
+    if case in ("primary", "direct"):
+        for pair, _ in BRIDGES:
+            seed(source, key, EMPTY, pair)
     intact = {p: (p.stat().st_ino, p.read_bytes()) for p in primary.parent.glob("*.capture") if p != broken}
     damage = b"truncated\n" + case.encode()
     broken.write_bytes(damage)
@@ -248,7 +256,9 @@ def test_bitfinex_split_keeps_other_venue_and_checks_parent_and_ranges(tmp_path,
     market.responses[right] = [rest]
     source.lookup_or_queue([key])
     drain(source)
-    assert market.calls == [b, left] and not source.cached_rates([key])
+    strict = FrankUSDSource(tmp_path, verify_supplements=True)
+    assert market.calls == [b, left] and not strict.cached_rates([key])
+    assert source.cached_rates([key]) == {key: Decimal("0.9998")}
     market.now += 5
     reopened = market.source()
     reopened.lookup_or_queue([key])
@@ -259,7 +269,9 @@ def test_bitfinex_split_keeps_other_venue_and_checks_parent_and_ranges(tmp_path,
     if case == "covered":
         assert reopened.cached_rates([key]) == {key: Decimal("0.9998")}
     else:
-        assert reopened.cached_rates([key]) == {}
+        assert strict.cached_rates([key]) == {}
+        expected = {} if case == "disagree" else {key: Decimal("0.9998")}
+        assert reopened.cached_rates([key]) == expected
         state = reopened.lookup_or_queue([key])[key]
         assert state["reason"] == {"wrong_range": "SOURCE_COOLDOWN",
                                    "disagree": "IN_SECOND_PRICES_DISAGREE"}.get(case, "WINDOW_COVERAGE_CONFLICT")
@@ -318,7 +330,9 @@ def test_strict_demand_only_requests_primary_and_shares_kraken_cooldown(tmp_path
     source.lookup_or_queue([key])
     drain(source)
     market.now += 10
-    assert market.source().lookup_or_queue([key])[key]["retry_after_seconds"] == 67
+    strict = FrankUSDSource(tmp_path, opener=market.get, clock=lambda: market.now,
+                            verify_supplements=True)
+    assert strict.lookup_or_queue([key])[key]["retry_after_seconds"] == 67
     market.now += 67
     source.lookup_or_queue([key])
     drain(source)

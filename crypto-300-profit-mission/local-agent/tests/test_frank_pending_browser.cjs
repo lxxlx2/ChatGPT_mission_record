@@ -31,7 +31,7 @@ module.exports = async function testPendingScope(chrome) {
       requests.push({path,query,refresh:req.headers()['x-frank-usd-refresh']});
       const respond=json=>route.fulfill({json});
       if (path==='/api/frank-buys') {
-        if (!query.scope || wrongScope) return respond({...base, rows:[classified]});
+        if (!query.scope || wrongScope) return respond({...base, rows:[classified],usd_pending:true,usd_retry_after_seconds:30});
         if (slow) { slow(route); return; }
         if (query.mint===second) return respond({...pending, rows:[]});
         if (query.cursor==='older') return respond({...pending, rows:[unknown]});
@@ -119,7 +119,15 @@ module.exports = async function testPendingScope(chrome) {
     assert.deepEqual(requests.at(-1).query,{scope:'pending',days:'30',mint});
     assert.ok(requests.filter(x=>x.query.scope==='pending').every(x=>x.refresh===undefined));
     assert.equal(new URL(page.url()).hash,'#pending');
+    const settled=requests.length;
+    await page.clock.fastForward(60000);
+    await paint();
+    assert.equal(requests.length,settled,'old verified timer must not fire after switching to pending');
+    assert.match(await rows.first().innerText(),/暂无收录，待补查/);
+    await page.close();
+    assert.equal(page.isClosed(),true);
+    assert.equal(requests.length,settled);
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(errors,[]);
-  } finally { await page.close(); }
+  } finally { if (!page.isClosed()) await page.close(); }
 };

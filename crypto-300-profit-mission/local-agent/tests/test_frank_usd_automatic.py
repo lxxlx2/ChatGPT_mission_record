@@ -81,21 +81,27 @@ def test_only_completed_direct_windows_reused_after_restart(tmp_path, first, las
 
 
 @pytest.mark.parametrize("venue", [PRIMARY, BINANCE, BITFINEX])
-def test_restart_honors_throttled_source_and_does_not_publish_half_checked_price(tmp_path, venue):
+def test_restart_honors_throttled_source_and_reuses_independent_complete_window(tmp_path, venue):
     clock, calls = [SECOND+33], []
     responses = {PRIMARY: [EMPTY], BINANCE: [FIRST], BITFINEX: [LAST]}
     responses[venue].insert(0, 429)
     source = make(tmp_path, clock, calls, responses)
     source.lookup_or_queue([KEY])
     drain(source)
-    assert source.cached_rates([KEY]) == {}
+    # Strict verification still rejects the incomplete evidence set. The
+    # automatic projection can independently prove the unaffected window.
+    strict = FrankUSDSource(tmp_path, clock=lambda: clock[0], verify_supplements=True)
+    assert strict.cached_rates([KEY]) == {}
+    assert source.cached_rates([KEY]) == {KEY: Decimal("0.99987")}
     before = calls.copy()
     clock[0] += 30
     source = make(tmp_path, clock, calls, responses)
     source.lookup_or_queue([KEY])
     drain(source)
-    assert calls == before and not source.cached_rates([KEY])
-    assert source.lookup_or_queue([KEY])[KEY]["retry_after_seconds"] == 63
+    assert calls == before and not strict.cached_rates([KEY])
+    assert source.cached_rates([KEY]) == {KEY: Decimal("0.99987")}
+    state = source.lookup_or_queue([KEY])[KEY]
+    assert state["repair_pending"] and state["retry_after_seconds"] == 63
     clock[0] += 63
     source.lookup_or_queue([KEY])
     drain(source)
@@ -110,8 +116,10 @@ def test_retry_single_failed_venue_without_using_neighbor_second(tmp_path, inval
     source = make(tmp_path, clock, calls, responses)
     source.lookup_or_queue([KEY])
     drain(source)
-    assert not source.cached_rates([KEY])
-    assert source.lookup_or_queue([KEY])[KEY]["retry_after_seconds"] == 15
+    assert not FrankUSDSource(tmp_path, verify_supplements=True).cached_rates([KEY])
+    assert source.cached_rates([KEY]) == {KEY: Decimal("0.99987")}
+    state = source.lookup_or_queue([KEY])[KEY]
+    assert state["source"] == "binance_us" and state["retry_after_seconds"] == 15
     clock[0] += 15
     source.lookup_or_queue([KEY])
     drain(source)

@@ -20,7 +20,7 @@ from urllib.request import Request
 from ..db.connection import connect, transaction
 from ..signals.buy_admission import EXCLUDED_MINTS, exact_mint
 from ..signals.category_capture import _open, _retry_after
-from ..signals.category_evidence import _CONFLICT, _MAX_RESPONSE_BYTES
+from ..signals.category_evidence import _CONFLICT, _MAX_RESPONSE_BYTES, read_scanner_category_evidence
 from ..signals.reconciliation import _unique_pairs
 from .frank_category_index import DIRECTORY, HISTORY_NAME, detail_url, match_directory, parse_detail
 from .wallet_activity import connect as read_only
@@ -60,23 +60,37 @@ def _fetch(url):
         return raw
 
 
-def _scanner(database, now):
+def _scanner(database, now, *, completing_mint=None):
     """Observe, never reserve, live work. Untimed legacy misses can migrate."""
     owned, priority, cooldown = set(), False, 0
     with closing(read_only(database)) as db:
         db.execute("BEGIN")
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        for table in ("buy_category_keyless_pending", "buy_category_auto"):
-            if table not in tables:
-                continue
+        # In keyless mode buy_category_auto is the receipt store, NOT another
+        # runnable queue. A historical Demo deadline there can be stale forever.
+        keyless = "buy_category_keyless_pending" in tables
+        table = "buy_category_keyless_pending" if keyless else "buy_category_auto"
+        if table in tables:
             fields = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
             retry = "retry_at" if "retry_at" in fields else "NULL"
-            for mint, outcome, due in db.execute(f"SELECT mint,outcome,{retry} FROM {table}"):
-                if due is not None or outcome not in ("SOURCE_NO_RECORD", "PENDING"):
+            # Mirror the active Scanner's selection. Terminal outcomes without
+            # usable proof cannot claim an address still visible on #pending.
+            eligible = "outcome IS NULL OR outcome='REQUEST_RESERVED'"
+            if not keyless and {"attempted_buy_slot", "last_buy_slot"} <= fields:
+                eligible = ("attempted_buy_slot IS NULL OR (" + retry + " IS NULL AND "
+                            "(attempted_buy_slot<last_buy_slot OR outcome='SOURCE_RECEIPT_UNUSABLE'))")
+            for mint, due, ready in db.execute(f"SELECT mint,{retry},({eligible}) FROM {table}"):
+                scheduled = type(due) is int and due >= 0
+                if ready or scheduled:
                     owned.add(mint)
-                if ((due is not None and due <= now) or
-                        (due is None and outcome in (None, "REQUEST_RESERVED"))):
-                    priority = True
+                    priority |= bool(ready or due <= now)
+        # A new buy can finish while the independent history request is in
+        # flight. Only a validated result can supersede it after the live job
+        # has already left the runnable queue.
+        if completing_mint and "buy_category_auto" in tables:
+            current = read_scanner_category_evidence(db, now, mint=completing_mint).get(completing_mint)
+            if current and (current.status != "PENDING" or current.source == _CONFLICT):
+                owned.add(completing_mint)
         for cursor, column, data in (
                 ("buy_category_keyless_cursor", "trade_rowid", "trades"),
                 ("buy_category_route_cursor", "signature_rowid", "signatures")):
@@ -237,7 +251,7 @@ class FrankCategoryHistory:
                 if pair is None:
                     raise ValueError("INVALID_HISTORY_RECEIPT")
                 asset = pair[1]
-                owned, _, _ = _scanner(self.database, now)
+                owned, _, _ = _scanner(self.database, now, completing_mint=mint)
                 active = db.execute("SELECT active FROM history_queue WHERE mint=?", (mint,)).fetchone()[0]
                 if mint in owned or not active:
                     status = "SUPERSEDED"

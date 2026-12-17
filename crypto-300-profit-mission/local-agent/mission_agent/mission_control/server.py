@@ -2180,9 +2180,14 @@ def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", po
     server_cls = IPv6ThreadingHTTPServer if ":" in host else DashboardHTTPServer
     with server_cls((host, port), Handler) as httpd, ExitStack() as workers:
         Handler.state = state
+        from .frank_public_markets import PublicCoverage
         if automatic:
+            if source is not None:
+                source.public_automatic = True
+                workers.enter_context(PublicCoverage(state.frank_buys, control_root))
             workers.enter_context(FrankUSDWorker(state.frank_buys))
         if historical_categories:
             from .frank_category_history import FrankCategoryHistory
+            workers.enter_context(PublicCoverage(state.frank_buys, control_root, categories=True))
             workers.enter_context(FrankCategoryHistory(state.frank_buys, state.frank.database, state.control_root))
         httpd.serve_forever()

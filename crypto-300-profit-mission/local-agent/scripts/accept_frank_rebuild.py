@@ -57,6 +57,9 @@ REQUIRED_PYTHON_TESTS = (
     "tests/test_ca_origin_checkpoint.py", "tests/test_inspect_frank_solana_root_window.py",
     "tests/test_frank_swap_amounts.py", "tests/test_frank_swap_projection.py",
     "tests/test_frank_archive_receipt.py",
+    "tests/test_server_feature_wiring.py", "tests/test_frank_state_invariants.py",
+    "tests/test_frank_public_markets.py", "tests/test_frank_public_labels.py",
+    "tests/test_frank_usd_fault_matrix.py", "tests/test_frank_signal_loop_recovery.py",
 )
 PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
     path.relative_to(ROOT).as_posix()
@@ -159,8 +162,10 @@ def _chrome():
     http = _pytest("tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
                    env=env)
     ca = _run(("node", "tests/test_frank_parallel_ca_browser.cjs"), env=env)
-    status = "PASS" if web["status"] == http["status"] == ca["status"] == "PASS" else "FAIL"
-    return {"status": status, "intercepted_assets": web, "local_http": http, "ca_worker": ca}
+    history = _run(("node", "tests/test_frank_ca_browser.mjs"), env=env)
+    phases = {"intercepted_assets": web, "local_http": http, "ca_worker": ca, "ca_history_worker": history}
+    status = "PASS" if all(phase["status"] == "PASS" for phase in phases.values()) else "FAIL"
+    return {"status": status, **phases}
 
 
 def _wallet(args):

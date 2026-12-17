@@ -172,6 +172,32 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
     return current
 
 
+def previous_health(path):
+    """Health is disposable telemetry. The ledger owns all durable progress."""
+    try:
+        body = path.read_bytes()
+    except FileNotFoundError:
+        return {}
+    try:
+        data = json.loads(body)
+        if (isinstance(data, dict)
+                and all(type(data.get(k, 0)) is int and data.get(k, 0) >= 0
+                        for k in ('poll_count', 'restart_count'))
+                and isinstance(data.get('first_started_at', ''), str)):
+            return data
+    except (ValueError, RecursionError):
+        pass
+    # Under both service locks. Archive the exact bytes before atomic_json
+    # replaces this path, even if another damaged file has already been kept.
+    saved = path.with_name(path.name + '.invalid-' + hashlib.sha256(body).hexdigest())
+    try:
+        os.link(path, saved)
+    except FileExistsError:
+        if saved.read_bytes() != body:
+            raise
+    return {}
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',type=Path,required=True)
@@ -239,7 +265,7 @@ def main():
         stopped=True
     for sig in [signal.SIGTERM,signal.SIGINT]:signal.signal(sig,stop)
     scanner=Scanner(ledger,wallets,a.root/'raw',rpcs={w:WalletRPC(w,endpoint=endpoint) for w in wallets},mode='LIVE',guarded=True);notifier=LocalNotifier(receipt_root=a.root/'local-receipts')
-    path=a.root/'health.json';old=json.loads(path.read_text()) if path.exists() else {};before={w:ledger.cursor(w) for w in wallets};first=True
+    path=a.root/'health.json';old=previous_health(path);before={w:ledger.cursor(w) for w in wallets};first=True
     health={'system':'FRANK_ONLY','policy':'FRANK_LOCAL_SIGNAL_V1','policy_hash':POLICY_SHA256,'identifier':IDENTIFIER,'pid':os.getpid(),'started_at':utc(),'first_started_at':old.get('first_started_at',utc()),'restart_count':old.get('restart_count',-1)+1,'code_commit':commit,'loaded_source_sha256':source,'poll_count':old.get('poll_count',0),'consecutive_errors':0,'poll_interval_seconds':30,'delivery_authority':'LOCAL_DETERMINISTIC_SIGNAL','gpt_in_critical_path':False,'production_trading':'NO_GO','other_persons':'DEFERRED','new_automation':False,'status':'STARTING'}
     health.update(health_from_summary(summary_from_db(ledger.db)))
     health['buy_category_capture'] = {'status': (

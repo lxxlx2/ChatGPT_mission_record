@@ -17,9 +17,13 @@ const report = mint => ({mint, ca_job_id:jobs[mint], observed_at:t, query_scope:
   coverage:{}, metrics:{}, assessment:{}, holders:[], limitations:[], transaction_errors:[],
   narrative:mint===a?{evidence:[{classification:'THIRD_PARTY_CLAIM',
     source_url:'https://example.test/translation-fixture',response_sha256:'f'.repeat(64),
-    excerpt:'This public park opens at nine in the morning.'}]}:undefined,
+    excerpt:'This public park opens at nine in the morning.'}]}:{origin:{version:1,creator_metadata:{links:{
+      createdOn:'https://pump.fun/coin/'+mint,website:'https://project.example.org/'+mint}}},
+    evidence:[{classification:'THIRD_PARTY_CLAIM',source_url:'https://pump.fun/coin/'+mint,
+      response_sha256:'1'.repeat(64),excerpt:'Wrong launchpad.'}]},
   token_profile:{status:'OK',is_initialized:true},
-  launch_identity:{version:1,pump:{status:'VERIFIED_CHAIN_STATE',creator:peer,bonding_curve:pool}},
+  launch_identity:mint===a ? {version:1,pump:{status:'VERIFIED_CHAIN_STATE',creator:peer,bonding_curve:pool}}
+    : {version:1,pump:{status:'NOT_APPLICABLE'},platform:'METEORA_DBC'},
   token_avatar:{mint: a,url:avatarUrl,source:'DEXSCREENER_API'},
   market:{status:'OK',chain:'solana',mint,name:mint===a?'合成样本甲':'合成样本乙',
     main_pair:{pair_address:pool,base_address:mint,quote_address:peer},
@@ -123,6 +127,10 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
 
     await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
     await page.locator('#frank-buy-rows tr').first().waitFor({state:'attached'});
+    const pendingRow=page.getByRole('row',{name:/补齐价格样例/});
+    const initialRow=await pendingRow.elementHandle();
+    assert.equal(new URL(page.url()).hash,'#buys');
+    assert.deepEqual(await pendingRow.locator('[data-buy-usd]').allTextContents(),['—','—']);
     await page.clock.fastForward(123_999);
     assert.deepEqual(buyRefreshHeaders,['1']);
     assert.equal(await page.locator('[data-frank-buy-key] .buy-usd-estimate').count(),0);
@@ -140,6 +148,8 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const replenished=page.getByRole('row',{name:/补齐价格样例/});
     const twin=page.getByRole('row',{name:/同笔另一交易行/});
     await waitText('#frank-buy-rows','≈$48.25');
+    assert.equal(new URL(page.url()).hash,'#buys');
+    assert.equal(await initialRow.evaluate(el=>el.isConnected && el.textContent.includes('≈$48.25')),true);
     assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.83']);
     assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.5','≈$19.3']);
     assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
@@ -246,10 +256,10 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const market=page.locator('#cluster-summary');
     const indicators=page.locator('#cluster-quick-check .ca-risk-indicators');
     const card=story.locator('.ca-narrative-body');
-    const riskPosition=()=>indicators.evaluate(el=>el.getBoundingClientRect().top+scrollY);
+    const riskPosition=()=>indicators.evaluate(el=>[el,el.closest('.ca-notes')].map(n=>n.getBoundingClientRect().top+scrollY));
     const separated=(a,b)=>a.x+a.width<=b.x || b.x+b.width<=a.x || a.y+a.height<=b.y || b.y+b.height<=a.y;
     async function checkPosition(before) {
-      assert.equal(await riskPosition(),before);
+      assert.deepEqual(await riskPosition(),before);
       const panel=await card.boundingBox();
       assert.ok(panel && panel.width>100 && panel.height>60, JSON.stringify(panel));
       assert.ok(separated(panel,await market.boundingBox()),'market remains readable');
@@ -269,6 +279,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await storyLabel.click();
     await page.locator('h1').hover();
     assert.equal(await original.isVisible(),true);
+    await checkPosition(riskBefore);
     assert.notEqual((await readSummaryStyle(storyLabel)).arrowDirection,closedArrow);
     await page.keyboard.press('Escape');
     assert.equal(await story.evaluate(el=>el.open),false);
@@ -307,6 +318,13 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await choose(b);
     assert.equal(await page.locator('#cluster-summary .ca-token-avatar img').count(),0);
     assert.doesNotMatch(await story.textContent(),/公园早上九点开门/);
+    const nonPumpBefore=await riskPosition();
+    await storyLabel.click();
+    await story.locator('a[href="https://project.example.org/'+b+'"]').waitFor({state:'visible'});
+    assert.equal(await story.locator('a[href*="pump.fun"]').count(),0);
+    assert.doesNotMatch(await story.innerText(),/Wrong launchpad/);
+    await checkPosition(nonPumpBefore);
+    await page.keyboard.press('Escape');
     const risk=page.locator('#cluster-quick-check .ca-risk-indicators');
     await risk.waitFor({state:'visible'});
     for (const label of ['前十持仓','开盘买家','狙击','合约检查']) {
@@ -365,7 +383,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(errors,[]);
     await require('./test_frank_pending_browser.cjs')(chrome);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      frank_pending_scope:'PASS',
+      frank_pending_scope:'PASS',non_pump_no_pump_link:'PASS',ca_notes_no_shift:'PASS',usd_original_row_updated:'PASS',
       unique_ca:2,frank_default:'PASS',usd_124_second_auto_recovery:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',manual_history_only:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',landscape_740x350:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

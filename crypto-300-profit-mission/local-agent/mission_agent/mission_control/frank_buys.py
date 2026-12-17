@@ -20,7 +20,7 @@ from ..meme.market_parity import number
 from ..signals.buy_admission import (
     EXCLUDED_MINTS, _units, effective_qualification, exact_mint, needs_archive_replay, prove_buy, qualification, signed_swap_evidence,
 )
-from ..signals.category_evidence import _CONFLICT
+from ..signals.category_evidence import _CONFLICT, merge_category_assets
 from ..signals.classifier import USDT
 from ..signals.historical_usd_tick import observe_usd_tick
 from ..signals.person_scope import PersonWalletScope
@@ -143,7 +143,7 @@ def _buy_usd(item, identity, observations, captures):
     paid, quantity = Decimal(item["paid"]), Decimal(item["quantity"])
     if isinstance(value, tuple):
         # Keep both market legs exact through multiplication and division.
-        bridge, fraction = value
+        bridge, fraction, *venues = value
         amount = Fraction(paid) * fraction
         def decimal_text(ratio):
             with localcontext() as context:
@@ -151,6 +151,7 @@ def _buy_usd(item, identity, observations, captures):
                 return format((Decimal(ratio.numerator) / ratio.denominator).normalize(), "f")
         return {**empty, "estimated_spent_usd": decimal_text(amount),
                 "estimated_entry_price_usd": decimal_text(amount / Fraction(quantity)),
+                **({"usd_estimate_venues": venues[0]} if venues else {}),
                 "usd_estimate_basis": "PAYMENT_ASSET_CROSS_SAME_SECOND", "usd_estimate_bridge": bridge}
     with localcontext() as context:
         context.prec = max(50, len(value.as_tuple().digits) + len(paid.as_tuple().digits))
@@ -180,7 +181,7 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
         if refresh:
             states = source.lookup_or_queue(keys)
             pending = [state for state in states.values()
-                       if state["status"] in {"PENDING", "DEFERRED", "RETRYABLE"}]
+                       if state["status"] in {"PENDING", "DEFERRED", "RETRYABLE"} or state.get("repair_pending")]
             if pending:
                 refresh_info["usd_pending"] = True
                 if all(state.get("retry_after_seconds", 0) > 0 for state in pending):
@@ -198,6 +199,16 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
     for key in keys:
         state = states.get(key)
         if not state or state.get("status") != "OBSERVED_SECOND_CONVERSION":
+            if (key[0] == "USDC" and (state or {}).get("reason") != "IN_SECOND_PRICES_DISAGREE"
+                    and getattr(source, "public_root", None) is not None):
+                from .frank_public_markets import read_market, market_pending
+                value = read_market(source.public_root, key[1])
+                if value:
+                    captures[key] = value
+                if (refresh and getattr(source, "public_automatic", False)
+                        and market_pending(source.public_root, key[1])):
+                    refresh_info["usd_pending"] = True
+                    refresh_info["usd_retry_after_seconds"] = min(15, refresh_info.get("usd_retry_after_seconds", 15))
             continue
         if state.get("source") == "KRAKEN_SPOT_CROSS":
             if (key == ("USDC", state.get("source_at")) and state.get("bridge") in ("BTC", "ETH", "SOL", "USDT")
@@ -452,6 +463,22 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             if not pending:
                 return {"status": "QUALIFICATION_UNAVAILABLE", "rows": [], "next_cursor": None}
             assets = {}
+        if category_index_path and person_scope is None:
+            from pathlib import Path
+            from .frank_public_labels import read_catalog
+            from .frank_public_markets import DIRECTORY
+            public = read_catalog(Path(category_index_path).parent / DIRECTORY, as_of=as_of)
+            if public:
+                try:
+                    overrides = qualification(qualifications, as_of) if qualifications else {}
+                except FileNotFoundError:
+                    overrides = {}
+                # A corroborating directory cannot erase the original name or timestamp.
+                merge_category_assets(assets, {
+                    address: asset for address, asset in public.items()
+                    if address not in overrides and (address not in assets or
+                        assets[address].status != asset.status or asset.source == _CONFLICT)
+                })
         inputs = (source, days, mint, sorted(assets.items()), archive_root, legacy_archive_root, evidence_sha)
         if pending:
             if history_projection:
