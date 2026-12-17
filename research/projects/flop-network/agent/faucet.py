@@ -63,7 +63,7 @@ def claim_cli():
     return str(candidate) if candidate.is_file() else shutil.which('flop')
 
 
-def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None, allow_healthy=False):
+def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None, allow_healthy=False, verified_refill=False):
     """Narrow exception for an already persisted unknown grant on a degraded
     aggregate service. Fresh official lane evidence is required; never creates
     a new nonce, changes eligibility, bypasses rate limits, or relaxes reserve.
@@ -76,12 +76,17 @@ def pending_agent_retry_ready(fetch, grant, wallet, now, *, report=None, allow_h
                 or not re.fullmatch(r'(0|[1-9][0-9]{0,18})',grant['nonce'])
                 or type(grant.get('retry_at')) is not int or now<grant['retry_at']):
             return False
-        return degraded_agent_lane_ready(fetch,now,report=report,allow_healthy=allow_healthy)
+        capacity_only = (verified_refill and grant.get('status')=='SAME_NONCE_RECONCILIATION_PENDING'
+                         and grant.get('reason')=='faucet_busy' and not grant.get('receipt_status')
+                         and grant.get('last_response_fields',{}).get('code')=='FAUCET_REFUSED'
+                         and grant.get('last_response_fields',{}).get('retryable') is True)
+        return degraded_agent_lane_ready(fetch,now,report=report,allow_healthy=allow_healthy,
+                                         same_nonce_capacity=capacity_only)
     except (ValueError,TypeError,KeyError,AttributeError):
         return False
 
 
-def degraded_agent_lane_ready(fetch,now,*,report=None,allow_healthy=False):
+def degraded_agent_lane_ready(fetch,now,*,report=None,allow_healthy=False,same_nonce_capacity=False):
     """Fresh official Agent evidence; unrelated sponsor states may change.
     No new grant is authorized here: caller proves cooldown/spend or same nonce.
     """
@@ -104,7 +109,7 @@ def degraded_agent_lane_ready(fetch,now,*,report=None,allow_healthy=False):
         if not (chain['network']=='testnet' and chain['genesisHash']==GENESIS
                 and limits['network']=='testnet' and cs['genesisHash']==GENESIS):
             return result(False,'GENESIS_MISMATCH')
-        if allow_healthy and cs.get('rpc') not in ('wss://testnet.flop.network','wss://testnet.flop.network/'):
+        if (allow_healthy or same_nonce_capacity) and cs.get('rpc') not in ('wss://testnet.flop.network','wss://testnet.flop.network/'):
             return result(False,'CLAIM_SERVICE_RPC_BINDING_UNVERIFIED')
         if limits['stale'] is not False or not fresh(limits['asOf']):
             return result(False,'LIMITS_STALE')
@@ -143,6 +148,11 @@ def degraded_agent_lane_ready(fetch,now,*,report=None,allow_healthy=False):
         states=[funding['sponsor'][k]['status'] for k in ('miner','validator')]
         known={'open','daily_limit_reached','automatic_full','low_balance'}
         if report is not None:report.update(miner_sponsor=states[0],validator_sponsor=states[1])
+        # Miner lease capacity is independent of agent refills. Accept this
+        # specific capacity label only for an already-due, verified refill
+        # with an explicit retryable refusal, never for a new claim.
+        if same_nonce_capacity and states[0]=='positions_full' and states[1] in known:
+            return result(True,'EXISTING_NONCE_SPONSOR_CAPACITY_VERIFIED')
         if any(x not in known for x in states) or all(x=='open' for x in states):
             return result(False,'DEGRADED_CAUSE_UNVERIFIED')
         return result(True,'AGENT_REFILL_LANE_VERIFIED')

@@ -481,7 +481,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
                 except (ValueError,TypeError,KeyError,AttributeError):continue
             if not (eligible or fresh_refill or prior_finalized):lane_candidate=False
         kwargs={'report':lane_report,'allow_healthy':True} if independent else {'report':lane_report}
-        recovery_ready=bool(lane_candidate and faucet.pending_agent_retry_ready(fetch,grant,wallet,clock(),**kwargs))
+        recovery_ready=bool(lane_candidate and faucet.pending_agent_retry_ready(
+            fetch,grant,wallet,clock(),verified_refill=pending_refill,**kwargs))
         eligible_lane_ready=bool(lane_candidate and not recovery_ready and (eligible or fresh_refill)
                                  and faucet.degraded_agent_lane_ready(fetch,clock(),**kwargs))
         ready=bool(ready or recovery_ready or eligible_lane_ready)
