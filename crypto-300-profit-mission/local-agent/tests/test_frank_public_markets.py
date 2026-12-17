@@ -1,0 +1,96 @@
+"""Two exact public fills, real worker state, no quote parity assumption."""
+from datetime import datetime, timezone
+from fractions import Fraction
+import json
+import os
+import subprocess
+import sys
+from urllib.error import HTTPError
+
+import pytest
+
+from mission_agent.mission_control.frank_buys import read_buys
+from mission_agent.mission_control.frank_usd_source import FrankUSDSource
+from mission_agent.signals.store import Ledger
+from test_frank_rebuild_buys import AS_OF, config, put
+
+SEC = AS_OF-64
+FIRST = [{"a": 888, "T": SEC*1000+998, "p": "1.0001", "q": "72"}]
+LAST = {"trades": [{"time": datetime.fromtimestamp(SEC, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.125Z'),
+                    "trade_id": "12", "product_id": "USDT-USD", "exchange": "coinbase",
+                    "price": "0.9998", "size": "41"}], "best_bid": "100"}
+ROW = dict(at=SEC, currency="USDC", paid="0.5")
+
+
+def test_buy_projection_restores_quotes_across_processes(tmp_path):
+    cfg = tmp_path/'assets'
+    config(cfg)
+    db = tmp_path/'forward.sqlite'
+    ledger = Ledger(db)
+    put(ledger, 8000, at=SEC)
+    ledger.db.close()
+    def page():
+        return read_buys(db, cfg, as_of=AS_OF, usd_source=FrankUSDSource(tmp_path))['rows'][0]
+    assert not page().get('estimated_spent_usd')
+    def restart(offset):
+        subprocess.run([sys.executable, '-c', """
+from mission_agent.mission_control.frank_public_markets import refresh_markets
+from pathlib import Path
+from urllib.error import HTTPError
+import sys,json
+offset=int(sys.argv[1]); root=Path(sys.argv[2])
+def wire(url):
+    with (root/'calls').open('a') as f:print(url,file=f)
+    if 'binance' in url:return sys.argv[3].encode()
+    if 'coinbase' in url:
+        if not offset:raise HTTPError(url,429,'',{'Retry-After':'90'},None)
+        return sys.argv[4].encode()
+    if 'kraken' in url:return b'{"error":[],"result":{"count":0,"trades":[]}}'
+    raise ValueError('unexpected request')
+row=json.loads(sys.argv[5])
+refresh_markets(root/'frank-public-coverage-v1',[row,row],int(sys.argv[6])+offset,fetch=wire)
+""",str(offset),str(tmp_path), json.dumps(FIRST),json.dumps(LAST),json.dumps(ROW),str(AS_OF)],
+                       check=True, env={**os.environ,'PYTHONPATH':os.getcwd()})
+    restart(0)
+    restart(33)
+    assert (tmp_path/'calls').read_text().count('coinbase') == 1
+    assert not page().get('estimated_spent_usd')
+    restart(95)
+    got = page()
+    assert got['estimated_spent_usd'] == got['estimated_entry_price_usd'] == '0.49994999'
+    assert got['spent_usd'] is got['entry_price_usd'] is None
+    assert got['usd_estimate_venues'] == ['Binance', 'Coinbase']
+    raw = next(p for p in tmp_path.rglob('*.capture') if b'coinbase' in p.read_bytes())
+    raw.write_bytes(b'damaged')
+    assert not page().get('estimated_spent_usd')
+    restart(200)
+    assert page() == got
+    assert any(p.read_bytes()==b'damaged' for p in raw.parent.glob('*.bad-*'))
+    calls = (tmp_path/'calls').read_text()
+    restart(300)
+    assert (tmp_path/'calls').read_text() == calls and calls.count('binance')==1
+
+
+@pytest.mark.parametrize('fault',['adjacent','wrong_pair','wrong_exchange','conflict','cap','zero','no_paid','other_asset'])
+def test_no_cross_when_evidence_invalid(tmp_path,fault):
+    from mission_agent.mission_control.frank_public_markets import refresh_markets, read_market
+    last=json.loads(json.dumps(LAST))
+    trade=last['trades'][0]
+    row=dict(ROW)
+    if fault=='adjacent':trade['time']=datetime.fromtimestamp(SEC+1, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    if fault=='wrong_pair':trade['product_id']='USDC-USD'
+    if fault=='wrong_exchange':trade['exchange']='elsewhere'
+    if fault=='zero':trade['size']='0'
+    if fault=='conflict':last['trades'].append(dict(trade,price='1.001',trade_id='13'))
+    if fault=='cap':last['trades']*=1000
+    if fault=='no_paid':row['paid']=None
+    if fault=='other_asset':row['currency']='SOL'
+    calls=[]
+    def wire(url):
+        calls.append(url)
+        if 'symbol=USDCUSDT' in url:return json.dumps(FIRST).encode()
+        if 'USDT-USD' in url:return json.dumps(last).encode()
+        raise TimeoutError
+    refresh_markets(tmp_path,[row],AS_OF,fetch=wire)
+    assert not read_market(tmp_path,SEC)
+    assert bool(calls) == (fault not in ('no_paid','other_asset'))
