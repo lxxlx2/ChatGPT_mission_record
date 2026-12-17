@@ -33,3 +33,5 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/070000-final.md (2026-12-17 07:00 ICT; 7 attempted, 6 dated bodies including historical, 1 original host terms route, 0 full rights; no email; last verified complete unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-17/080000-final.md (2026-12-17 08:00 ICT; 8 attempted, 5 dated original bodies including historical, 0 full rights; no email; last verified complete unchanged).
+
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/090000-final.md (2026-12-17 09:00 ICT; 6 attempted, 0 full rights; Tydro recurring points adjustment only; no email; last verified complete unchanged).
