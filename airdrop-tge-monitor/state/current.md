@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/190000-final.md (2026-12-17 19:00 ICT; 7 attempted, 7 dated issuer/author/host bodies including historical, 0 full rights; no email; last verified complete unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/230000-final.md (2026-12-17 23:00 ICT; 7 attempted, 7 dated original bodies including historical, 0 full rights; no email; last verified complete unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-17/200000-final.md (2026-12-17 20:00 ICT; 8 attempted, 6 dated issuer or operational bodies, 0 full rights; no email; last verified complete unchanged).
 
