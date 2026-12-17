@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/110000-final.md (2026-12-17 11:00 ICT; 7 attempted, 6 dated issuer or research bodies plus original Republic host and dated CoinList partner, 0 full rights; no email; last verified complete unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-17/080000-final.md (2026-12-17 08:00 ICT; 8 attempted, 5 dated original bodies including historical, 0 full rights; no email; last verified complete unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-17/120000-final.md (2026-12-17 12:00 ICT; 8 attempted, 5 dated originals including historical, 0 full rights; old Base withdrawal delay resolved Dec 9; no email; last verified complete unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/090000-final.md (2026-12-17 09:00 ICT; 6 attempted, 0 full rights; Tydro recurring points adjustment only; no email; last verified complete unchanged).
 
