@@ -271,3 +271,117 @@ def test_cache_corruption_and_duplicate_keys_cannot_prove_directory_miss(tmp_pat
     assert h.calls == [DIRECTORY, DIRECTORY, DIRECTORY, detail_url("current")]
     assert len(h.page(days="all", scope="pending")["rows"]) == 2
     ledger.db.close()
+
+
+@pytest.mark.parametrize("dormant", [None, "SOURCE_AUTH_REQUIRED", "SOURCE_FORBIDDEN",
+                                     "ALREADY_CLASSIFIED", "VERIFIED_MEME"])
+def test_mixed_preupgrade_history_has_no_orphan_and_never_replays_mail(tmp_path, dormant):
+    """Upgrade a populated ledger, then race both workers against a fresh buy."""
+    from functools import partial
+    from mission_agent.signals.category_capture import capture
+    from mission_agent.signals.category_evidence import COINGECKO_SOLANA
+    from mission_agent.signals.engine import Engine
+    from mission_agent.signals.policy import load_policy
+    from mission_agent.signals.scanner import Scanner
+    from test_frank_auto_buy_category import Reply
+    from test_frank_v1 import POLICY
+
+    h = History(tmp_path)
+    old, missing, late, excluded, manual, conflict, fresh, stale = (
+        _b58(bytes([n])*32) for n in range(111, 119))
+    source = Source()
+    ledger, scanner = start(tmp_path, source)
+    db = ledger.db
+    scanner.cycle(SCANNER_WALLET)
+    source.pages[None] = [ANCHOR, SAME, SEED]
+    source.records[SAME["signature"]] = buy(SAME, (late,))
+    assert scanner.cycle(SCANNER_WALLET)["late_trade_reviews"] == 1
+    assert db.execute("SELECT alert_reason FROM signatures WHERE signature=?",
+                      (SAME["signature"],)).fetchone()[0] == "LATE_ACTIVE_TRADE_REVIEW"
+
+    # Real signed route ingestion leaves only a signature and an archived raw
+    # transaction. Neither it nor the late purchase has a trades row.
+    route = _route(change=312, prior=48)
+    h.now = route["blockTime"] + 20
+    route_source = Source()
+    route_source.pages[None] = [dict(signature=SIGNATURE, slot=route["slot"],
+                                     blockTime=route["blockTime"]), SEED]
+    route_source.records[SIGNATURE] = route
+    ledger.checkpoint(WALLET, SEED["signature"], SEED["slot"])
+    Scanner(ledger, {WALLET: "frank"}, tmp_path / "raw", {WALLET: route_source}, mode="LIVE").cycle(WALLET)
+    assert db.execute("SELECT json_extract(body,'$.research_buy.mint') FROM signatures WHERE signature=?",
+                      (SIGNATURE,)).fetchone()[0] == ROUTE_MINT
+    assert not db.execute("SELECT 1 FROM trades").fetchone()
+
+    h.cfg.write_text(json.dumps(dict(version=1, records=[
+        dict(chain="solana", mint=mint, observed_at=AS_OF-5, source="manual", status=status)
+        for mint, status in ((excluded, "EXCLUDED"), (manual, "PENDING"))
+    ])))
+    write(h.index, receipt("Meme", "Stablecoins", mint=conflict))
+    for n, mint in enumerate([old, missing, manual, conflict, excluded] + ([stale] if dormant else [])):
+        put(ledger, 16000+n, mint=mint)
+    db.executescript("""
+        CREATE TABLE buy_category_keyless_cursor(id INTEGER PRIMARY KEY, trade_rowid INTEGER NOT NULL);
+        INSERT INTO buy_category_keyless_cursor SELECT 1,max(rowid) FROM trades;
+        CREATE TABLE buy_category_keyless_pending(mint TEXT PRIMARY KEY, trade_rowid INTEGER NOT NULL,
+            buy_slot INTEGER NOT NULL,block_time INTEGER NOT NULL,outcome TEXT,retry_at INTEGER);
+    """)
+    for mint, outcome in ((missing, "SOURCE_NO_RECORD"), (stale, dormant)):
+        if outcome:
+            db.execute("""INSERT INTO buy_category_keyless_pending
+                          SELECT mint,rowid,12,block_time,?,NULL FROM trades WHERE mint=?""", (outcome, mint))
+    engine = Engine(ledger, load_policy(POLICY))
+    engine.drain()
+
+    def wire(request, timeout):
+        h.calls.append(request.full_url)
+        return Reply(request.full_url, request.full_url.removeprefix(COINGECKO_SOLANA), ["Meme"])
+
+    runner = KeylessBuyCategory(db, manual_path=h.cfg, clock=lambda: h.now,
+                                collect=partial(capture, open_url=wire))
+    assert runner.refresh()["requests"] == 0
+    expected = {old, missing, late, ROUTE_MINT} | ({stale} if dormant else set())
+    held = {conflict, manual}
+
+    def covered():
+        visible = {r["mint"] for r in h.page(days="all", scope="pending")["rows"]}
+        live = {r[0] for r in db.execute(
+            "SELECT mint FROM buy_category_keyless_pending WHERE retry_at IS NOT NULL AND retry_at>=0")}
+        history = {m for m, _, _, _, due in h.queue() if type(due) is int and due > 0}
+        assert visible - (live | history) == held
+        assert not (live | history) & (held | {excluded})
+        return visible
+
+    h.worker().discover()
+    assert covered() == expected | held
+    assert not h.calls
+
+    # New inference takes priority over a whole already-due historical queue.
+    put(ledger, 17000, mint=fresh, at=h.now)
+    assert h.tick() == "LIVE_PRIORITY" and not h.calls
+    assert runner.refresh()["receipts"] == 1
+    assert h.calls == [COINGECKO_SOLANA + fresh]
+    assert covered() == expected | held
+    assert {r["mint"] for r in h.page(days="all")["rows"]} == {fresh}
+    engine.drain()
+
+    def notification_snapshot():
+        return {t: [tuple(r) for r in db.execute(f"SELECT * FROM {t} ORDER BY rowid")]
+                for t in ("signals", "outbox", "email_content")}
+
+    before = notification_snapshot()
+    keys = {mint: f"history-{i}" for i, mint in enumerate(sorted(expected))}
+    h.answers = [listing(*[(key, mint) for mint, key in keys.items()])]
+    assert h.tick(60) == "DIRECTORY"
+    for mint, key in keys.items():
+        h.answers.append(receipt("Meme", key=key, mint=mint)["body"].encode())
+        assert h.tick(60) == "VERIFIED_MEME"
+        assert h.calls[-1] == detail_url(key)
+        covered()
+    assert covered() == held
+    verified = {r["mint"]: r for r in h.page(days="all")["rows"]}
+    assert set(verified) == expected | {fresh}
+    assert verified[ROUTE_MINT]["paid"] is None
+    assert h.tick(900) == "IDLE"
+    assert engine.drain() == 0 and before == notification_snapshot()
+    ledger.db.close()
