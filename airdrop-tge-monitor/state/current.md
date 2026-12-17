@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/110000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-17/120000-final.md (2026-12-17 12:00 ICT; 8 attempted, 5 dated originals including historical, 0 full rights; old Base withdrawal delay resolved Dec 9; no email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/090000-final.md (2026-12-17 09:00 ICT; 6 attempted, 0 full rights; Tydro recurring points adjustment only; no email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/130000-final.md (2026-12-17 13:00 ICT; 6 attempted, 5 dated/review-dated issuer bodies, 0 full rights; Hylo/Reflect still verifying; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-17/100000-final.md (2026-12-17 10:00 ICT; 7 attempted, 6 dated original issuer or host bodies, 0 full rights; no email; last verified complete unchanged).
