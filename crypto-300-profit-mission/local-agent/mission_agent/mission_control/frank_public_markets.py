@@ -1,9 +1,10 @@
-"""Display-only USDC -> USDT -> USD conversions from two complete spot windows."""
+"""Display-only USDC conversions from independent, exact-second spot windows."""
 from collections import Counter
 from contextlib import suppress
 from decimal import Decimal
 from fractions import Fraction
 import hashlib
+from http.client import HTTPException
 import json
 import logging
 import os
@@ -16,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, build_opener
 
 from ..signals.historical_usd_tick import (_DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
-                                            capture_url, observe_usd_tick)
+                                            bridge_url, capture_url, observe_bridge_tick, observe_usd_tick)
 from ..signals.reconciliation import _unique_pairs
 from .frank_usd_source import _NoRedirects, _read_response, _retry_after
 
@@ -25,19 +26,28 @@ _CONFLICT = 'IN_SECOND_PRICES_DISAGREE'
 _MISS = 'NO_TRADE_IN_SECOND'
 _FULL = 'SOURCE_WINDOW_SATURATED'
 _VENUES = ('Binance', 'Coinbase', 'Kraken')
+_BRIDGES = ('BTC', 'ETH', 'SOL')
+
+
+def _instrument(venue):
+    # Preserve the names and bytes of the original USDT captures.
+    provider, sep, asset = venue.partition('_')
+    if provider not in _VENUES or (sep and asset not in _BRIDGES):
+        raise ValueError('UNKNOWN_VENUE')
+    return provider, asset or 'USDT'
 
 
 def market_url(venue, second):
     _second(second)
-    if venue == 'Binance':
-        return ('https://data-api.binance.vision/api/v3/aggTrades?symbol=USDCUSDT'
+    provider, asset = _instrument(venue)
+    if provider == 'Binance':
+        symbol = 'USDCUSDT' if asset == 'USDT' else asset + 'USDC'
+        return (f'https://data-api.binance.vision/api/v3/aggTrades?symbol={symbol}'
                 f'&startTime={second}000&endTime={second}999&limit=1000')
-    if venue == 'Coinbase':
-        return ('https://api.coinbase.com/api/v3/brokerage/market/products/USDT-USD/ticker'
+    if provider == 'Coinbase':
+        return (f'https://api.coinbase.com/api/v3/brokerage/market/products/{asset}-USD/ticker'
                 f'?limit=1000&start={second}&end={second+1}')
-    if venue == 'Kraken':
-        return capture_url('USDT', second)
-    raise ValueError('UNKNOWN_VENUE')
+    return capture_url('USDT', second) if asset == 'USDT' else bridge_url(asset+'/USD', second)
 
 
 def fetch_url(url):
@@ -57,13 +67,16 @@ def _amount(s):
 def interpret(venue, second, raw):
     if len(raw) > _MAX_CAPTURE:
         raise ValueError('CAPTURE_TOO_LARGE')
-    if venue == 'Kraken':
-        tick = observe_usd_tick('USDT', second, url=market_url(venue, second), raw=raw)
+    provider, asset = _instrument(venue)
+    if provider == 'Kraken':
+        url = market_url(venue, second)
+        tick = (observe_usd_tick('USDT', second, url=url, raw=raw) if asset == 'USDT'
+                else observe_bridge_tick(asset+'/USD', second, url=url, raw=raw))
         if tick.get('reason') in (_MISS, _CONFLICT, _FULL):
             return tick['reason']
-        return _amount(tick.get('usd_per_quote_unit'))
+        return _amount(tick.get('usd_per_quote_unit') if asset == 'USDT' else tick.get('quote_per_base'))
     rows = json.loads(raw, object_pairs_hook=_unique_pairs)
-    if venue == 'Coinbase':
+    if provider == 'Coinbase':
         if not isinstance(rows, dict) or rows.get('error') or rows.get('has_next'):
             raise ValueError('INVALID_MARKET_RESPONSE')
         rows = rows.get('trades')
@@ -75,16 +88,17 @@ def interpret(venue, second, raw):
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError('INVALID_TRADE')
-        if venue == 'Binance':
+        if provider == 'Binance':
+            symbol = 'USDCUSDT' if asset == 'USDT' else asset + 'USDC'
             ts, trade_id = row.get('T'), row.get('a')
             if (type(ts) is not int or ts//1000 != second or type(trade_id) is not int or trade_id < 0
-                    or row.get('s', 'USDCUSDT') != 'USDCUSDT'):
+                    or row.get('s', symbol) != symbol):
                 raise ValueError('INVALID_PRINT')
             price, size = row.get('p'), row.get('q')
         else:
             stamp, trade_id = row.get('time'), row.get('trade_id')
             if (not isinstance(stamp, str) or not _TIMESTAMP.fullmatch(stamp)
-                    or stamp[:19] != _second(second) or row.get('product_id') != 'USDT-USD'
+                    or stamp[:19] != _second(second) or row.get('product_id') != asset+'-USD'
                     or row.get('exchange') != 'coinbase' or not isinstance(trade_id, str)
                     or not re.fullmatch('[0-9]{1,30}', trade_id)):
                 raise ValueError('INVALID_PRINT')
@@ -147,21 +161,45 @@ def _lookup(root, venue, second):
         return None
 
 
+def _resolve(get):
+    """One plan for background collection, cached reads and UI retry decisions.
+
+    A multi-price USDC/USDT leg supplies no rate. The other routes share
+    neither leg with it. A second without a unique price for one symbol
+    cannot contaminate an unrelated pair. Compare complete paths exactly.
+    """
+    first = get('Binance')
+    if first != _CONFLICT and not isinstance(first, Fraction):
+        return None
+    rates = {}
+    for asset in (_BRIDGES if first == _CONFLICT else ('USDT',)):
+        suffix = '' if asset == 'USDT' else '_'+asset
+        quote = first if not suffix else get('Binance'+suffix)
+        if not isinstance(quote, Fraction):
+            continue
+        dollar = get('Coinbase'+suffix)
+        # A pre-existing fallback must be reconciled even if Coinbase
+        # recovered. Never pick a price from a multi-price dollar leg.
+        fallback = get('Kraken'+suffix, cached_only=dollar not in (None, _MISS, _FULL))
+        if _CONFLICT in (dollar, fallback):
+            continue
+        for venue, value in (('Coinbase', dollar), ('Kraken', fallback)):
+            if isinstance(value, Fraction):
+                # Binance quotes USDT per USDC, but USDC per BTC/ETH/SOL.
+                rate = quote * value if not suffix else value / quote
+                rates.setdefault(rate, (asset, rate, ['Binance', venue]))
+    if len(rates) > 1:
+        return _CONFLICT
+    return next(iter(rates.values()), None)
+
+
+def market_result(root, second):
+    return _resolve(lambda venue, cached_only=False: _lookup(root, venue, second))
+
+
 def read_market(root, second):
-    first = _lookup(root, 'Binance', second)
-    if not isinstance(first, Fraction):
-        return None
-    dollars = {}
-    for name in _VENUES[1:]:
-        tick = _lookup(root, name, second)
-        if tick == _CONFLICT:
-            return None
-        if isinstance(tick, Fraction):
-            dollars[name] = tick
-    if len(set(dollars.values())) != 1:
-        return None
-    name = next(iter(dollars))
-    return ('USDT', first*dollars[name], ['Binance', name])
+    result = market_result(root, second)
+    return None if result == _CONFLICT else result
 
 
 def audit_markets(root):
@@ -193,11 +231,12 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False):
         return
     directory = root/'markets'
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    def get(venue, sec):
+    def get(venue, sec, *, cached_only=False):
         saved = _lookup(root,venue,sec)
-        if saved is not None or stopped():
+        if saved is not None or stopped() or (cached_only and not _file(root, venue, sec).exists()):
             return saved
-        shared = directory/(venue+'.retry')
+        provider, asset = _instrument(venue)
+        shared = directory/(provider+'.retry')
         guard = directory/f'{venue}-{sec}.retry'
         for path in (shared, guard):
             if path.is_symlink():
@@ -212,27 +251,42 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False):
         # throttle should suppress unrelated seconds on the same provider.
         _atomic(guard,str(now+60).encode())
         try:
-            result = install(root, venue, sec, (fetch or fetch_url)(market_url(venue, sec)))
+            raw = _existing_kraken(root, asset, sec) if provider == 'Kraken' and asset != 'USDT' else None
+            if raw is None:
+                raw = (fetch or fetch_url)(market_url(venue, sec))
+            result = install(root, venue, sec, raw)
         except HTTPError as exc:
             if exc.code in (429, 503):
                 deadline = max(now+60, int(_retry_after(exc.headers or {},now)))
                 _atomic(shared, str(deadline).encode())
             exc.close()
             return None
-        except (ValueError, OSError, RecursionError):
+        except (ValueError, OSError, HTTPException, RecursionError):
             return None
         guard.unlink(missing_ok=True)
         return result
     for sec in seconds:
         if stopped():
             return
-        if not isinstance(get('Binance',sec),Fraction):
-            continue
-        # Consult the independent USD fallback only on a miss or failed lookup.
-        # Any already stored opposing print also invalidates the result on read.
-        tick = get('Coinbase',sec)
-        if tick is None or tick in (_MISS,_FULL):
-            get('Kraken',sec)
+        _resolve(lambda venue, cached_only=False: get(venue, sec, cached_only=cached_only))
+
+
+def _existing_kraken(root, asset, sec):
+    """Reuse the exact pinned dollar window collected by the single-venue worker."""
+    if root.name != DIRECTORY:
+        return None
+    path = root.parent/'frank-buy-usd-cache-v1'/f'USDC-{sec}.{asset}_USD.capture'
+    try:
+        if path.is_symlink() or path.parent.is_symlink() or not path.is_file() or path.stat().st_size > _MAX_CAPTURE+1024:
+            return None
+        url, digest, raw = path.read_bytes().split(b'\n', 2)
+        if (url == bridge_url(asset+'/USD', sec).encode()
+                and digest == hashlib.sha256(raw).hexdigest().encode()):
+            interpret('Kraken_'+asset, sec, raw)
+            return raw
+    except (OSError, ValueError, RecursionError):
+        pass
+    return None
 
 
 class PublicCoverage:
@@ -285,8 +339,14 @@ class PublicCoverage:
 
 def market_pending(root, second):
     """Stop UI retries on completed windows, including confirmed empty/conflicting seconds."""
-    first = _lookup(root, 'Binance', second)
-    if not isinstance(first, Fraction):
-        return first is None
-    usd = _lookup(root, 'Coinbase', second)
-    return usd is None or (usd in (_MISS, _FULL) and _lookup(root, 'Kraken', second) is None)
+    pending = False
+
+    def check(venue, cached_only=False):
+        nonlocal pending
+        value = _lookup(root, venue, second)
+        if value is None and (not cached_only or _file(root, venue, second).exists()):
+            pending = True
+        return value
+
+    _resolve(check)
+    return pending

@@ -196,32 +196,40 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
         return {"usd_pending": True, "usd_retry_after_seconds": 15} if refresh else {}
     except (ValueError, sqlite3.Error):
         return {}
+
+    def mark_conflict(key):
+        for item, identity in items:
+            if ((item["currency"], identity["block_time"]) == key and item["paid"] is not None
+                    and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)):
+                item["usd_evidence_gap"] = "IN_SECOND_PRICES_DISAGREE"
+
     for key in keys:
-        state = states.get(key)
-        if not state or state.get("status") != "OBSERVED_SECOND_CONVERSION":
-            if (key[0] == "USDC" and (state or {}).get("reason") != "IN_SECOND_PRICES_DISAGREE"
-                    and getattr(source, "public_root", None) is not None):
-                from .frank_public_markets import read_market, market_pending
-                value = read_market(source.public_root, key[1])
-                if value:
-                    captures[key] = value
-                if (refresh and getattr(source, "public_automatic", False)
-                        and market_pending(source.public_root, key[1])):
-                    refresh_info["usd_pending"] = True
-                    refresh_info["usd_retry_after_seconds"] = min(15, refresh_info.get("usd_retry_after_seconds", 15))
+        state = states.get(key) or {}
+        observed = state.get("status") == "OBSERVED_SECOND_CONVERSION"
+        cross = state.get("source") == "KRAKEN_SPOT_CROSS"
+        public = None
+        if (key[0] == "USDC" and (not observed or cross)
+                and state.get("reason") != "IN_SECOND_PRICES_DISAGREE"
+                and getattr(source, "public_root", None) is not None):
+            from .frank_public_markets import market_result, market_pending
+            public = market_result(source.public_root, key[1])
+            if (refresh and not observed and getattr(source, "public_automatic", False)
+                    and market_pending(source.public_root, key[1])):
+                refresh_info["usd_pending"] = True
+                refresh_info["usd_retry_after_seconds"] = min(15, refresh_info.get("usd_retry_after_seconds", 15))
+            if public == "IN_SECOND_PRICES_DISAGREE":
+                mark_conflict(key)
+                continue
+        if not observed:
+            if public:
+                captures[key] = public
             continue
-        if state.get("source") == "KRAKEN_SPOT_CROSS":
+        if cross:
             if (key == ("USDC", state.get("source_at")) and state.get("bridge") in ("BTC", "ETH", "SOL", "USDT")
                     and isinstance(state.get("fraction"), Fraction) and state["fraction"] > 0):
-                if getattr(source, "public_root", None) is not None:
-                    from .frank_public_markets import read_market
-                    public = read_market(source.public_root, key[1])
-                    if public and public[1] != state["fraction"]:
-                        for item, identity in items:
-                            if ((item["currency"], identity["block_time"]) == key and item["paid"] is not None
-                                    and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)):
-                                item["usd_evidence_gap"] = "IN_SECOND_PRICES_DISAGREE"
-                        continue
+                if public and public[1] != state["fraction"]:
+                    mark_conflict(key)
+                    continue
                 captures[key] = (state["bridge"], state["fraction"])
             continue
         rate = number(state.get("usd_per_quote_unit"))

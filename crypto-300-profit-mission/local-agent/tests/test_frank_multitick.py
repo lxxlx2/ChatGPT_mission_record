@@ -191,3 +191,71 @@ def test_recover_damaged_dollar_fallback_after_first_source_resumes(tmp_path):
     assert list(damaged.parent.glob('*.bad-*'))[0].read_bytes() == b'bad-fallback'
     assert not market_pending(tmp_path, SEC)
     assert read_market(tmp_path, SEC) is None
+
+
+def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, monkeypatch):
+    """The first client GET happens only after background discovery has finished."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+    import time
+    from urllib.parse import unquote
+    from mission_agent.signals.historical_usd_tick import BRIDGES
+    from test_frank_usd_recovery import EMPTY, seed
+    from test_server_feature_wiring import dashboard
+
+    prod, control = tmp_path/'prod', tmp_path/'control'
+    prod.mkdir()
+    control.mkdir()
+    now = int(time.time())
+    second = now-80
+    config(control/'frank-buy-qualifications.json', as_of=now)
+    ledger = Ledger(prod/'forward.sqlite')
+    signature = put(ledger, 8302, at=second, token_raw='4000000')
+    ledger.db.close()
+    source = FrankUSDSource(control)
+    seed(source, ('USDC',second), EMPTY)
+    for venue in ('binance_us', 'bitfinex'):
+        seed(source, ('USDC',second), [], venue)
+    for pair, _ in BRIDGES:
+        seed(source, ('USDC',second), EMPTY, pair)
+    stamp = datetime.fromtimestamp(second, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.15Z')
+    cases = {
+        'USDCUSDT': [dict(a=i,T=second*1000+i,p=p,q='2') for i,p in enumerate(('0.991','0.997'))],
+        'BTCUSDC': [], 'ETHUSDC': [], 'SOLUSDC': [dict(a=8,T=second*1000+9,p='80',q='90')],
+        'SOL-USD': {'trades':[dict(time=stamp,trade_id='300',product_id='SOL-USD',
+                                   price='79.96',size='3',exchange='coinbase')]},
+    }
+    calls = []
+
+    class Upstream(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            url = unquote(self.path[1:])
+            symbol = parse_qs(urlsplit(url).query).get('symbol', [url.split('/')[-2]])[0]
+            calls.append(symbol)
+            raw = json.dumps(cases.get(symbol, {})).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Upstream) as upstream:
+        thread = Thread(target=upstream.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        try:
+            with dashboard(monkeypatch, prod, control, {'usd_mode':'automatic'}, upstream) as read:
+                deadline = time.monotonic()+5
+                while market_pending(control/DIRECTORY, second) and time.monotonic()<deadline:
+                    time.sleep(0.02)
+                assert sorted(calls) == sorted(cases)
+                assert not market_pending(control/DIRECTORY, second)
+                row = read()
+                assert row['signature'] == signature and row['paid'] == '0.5'
+                assert row['estimated_spent_usd'] == '0.49975'
+                assert row['estimated_entry_price_usd'] == '0.1249375'
+                assert row['usd_estimate_bridge'] == 'SOL' and row['spent_usd'] is None
+        finally:
+            upstream.shutdown()
+            thread.join(2)
