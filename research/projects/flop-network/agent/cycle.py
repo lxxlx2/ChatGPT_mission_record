@@ -502,6 +502,13 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         # another request if no affordable inference was started.
         if pending_refill and not grant.get('tx_hash') and type(grant.get('retry_at')) is int and clock()<grant['retry_at']:
             return status(c,'WAITING_GRANT_FINALITY')
+    def submit_ready_claim():
+        outcome=faucet.request_initial(c,GENESIS,cli_runner=runner,clock=clock,recheck_reported=True)
+        put(c,'faucet_claim_status',outcome.get('status','UNVERIFIED'))
+        if outcome.get('status') in ('BLOCKED_AGENT_IDENTITY_NOT_READY','BLOCKED_CLI_VERSION_REVIEW_REQUIRED','BLOCKED_LEGACY_ATTEMPT','REFUSED_NO_AUTO_RETRY'):
+            return status(c,outcome['status'])
+        return status(c,'WAITING_GRANT_FINALITY')
+
     # A grant's balance is not a receipt. Recheck the same nonce on the existing
     # ledger until a transaction can be independently verified.
     if not grant or grant.get('status')!='CHAIN_FINALIZED':
@@ -557,12 +564,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             return status(c,'GRANT_REFUSED_REQUIRES_REVIEW')
         if grant and grant.get('receipt_status') in ('ASYNC_PENDING','RECEIPT_STATUS_UNVERIFIED'):
             return status(c,'WAITING_GRANT_FINALITY')
-        if ready:
-            outcome=faucet.request_initial(c,GENESIS,cli_runner=runner,clock=clock,recheck_reported=True)
-            put(c,'faucet_claim_status',outcome.get('status','UNVERIFIED'))
-            if outcome.get('status') in ('BLOCKED_AGENT_IDENTITY_NOT_READY','BLOCKED_CLI_VERSION_REVIEW_REQUIRED','BLOCKED_LEGACY_ATTEMPT','REFUSED_NO_AUTO_RETRY'):
-                return status(c,outcome['status'])
-            return status(c,'WAITING_GRANT_FINALITY')
+        if ready:return submit_ready_claim()
         return status(c,'WAITING_GRANT_FINALITY_OR_FAUCET')
     if grant.get('address')!=wallet or grant.get('genesis')!=GENESIS:return status(c,'GRANT_WALLET_OR_GENESIS_MISMATCH')
     put(c,'cycle_verify_reason','NONE')
@@ -623,6 +625,10 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',('cycle_active_claim_key',newkey))
         c.execute('INSERT OR REPLACE INTO kv VALUES (?,?)',('cycle_number',str(number+1)))
         c.commit()
+        # The locked scored cycle already confirmed fresh readiness and the
+        # previous finalized grant/spend/cooldown. Request once through the
+        # existing durable nonce path now, instead of waiting another tick.
+        if scored_mode:return submit_ready_claim()
         return status(c,'ROLLOVER_ELIGIBLE_NEXT_TICK')
     if scored_mode:return status(c,'SCORED_WAITING_VERIFIED_ROUTE_OR_GRANT')
     try:free=decimal(get(c,'wallet_free_flop','UNVERIFIED'))
