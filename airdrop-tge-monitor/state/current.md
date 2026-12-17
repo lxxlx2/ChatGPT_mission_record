@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/150000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-17/160000-final.md (2026-12-17 16:00 ICT; 8 attempted, 6 dated issuer or operational bodies, 0 full rights; Base Dec 17 snapshot not native token; no email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/130000-final.md (2026-12-17 13:00 ICT; 6 attempted, 5 dated/review-dated issuer bodies, 0 full rights; Hylo/Reflect still verifying; no email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/170000-final.md (2026-12-17 17:00 ICT; 6 attempted, 0 full rights; Hylo reported three market reopenings, eHYUSD/Reflect recovery still verifying; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-17/140000-final.md (2026-12-17 14:00 ICT; 7 attempted, 6 dated original issuer/host bodies, 0 full rights; existing Relay Dec 31 UI cutoff unchanged; no email; last verified complete unchanged).
