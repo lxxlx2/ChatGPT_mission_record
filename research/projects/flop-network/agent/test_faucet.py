@@ -57,6 +57,9 @@ class FaucetTests(unittest.TestCase):
         chain={'asyncClaims':True,'agentClaims':{'path':a['claimPath'],'refillFlop':10,
                 'rolling24HourCapFlop':1000,'refillSpendMultiplier':2,'minimumRefillSpendFlop':'0.425'}}
         self.assertTrue(faucet.supported_refill_policy(chain,a))
+        revised={**a,'rolling24HourCapFlop':100}
+        self.assertFalse(faucet.supported_refill_policy(chain,revised))
+        self.assertTrue(faucet.supported_refill_policy({**chain,'agentClaims':{**chain['agentClaims'],'rolling24HourCapFlop':100}},revised))
         self.assertFalse(faucet.supported_refill_policy(chain,{**a,'cooldownSeconds':0}))
         self.assertFalse(faucet.supported_refill_policy({},a))
         self.assertFalse(faucet.supported_refill_policy(chain,{**a,'refillFlop':20}))
