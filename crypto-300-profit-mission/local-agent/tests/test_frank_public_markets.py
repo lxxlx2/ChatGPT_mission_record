@@ -94,3 +94,37 @@ def test_no_cross_when_evidence_invalid(tmp_path,fault):
     refresh_markets(tmp_path,[row],AS_OF,fetch=wire)
     assert not read_market(tmp_path,SEC)
     assert bool(calls) == (fault not in ('no_paid','other_asset'))
+
+
+def test_degraded_public_quote_recovers_from_rendered_buys_and_retracts_conflict(tmp_path):
+    from mission_agent.mission_control.frank_public_markets import refresh_markets, market_pending
+    root = tmp_path/'frank-public-coverage-v1'
+    cfg = tmp_path/'assets'
+    config(cfg)
+    db = tmp_path/'forward.sqlite'
+    ledger = Ledger(db)
+    put(ledger, 9001, at=SEC)
+    ledger.db.close()
+    def actual_page():
+        return read_buys(db, cfg, as_of=AS_OF, usd_source=FrankUSDSource(tmp_path))['rows']
+    calls = []
+    def wire(url):
+        calls.append(url)
+        if 'binance' in url:
+            return json.dumps(FIRST).encode()
+        if 'coinbase' in url:
+            if sum('coinbase' in item for item in calls) == 1:
+                raise HTTPError(url,429,'',{'Retry-After':'110'},None)
+            return json.dumps(LAST).encode()
+        tick = dict(trade_id='T1', trade_ts=LAST['trades'][0]['time'], price='0.9997',
+                    symbol='USDT/USD',base_asset='USDT',quote_asset='USD',quantity='13',trade_venue='PDSL')
+        return json.dumps(dict(error=[],result=dict(count=1,trades=[tick]))).encode()
+    refresh_markets(root,actual_page(),AS_OF,wire)
+    assert actual_page()[0]['usd_estimate_venues']==['Binance','Kraken']
+    assert market_pending(root,SEC)
+    refresh_markets(root,actual_page(),AS_OF+60,wire)
+    assert len(calls)==3
+    refresh_markets(root,actual_page(),AS_OF+111,wire)
+    assert len(calls)==4 and 'coinbase' in calls[-1]
+    assert not market_pending(root,SEC)
+    assert actual_page()[0].get('estimated_spent_usd') is None
