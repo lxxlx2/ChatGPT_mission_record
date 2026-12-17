@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-17/230000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-18/000000-final.md (2026-12-18 00:00 ICT; 8 attempted, 6 dated original bodies including historical, 0 full rights; no email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-17/210000-final.md (2026-12-17 21:00 ICT; 6 attempted, 0 full rights; Hylo partial market reopening unchanged, separate December eHYUSD rights unverified; no email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-18/010000-final.md (2026-12-18 01:00 ICT; 6 attempted, 0 full rights; Hylo staged reopening unchanged; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-17/220000-final.md (2026-12-17 22:00 ICT; 7 attempted, 7 dated original bodies including historical, 0 full rights; no email; last verified complete unchanged).
