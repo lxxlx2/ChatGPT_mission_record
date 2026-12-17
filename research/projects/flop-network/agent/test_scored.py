@@ -15,6 +15,8 @@ class ScoredTests(unittest.TestCase):
     def tearDown(self):self.c.close()
     def test_runtime_cli_pairs(self):
         self.assertTrue(scored.runtime_cli_allowed('1014049','0.11.1'))
+        self.assertTrue(scored.runtime_cli_allowed('1014057','0.12.2'))
+        self.assertFalse(scored.runtime_cli_allowed('1014057','0.11.1'))
         self.assertTrue(scored.runtime_cli_allowed('1014047','0.11.0'))
         self.assertTrue(scored.runtime_cli_allowed('1014047','0.11.1'))
         self.assertTrue(scored.runtime_cli_allowed('1014042','0.10.5'))
