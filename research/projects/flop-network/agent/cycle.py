@@ -504,7 +504,8 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         if pending_refill and not grant.get('tx_hash') and type(grant.get('retry_at')) is int and clock()<grant['retry_at']:
             return status(c,'WAITING_GRANT_FINALITY')
     def submit_ready_claim():
-        outcome=faucet.request_initial(c,GENESIS,cli_runner=runner,clock=clock,recheck_reported=True)
+        outcome=faucet.request_initial(c,GENESIS,cli_runner=runner,clock=clock,recheck_reported=True,
+                                       verified_refill=bool(scored_mode and pending_refill))
         put(c,'faucet_claim_status',outcome.get('status','UNVERIFIED'))
         if outcome.get('status') in ('BLOCKED_AGENT_IDENTITY_NOT_READY','BLOCKED_CLI_VERSION_REVIEW_REQUIRED','BLOCKED_LEGACY_ATTEMPT','REFUSED_NO_AUTO_RETRY'):
             return status(c,outcome['status'])

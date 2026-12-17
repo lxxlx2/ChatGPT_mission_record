@@ -333,7 +333,24 @@ def poll_known_receipt(conn,key,grant,now,*,reader=None,clock=None):
     return receipt_update(conn,key,updated)
 
 
-def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock=time.time, recheck_reported=False):
+def _cli_0122_definitely_unpaid_busy(response, address, nonce):
+    """0.12.2 omits queue/outcome from JSON; its local next field distinguishes them."""
+    if (response.get('status')!=503 or response.get('reason')!='faucet_busy'
+            or response.get('code')!='FAUCET_REFUSED' or response.get('network')!='testnet'
+            or response.get('address')!=address or str(response.get('nonce'))!=nonce
+            or response.get('faucet') not in ('https://faucet.flop.network','https://faucet.flop.network/')
+            or any(response.get(k) for k in ('tx_hash','txHash','transactionHash','receipt'))
+            or response.get('outcome') in ('unknown','accepted','included','finalized')):
+        return False
+    guidance=response.get('next')
+    if not isinstance(guidance,str) or len(guidance)>360:return False
+    match=re.fullmatch(r'nothing was paid; retry (?:later|in [0-9hmins ]+) with: '
+                       r'flop --network testnet faucet request '+re.escape(address)+
+                       r' --nonce ([0-9]{1,19}) \(same --signer or --keystore\)',guidance)
+    return bool(match and int(match[1])>int(nonce))
+
+
+def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock=time.time, recheck_reported=False, verified_refill=False):
     if confirmed_genesis!=GENESIS:
         return {'status':'BLOCKED_NETWORK_GENESIS_NOT_VERIFIED'}
     keyfile=IDENTITY.parent/'agent-key.json'
@@ -399,7 +416,13 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
             and attempt.get('reason')=='faucet_busy' and terminal_busy(prior_fields)
             and isinstance(attempt.get('nonce'),str)
             and re.fullmatch(r'(0|[1-9][0-9]{0,18})',attempt['nonce']))
-    if rotate:
+    rotate_current=(current_runtime and verified_refill
+                    and attempt.get('status')=='SAME_NONCE_RECONCILIATION_PENDING'
+                    and attempt.get('return_code')==1 and attempt.get('reason')=='faucet_busy'
+                    and attempt.get('cli_definitely_unpaid_busy') is True
+                    and not attempt.get('tx_hash') and not attempt.get('receipt_status')
+                    and not attempt.get('cli_busy_rotated_once'))
+    if rotate or rotate_current:
         next_nonce=str(max(int(attempt['nonce'])+1,int(clock()*1000)))
         if len(next_nonce)>19:return {'status':'BLOCKED_NONCE_RANGE'}
         archive='faucet-terminal-'+hashlib.sha256((key+':'+attempt['nonce']).encode()).hexdigest()
@@ -408,8 +431,9 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
                  'network':'testnet','genesis':confirmed_genesis,'address':address,
                  'nonce':next_nonce,'previous_terminal_nonce':attempt['nonce'],
                  'faucet_signer':attempt.get('faucet_signer')}
+        if rotate_current:attempt['cli_busy_rotated_once']=True
     # A crash or timeout must never inherit terminal refusal evidence.
-    for field in ('last_response_fields','reported_status','reason','return_code'):
+    for field in ('last_response_fields','reported_status','reason','return_code','cli_definitely_unpaid_busy'):
         attempt.pop(field,None)
     attempt.update(status='OUTCOME_UNKNOWN_PRECOMMITTED',retry_at=now+retry_delay({},count),attempt_count=count,last_attempt_epoch=now)
     conn.execute('INSERT OR REPLACE INTO kv(key,value) VALUES (?,?)',(key,json.dumps(attempt)))
@@ -438,6 +462,9 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
             inner=response.get(name)
             if isinstance(inner,dict):
                 response={**response,**inner}
+        if (current_runtime and cp.returncode==1
+                and _cli_0122_definitely_unpaid_busy(response,address,attempt['nonce'])):
+            attempt['cli_definitely_unpaid_busy']=True
         reason=response.get('reason') or response.get('code')
         if isinstance(reason,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',reason):
             attempt['reason']=reason
