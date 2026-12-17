@@ -42,7 +42,7 @@ def supported_refill_policy(chain, agent):
         # 2026-12-11 official /chain and /limits agree on the changed cap.
         # This does not authorize a shorter cooldown or a larger grant.
         a=chain.get('agentClaims',{})
-        return (cap==1000 and chain.get('asyncClaims') is True
+        return (cap in (100,1000) and chain.get('asyncClaims') is True
                 and a.get('path')==agent['claimPath']
                 and number(a['refillFlop'])==10
                 and number(a['rolling24HourCapFlop'])==cap
