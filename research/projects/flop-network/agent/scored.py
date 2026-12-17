@@ -436,6 +436,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
+            if minimum_escrow_mode and fee>liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP:
+                return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,liquidity.RECOVERY_MIN,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
             return 'WAIT',None
@@ -503,7 +505,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     affordable=[]
     excluded_by_fee=False
     for candidate in candidates:
-        limit=None if candidate.get('live_terms') is True else liquidity.CAP
+        limit=liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if candidate.get('live_terms') is True else liquidity.CAP)
         minimum=candidate['minimum_raw']
         budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,fee_buffer=fee_buffer,floor=floor)
         if budget and bounded_escrow:
@@ -512,6 +514,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         if budget:
             affordable.append({**candidate,'minimum_raw':str(minimum),'budget_raw':str(budget)})
     if not affordable:
+        if minimum_escrow_mode and all(x['minimum_raw']>liquidity.COMPUTE_VOUCHER_CAP for x in candidates):
+            return state('SCORED_NO_AFFORDABLE_LIVE_ROUTE')
         if bounded_escrow and excluded_by_fee:return wait_fee_window()
         put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
         return None
@@ -589,13 +593,15 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
         put(c,'scored_reserve_raw',floor)
-        limit=None if route.get('live_terms') is True else liquidity.CAP
+        limit=liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if route.get('live_terms') is True else liquidity.CAP)
         minimum=int(route['minimum_raw'])
         budget=(liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
                 if bounded_escrow else liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,floor=floor,fee_buffer=fee_buffer))
         if not budget:return state('SCORED_FEE_WINDOW_WAIT')
         route={**route,'budget_raw':str(budget)}
     j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+fee_buffer),reserve_floor_raw=str(floor),fee_buffer_raw=str(fee_buffer),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
+    if minimum_escrow_mode:
+        j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce
         j['channel_scan_scope']=channels.get('scope','FULL_MAP')

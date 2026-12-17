@@ -9,6 +9,10 @@ LIVE_CAP=None
 # 0.5 escrow is sufficient net of all settlement semantics or miner tariffs.
 RECOVERY_MIN=95*UNIT//100
 REFILL_TARGET=UNIT//2
+# Compute-priced Voucher: limit escrow and avoid expensive fee windows.
+COMPUTE_VOUCHER_CAP=UNIT
+COMPUTE_VOUCHER_RECOVERY_FEE_CAP=UNIT//5
+COMPUTE_VOUCHER_MAX_TOKENS=256
 
 
 def consecutive_grants(timestamps_ms):

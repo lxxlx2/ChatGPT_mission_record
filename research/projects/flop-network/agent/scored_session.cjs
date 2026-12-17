@@ -833,6 +833,8 @@ async function main(){
    out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free,terminal_fee_agent_raw:terminalFee,...accounting});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
+  const computeVoucherPolicy=liveSpec===1014057;
+  if(computeVoucherPolicy&&(raw(j.budget_raw)>1000000000000000000n||j.max_tokens!==256))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   const minimumRemaining=raw(j.minimum_remaining_raw);
   const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');
   const configuredFee=raw(j.fee_buffer_raw??'250000000000000000');
@@ -903,6 +905,7 @@ async function main(){
      const fresh=await snap(),exposure=await walletExposure(fresh);
      if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==s.nonce)throw Error('FEE_WALLET_EXPOSURE_CHANGED');
     }
+    if(computeVoucherPolicy&&(openFee>100000000000000000n||recovery>200000000000000000n))throw Error('FEE_COMPUTE_VOUCHER_COST_HIGH');
     if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
     feeApproved=true;save(j);
    }catch(e){
@@ -917,7 +920,7 @@ async function main(){
   try{
    result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
-   maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
+   maxTokens:computeVoucherPolicy?j.max_tokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
     ...(multiplierRuntime(liveSpec)?{maxFeeMultiplierRaw:sdkFeeGuard.LIMIT}:{}),
    onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
    onVerified:async receipt=>{
