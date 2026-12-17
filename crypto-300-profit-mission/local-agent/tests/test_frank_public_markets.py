@@ -159,3 +159,14 @@ def test_independent_bridges_must_agree_on_full_precision_rate(tmp_path,dollars,
     assert row.get('estimated_spent_usd') == expected
     if expected is None:
         assert row.get('usd_evidence_gap') == 'IN_SECOND_PRICES_DISAGREE'
+
+
+def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
+    from mission_agent.mission_control.frank_public_markets import refresh_markets
+    calls=[]
+    def wire(url):
+        calls.append(url)
+        return b'{' if str(SEC)+'000' in url else b'[]'
+    for offset in (0,60,120):
+        refresh_markets(tmp_path,[ROW,dict(ROW,at=SEC-1)],AS_OF+offset,wire)
+    assert sum(str(SEC-1)+'000' in url for url in calls)==1
