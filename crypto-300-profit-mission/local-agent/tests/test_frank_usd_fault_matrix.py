@@ -180,3 +180,55 @@ def test_cross_budget_and_conflict_with_real_worker_schedule(tmp_path, case):
 
 if __name__ == "__main__":
     recover_round(Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]))
+
+
+def test_primary_recovery_rechecks_opposing_direct_receipt(tmp_path):
+    sec = 1798332051
+    key = ("USDC", sec)
+    market = Market(tmp_path, sec)
+    market.responses[capture_url(*key)] = [429, kraken(sec, "USDC/USD", ["1.01"])]
+    b, f = usdc_window_urls(sec).values()
+    market.responses[b], market.responses[f] = [binance(sec)], [[]]
+    source = market.source()
+    projection(source, sec, True)
+    drain(source)
+    status, visible = projection(source, sec, True)
+    assert_independent(visible)
+    assert status == {"usd_pending": True, "usd_retry_after_seconds": 77}
+    market.now += 77
+    source = market.source()
+    projection(source, sec, True)
+    drain(source)
+    assert market.calls == [capture_url(*key), b, f, capture_url(*key)]
+    assert source.cached_observations([key])[key]["reason"] == "IN_SECOND_PRICES_DISAGREE"
+    assert "estimated_spent_usd" not in projection(source, sec, False)[1]
+
+
+def test_broken_first_bridge_cannot_hide_complete_later_route(tmp_path):
+    sec = 1798332060
+    key = ("USDC", sec)
+    market = Market(tmp_path, sec)
+    source = market.source()
+    seed(source, key, EMPTY)
+    for venue in usdc_window_urls(sec):
+        seed(source, key, [], venue)
+    damaged = seed(source, key, EMPTY, "BTC/USDC")
+    damaged.write_bytes(b"damaged")
+    seed(source, key, kraken(sec, "ETH/USDC", ["100"]), "ETH/USDC")
+    seed(source, key, kraken(sec, "ETH/USD", ["99"]), "ETH/USD")
+    for pair in ("SOL/USDC", "USDC/USDT"):
+        seed(source, key, EMPTY, pair)
+    url = bridge_url("BTC/USDC", sec)
+    market.responses[url] = [timeout, EMPTY]
+    for offset in (0, 8, 15, 22):
+        market.now = sec + 300 + offset
+        source = market.source()
+        _, before = projection(source, sec, True)
+        drain(source)
+        _, after = projection(source, sec, False)
+        for row in (before, after):
+            assert row["usd_estimate_bridge"] == "ETH"
+            assert Decimal(row["estimated_spent_usd"]) == Decimal("118.8")
+    assert market.calls == [url, url]
+    backup, = damaged.parent.glob("*.corrupt-*")
+    assert backup.read_bytes() == b"damaged"
