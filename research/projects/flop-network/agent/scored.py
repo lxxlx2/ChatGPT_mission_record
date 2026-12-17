@@ -40,7 +40,7 @@ def research_prompt(c,task,free,spent,grants,failures):
     data=dict(finalized_free_raw=str(free),verified_scored_spent_raw=str(spent),verified_grants=grants,observed_failed_attempts=failures,claim_status=claim)
     return TASKS[task%len(TASKS)]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note: distinguish observed facts from unknowns, propose one concrete read-only diagnostic or reproducible test, and state the expected evidence. Do not invent data, suggest bypassing eligibility, or request additional payment.'
 def child(script,args,timeout):
-    cli=shutil.which('flop');node=shutil.which('node')
+    cli=faucet.inference_cli();node=shutil.which('node')
     if not cli or not node:raise ValueError('CLI_MISSING')
     env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
     if script=='scored_session.cjs' and getattr(child,'read_rpc',None):
@@ -131,7 +131,8 @@ def runtime_cli_allowed(spec,version):
     # Explicit pairs; no implicit fallback for unknown or excluded runtimes.
     return version in {'1014042':('0.10.5','0.11.0'),
                        '1014047':('0.11.0','0.11.1'),
-                       '1014049':('0.11.1',)}.get(str(spec),())
+                       '1014049':('0.11.1',),
+                       '1014057':('0.12.2',)}.get(str(spec),())
 
 def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
     """Reconcile first, then bounded serial research while preserving refill runway."""
@@ -155,7 +156,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         return s
     if get(c,'scored_enabled','false')!='true':
         put(c,'scored_status','SCORED_PILOT_NOT_ENABLED');return None
-    cli=shutil.which('flop')
+    cli=faucet.inference_cli()
     version=subprocess.run([cli,'--version'],capture_output=True,text=True,timeout=20).stdout.strip() if cli else ''
     put(c,'scored_cli_version',version or 'UNVERIFIED')
     effective=get(c,'scored_runtime_effective_spec',get(c,'rpc_spec_version','1014042'))
@@ -326,11 +327,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # Failure counters are telemetry; only per-route short cooldown remains.
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
-    # Apply the same reserve screen to both reviewed fee-aware runtimes.
+    # Apply the same reserve screen to the reviewed fee-aware runtimes.
     # Offline injected fixtures and the older runtime retain their contract.
-    recovery_mode=live_call and effective in ('1014047','1014049') and spent<liquidity.REFILL_TARGET
+    recovery_mode=live_call and effective in ('1014047','1014049','1014057') and spent<liquidity.REFILL_TARGET
     put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'NORMAL')
-    fee_aware=live_call and effective in ('1014047','1014049')
+    fee_aware=live_call and effective in ('1014047','1014049','1014057')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     if not balance.get('ok'):return state('SCORED_RPC_UNHEALTHY' if rpc_wait(balance) else 'SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
@@ -385,7 +386,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     def wait_fee_window():
         # The reviewed wallet-scoped runtime has a fresh inventory check
         # immediately before funding. No speculative scan while fees block.
-        if effective=='1014049':return state('SCORED_FEE_WINDOW_WAIT')
+        if effective in ('1014049','1014057'):return state('SCORED_FEE_WINDOW_WAIT')
         # Keep the scan warm on the original scheduler, without an intent,
         # payment or extra job. Do not extend the adapter's 2h snapshot TTL.
         # Skip a costly recheck when a recent completed scan matches nonce.
