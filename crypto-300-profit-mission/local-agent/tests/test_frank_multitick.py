@@ -168,3 +168,26 @@ print(json.dumps(calls))
     assert set(restart(101)) == {'BTC-USD','ETH-USD'}
     assert read_market(tmp_path, SEC) is None and not market_pending(tmp_path, SEC)
     assert restart(200) == [] and audit_markets(tmp_path)['invalid'] == 0
+
+
+def test_truncated_dollar_response_cannot_stop_an_independent_second_leg(tmp_path):
+    from http.client import IncompleteRead
+    data = {**multi(), 'SOLUSDC': prints('SOLUSDC', '100'), 'SOL-USD': IncompleteRead(b'{'),
+            'SOL/USD': prints('SOL/USD', '99.91')}
+    refresh_markets(tmp_path, [BUY], AS_OF, transport(data, []))
+    assert read_market(tmp_path, SEC) == ('SOL', Fraction(9991, 10000), ['Binance', 'Kraken'])
+    assert market_pending(tmp_path, SEC)
+
+
+def test_recover_damaged_dollar_fallback_after_first_source_resumes(tmp_path):
+    data = {**multi(), 'SOLUSDC': prints('SOLUSDC', '120'), 'SOL-USD': TimeoutError(),
+            'SOL/USD': prints('SOL/USD', '119')}
+    refresh_markets(tmp_path, [BUY], AS_OF, transport(data, []))
+    damaged, = (tmp_path/'markets').glob('Kraken*.capture')
+    damaged.write_bytes(b'bad-fallback')
+    data['SOL-USD'] = prints('SOL-USD', '120')
+    refresh_markets(tmp_path, [BUY], AS_OF+61, transport(data, []))
+    assert audit_markets(tmp_path)['invalid'] == 0
+    assert list(damaged.parent.glob('*.bad-*'))[0].read_bytes() == b'bad-fallback'
+    assert not market_pending(tmp_path, SEC)
+    assert read_market(tmp_path, SEC) is None
