@@ -38,13 +38,16 @@ def parser():
     p.add_argument("--interval", type=int, default=5)
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--usd-mode", choices=("cache", "on-demand", "automatic"), default="cache")
+    p.add_argument("--historical-categories", action="store_true")
     return p
 
 
 def main():
     args = parser().parse_args()
     if args.command == "serve":
-        serve(args.production_root, args.control_root, args.host, args.port)
+        serve(args.production_root, args.control_root, args.host, args.port,
+              usd_mode=args.usd_mode, historical_categories=args.historical_categories)
         return
     expires_at = None
     if args.live_delivery:

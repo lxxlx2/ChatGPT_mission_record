@@ -1,7 +1,7 @@
 """Finalized catch-up, independent of notification, Git transport and GPT."""
 import gzip,json,time,hashlib,re,zlib
 from pathlib import Path
-from ..frank.rpc import SolanaRPC
+from ..frank.rpc import RPCFailure, SolanaRPC
 from ..frank.archive import publish
 from ..hashing import digest
 from .classifier import classify, event_trades
@@ -36,10 +36,63 @@ class WalletRPC(SolanaRPC):
         if type(slot) is not int or type(at) is not int:raise ValueError('FINALIZED_CLOCK_UNAVAILABLE')
         return {'slot':slot,'block_time':at}
 
+def _chain_state(row):
+    """A list item is never positive buy evidence. Only a finalized, well-formed
+    transaction failure can rule out an unobserved swap before the raw arrives."""
+    if row.get('confirmationStatus') != 'finalized' or 'err' not in row:
+        return 'UNKNOWN'
+    err = row['err']
+    if err is None:
+        return 'SUCCEEDED'
+    if isinstance(err, str) and err in {
+        'AccountInUse', 'AccountNotFound', 'InsufficientFundsForFee', 'BlockhashNotFound',
+        'AlreadyProcessed', 'InvalidAccountForFee', 'InvalidAccountIndex', 'InvalidProgramForExecution',
+    }:
+        return 'FAILED'
+    if isinstance(err, dict) and set(err) == {'InstructionError'}:
+        pair = err['InstructionError']
+        if isinstance(pair, list) and len(pair) == 2 and type(pair[0]) is int and 0 <= pair[0] <= 255:
+            code = pair[1]
+            if ((isinstance(code, str) and code in {
+                    'GenericError','InvalidArgument','InvalidInstructionData','InvalidAccountData',
+                    'AccountDataTooSmall','InsufficientFunds','IncorrectProgramId','MissingRequiredSignature',
+                    'AccountAlreadyInitialized','UninitializedAccount','NotEnoughAccountKeys',
+                    'ComputationalBudgetExceeded','ProgramFailedToComplete','InvalidSeeds',
+                    })
+                    or (isinstance(code, dict) and set(code) == {'Custom'}
+                        and type(code['Custom']) is int and 0 <= code['Custom'] < 2**32)):
+                return 'FAILED'
+    return 'UNKNOWN'
+
+
+def _record_attempt(db, wallet, row):
+    identity = wallet, row['signature'], row['slot']
+    db.execute("""
+        INSERT INTO scanner_receipts(wallet,signature,slot,chain_state,attempts,last_attempt)
+        VALUES(?,?,?,?,1,?)
+        ON CONFLICT(wallet, signature) DO UPDATE SET
+          attempts=attempts+1, last_attempt=excluded.last_attempt,
+          chain_state=CASE WHEN scanner_receipts.slot!=excluded.slot THEN 'CONFLICT'
+            WHEN excluded.chain_state='UNKNOWN' THEN chain_state
+            WHEN chain_state IN ('UNKNOWN',excluded.chain_state) THEN excluded.chain_state
+            ELSE 'CONFLICT' END
+    """, (*identity, _chain_state(row), time.time()))
+    return db.execute("SELECT chain_state FROM scanner_receipts WHERE wallet=? AND signature=?",
+                      identity[:2]).fetchone()[0]
+
+
+class _MissingRaw(ValueError):
+    pass
+
+
 class Scanner:
-    def __init__(self,ledger,wallets,raw_root,rpcs=None,*,mode='SHADOW'):
+    def __init__(self,ledger,wallets,raw_root,rpcs=None,*,mode='SHADOW',guarded=False):
         self.ledger,self.wallets,self.raw_root=ledger,wallets,Path(raw_root)
         self.mode=mode
+        self.guarded = guarded
+        ledger.db.execute("""CREATE TABLE IF NOT EXISTS scanner_receipts(
+            wallet TEXT, signature TEXT, slot INTEGER, chain_state TEXT NOT NULL,
+            attempts INTEGER NOT NULL, last_attempt REAL NOT NULL, PRIMARY KEY(wallet,signature))""")
         self._late_review_counts = {}
         ledger.db.execute('CREATE TABLE IF NOT EXISTS signature_detections(wallet TEXT,signature TEXT,person_id TEXT,slot INTEGER,block_time INTEGER,seen_at REAL,state TEXT,PRIMARY KEY(wallet,signature))')
         if 'person_id' not in {r[1] for r in ledger.db.execute('PRAGMA table_info(signature_detections)')}:ledger.db.execute('ALTER TABLE signature_detections ADD COLUMN person_id TEXT')
@@ -68,7 +121,7 @@ class Scanner:
                       lag_seconds=None)
         db.execute("INSERT OR REPLACE INTO health VALUES(?,?)", (wallet, json.dumps(health)))
 
-    def _window(self, wallet, cursor, unresolved):
+    def _window(self, wallet, cursor, unresolved, *, before=None, page_size=None):
         """Read through the durable cursor's slot, never past the initial boundary."""
         db = self.ledger.db
         anchor, floor = cursor['signature'], cursor['slot']
@@ -83,11 +136,13 @@ class Scanner:
             if fence:
                 boundary = fence[0]
         pending, late = [], []
-        before = head = last_slot = None
+        head = last_slot = None
         seen, page_ends = {}, set()
+        claims = {}
         found = False
         while True:
-            page = self.rpcs[wallet].signatures(before=before)
+            options = {} if page_size is None else {'limit': page_size}
+            page = self.rpcs[wallet].signatures(before=before, **options)
             if not isinstance(page, list):
                 raise ValueError('INVALID_SIGNATURE_LIST')
             if head is None and page:
@@ -101,6 +156,10 @@ class Scanner:
                     raise ValueError('INVALID_SIGNATURE_ROW')
                 if sig in (anchor, boundary) and slot != floor:
                     raise ValueError('CURSOR_SLOT_CONFLICT')
+                claim = _chain_state(row)
+                if claim != 'UNKNOWN':
+                    if claims.setdefault(sig, claim) != claim:
+                        raise ValueError('SIGNATURE_STATUS_CONFLICT')
                 if sig in seen:
                     if seen[sig] != slot:
                         raise ValueError('SIGNATURE_SLOT_CONFLICT')
@@ -159,15 +218,42 @@ class Scanner:
 
     def _capture(self, wallet, row, *, late):
         sig = row['signature']
+        state = _record_attempt(self.ledger.db, wallet, row)
         path = self.raw_root / (sig + '.json.gz')
         archived = path.exists()
         if archived:
             tx = json.loads(gzip.decompress(path.read_bytes()))
         else:
-            tx = self.rpcs[wallet].transaction(sig)
+            try:
+                tx = self.rpcs[wallet].transaction(sig)
+            except RPCFailure as exc:
+                # Provider-wide throttling is not a per-signature miss. Return
+                # to the poll loop instead of hammering the remaining batch.
+                if exc.code in (429, 'RETRY_AFTER_EXCEEDS_BOUND') or not self.guarded:
+                    raise
+                raise _MissingRaw('RAW_RPC_UNAVAILABLE') from exc
             if tx is None:
-                raise ValueError('RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED')
-        payload = _validated_transaction_bytes(tx, sig, row['slot'])
+                raise _MissingRaw('RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED')
+        try:
+            payload = _validated_transaction_bytes(tx, sig, row['slot'])
+        except ValueError:
+            # An unrelated raw response cannot corroborate a claimed failure.
+            if state == 'FAILED':
+                self.ledger.db.execute("UPDATE scanner_receipts SET chain_state='UNKNOWN' WHERE wallet=? AND signature=?",
+                                       (wallet, sig))
+            raise
+        meta = tx.get('meta')
+        if self.guarded:
+            expected = self.ledger.db.execute(
+                'SELECT block_time FROM signature_detections WHERE wallet=? AND signature=?', (wallet,sig)).fetchone()
+            if (not isinstance(meta, dict) or 'err' not in meta
+                    or (expected and expected[0] is not None and tx.get('blockTime') != expected[0])):
+                raise _MissingRaw('RAW_METADATA_INCOMPLETE_OR_CONFLICT')
+        if state == 'CONFLICT' or (state in ('FAILED', 'SUCCEEDED') and (
+                not isinstance(meta, dict) or 'err' not in meta or (meta['err'] is None) != (state == 'SUCCEEDED'))):
+            self.ledger.db.execute("UPDATE scanner_receipts SET chain_state='CONFLICT' WHERE wallet=? AND signature=?",
+                                   (wallet, sig))
+            raise ValueError('SIGNATURE_STATUS_CONFLICT')
         if not archived:
             publish(path, gzip.compress(payload, mtime=0))
         event = classify(sig, tx, wallet)
@@ -205,11 +291,25 @@ class Scanner:
                         and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sig)):
                     late.append({'signature': sig, 'slot': slot})
             inserted = 0
+            held = False
             for row in reversed(pending):
-                inserted += self._capture(wallet, row, late=False)
+                try:
+                    inserted += self._capture(wallet, row, late=False)
+                except _MissingRaw:
+                    # Only the guarded model has independent progress and replay.
+                    # Legacy consumers retain their strict contiguous cursor.
+                    if not self.guarded:
+                        raise
+                    if not held:
+                        from .model_recovery import hold_pending
+                        hold_pending(db)
+                        held = True
             for row in reversed(late):
                 try:
                     inserted += self._capture(wallet, row, late=True)
+                except RPCFailure as exc:
+                    if exc.code in (429, 'RETRY_AFTER_EXCEEDS_BOUND'):
+                        raise
                 except (OSError, ValueError, RuntimeError, EOFError, zlib.error):
                     # Leave RAW_PENDING durable. A missing historical receipt
                     # must neither hide the gap nor stop new finalized trades.

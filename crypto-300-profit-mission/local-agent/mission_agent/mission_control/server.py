@@ -1168,10 +1168,11 @@ class ClusterJobManager:
             return None
 
 class DashboardState:
-    def __init__(self, production_root: Path, control_root: Path, *, usd_source=None):
+    def __init__(self, production_root: Path, control_root: Path, *, usd_source=None, allow_usd_refresh=True):
         self.frank = FrankReader(production_root)
         self.control_root = Path(control_root)
         self.frank_buy_usd_source = usd_source
+        self.allow_usd_refresh = allow_usd_refresh
         self.watch_metadata = WatchMetadataStore(self.control_root)
         self.control_db = self.control_root / "mission-control.sqlite"
         self.notification_audit = FrankNotificationAudit(self.frank.database, self.control_db, self.control_root)
@@ -1468,9 +1469,16 @@ class DashboardState:
                            usd_evidence_path=self.control_root / "frank-buy-usd-evidence.json",
                            category_evidence_path=self.control_root / "frank-buy-category-evidence.json",
                            category_index_path=self.control_root / "frank-buy-category-index.json",
-                           usd_source=self.frank_buy_usd_source, refresh_usd=refresh_usd, **query)
+                           usd_source=self.frank_buy_usd_source, refresh_usd=refresh_usd and self.allow_usd_refresh, **query)
         if result["status"] == "LOCAL_EVIDENCE_ONLY" and not result["rows"]:
             result["scanner_coverage"] = self.frank.buy_scan_coverage(now)
+        if not query.get("timeline") and not query.get("history_projection"):
+            try:
+                health = json.loads(self.frank.health_path.read_text())
+            except (ValueError, OSError):
+                health = {}
+            if isinstance(health, dict) and health.get("status") in ("MODEL_BLOCKED", "MODEL_WAITING"):
+                result["scanner_notice"] = "RAW_RETRY" if health["status"] == "MODEL_WAITING" else "MODEL_BLOCKED"
         return result
 
     def frank_signed_activity(self, days=1, *, page_size=None, cursor=None, kind="ALL", mint=None, signature=None):
@@ -2156,20 +2164,25 @@ class IPv6ThreadingHTTPServer(DashboardHTTPServer):
     address_family = socket.AF_INET6
 
 
-def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", port: int = 8765):
+def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", port: int = 8765,
+          *, usd_mode="cache", historical_categories=False):
+    from contextlib import ExitStack
+    if usd_mode not in {"cache", "on-demand", "automatic"}:
+        raise ValueError("INVALID_USD_MODE")
     if host not in {"127.0.0.1", "localhost", "::1"} or not _host_is_loopback(host, port):
         raise ValueError("MISSION_CONTROL_LOCALHOST_ONLY")
     from .frank_usd_source import FrankUSDSource
     from .frank_usd_worker import FrankUSDWorker
 
-    # Only the installed local Dashboard should discover prices without a browser.
-    automatic = port == 8766
-    source = FrankUSDSource(control_root, enable_supplements=True) if automatic else FrankUSDSource(control_root)
-    Handler.state = DashboardState(production_root, control_root, usd_source=source)
+    automatic = usd_mode == "automatic"
+    source = FrankUSDSource(control_root, enable_supplements=automatic, verify_supplements=True)
+    state = DashboardState(production_root, control_root, usd_source=source, allow_usd_refresh=usd_mode != "cache")
     server_cls = IPv6ThreadingHTTPServer if ":" in host else DashboardHTTPServer
-    with server_cls((host, port), Handler) as httpd:
+    with server_cls((host, port), Handler) as httpd, ExitStack() as workers:
+        Handler.state = state
         if automatic:
-            with FrankUSDWorker(Handler.state.frank_buys):
-                httpd.serve_forever()
-        else:
-            httpd.serve_forever()
+            workers.enter_context(FrankUSDWorker(state.frank_buys))
+        if historical_categories:
+            from .frank_category_history import FrankCategoryHistory
+            workers.enter_context(FrankCategoryHistory(state.frank_buys, state.frank.database, state.control_root))
+        httpd.serve_forever()

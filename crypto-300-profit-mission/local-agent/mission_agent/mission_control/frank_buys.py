@@ -18,7 +18,7 @@ from .wallet_activity import connect
 from .wallet_activity_paging import _source
 from ..meme.market_parity import number
 from ..signals.buy_admission import (
-    EXCLUDED_MINTS, _units, effective_qualification, exact_mint, needs_archive_replay, prove_buy, signed_swap_evidence,
+    EXCLUDED_MINTS, _units, effective_qualification, exact_mint, needs_archive_replay, prove_buy, qualification, signed_swap_evidence,
 )
 from ..signals.category_evidence import _CONFLICT
 from ..signals.classifier import USDT
@@ -421,7 +421,8 @@ def _pending_reasons(db):
 
 def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=None, scope="verified",
               archive_root=None, legacy_archive_root=None, usd_evidence_path=None,
-              category_evidence_path=None, category_index_path=None, person_scope=None, usd_source=None, refresh_usd=False, timeline=False):
+              category_evidence_path=None, category_index_path=None, person_scope=None, usd_source=None,
+              refresh_usd=False, timeline=False, history_projection=False):
     # The normal Dashboard does not pass a person scope. This internal seam
     # accepts a trusted local partition, not a recipient or arbitrary HTTP input.
     if person_scope is not None and not isinstance(person_scope, PersonWalletScope):
@@ -431,6 +432,8 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
     if scope not in ("verified", "pending") or (scope == "pending" and refresh_usd):
         raise ValueError("INVALID_BUY_QUERY")
     pending = scope == "pending"
+    if history_projection and (not pending or days != "all" or person_scope is not None):
+        raise ValueError("INVALID_HISTORY_PROJECTION")
     if pending:
         usd_source = None
     if timeline and (mint is None or days != "all" or refresh_usd):
@@ -451,6 +454,14 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             assets = {}
         inputs = (source, days, mint, sorted(assets.items()), archive_root, legacy_archive_root, evidence_sha)
         if pending:
+            if history_projection:
+                # Only the background reader requests these internal fields. A
+                # manual PENDING decision is also a deliberate override.
+                try:
+                    manual = qualification(qualifications, as_of) if qualifications else {}
+                except FileNotFoundError:
+                    manual = {}
+                inputs += (sorted(manual),)
             reasons = _pending_reasons(db)
             for address, receipt in index.items():
                 if receipt.status == "PENDING" and reasons.get(address) in (None, "分类源暂无收录"):
@@ -538,6 +549,13 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             if pending:
                 item["pending_reason"] = ("分类有冲突" if asset and asset.source == _CONFLICT else
                                           reasons.get(item["mint"], "缺少分类凭证"))
+            if history_projection:
+                leg = item.get("leg_indices", item.get("leg_index", row["leg_index"] if row["trade_id"] > 0 else None))
+                event_key = ("frank", identity["wallet"], identity["signature"], item["mint"], leg)
+                item["_event_key"] = hashlib.sha256(json.dumps(event_key).encode()).hexdigest()
+                item["_history_scope"] = ("MANUAL" if item["mint"] in manual else
+                                          "CONFLICT" if asset and asset.source == _CONFLICT else
+                                          "RECHECK" if item["mint"] in index else "LOOKUP")
             if len(items) == 30:
                 next_cursor = _encode([2, binding, cutoff, rowmax, sigmax, last["block_time"], last["trade_id"]])
                 break

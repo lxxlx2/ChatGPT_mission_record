@@ -232,7 +232,7 @@ exec env PYTHONPATH=. "\$VENV/bin/python" scripts/mission_meme_v1.py serve \
   --production-root "\$PROD" \
   --control-root "\$CONTROL" \
   --host 127.0.0.1 \
-  --port "\$PORT"
+  --port "\$PORT" --usd-mode automatic --historical-categories
 EOF
 
 chmod 700 "$LOOP_RUNNER" "$DASH_RUNNER"

@@ -23,6 +23,12 @@ class Engine:
         self.db.executescript('''
         CREATE TABLE IF NOT EXISTS email_content(signal_id TEXT PRIMARY KEY,subject TEXT,body TEXT,content_hash TEXT);
         CREATE TABLE IF NOT EXISTS v1_meta(key TEXT PRIMARY KEY,value TEXT);
+        CREATE TABLE IF NOT EXISTS v1_held(wallet TEXT,signature TEXT,PRIMARY KEY(wallet,signature));
+        CREATE INDEX IF NOT EXISTS v1_late_by_signature ON signatures(wallet,signature)
+            WHERE alert_reason='LATE_ACTIVE_TRADE_REVIEW';
+        CREATE TABLE IF NOT EXISTS v1_recovered_late(wallet TEXT,signature TEXT,PRIMARY KEY(wallet,signature));
+        CREATE TABLE IF NOT EXISTS v1_recovered_stages(signal_id TEXT PRIMARY KEY,trigger_signature TEXT);
+        CREATE TABLE IF NOT EXISTS v1_superseded_evaluations(evaluation_id TEXT,person_id TEXT,mint TEXT,episode_id TEXT,at INTEGER,signature TEXT,body TEXT);
         CREATE TABLE IF NOT EXISTS v1_seen(wallet TEXT,signature TEXT,PRIMARY KEY(wallet,signature));
         CREATE TABLE IF NOT EXISTS v1_states(person_id TEXT,mint TEXT,body TEXT,PRIMARY KEY(person_id,mint));
         CREATE TABLE IF NOT EXISTS v1_episodes(episode_id TEXT PRIMARY KEY,person_id TEXT,mint TEXT);
@@ -61,6 +67,11 @@ class Engine:
                 return None
         sid=digest({'policy_id':self.policy['policy_id'],'policy_hash':POLICY_SHA256,'person_id':s['person_id'],'mint':s['mint'],'episode_id':s['episode_id'],'signal_type':stage['signal_type'],'stage':stage['stage']})
         prior = self.db.execute("SELECT * FROM signals WHERE signal_id=?", (sid,)).fetchone()
+        # A historical crossing consumed its stage in the reconstructed model.
+        # Never turn it into a first notification on the following hourly tick.
+        if not prior and self.db.execute(
+                "SELECT 1 FROM v1_recovered_stages WHERE signal_id=?", (sid,)).fetchone():
+            return None
         if prior and not self._can_admit_after_block(prior, s["events"], active_signature):
             self.db.execute("UPDATE v1_meta SET value=CAST(value AS INTEGER)+1 WHERE key='duplicates_suppressed'")
             return None
@@ -176,6 +187,11 @@ class Engine:
         ).fetchall()
         for row in rows:
             body = json.loads(row["body"])
+            if self.db.execute("SELECT 1 FROM v1_recovered_stages WHERE signal_id=? AND trigger_signature=?",
+                               (body["signal_id"], body["triggering_signature"])).fetchone():
+                # The old trigger has been superseded. A new buy may still
+                # qualify independently via _can_admit_after_block.
+                continue
             status = self.keyless_categories.notification_status(body)
             if not self._category_wait_is_fresh(body):
                 blocked = "BUY_NOTIFICATION_EXPIRED"
@@ -321,6 +337,11 @@ class Engine:
                                 (row['wallet'],row['signature']))
             self.db.execute('INSERT INTO v1_seen VALUES(?,?)',(row['wallet'],row['signature']))
         return evaluations[-1][1] if evaluations else None
+    def drain_guarded(self, *, until=None):
+        """Scanner entrypoint. Keep historical/offline drain semantics separate."""
+        from .model_recovery import drain_guarded
+        return drain_guarded(self, until=until)
+
     def drain(self,*,until=None):
         rows=self.db.execute('SELECT s.* FROM signatures s LEFT JOIN v1_seen v USING(wallet,signature) WHERE v.signature IS NULL ORDER BY s.block_time,s.slot,s.signature').fetchall()
         for row in rows:self.process(row)

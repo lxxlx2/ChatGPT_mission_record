@@ -1699,6 +1699,8 @@ async function loadFrankBuys(more=false) {
       : result.scanner_coverage === 'CATCHING_UP' || result.scanner_caught_up === false
         ? '采集尚未追平，暂无'+records+'。'
         : '暂无'+records+'，采集进度待确认。';
+    if (result.scanner_notice === 'RAW_RETRY') status.textContent='正在补取交易原件，提醒暂缓。';
+    if (result.scanner_notice === 'MODEL_BLOCKED') status.textContent='交易顺序或原件待核，提醒已暂停。';
     if (!frankPending && result.usd_pending === true) {
       if (result.usd_refresh_cursor) query.set('cursor', result.usd_refresh_cursor);
       const page = {query, attempt: 0, running: false};

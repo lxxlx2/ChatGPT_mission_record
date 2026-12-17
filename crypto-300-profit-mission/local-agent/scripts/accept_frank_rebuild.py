@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Keep required suites explicit so a rename or deletion fails the gate. Also
 # collect new domain suites without waiting for another edit to this list.
 REQUIRED_PYTHON_TESTS = (
+    "tests/test_frank_increment.py",
+    "tests/test_frank_scanner_service_recovery.py", "tests/test_frank_model_recovery.py",
+    "tests/test_frank_category_history.py", "tests/test_frank_usd_recovery.py",
     "tests/test_frank_local_signals.py", "tests/test_frank_v1.py",
     "tests/test_frank_category_capture.py", "tests/test_frank_auto_buy_category.py",
     "tests/test_frank_configured_rpc.py", "tests/test_frank_historical_usd_tick.py", "tests/test_frank_usd_source.py",

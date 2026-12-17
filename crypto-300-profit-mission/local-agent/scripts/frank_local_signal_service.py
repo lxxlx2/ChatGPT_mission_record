@@ -7,6 +7,8 @@ from mission_agent.signals.registry import load
 from mission_agent.signals.policy import load_policy,POLICY_SHA256
 from mission_agent.signals.store import Ledger
 from mission_agent.signals.engine import Engine
+from mission_agent.signals.model_recovery import hold_pending
+from mission_agent.signals import scanner_recheck
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
@@ -111,6 +113,65 @@ def scan_wallet_batch(scanner, wallets):
     return clocks, cycles, failures
 
 
+def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=False, now=None):
+    """Keep evidence collection independent of model and notification progress."""
+    db = scanner.ledger.db
+    # A crash after journalling a gap may have happened before the last drain.
+    # Fence that batch before a successful retry can erase the only evidence.
+    for wallet in wallets:
+        scanner_recheck.initialize(db, wallet, scanner.ledger.cursor(wallet))
+    hold_pending(db)
+    clocks, wallet_cycles, failures = scan_wallet_batch(scanner, wallets)
+    cycles = list(wallet_cycles.values())
+    incomplete = sum(reason != 'RAW_PENDING' for reason in failures.values())
+    if categories and (cycles or keyless):
+        try:
+            health['buy_category_capture'] = categories.refresh()
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            health['buy_category_capture'] = {'status': 'CATEGORY_SYNC_UNAVAILABLE',
+                                              'error_type': type(exc).__name__}
+    clock = time.time() if now is None else now
+    if not failures:
+        health['signature_rechecks'] = [scanner_recheck.check(scanner, w, clock) for w in wallets]
+    raw, oldest, failed, retries = db.execute("""
+        SELECT count(*), min(CASE WHEN r.chain_state IS NOT 'FAILED' THEN d.seen_at END),
+               count(CASE WHEN r.chain_state='FAILED' THEN 1 END), coalesce(sum(r.attempts),0)
+        FROM signature_detections d LEFT JOIN scanner_receipts r USING(wallet, signature, slot)
+        WHERE d.state='RAW_PENDING'
+    """).fetchone()
+    age = max(0, int(clock - oldest)) if isinstance(oldest, (int, float)) else None
+    health.update(raw_pending=raw, finalized_failed_pending=failed, raw_attempts=retries,
+                  oldest_gap_seconds=age, wallet_scan_failures=incomplete,
+                  late_trade_reviews=sum(c.get('late_trade_reviews', 0) for c in cycles),
+                  new_signatures=sum(c['new_signatures'] for c in cycles), lag_seconds=None)
+    if incomplete or not cycles:
+        # Missing signature pages, unlike missing raw receipts, have no safe boundary.
+        health.update(collection_status='POLL_FAILED', model_status='WINDOW_UNKNOWN',
+                      next_retry_at=int(clock)+30)
+        raise RuntimeError('WALLET_BATCH_INCOMPLETE')
+    current = {w: scanner.ledger.cursor(w) for w in wallets}
+    health.update(collection_status='RAW_PENDING' if raw else 'CURRENT', last_successful_poll=utc(),
+                  last_chain_signature=cycles[0]['last_chain_signature'],
+                  last_processed_signature=current[next(iter(wallets))]['signature'],
+                  last_processed_slot=current[next(iter(wallets))]['slot'],
+                  model_status='EVALUATING')
+    result = engine.drain_guarded(until=min(c['block_time'] for c in clocks.values()))
+    health.update(model_status=result['status'], model_safe_until=result['safe_until'],
+                  model_recovered=result['recovered'], model_blocking_gaps=result['raw_pending'],
+                  model_unprocessed=db.execute("""SELECT count(*) FROM signatures s LEFT JOIN v1_seen v
+                      USING(wallet,signature) WHERE v.signature IS NULL""").fetchone()[0],
+                  model=engine.summary(), next_retry_at=int(clock)+30 if raw else None)
+    health.pop('last_error', None)
+    health['consecutive_errors'] = 0
+    if result['status'] != 'CURRENT':
+        urgent = result['status'] == 'RECOVERY_REQUIRED' or age is None or age >= 180
+        health.update(status='MODEL_BLOCKED' if urgent else 'MODEL_WAITING', next_retry_at=int(clock)+30)
+        return None
+    health.update(status='RUNNING', last_model_successful_eval=utc(),
+                  lag_seconds=cycles[0]['lag_seconds'] if not raw else None)
+    return current
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--root',type=Path,required=True)
@@ -177,7 +238,7 @@ def main():
         nonlocal stopped
         stopped=True
     for sig in [signal.SIGTERM,signal.SIGINT]:signal.signal(sig,stop)
-    scanner=Scanner(ledger,wallets,a.root/'raw',rpcs={w:WalletRPC(w,endpoint=endpoint) for w in wallets},mode='LIVE');notifier=LocalNotifier(receipt_root=a.root/'local-receipts')
+    scanner=Scanner(ledger,wallets,a.root/'raw',rpcs={w:WalletRPC(w,endpoint=endpoint) for w in wallets},mode='LIVE',guarded=True);notifier=LocalNotifier(receipt_root=a.root/'local-receipts')
     path=a.root/'health.json';old=json.loads(path.read_text()) if path.exists() else {};before={w:ledger.cursor(w) for w in wallets};first=True
     health={'system':'FRANK_ONLY','policy':'FRANK_LOCAL_SIGNAL_V1','policy_hash':POLICY_SHA256,'identifier':IDENTIFIER,'pid':os.getpid(),'started_at':utc(),'first_started_at':old.get('first_started_at',utc()),'restart_count':old.get('restart_count',-1)+1,'code_commit':commit,'loaded_source_sha256':source,'poll_count':old.get('poll_count',0),'consecutive_errors':0,'poll_interval_seconds':30,'delivery_authority':'LOCAL_DETERMINISTIC_SIGNAL','gpt_in_critical_path':False,'production_trading':'NO_GO','other_persons':'DEFERRED','new_automation':False,'status':'STARTING'}
     health.update(health_from_summary(summary_from_db(ledger.db)))
@@ -188,37 +249,25 @@ def main():
     while not stopped:
         started=time.monotonic();health['last_poll_at']=utc();health['poll_count']+=1
         try:
-            clocks, wallet_cycles, wallet_failures = scan_wallet_batch(scanner, wallets)
-            cycles = list(wallet_cycles.values())
-            health['wallet_scan_failures'] = len(wallet_failures)
-            health['late_trade_reviews'] = sum(c.get('late_trade_reviews', 0) for c in cycles)
-            health['raw_pending'] = ledger.db.execute(
-                "SELECT count(*) FROM signature_detections WHERE state='RAW_PENDING'").fetchone()[0]
-            if wallet_failures or health['raw_pending']:
-                health['lag_seconds'] = None
-            health['new_signatures'] = sum(c['new_signatures'] for c in cycles)
-            # Keyless classification resumes from committed trades, including during a wallet RPC outage.
-            if categories and (cycles or a.keyless_buy_categories):
-                try:
-                    health['buy_category_capture'] = categories.refresh()
-                except (OSError, ValueError, sqlite3.Error) as exc:
-                    health['buy_category_capture'] = {'status': 'CATEGORY_SYNC_UNAVAILABLE',
-                                                       'error_type': type(exc).__name__}
-            # V1 can aggregate wallets for Frank, so pending chain facts must
-            # stay ahead of any scheduled model stages or new deliveries.
-            if wallet_failures or health['raw_pending']:
-                raise RuntimeError('WALLET_BATCH_INCOMPLETE')
-            engine.drain(until=min(c['block_time'] for c in clocks.values()))
-            deliveries=drain(ledger,notifier,delivery_gate=delivery_gate)
-            current={w:ledger.cursor(w) for w in wallets}
-            health.update(status='RUNNING',last_successful_poll=utc(),last_model_successful_eval=utc(),last_chain_signature=cycles[0]['last_chain_signature'],last_processed_signature=current[next(iter(wallets))]['signature'],last_processed_slot=current[next(iter(wallets))]['slot'],lag_seconds=cycles[0]['lag_seconds'],consecutive_errors=0,new_signatures=sum(c['new_signatures'] for c in cycles),model=engine.summary(),local_pending=sum(r['channel']=='local' and r['status'] not in ('COMMAND_ACCEPTED','DRY_RUN_AUDIT',MEME_SCOPE_BLOCKED,'SENT_UNVERIFIED') for r in deliveries),raw_pending=ledger.db.execute("SELECT count(*) FROM signature_detections WHERE state='RAW_PENDING'").fetchone()[0],model_unprocessed=ledger.db.execute('SELECT count(*) FROM signatures s LEFT JOIN v1_seen v USING(wallet,signature) WHERE v.signature IS NULL').fetchone()[0])
+            current = poll_model(scanner, wallets, engine, health, categories=categories, keyless=a.keyless_buy_categories)
+            if current is not None:
+                deliveries = drain(ledger, notifier, delivery_gate=delivery_gate)
+                health['local_pending'] = sum(r['channel']=='local' and r['status'] not in
+                    ('COMMAND_ACCEPTED','DRY_RUN_AUDIT',MEME_SCOPE_BLOCKED,'SENT_UNVERIFIED') for r in deliveries)
+                if first and not health['raw_pending']:
+                    atomic_json(a.root/'first-cycle.json',{'status':'PASS','cursor_before':before,
+                        'cursor_after':current,'catchup_signatures':health['new_signatures'],
+                        'gap':int(health['lag_seconds']!=0),'at':utc()})
+                    first=False
             health.update(health_from_summary(summary_from_db(ledger.db)))
-            if first:
-                atomic_json(a.root/'first-cycle.json',{'status':'PASS','cursor_before':before,'cursor_after':current,'catchup_signatures':sum(c['new_signatures'] for c in cycles),'gap':sum(c['lag_seconds']!=0 for c in cycles),'at':utc()});first=False
         except Exception as exc:
-            health.update(status='RETRY_PENDING',last_error=type(exc).__name__+':'+str(exc),consecutive_errors=health['consecutive_errors']+1)
+            health.update(status='RETRY_PENDING',last_error=type(exc).__name__,consecutive_errors=health['consecutive_errors']+1)
         health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
         deadline=time.monotonic()+max(0,30-(time.monotonic()-started))
-        while not stopped and time.monotonic()<deadline:time.sleep(min(.5,deadline-time.monotonic()))
+        while not stopped:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(.5, remaining))
     health.update(status='STOPPED',stopped_at=utc());atomic_json(path,health);ledger.db.close()
 if __name__=='__main__':main()

@@ -4,7 +4,10 @@ This file is not an input to scanner qualification or notification eligibility.
 Lookup never sends a Mint or triggers network traffic from a Dashboard read.
 """
 from collections import defaultdict
+from contextlib import closing
+from pathlib import Path
 import re
+import sqlite3
 
 from ..signals.buy_admission import exact_mint
 from ..signals.category_evidence import (
@@ -12,6 +15,7 @@ from ..signals.category_evidence import (
 )
 from ..signals.reconciliation import _object
 
+HISTORY_NAME = "frank-category-history.sqlite"
 DIRECTORY = "https://api.coingecko.com/api/v3/coins/list?include_platform=true"
 BASE = "https://api.coingecko.com/api/v3/coins/"
 DETAIL = "?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false"
@@ -54,7 +58,7 @@ def parse_detail(row, as_of):
     return parse_exact_category(row, as_of, url=url, coin_id=row["id"])
 
 
-def read_index(path, as_of):
+def _read_manifest(path, as_of):
     if path is None:
         return {}
     try:
@@ -73,3 +77,25 @@ def read_index(path, as_of):
             mint, asset = pair
             merge_category_assets(receipts, {mint: asset})
     return receipts
+
+
+def read_index(path, as_of):
+    """Overlay only validated history receipts. Never initialize a DB on read."""
+    receipts = _read_manifest(path, as_of)
+    if path is None or Path(path).name != "frank-buy-category-index.json":
+        return receipts
+    history = Path(path).with_name(HISTORY_NAME)
+    if history.is_symlink() or not history.is_file():
+        return receipts
+    extra = {}
+    try:
+        with closing(sqlite3.connect(history.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            db.execute("PRAGMA query_only=ON")
+            for mint, raw in db.execute("SELECT mint,record FROM history_receipts WHERE observed_at<=?", (as_of,)):
+                pair = parse_detail(_object(raw), as_of)
+                if pair and pair[0] == mint:
+                    merge_category_assets(extra, {mint: pair[1]})
+    except sqlite3.Error:
+        # An absent or uninitialized worker cannot invalidate the original index.
+        return receipts
+    return merge_category_assets(receipts, extra)

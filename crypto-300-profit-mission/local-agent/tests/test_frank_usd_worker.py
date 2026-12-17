@@ -141,7 +141,8 @@ def test_expired_cursor_rescans_without_exposing_records(caplog):
 
 
 @pytest.mark.parametrize("port,fail_bind", [(0, False), (8765, False), (8766, False), (8766, True)])
-def test_discovery_lifetime_bound_to_local_8766_only(tmp_path, monkeypatch, port, fail_bind):
+@pytest.mark.parametrize("mode", ["cache", "on-demand", "automatic"])
+def test_discovery_lifetime_bound_to_explicit_mode(tmp_path, monkeypatch, port, fail_bind, mode):
     seen = Event()
     readers = []
     enabled = []
@@ -160,7 +161,7 @@ def test_discovery_lifetime_bound_to_local_8766_only(tmp_path, monkeypatch, port
         return {"status": "LOCAL_EVIDENCE_ONLY", "next_cursor": None}
 
     def serve_forever():
-        if port == 8766:
+        if mode == "automatic":
             assert seen.wait(2)
         raise KeyboardInterrupt()
 
@@ -175,9 +176,9 @@ def test_discovery_lifetime_bound_to_local_8766_only(tmp_path, monkeypatch, port
     monkeypatch.setattr(server, "DashboardState", lambda *a, **kw: SimpleNamespace(frank_buys=read))
     monkeypatch.setattr(frank_usd_source, "FrankUSDSource", lambda root, **kw: enabled.append(kw))
     with pytest.raises(OSError if fail_bind else KeyboardInterrupt):
-        server.serve(tmp_path, tmp_path, port=port)
-    assert enabled == [{"enable_supplements": True} if port == 8766 else {}]
-    if port == 8766 and not fail_bind:
+        server.serve(tmp_path, tmp_path, port=port, usd_mode=mode)
+    assert enabled == [{"enable_supplements": mode == "automatic", "verify_supplements": True}]
+    if mode == "automatic" and not fail_bind:
         (thread, kwargs), = readers
         assert thread is not current_thread() and not thread.is_alive()
         assert kwargs == {"days": "all", "scope": "verified", "refresh_usd": True, "cursor": None}
