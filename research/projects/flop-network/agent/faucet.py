@@ -39,10 +39,10 @@ def supported_refill_policy(chain, agent):
         cap=number(agent['rolling24HourCapFlop'])
         if cap==10:
             return True
-        # 2026-12-11 official /chain and /limits agree on the changed cap.
+        # Official /chain and /limits agreed on 1000 (Dec 11) and 100 (Dec 17).
         # This does not authorize a shorter cooldown or a larger grant.
         a=chain.get('agentClaims',{})
-        return (cap==1000 and chain.get('asyncClaims') is True
+        return (cap in (100,1000) and chain.get('asyncClaims') is True
                 and a.get('path')==agent['claimPath']
                 and number(a['refillFlop'])==10
                 and number(a['rolling24HourCapFlop'])==cap
@@ -50,6 +50,11 @@ def supported_refill_policy(chain, agent):
                 and str(a['minimumRefillSpendFlop'])==str(agent['minimumRefillSpendFlop'])=='0.425')
     except (ValueError,TypeError,KeyError,AttributeError):
         return False
+
+
+def inference_cli():
+    candidate=IDENTITY.parent/'runtime-1014057-cli'/'node_modules'/'.bin'/'flop'
+    return str(candidate) if candidate.is_file() else shutil.which('flop')
 
 
 def claim_cli():
@@ -214,7 +219,7 @@ def funding_observation(conn, *, fetch, cli_status, runner=subprocess.run, chain
         pass
     if address and cli_status.get('observed_genesis')==GENESIS and cli_status.get('rpc_genesis_matches_expected') is True:
         try:
-            cli=shutil.which('flop')
+            cli=inference_cli()
             if not cli:
                 raise ValueError('NO_CLI')
             source='CLI'
@@ -360,12 +365,15 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         attempt={'status':'OUTCOME_UNKNOWN_PRECOMMITTED','at':utc(),
                  'network':'testnet','genesis':confirmed_genesis,'address':address,
                  'nonce':str(int(clock()*1000))}
-    cli=claim_cli()
+    spec=conn.execute("SELECT value FROM kv WHERE key='scored_runtime_effective_spec'").fetchone()
+    current_runtime=spec is not None and spec[0]=='1014057'
+    cli=inference_cli() if current_runtime else claim_cli()
     if not cli:
         return {'status':'BLOCKED_CLI_NOT_INSTALLED'}
     try:
         version=cli_runner([cli,'--version'],capture_output=True,text=True,timeout=20,check=False)
-        if version.returncode or version.stdout.strip() not in REVIEWED_CLI_VERSIONS | {'0.12.1'}:
+        versions={'0.12.2'} if current_runtime else REVIEWED_CLI_VERSIONS | {'0.12.1'}
+        if version.returncode or version.stdout.strip() not in versions:
             return {'status':'BLOCKED_CLI_VERSION_REVIEW_REQUIRED'}
     except (OSError,subprocess.TimeoutExpired):
         return {'status':'BLOCKED_CLI_VERSION_REVIEW_REQUIRED'}
