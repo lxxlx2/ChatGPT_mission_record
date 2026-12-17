@@ -1,0 +1,1 @@
+{"schema":"US_STOCK_NOVELTY_CI_V1","status":"NOVELTY_QA_PASS","report_date":"2026-12-17","manifest_blob_sha":"1e73720a9e5705387be66a96333b84b3ce8cbbfe","gate_blob_sha":"afbc4571a8f7aee48243cdf52a189df75183c728","limitation":"Does not verify external facts or Gmail delivery"}
