@@ -128,3 +128,34 @@ def test_degraded_public_quote_recovers_from_rendered_buys_and_retracts_conflict
     assert len(calls)==4 and 'coinbase' in calls[-1]
     assert not market_pending(root,SEC)
     assert actual_page()[0].get('estimated_spent_usd') is None
+
+
+@pytest.mark.parametrize('dollars,expected',[('99',None),('99.989998','0.49994999')])
+def test_independent_bridges_must_agree_on_full_precision_rate(tmp_path,dollars,expected):
+    from mission_agent.mission_control.frank_public_markets import refresh_markets
+    from test_frank_usd_recovery import seed, kraken, EMPTY
+    from mission_agent.signals.historical_usd_tick import BRIDGES
+    cfg = tmp_path/'assets'
+    config(cfg)
+    db = tmp_path/'forward.sqlite'
+    ledger = Ledger(db)
+    put(ledger, 9002, at=SEC)
+    ledger.db.close()
+    key=('USDC',SEC)
+    source=FrankUSDSource(tmp_path,enable_supplements=True,verify_supplements=True)
+    seed(source,key,EMPTY)
+    for venue in ('binance_us','bitfinex'):
+        seed(source,key,[],venue)
+    for first,second in BRIDGES:
+        if first=='ETH/USDC':
+            seed(source,key,kraken(SEC,first,['100']),first)
+            seed(source,key,kraken(SEC,second,[dollars]),second)
+        else:
+            seed(source,key,EMPTY,first)
+    def wire(url):
+        return json.dumps(FIRST if 'binance' in url else LAST).encode()
+    refresh_markets(tmp_path/'frank-public-coverage-v1',[ROW],AS_OF,wire)
+    row,=read_buys(db,cfg,as_of=AS_OF,usd_source=source)['rows']
+    assert row.get('estimated_spent_usd') == expected
+    if expected is None:
+        assert row.get('usd_evidence_gap') == 'IN_SECOND_PRICES_DISAGREE'
