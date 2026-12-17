@@ -798,15 +798,39 @@ async function main(){
     }
    }
    const tx=b.block.extrinsics[ix].hash.toHex(), type=norm(t.event.method);
+   let accounting={};
    if(type==='settled'){
     const z=fields(t.event);
     paid=raw(z.minerpaid.toString());
-    if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||raw(c.escrow)>raw(j.budget_raw))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
-    if(issued!==raw(c.escrow)){out({ok:true,state:'VOUCHER_ACCOUNTING_REVIEW_REQUIRED',voucher_raw:s.voucher,channel:j.channel,block:lo,tx,observed_issued_raw:issued.toString(),escrow_raw:raw(c.escrow).toString(),miner_paid_raw:paid.toString(),terminal_fee_agent_raw:terminalFee});return;}
+    const escrow=raw(c.escrow);
+    if(paid<=0n||String(z.cooperative)!=='true'||issued<=0n||escrow>raw(j.budget_raw))throw Error('SETTLEMENT_OR_VOUCHER_UNVERIFIED');
+    if(issued!==escrow){
+     const review=()=>out({ok:true,state:'VOUCHER_ACCOUNTING_REVIEW_REQUIRED',voucher_raw:s.voucher,channel:j.channel,block:lo,tx,observed_issued_raw:issued.toString(),escrow_raw:escrow.toString(),miner_paid_raw:paid.toString(),terminal_fee_agent_raw:terminalFee});
+     const spec=(await api.rpc.state.getRuntimeVersion(bh)).specVersion.toNumber();
+     if(spec!==1014057||issued>escrow){review();return;}
+     // The reviewed runtime's compute-based voucher need not equal spend.
+     // Prove both independently within the exact successful close extrinsic.
+     const named=(section,method)=>ev.filter(x=>norm(x.event.section)===section&&norm(x.event.method)===method).map(x=>fields(x.event));
+     const matching=(rows,predicate)=>rows.filter(predicate);
+     const channel=x=>String(x.channelid).toLowerCase()===j.channel.toLowerCase();
+     const records=matching(named('ledger','issued'),x=>String(x.instrument).toLowerCase()===ASSET&&acct(x.beneficiary)===acct(id.address));
+     const validators=matching(named('computechannel','validatorfeeaccrued'),channel);
+     const audits=matching(named('computechannel','auditfeeearmarked'),channel);
+     if(records.length!==1||raw(records[0].units.toString())!==issued||validators.length!==1||audits.length!==1){review();return;}
+     const f=validators[0], validator=raw(f.amount.toString()), audit=raw(audits[0].amount.toString()), burned=raw(z.burned.toString());
+     const transfers=named('balances','transfer');
+     const fromEscrow=x=>acct(x.from)===acct(f.source);
+     const toMiner=matching(transfers,x=>fromEscrow(x)&&acct(x.to)===acct(j.miner)&&raw(x.amount.toString())===paid);
+     const toValidator=matching(transfers,x=>fromEscrow(x)&&acct(x.to)===acct(f.feeaccount)&&raw(x.amount.toString())===validator);
+     const returned=matching(transfers,x=>fromEscrow(x)&&acct(x.to)===acct(id.address));
+     if(!validator||!audit||toMiner.length!==1||toValidator.length!==1||returned.length||paid+validator+audit+burned!==escrow||raw(z.aggregategn.toString())<=0n){review();return;}
+     accounting={settlement_accounting:'RUNTIME_1014057_INDEPENDENT_SPEND_AND_VOUCHER',settlement_runtime:spec,
+        aggregate_gn:z.aggregategn.toString(),validator_fee_raw:validator.toString(),audit_fee_raw:audit.toString(),burned_raw:burned.toString()};
+    }
    }else{
     verifyRefund({type,terminal:t.event.data.toJSON(),events:ev.map(x=>({section:x.event.section,method:x.event.method,data:x.event.data.toJSON()})),channel:j.channel,wallet:id.address,miner:j.miner,escrow:c.escrow,budget:j.budget_raw,zeroOutput:c.transcriptRef===null&&raw(c.lockedComputeConsumed)===0n,issued,acct});
    }
-   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free,terminal_fee_agent_raw:terminalFee});return;
+   out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free,terminal_fee_agent_raw:terminalFee,...accounting});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const minimumRemaining=raw(j.minimum_remaining_raw);
