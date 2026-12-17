@@ -39,9 +39,10 @@ function sdkVersion(){
 }
 // Exact released pairs, not an open-ended range. Old journal reconciliation
 // remains restricted to its original 1014047 / SDK 0.15.0 proof.
-const reviewedSpec=spec=>[1014042,1014047,1014049].includes(spec);
-const feeAware=spec=>[1014047,1014049].includes(spec);
-const feeSdk=(spec,version)=>spec===1014049?version==='0.16.0':
+const reviewedSpec=spec=>[1014042,1014047,1014049,1014057].includes(spec);
+const feeAware=spec=>[1014047,1014049,1014057].includes(spec);
+const multiplierRuntime=spec=>spec===1014049||spec===1014057;
+const feeSdk=(spec,version)=>spec===1014057?version==='0.17.2':spec===1014049?version==='0.16.0':
  spec===1014047&&['0.15.0','0.16.0'].includes(version);
 const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
@@ -154,17 +155,17 @@ async function main(){
   }
   if(healthMode)await requireFresh(s,selected.observation.height);
   async function sdkMultiplier(snapshot){
-   if(liveSpec!==1014049||snapshot.spec!==1014049||sdkVersion()!=='0.16.0')return {sdk_fee_gate:'UNVERIFIED'};
+   if(!multiplierRuntime(liveSpec)||snapshot.spec!==liveSpec||!feeSdk(liveSpec,sdkVersion()))return {sdk_fee_gate:'UNVERIFIED'};
    const q=api.query.transactionPayment?.nextFeeMultiplier,fq=snapshot.at.query.transactionPayment?.nextFeeMultiplier;
    if(typeof q!=='function'||typeof fq!=='function')return {sdk_fee_gate:'UNVERIFIED'};
    try{
     const [a,b]=await Promise.all([q(),fq()]);
-    if(api.runtimeVersion.specVersion.toNumber()!==1014049)return {sdk_fee_gate:'UNVERIFIED'};
+    if(api.runtimeVersion.specVersion.toNumber()!==liveSpec)return {sdk_fee_gate:'UNVERIFIED'};
     return sdkFeeGuard.feeGate(a.toString(),b.toString());
    }catch(e){return {sdk_fee_gate:'UNVERIFIED'}}
   }
   async function walletExposure(snapshot){
-   if(snapshot.spec!==1014049||liveSpec!==1014049||sdkVersion()!=='0.16.0')throw Error('WALLET_FAST_RUNTIME');
+   if(snapshot.spec!==liveSpec||!multiplierRuntime(liveSpec)||!feeSdk(liveSpec,sdkVersion()))throw Error('WALLET_FAST_RUNTIME');
    const finalQuery=snapshot.at.query.computeChannel.activeReservationCount;
    const bestQuery=api.query.computeChannel.activeReservationCount;
    if(typeof finalQuery!=='function'||typeof bestQuery!=='function')throw Error('WALLET_COUNTER_UNAVAILABLE');
@@ -398,7 +399,7 @@ async function main(){
      b.fee_window={ok:true,code:'RECOVERY_FEE_LOWER_BOUND_ONLY',runtime:liveSpec,
         observed_at:new Date().toISOString(),height:s.height,nonce:s.nonce,
         expire_raw:e.toString(),timeout_raw:t.toString(),recovery_raw:(e>t?e:t).toString(),spend_floor_raw:spendFloor.toString(),
-         ...(liveSpec===1014049?await sdkMultiplier(s):{})};
+         ...(multiplierRuntime(liveSpec)?await sdkMultiplier(s):{})};
     }catch(e){b.fee_window={ok:false,code:/^FEE_WINDOW_[A-Z_]+$/.test(e.message)?e.message:'FEE_WINDOW_QUOTE_UNVERIFIED',observed_at:new Date().toISOString()}}
    }
    out(b);return;
@@ -831,7 +832,7 @@ async function main(){
   if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
   await checkRoute(j,acct,id);
   await requireFresh(await snap(),s.height);
-  if(liveSpec===1014049){
+  if(multiplierRuntime(liveSpec)){
    const gate=await sdkMultiplier(await snap());
    if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
   }
@@ -851,7 +852,7 @@ async function main(){
     if(method!=='forceOpen'||!Array.isArray(args))throw Error('FEE_OPEN_METHOD_UNVERIFIED');
     const freshHead=await freshness(await snap(),s.height);
     if(freshHead.code!=='RPC_FRESHNESS_READY')throw Error('FEE_RPC_'+freshHead.code);
-    if(liveSpec===1014049){
+    if(multiplierRuntime(liveSpec)){
      const gate=await sdkMultiplier(await snap());
      if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
     }
@@ -893,10 +894,10 @@ async function main(){
    result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:128,maxDurationSeconds:1200,maxFlop:raw(j.budget_raw),via:'force',beforeOpen,
-    ...(liveSpec===1014049?{maxFeeMultiplierRaw:sdkFeeGuard.LIMIT}:{}),
+    ...(multiplierRuntime(liveSpec)?{maxFeeMultiplierRaw:sdkFeeGuard.LIMIT}:{}),
    onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})},
    onVerified:async receipt=>{
-     // SDK 0.16.0 calls this after receipt verification and before payment ACK.
+     // The pinned SDKs invoke this after receipt verification and before payment ACK.
      // Preserve the signed output bytes, not a guessed decoding of the framed chat output.
      j.verified_output_base64=Buffer.from(receipt.output).toString('base64');
      j.verified_output_hash=hex(receipt.hOut);
@@ -904,7 +905,7 @@ async function main(){
   }catch(e){
    // Only an explicit documented pre-broadcast hook rejection, with no
    // prepared channel, can return to the unsigned precommit.
-   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel&&(liveSpec!==1014049||feeReject!=='FEE_HOOK_NOT_VERIFIED')){
+   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel&&(!multiplierRuntime(liveSpec)||feeReject!=='FEE_HOOK_NOT_VERIFIED')){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }
