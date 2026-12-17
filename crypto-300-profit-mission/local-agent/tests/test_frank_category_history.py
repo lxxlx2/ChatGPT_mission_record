@@ -385,3 +385,34 @@ def test_mixed_preupgrade_history_has_no_orphan_and_never_replays_mail(tmp_path,
     assert h.tick(900) == "IDLE"
     assert engine.drain() == 0 and before == notification_snapshot()
     ledger.db.close()
+
+
+def test_receipt_table_cannot_own_stale_demo_work_or_override_new_live_success(tmp_path):
+    from functools import partial
+    from mission_agent.signals.category_capture import capture
+    from test_frank_auto_buy_category import Reply
+
+    h = History(tmp_path)
+    ledger = Ledger(h.db)
+    put(ledger, 19000, mint=UNKNOWN)
+    live = KeylessBuyCategory(ledger.db, clock=lambda: h.now, collect=partial(
+        capture, open_url=lambda request, timeout: Reply(request.full_url, UNKNOWN, ["Meme"])))
+    # Keyless mode writes current receipts here too, but does not execute old
+    # Demo-mode work, including a deadline inherited from a previous process.
+    ledger.db.execute("""INSERT INTO buy_category_auto(mint,last_buy_slot,attempted_buy_slot,retry_at,outcome)
+                         VALUES(?,12,12,?,'SOURCE_NO_RECORD')""", (UNKNOWN, h.now - 3600))
+    assert live.refresh()["requests"] == 0
+    h.answers = [listing(("old", UNKNOWN))]
+    assert h.tick() == "DIRECTORY"
+    h.now += 60
+
+    def live_completion(url):
+        assert url == detail_url("old")
+        put(ledger, 19001, mint=UNKNOWN, at=h.now)
+        assert live.refresh()["receipts"] == 1
+        return receipt("Stablecoins", mint=UNKNOWN, key="old")["body"].encode()
+
+    assert h.worker(fetch=live_completion).run_once()["status"] == "SUPERSEDED"
+    assert not read_index(h.index, h.now)
+    assert len(h.page(days="all")["rows"]) == 2
+    ledger.db.close()
