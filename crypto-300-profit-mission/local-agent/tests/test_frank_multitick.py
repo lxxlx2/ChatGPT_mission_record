@@ -1,0 +1,170 @@
+"""A multi-print USDC/USDT second may only be priced by independent evidence."""
+from datetime import datetime, timezone
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from mission_agent.mission_control.frank_buys import read_buys
+from mission_agent.mission_control.frank_public_markets import (
+    DIRECTORY, audit_markets, market_pending, read_market, refresh_markets,
+)
+from mission_agent.mission_control.frank_usd_source import FrankUSDSource
+from mission_agent.signals.store import Ledger
+from test_frank_rebuild_buys import AS_OF, config, put
+from test_frank_usd_recovery import kraken
+
+SEC = AS_OF - 318
+BUY = dict(at=SEC, currency='USDC', paid='0.5')
+
+
+def prints(pair, *prices):
+    if pair.endswith('-USD'):
+        stamp = datetime.fromtimestamp(SEC, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000001Z')
+        return {'trades': [dict(time=stamp, product_id=pair, trade_id=str(i),
+                                exchange='coinbase', price=p, size='0.015') for i, p in enumerate(prices)]}
+    if pair.endswith('/USD'):
+        return kraken(SEC, pair, prices)
+    return [dict(s=pair, a=i, T=SEC*1000+i, p=p, q='0.4') for i, p in enumerate(prices)]
+
+
+def transport(data, calls):
+    def fetch(url):
+        parts = urlsplit(url)
+        symbol = (parse_qs(parts.query)['symbol'][0] if 'symbol=' in url
+                  else parts.path.split('/')[-2])
+        calls.append(symbol)
+        assert 'USDT-USD' not in url and 'USDT%2FUSD' not in url
+        if 'binance' in url:
+            assert f'startTime={SEC}000&endTime={SEC}999&limit=1000' in url
+        if 'coinbase' in url:
+            assert f'start={SEC}&end={SEC+1}' in url
+        value = data.get(symbol, prints(symbol))
+        if isinstance(value, Exception):
+            raise value
+        return json.dumps(value).encode()
+    return fetch
+
+
+def multi():
+    return {'USDCUSDT': prints('USDCUSDT', '0.999', '1.003', '1.003')}
+
+
+@pytest.mark.parametrize('asset', ['SOL', 'BTC', 'ETH'])
+@pytest.mark.parametrize('last', ['Coinbase', 'Kraken'])
+def test_complete_independent_inverse_pair_reaches_both_buy_fields(tmp_path, asset, last):
+    db, cfg = tmp_path/'forward.sqlite', tmp_path/'cfg'
+    config(cfg)
+    ledger = Ledger(db)
+    put(ledger, 3331, at=SEC)
+    ledger.db.close()
+    left = asset+'USDC'
+    right = asset+('-USD' if last == 'Coinbase' else '/USD')
+    data = {**multi(), left: prints(left, '512', '512.00'), right: prints(right, '511.9')}
+    root, calls = tmp_path/DIRECTORY, []
+    refresh_markets(root, [BUY, BUY], AS_OF, transport(data, calls))
+    assert read_market(root, SEC) == (asset, Fraction(5119, 5120), ['Binance', last])
+    source = FrankUSDSource(tmp_path)
+    row, = read_buys(db, cfg, as_of=AS_OF, usd_source=source)['rows']
+    assert row['estimated_spent_usd'] == row['estimated_entry_price_usd'] == '0.49990234375'
+    assert row['spent_usd'] is row['entry_price_usd'] is None
+    assert row['usd_estimate_bridge'] == asset and row['usd_estimate_venues'] == ['Binance', last]
+    assert len(calls) == len(set(calls)) == (5 if last == 'Coinbase' else 6)
+    assert not market_pending(root, SEC)
+    assert audit_markets(root)['invalid'] == 0
+
+
+@pytest.mark.parametrize('case', ['first_multi', 'second_multi', 'adjacent', 'wrong_asset', 'duplicate',
+                                  'saturated', 'bad_exchange', 'missing_leg', 'zero', 'wrong_second',
+                                  'pair_mismatch', 'has_next', 'different_ratios', 'different_assets'])
+def test_unresolved_seconds_cannot_borrow_or_average(tmp_path, case):
+    left, right = prints('SOLUSDC', '100'), prints('SOL-USD', '101')
+    data = {**multi(), 'SOLUSDC': left, 'SOL-USD': right}
+    if case == 'first_multi':
+        left.append(dict(left[0], a=2, p='101'))
+    if case == 'second_multi':
+        right['trades'].append(dict(right['trades'][0], trade_id='2', price='102'))
+    if case == 'adjacent':
+        left[0]['T'] -= 1
+    if case == 'wrong_asset':
+        left[0]['s'] = 'BTCUSDC'
+    if case == 'duplicate':
+        right['trades'] *= 2
+    if case == 'saturated':
+        data['SOLUSDC'] = prints('SOLUSDC', *(['100']*1000))
+    if case == 'bad_exchange':
+        right['trades'][0]['exchange'] = 'other'
+    if case == 'missing_leg':
+        del data['SOL-USD']
+    if case == 'zero':
+        left[0]['q'] = '0'
+    if case == 'wrong_second':
+        right['trades'][0]['time'] = '2020-09-14T09:00:01Z'
+    if case == 'pair_mismatch':
+        right['trades'][0]['product_id'] = 'SOL-USDT'
+    if case == 'has_next':
+        right['has_next'] = True
+    if case == 'different_ratios':
+        data.update({'BTCUSDC': prints('BTCUSDC', '200'), 'BTC-USD': prints('BTC-USD', '202.000000001')})
+    if case == 'different_assets':
+        data['ETH-USD'] = data.pop('SOL-USD')
+        data['ETH-USD']['trades'][0]['product_id'] = 'ETH-USD'
+    calls = []
+    refresh_markets(tmp_path, [BUY], AS_OF, transport(data, calls))
+    assert 'SOLUSDC' in calls
+    assert read_market(tmp_path, SEC) is None
+    if case == 'second_multi':
+        assert 'SOL/USD' not in calls
+
+
+def test_same_fraction_two_paths_and_unrelated_missing_venue(tmp_path):
+    data = {**multi(), 'BTCUSDC': prints('BTCUSDC','12500'), 'BTC-USD': prints('BTC-USD','12499'),
+            'ETHUSDC': prints('ETHUSDC','1000'), 'ETH-USD': prints('ETH-USD','999.92'),
+            'SOLUSDC': TimeoutError()}
+    calls = []
+    refresh_markets(tmp_path, [BUY], AS_OF, transport(data, calls))
+    assert read_market(tmp_path, SEC)[1] == Fraction(12499,12500)
+    assert market_pending(tmp_path, SEC)
+    path = next(p for p in (tmp_path/'markets').glob('*.capture') if b'BTCUSDC' in p.read_bytes())
+    # A valid receipt swapped between paths cannot bind BTC to the ETH rate.
+    path.write_bytes(next(p for p in (tmp_path/'markets').glob('*.capture') if b'ETHUSDC' in p.read_bytes()).read_bytes())
+    assert read_market(tmp_path, SEC)[0] == 'ETH'
+    assert audit_markets(tmp_path)['invalid'] == 1
+
+
+def test_conflict_recovery_across_processes_with_rate_limit_and_damage(tmp_path):
+    def restart(offset):
+        script = """
+from test_frank_multitick import *
+from urllib.error import HTTPError
+root=Path(sys.argv[1])
+offset=int(sys.argv[2])
+calls=[]
+data={**multi(), 'BTCUSDC':prints('BTCUSDC','30000'), 'ETHUSDC':prints('ETHUSDC','1800'),
+      'BTC-USD':HTTPError('unused',429,'pause',{'Retry-After':'100'},None)
+        if offset==0 else prints('BTC-USD','29999'),
+      'ETH-USD':prints('ETH-USD','1800'), 'ETH/USD':prints('ETH/USD','1800')}
+row=BUY if not offset else {**BUY,'estimated_spent_usd':'0.5','usd_estimate_venues':['Binance','Kraken']}
+refresh_markets(root,[row],AS_OF+offset,transport(data,calls))
+print(json.dumps(calls))
+"""
+        env = {**os.environ, 'PYTHONPATH': os.pathsep.join([os.getcwd(), str(Path(__file__).parent)])}
+        return json.loads(subprocess.check_output([sys.executable, '-B', '-c', script, str(tmp_path),
+                                                   str(offset)], env=env))
+    first = restart(0)
+    assert 'BTC-USD' in first and 'ETH-USD' not in first and 'ETH/USD' in first
+    assert read_market(tmp_path, SEC)[1] == 1 and market_pending(tmp_path, SEC)
+    assert restart(62) == []
+    damaged = next(p for p in (tmp_path/'markets').glob('*.capture') if b'ETHUSDC' in p.read_bytes())
+    damaged.write_bytes(b'poison')
+    assert read_market(tmp_path, SEC) is None
+    assert restart(82) == ['ETHUSDC']
+    assert list(damaged.parent.glob(damaged.name+'.bad-*'))[0].read_bytes() == b'poison'
+    assert set(restart(101)) == {'BTC-USD','ETH-USD'}
+    assert read_market(tmp_path, SEC) is None and not market_pending(tmp_path, SEC)
+    assert restart(200) == [] and audit_markets(tmp_path)['invalid'] == 0
