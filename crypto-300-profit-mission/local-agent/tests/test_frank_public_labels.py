@@ -1,0 +1,170 @@
+"""Free category coverage from independent public catalogues, no CA query."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+from urllib.error import HTTPError
+
+import pytest
+
+from mission_agent.meme.holder_ranks import _b58
+from mission_agent.signals.buy_admission import BACKPACK_MINT
+
+A, B, C = [_b58(bytes([n]) * 32) for n in [93, 94, 95]]
+T = 1_760_000_000
+CONTRACTS = "https://api.coinpaprika.com/v1/contracts/sol-solana"
+TAGS = "https://api.coinpaprika.com/v1/tags?additional_fields=coins"
+CR = "https://api.coinranking.com/v2/coins?tags%5B%5D=meme&limit=100"
+NEXT = CR + "&offset=100"
+DETAIL = "https://api.coinranking.com/v2/coin/example-12"
+
+
+def raw(obj):
+    return json.dumps(obj).encode()
+
+
+def tag(name, ids):
+    return dict(id=name, coins=ids)
+
+
+def contract(mint=A, key="cat", kind="SPL", active=True):
+    return dict(address=mint, type=kind, id=key, active=active)
+
+
+def coin(mint=B, key="example-12", tags=None):
+    return dict(uuid=key, name="Cat", contractAddresses=["solana/" + mint],
+                tags=tags if tags is not None else ["meme", "solana-meme"])
+
+
+def page(rows, total=1):
+    return raw(dict(status="success", data=dict(stats=dict(total=total), coins=rows)))
+
+
+def responses():
+    return {CONTRACTS: raw([contract()]),
+            TAGS: raw([tag("sol-token", ["cat"]), tag("meme-coin", ["cat"])]),
+            CR: page([coin()]), DETAIL: raw(dict(status="success", data=dict(coin=coin())))}
+
+
+def test_read_has_no_side_effect_and_never_claims_a_future_observation(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    assert read_catalog(tmp_path, [A]) == {}
+    assert list(tmp_path.iterdir()) == []
+    replies = responses()
+    refresh_catalog(tmp_path, [A], T, replies.__getitem__)
+    assert not read_catalog(tmp_path, [A], as_of=T-1)
+    assert read_catalog(tmp_path, [A], as_of=T)[A].status == "VERIFIED_MEME"
+    assert not read_catalog(tmp_path, [B], as_of=T)
+
+
+@pytest.mark.parametrize("records,sol,meme,negative,status", [
+    ([contract()], ["cat"], ["cat"], [], "VERIFIED_MEME"),
+    ([contract(kind="Other")], ["cat"], ["cat"], [], "VERIFIED_MEME"),
+    ([contract(kind="Other")], [], ["cat"], [], None),
+    ([contract(kind="ERC20")], ["cat"], ["cat"], [], None),
+    ([contract(active=False)], ["cat"], ["cat"], [], None),
+    ([contract(mint=A.lower())], ["cat"], ["cat"], [], None),
+    ([contract(BACKPACK_MINT)], ["cat"], ["cat"], [], None),
+    ([contract()], ["cat"], ["cat-elsewhere"], [], None),
+    ([contract(), contract(B)], ["cat"], ["cat"], [], None),
+    ([contract(), contract(key="other-id")], ["cat"], ["cat"], [], None),
+    ([contract()], ["cat"], ["cat"], ["cat"], "PENDING"),
+])
+def test_exact_contract_and_taxonomy_in_both_directions(tmp_path, records, sol, meme, negative, status):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies = {CONTRACTS: raw(records), TAGS: raw([tag("sol-token", sol),
+               tag("meme-coin", meme), tag("stablecoin", negative)]), CR: page([], total=0)}
+    refresh_catalog(tmp_path, [A, BACKPACK_MINT], T, replies.__getitem__)
+    found = read_catalog(tmp_path, [A, BACKPACK_MINT])
+    assert BACKPACK_MINT not in found
+    assert (found[A].status if A in found else None) == status
+    if status == "PENDING":
+        assert found[A].source == "CATEGORY_EVIDENCE_CONFLICT"
+
+
+@pytest.mark.parametrize("detail,status", [
+    (coin(), "VERIFIED_MEME"), (coin(C), None), (coin(key="other"), None),
+    (coin(tags=["spl"]), None), (coin(tags=["meme", "stablecoin"]), "PENDING"),
+    (dict(coin(), contractAddresses=["ethereum/"+B]), None),
+    (dict(coin(), contractAddresses=["solana/"+B, "solana/"+C]), None),
+])
+def test_only_unique_catalogue_match_fetches_details_then_rechecks_identity_and_tags(tmp_path, detail, status):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies = responses()
+    replies[CR] = page([coin(C, key="token-" + str(i)) for i in range(100)], 101)
+    replies[NEXT] = page([coin()], 101)
+    replies[DETAIL] = raw(dict(status="success", data=dict(coin=detail)))
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return replies[url]
+
+    for t in (T, T+60, T+120):
+        refresh_catalog(tmp_path, [B], t, fetch)
+    assert calls.count(NEXT) == calls.count(DETAIL) == 1
+    assert all(B not in url for url in calls)
+    found = read_catalog(tmp_path, [B])
+    assert (found[B].status if B in found else None) == status
+
+
+def test_source_cooldown_not_shared_and_no_requests_for_empty_scope(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies, calls = responses(), []
+
+    def fetch(url):
+        calls.append(url)
+        if url == CONTRACTS and calls.count(CONTRACTS) == 1:
+            raise HTTPError(url, 429, "slow down", {"Retry-After": "180"}, None)
+        return replies[url]
+
+    refresh_catalog(tmp_path, [], T, fetch)
+    assert not calls
+    for t in [T, T+60, T+120]:
+        refresh_catalog(tmp_path, [A, B], t, fetch)
+    assert calls.count(CONTRACTS) == 1
+    assert set(read_catalog(tmp_path)) == {B}
+    refresh_catalog(tmp_path, [A, B], T+181, fetch)
+    assert set(read_catalog(tmp_path)) == {A, B}
+    assert calls.count(CR) == calls.count(DETAIL) == 1
+
+
+def test_resume_on_disk_corruption_and_process_exit(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import audit_catalog, read_catalog
+
+    for i, body in enumerate([responses(), responses(), responses(), responses()]):
+        # Separate interpreter each time. Kill the first process after the first
+        # response persisted, before any category could have been inferred.
+        code = """
+import os, sys
+from pathlib import Path
+from mission_agent.mission_control.frank_public_labels import refresh_catalog
+root = Path(sys.argv[1])
+def fetch(url):
+    with (root/'calls').open('a') as f:
+        print(url, file=f)
+    if url == tags and cycle == 0:
+        os._exit(77)
+    return answers[url]
+refresh_catalog(root, mints, now, fetch)
+"""
+        args = dict(answers=body, cycle=i, tags=TAGS, mints=[A, B], now=T+i*180)
+        result = subprocess.run([sys.executable, "-c", f"globals().update({args!r})\n"+code, str(tmp_path)],
+                                cwd=Path(__file__).parents[1], timeout=15)
+        assert result.returncode == (77 if i == 0 else 0)
+        if i == 2:
+            assert set(read_catalog(tmp_path)) == {A, B}
+            receipt, = tmp_path.rglob("cr-coin-example-12.capture")
+            receipt.write_bytes(b"bad evidence")
+            assert audit_catalog(tmp_path)["invalid"] == 1
+            assert set(read_catalog(tmp_path)) == {A}
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls.count(CONTRACTS) == calls.count(CR) == 1
+    assert calls.count(DETAIL) == 2
+    assert set(read_catalog(tmp_path)) == {A, B}
+    assert audit_catalog(tmp_path)["invalid"] == 0
+    assert any(p.read_bytes() == b"bad evidence" for p in tmp_path.rglob("*") if p.is_file())
