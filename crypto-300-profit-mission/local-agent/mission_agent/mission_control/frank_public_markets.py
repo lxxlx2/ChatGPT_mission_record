@@ -186,8 +186,9 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False):
     if root.is_symlink() or (root/'markets').is_symlink():
         raise ValueError('INVALID_MARKET_PATH')
     seconds = dict.fromkeys(r['at'] for r in rows if r.get('currency')=='USDC' and r.get('paid')
-                            and not r.get('spent_usd') and not r.get('estimated_spent_usd')
-                            and type(r.get('at')) is int and 0 < r['at'] <= now-15)
+                            and not r.get('spent_usd') and type(r.get('at')) is int
+                            and 0 < r['at'] <= now-15 and (not r.get('estimated_spent_usd')
+                            or (r.get('usd_estimate_venues') and market_pending(root, r['at']))))
     if not seconds:
         return
     directory = root/'markets'
@@ -196,20 +197,27 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False):
         saved = _lookup(root,venue,sec)
         if saved is not None or stopped():
             return saved
-        guard = directory/(venue+'.retry')
-        if guard.is_symlink():
-            return None
-        if guard.exists():
-            try:
-                if int(guard.read_text()) > now:
-                    return None
-            except ValueError:
-                os.replace(guard, str(guard)+'.bad-'+str(time.time_ns()))
+        shared = directory/(venue+'.retry')
+        guard = directory/f'{venue}-{sec}.retry'
+        for path in (shared, guard):
+            if path.is_symlink():
+                return None
+            if path.exists():
+                try:
+                    if int(path.read_text()) > now:
+                        return None
+                except ValueError:
+                    os.replace(path, str(path)+'.bad-'+str(time.time_ns()))
+        # A request lease belongs to one second. Only an actual service
+        # throttle should suppress unrelated seconds on the same provider.
         _atomic(guard,str(now+60).encode())
         try:
             result = install(root, venue, sec, (fetch or fetch_url)(market_url(venue, sec)))
         except HTTPError as exc:
-            _atomic(guard, str(max(now+60,int(_retry_after(exc.headers or {},now)))).encode())
+            if exc.code in (429, 503):
+                deadline = max(now+60, int(_retry_after(exc.headers or {},now)))
+                _atomic(shared, str(deadline).encode())
+            exc.close()
             return None
         except (ValueError, OSError, RecursionError):
             return None

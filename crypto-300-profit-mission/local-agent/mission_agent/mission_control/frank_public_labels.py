@@ -339,7 +339,9 @@ def refresh_catalog(root, mints, now, fetch=None):
         try:
             if provider == "cp":
                 known = records["cp-tags"].scope if "cp-tags" in records else None
-                scope = mints.union(known or ())
+                # Older captures applied to the entire catalogue. Preserve their
+                # positive matches when narrowing future reads to known mints.
+                scope = mints.union(_paprika(records) if known is None else known)
                 if "cp-tags" in records and records["cp-contracts"].observed_at > now - _DAY:
                     if scope != known:
                         path = folder / "cp.capture"

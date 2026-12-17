@@ -213,6 +213,15 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
         if state.get("source") == "KRAKEN_SPOT_CROSS":
             if (key == ("USDC", state.get("source_at")) and state.get("bridge") in ("BTC", "ETH", "SOL", "USDT")
                     and isinstance(state.get("fraction"), Fraction) and state["fraction"] > 0):
+                if getattr(source, "public_root", None) is not None:
+                    from .frank_public_markets import read_market
+                    public = read_market(source.public_root, key[1])
+                    if public and public[1] != state["fraction"]:
+                        for item, identity in items:
+                            if ((item["currency"], identity["block_time"]) == key and item["paid"] is not None
+                                    and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)):
+                                item["usd_evidence_gap"] = "IN_SECOND_PRICES_DISAGREE"
+                        continue
                 captures[key] = (state["bridge"], state["fraction"])
             continue
         rate = number(state.get("usd_per_quote_unit"))
@@ -456,12 +465,12 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         if _source(database) != source:
             raise ValueError("INVALID_OR_STALE_CURSOR")
         index = read_index(category_index_path, as_of) if person_scope is None else {}
+        missing_base = False
         try:
             assets = effective_qualification(qualifications, category_evidence_path, as_of, scanner_db=db,
                                              dashboard_receipts=index)
         except FileNotFoundError:
-            if not pending:
-                return {"status": "QUALIFICATION_UNAVAILABLE", "rows": [], "next_cursor": None}
+            missing_base = True
             assets = {}
         if category_index_path and person_scope is None:
             from pathlib import Path
@@ -479,6 +488,8 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                     if address not in overrides and (address not in assets or
                         assets[address].status != asset.status or asset.source == _CONFLICT)
                 })
+        if missing_base and not assets and not pending:
+            return {"status": "QUALIFICATION_UNAVAILABLE", "rows": [], "next_cursor": None}
         inputs = (source, days, mint, sorted(assets.items()), archive_root, legacy_archive_root, evidence_sha)
         if pending:
             if history_projection:

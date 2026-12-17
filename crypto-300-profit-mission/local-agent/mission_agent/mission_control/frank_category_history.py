@@ -270,6 +270,9 @@ class FrankCategoryHistory:
         with closing(self._connect()) as db:
             source = db.execute("SELECT * FROM history_source").fetchone()
             if max(source["lease_until"], source["retry_at"]) > now:
+                # Provider backoff must not pause local queue migration.
+                if now >= self._discover_at:
+                    self.discover()
                 return dict(status="SOURCE_BACKOFF", requests=0)
             if (now >= self._discover_at or db.execute(
                     "SELECT 1 FROM history_queue WHERE active AND retry_at<=? LIMIT 1", (now,)).fetchone()):
