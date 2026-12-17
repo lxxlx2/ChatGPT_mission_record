@@ -168,3 +168,48 @@ refresh_catalog(root, mints, now, fetch)
     assert set(read_catalog(tmp_path)) == {A, B}
     assert audit_catalog(tmp_path)["invalid"] == 0
     assert any(p.read_bytes() == b"bad evidence" for p in tmp_path.rglob("*") if p.is_file())
+
+
+def test_directory_churn_cannot_erase_proven_buys_or_mask_new_conflicts(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import audit_catalog, read_catalog, refresh_catalog
+
+    initial = responses()
+    for t in (T, T+60):
+        refresh_catalog(tmp_path, [A, B], t, initial.__getitem__)
+    prior = read_catalog(tmp_path)
+    assert set(prior) == {A, B}
+    # The next background tick sees only still-unclassified purchases.
+    # A has disappeared and B is no longer on today's ranked list.
+    rotated = {CONTRACTS: raw([contract(C, key="new")]),
+               TAGS: raw([tag("meme-coin", ["new"]), tag("sol-token", ["new"])]),
+               CR: page([], total=0)}
+    refresh_catalog(tmp_path, [C], T+86401, rotated.__getitem__)
+    after = read_catalog(tmp_path)
+    assert after.get(A) == prior[A]
+    assert after.get(B) == prior[B]
+    assert after[C].status == "VERIFIED_MEME"
+    # Today's index now attaches explicit negative evidence to A. It must
+    # conflict with the retained proof and not silently win by timestamp.
+    rotated[CONTRACTS] = raw([contract(C, key="new"), contract()])
+    rotated[TAGS] = raw([tag("meme-coin", ["new"]), tag("sol-token", ["new", "cat"]),
+                         tag("stablecoin", ["cat"])])
+    refresh_catalog(tmp_path, [C], T+2*86401, rotated.__getitem__)
+    assert read_catalog(tmp_path)[A].source == "CATEGORY_EVIDENCE_CONFLICT"
+    assert audit_catalog(tmp_path)["invalid"] == 0
+    archive, = tmp_path.rglob("*.capture.gz")
+    archive.write_bytes(b"tampered retained proof")
+    assert audit_catalog(tmp_path)["invalid"] == 1
+    assert A not in read_catalog(tmp_path)
+    assert read_catalog(tmp_path)[B] == prior[B]
+
+
+def test_listing_does_not_publish_unrequested_mints_or_requery_an_existing_directory(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies = responses()
+    replies[CONTRACTS] = raw([contract(), contract(C, key="next")])
+    replies[TAGS] = raw([tag("meme-coin", ["cat", "next"]), tag("sol-token", ["cat", "next"])])
+    refresh_catalog(tmp_path, [A], T, replies.__getitem__)
+    assert set(read_catalog(tmp_path)) == {A}
+    refresh_catalog(tmp_path, [C], T+60, lambda url: pytest.fail(url))
+    assert set(read_catalog(tmp_path)) == {A, C}
