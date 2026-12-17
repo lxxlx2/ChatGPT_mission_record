@@ -105,7 +105,7 @@ def claim_eligible(grant, settlement, at):
             and at>=int(grant['timestamp_ms'])/1000+COOLDOWN)
 
 def chain_check(kind, data, *, runner=subprocess.run):
-    cli=shutil.which('flop');node=shutil.which('node')
+    cli=faucet.inference_cli();node=shutil.which('node')
     if not cli or not node:return {'ok':False,'code':'CHAIN_TOOL_MISSING'}
     try:
         cp=runner([node,str(Path(__file__).with_name('chain_verify.cjs'))],
@@ -200,7 +200,7 @@ def discovery(c,fetch,height,wallet,free,*,runner=subprocess.run):
         if not offers:
             put(c,'eligible_offer_count',0);put(c,'discovery_status','NO_LISTED_OFFERS')
             return []
-        cli=shutil.which('flop')
+        cli=faucet.inference_cli()
         if not cli:raise ValueError('NO_CLI')
         cp=runner([cli,'--network','testnet','model','list','--json'],capture_output=True,text=True,timeout=35,check=False)
         if cp.returncode:raise ValueError('MODEL_LIST_FAILED')
@@ -388,7 +388,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     # Independently prove both live and finalized spec on the pinned official
     # RPC before restoring the reviewed runtime gate. SDK 0.15.0 and CLI
     # 0.11.0 explicitly admit 1014047; SDK 0.16.0/CLI 0.11.1 admit
-    # 1014049 (official Dec 7 releases). 1014048 stays excluded.
+    # 1014049 (Dec 7); CLI 0.12.2/SDK 0.17.2 admit 1014057 (Dec 16).
     raw_spec=get(c,'rpc_spec_version','UNVERIFIED')
     put(c,'scored_runtime_cli_spec',raw_spec)
     put(c,'scored_runtime_source','CLI')
@@ -403,7 +403,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             put(c,'scored_runtime_source','PINNED_FINALIZED_RPC')
             put(c,'scored_runtime_finalized_spec',ev.get('spec_version','UNVERIFIED'))
             put(c,'scored_runtime_live_spec',ev.get('live_spec_version','UNVERIFIED'))
-            if (ev.get('spec_version') in (1014042,1014047,1014049)
+            if (ev.get('spec_version') in (1014042,1014047,1014049,1014057)
                     and ev.get('live_spec_version')==ev.get('spec_version')
                     and (raw_spec in ('UNVERIFIED','null','None','') or raw_spec==str(ev['spec_version']))):
                 put(c,'scored_runtime_effective_spec',ev['spec_version'])
