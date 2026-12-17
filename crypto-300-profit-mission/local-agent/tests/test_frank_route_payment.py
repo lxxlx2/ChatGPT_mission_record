@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM, _b58
 from mission_agent.mission_control.frank_buys import read_buys
 from mission_agent.signals.classifier import classify
 from mission_agent.signals.policy import USDC
@@ -107,6 +108,7 @@ def test_split_route_archive_replay_preserves_pending_and_verified_without_usd_o
     assert row["route_payment"] == expected() and row["paid"] is None
     assert row["spent_usd"] is row["entry_price_usd"] is None
     assert "estimated_spent_usd" not in row and "estimated_entry_price_usd" not in row
+    assert len(row.pop("usd_row_key")) == 64
     assert rows("verified", mint=MINT, timeline=True) == [dict(row, direction="BUY")]
     assert rows("verified", mint=HOP) == []
     tx["meta"]["fee"] += 1
@@ -114,3 +116,34 @@ def test_split_route_archive_replay_preserves_pending_and_verified_without_usd_o
     assert rows("verified") == []
     for table in ("trades", "signals", "outbox"):
         assert ledger.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("prior", [0, 200_053])
+def test_two_routes_different_intermediates_only_zero_to_zero_leg_can_be_attributed(prior):
+    tx = split_route()
+    msg, meta = tx["transaction"]["message"], tx["meta"]
+    second, via, pool = [_b58(bytes([i]) * 32) for i in (51, 52, 53)]
+    inner = meta["innerInstructions"][0]["instructions"]
+    # The second intermediate is fully spent from the receiving account.
+    for address, owner, amount in ((via, WALLET, prior), (pool, POOL, 1_000_000)):
+        index = len(msg["accountKeys"])
+        msg["accountKeys"].append({"pubkey": address, "signer": False})
+        msg["instructions"][0]["accounts"].append(address)
+        for side in ("pre", "post"):
+            meta[side+"Balances"].append(0)
+            meta[side+"TokenBalances"].append({
+                "accountIndex": index, "mint": second, "owner": owner, "programId": LEGACY_TOKEN_PROGRAM,
+                "uiTokenAmount": {"decimals": 6, "amount": str(amount)}})
+    inner[7]["accounts"].extend([via, pool])
+    inner[-1:-1] = [
+        dict(transfer(pool, via, second, 922_159, POOL), stackHeight=3),
+        dict(inner[7]), dict(transfer(via, pool, second, 922_159, WALLET), stackHeight=3),
+    ]
+    row = _replay(tx)
+    assert row["paid"] is None and row["quantity"] == "4"
+    payment = row["route_payment"]
+    if prior:
+        assert not payment.get("matched_legs")
+    else:
+        assert payment["matched_legs"] == [{"paid": "4.203", "quantity": "2.444979",
+                                            "via_mint": second, "via_quantity": "0.922159"}]
