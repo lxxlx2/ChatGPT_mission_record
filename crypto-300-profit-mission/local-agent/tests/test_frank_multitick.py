@@ -193,7 +193,8 @@ def test_recover_damaged_dollar_fallback_after_first_source_resumes(tmp_path):
     assert read_market(tmp_path, SEC) is None
 
 
-def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, monkeypatch):
+@pytest.mark.parametrize("gap", ["multiple","no_first","no_dollars"])
+def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, monkeypatch, gap):
     """The first client GET happens only after background discovery has finished."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
@@ -227,6 +228,16 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
     }
     calls = []
 
+    if gap == 'no_first':
+        cases['USDCUSDT'] = []
+    if gap == 'no_dollars':
+        cases['USDCUSDT'] = [dict(a=5,T=second*1000+3,p='1.01',q='25')]
+        cases['USDT-USD'] = {'trades': []}
+        cases['BTCUSDT'] = cases['ETHUSDT'] = cases['SOLUSDC'] = []
+        cases['SOLUSDT'] = [dict(a=9,T=second*1000+51,p='80.8',q='2')]
+        # USDT/USD is already archived as empty by the main USD worker.
+        cases['USDT/USD'] = EMPTY
+
     class Upstream(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -255,7 +266,8 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
                 assert row['signature'] == signature and row['paid'] == '0.5'
                 assert row['estimated_spent_usd'] == '0.49975'
                 assert row['estimated_entry_price_usd'] == '0.1249375'
-                assert row['usd_estimate_bridge'] == 'SOL' and row['spent_usd'] is None
+                assert row['usd_estimate_bridge'] == ('USDT → SOL' if gap == 'no_dollars' else 'SOL')
+                assert row['spent_usd'] is row['entry_price_usd'] is None
         finally:
             upstream.shutdown()
             thread.join(2)

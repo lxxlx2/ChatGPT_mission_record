@@ -2753,3 +2753,16 @@ test('Frank keeps a route-wide payment separate from the unpriced target',()=>{
   assert.doesNotMatch(context.frankBuyDetailRow({...row,direction:'SELL'}),/整笔兑换/);
   assert.doesNotMatch(context.frankBuyRow({...row,route_payment:{...row.route_payment,residuals:[]}}),/整笔兑换/);
 });
+
+test('Frank reports three separate same-second market pairs as a conversion, never a payment',()=>{
+  const {context}=harness();
+  const row={currency:'USDC',paid:'3',spent_usd:null,entry_price_usd:null,
+    estimated_spent_usd:'3.000214',estimated_entry_price_usd:'0.000001156',
+    usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:'USDT → SOL',
+    usd_estimate_venues:['Binance','Binance','Kraken']};
+  const cell=context.buyUsdCell(row);
+  assert.match(cell,/同秒.*三.*USDT → SOL/);
+  assert.match(cell,/≈\$3\.00021/);
+  assert.match(context.buyUsdCell(row,true),/≈\$0\.0000012/);
+  assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → X'}),'—');
+});
