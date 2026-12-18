@@ -56,7 +56,7 @@ REQUIRED_PYTHON_TESTS = (
     "tests/test_meme_no_pool_roles.py", "tests/test_ca_meteora_opening.py",
     "tests/test_ca_origin_checkpoint.py", "tests/test_inspect_frank_solana_root_window.py",
     "tests/test_frank_swap_amounts.py", "tests/test_frank_swap_projection.py",
-    "tests/test_frank_archive_receipt.py",
+    "tests/test_frank_archive_receipt.py", "tests/test_frank_route_payment.py", "tests/test_frank_empty_seconds.py",
     "tests/test_server_feature_wiring.py", "tests/test_frank_state_invariants.py",
     "tests/test_frank_public_markets.py", "tests/test_frank_public_labels.py", "tests/test_frank_multitick.py",
     "tests/test_frank_usd_fault_matrix.py", "tests/test_frank_signal_loop_recovery.py",

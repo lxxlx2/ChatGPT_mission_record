@@ -651,7 +651,7 @@ body:has(#cluster-view.active) main { max-width: 1288px; padding-top: 16px; }
   cursor: pointer;
 }
 .buy-token-detail:hover { text-decoration: underline; }
-.buy-value [data-buy-usd] { white-space: normal; overflow-wrap: anywhere; }
+.buy-value [data-buy-usd], .buy-value .buy-settlement { white-space: normal; overflow-wrap: anywhere; }
 .buy-detail {
   width: min(760px, calc(100% - 28px));
   max-height: calc(100dvh - 32px);

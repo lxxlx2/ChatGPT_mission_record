@@ -4,7 +4,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from queue import Queue
-from threading import Thread
+from threading import Event, Thread
 import time
 from types import SimpleNamespace
 from urllib.parse import quote, unquote
@@ -98,6 +98,9 @@ def test_random_loopback_port_uses_explicit_capabilities(tmp_path, monkeypatch, 
     replies = {primary: EMPTY, b: [], f: [], leg1: kraken(sec, "ETH/USDC", ["2000"]),
                leg2: kraken(sec, "ETH/USD", ["1999"])}
     requests = []
+    public_done = Event()
+    public = [frank_public_markets.market_url(venue, sec) for venue in
+              ("Binance", "Binance_BTC", "Binance_ETH", "Binance_SOL")]
 
     class Upstream(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -106,6 +109,12 @@ def test_random_loopback_port_uses_explicit_capabilities(tmp_path, monkeypatch, 
         def do_GET(self):
             url = unquote(self.path[1:])
             requests.append(url)
+            # The public worker sees four empty markets before the other
+            # worker acquires an independent Kraken ETH/USDC receipt.
+            if url == primary and mode == "automatic":
+                assert public_done.wait(2)
+            if url == public[-1]:
+                public_done.set()
             raw = json.dumps(replies.get(url, [])).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(raw)))
@@ -126,9 +135,9 @@ def test_random_loopback_port_uses_explicit_capabilities(tmp_path, monkeypatch, 
                     while not source.cached_rates([key]) and time.monotonic() < end:
                         time.sleep(0.05)
                     row = read()
-                    public = frank_public_markets.market_url("Binance", sec)
-                    assert [url for url in requests if url != public] == [primary, b, f, leg1, leg2]
-                    assert requests.count(public) == 1
+                    assert [url for url in requests if url not in public] == [primary, b, f, leg1, leg2]
+                    assert [url for url in requests if url in public] == public
+                    assert len(set(requests)) == len(requests) == 9
                     assert row["signature"] == signature
                     assert row["usd_estimate_basis"] == "PAYMENT_ASSET_CROSS_SAME_SECOND"
                     assert row["usd_estimate_bridge"] == "ETH"

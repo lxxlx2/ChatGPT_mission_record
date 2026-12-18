@@ -1529,11 +1529,12 @@ function buyUsd(value) {
 function buyUsdCell(item, unitPrice=false) {
   const exact = buyUsd(unitPrice ? item.entry_price_usd : item.spent_usd);
   if (exact !== '—') return esc(exact);
+  const three = ['USDT → BTC','USDT → ETH','USDT → SOL'].includes(item.usd_estimate_bridge);
   const cross = item.usd_estimate_basis === 'PAYMENT_ASSET_CROSS_SAME_SECOND'
-    && item.currency === 'USDC' && ['BTC','ETH','SOL','USDT'].includes(item.usd_estimate_bridge);
+    && item.currency === 'USDC' && (three || ['BTC','ETH','SOL','USDT'].includes(item.usd_estimate_bridge));
   if (!cross && item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
   const venues = Array.isArray(item.usd_estimate_venues) ? item.usd_estimate_venues.join(' × ') + ' · ' : '';
-  const hint = cross ? venues + '按成交同秒的两笔市场报价经 ' + item.usd_estimate_bridge + ' 交叉估算'
+  const hint = cross ? venues + (three ? '按成交同秒的三笔市场报价经 ' : '按成交同秒的两笔市场报价经 ') + item.usd_estimate_bridge + ' 交叉估算'
     : '按成交同秒的支付币美元市价估算，并非美元实付';
   const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd);
   return estimate === '—' ? estimate :
@@ -1549,15 +1550,38 @@ function frankPayment(value,currency) {
   return amount==='—' || !['SOL','USDC','USDT'].includes(currency) ? '—' : amount+' '+currency;
 }
 
+// Route-wide USDC is shown separately, never in the target's USD fields.
+function frankRoutePayment(item, detail=false) {
+  const route=item.route_payment;
+  const positive=x=>typeof x==='string' && /^\d+(?:\.\d+)?$/.test(x) && /[1-9]/.test(x);
+  if (!route || item.direction==='SELL' || item.paid!=null || item.currency!=null ||
+      route.currency!=='USDC' || !positive(route.route_amount) || !positive(route.wallet_amount) ||
+      !(route.other_outflow==='0' || positive(route.other_outflow)) ||
+      !Array.isArray(route.residuals) || !route.residuals.length ||
+      !route.residuals.every(r=>r && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.mint) && positive(r.quantity))) return '';
+  const line=text=>'<small class="buy-settlement">'+esc(text)+'</small>';
+  const summary='整笔兑换 '+formatMoney(route.route_amount)+' USDC';
+  if (!detail) return line(summary);
+  const legs=Array.isArray(route.matched_legs) ? route.matched_legs : [];
+  return esc(summary)+
+    (route.other_outflow==='0' ? '' : line('另转出 '+formatMoney(route.other_outflow)+' USDC'))+
+    line('钱包净付 '+formatMoney(route.wallet_amount)+' USDC')+
+    route.residuals.map(r=>'<small class="buy-settlement">中间币留存 '+esc(formatMoney(r.quantity))+
+      ' <code title="'+esc(r.mint)+'">'+esc(short(r.mint))+'</code></small>').join('')+
+    legs.filter(l=>l && positive(l.paid) && positive(l.quantity)).map(l=>line(
+      '其中 '+formatMoney(l.paid)+' USDC → '+formatMoney(l.quantity)+' 枚')).join('')+
+    line('单币成本 —');
+}
+
 function frankBuyRow(item) {
   const mint = String(item.mint || '');
   const label = String(item.name || '').trim() || (mint.length>13 ? mint.slice(0,6)+'…'+mint.slice(-5) : mint);
   const time = new Date(item.at*1000);
   const key = !frankPending && frankBuyKey(item);
   const values = frankPending ? `
-    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">兑换实付</span>${esc(frankPayment(item.paid,item.currency))}</td>
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">兑换实付</span>${esc(frankPayment(item.paid,item.currency))}${frankRoutePayment(item)}</td>
     <td role="cell" class="buy-reason"><span class="buy-mobile-label" aria-hidden="true">待核原因</span>${esc(item.pending_reason || '分类待核')}</td>` : `
-    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span></td>
+    <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span>${frankRoutePayment(item)}</td>
     <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span><span data-buy-usd>${buyUsdCell(item,true)}</span></td>`;
   return `<tr role="row"${key?' data-frank-buy-key="'+key+'"':''}>
     <th scope="row" role="rowheader" class="buy-token"><button type="button" class="buy-token-detail"
@@ -1730,7 +1754,7 @@ function frankBuyDetailRow(item) {
   const amounts=split ? '兑换'+esc(payment)+
     '<small class="buy-settlement">另转出 '+esc(formatMoney(swap.other_outflow))+' USDC</small>'+
     '<small class="buy-settlement">钱包净'+(sold?'收 ':'付 ')+esc(formatMoney(swap.wallet_amount))+' USDC</small>'
-    : esc(payment);
+    : frankRoutePayment(item,true) || esc(payment);
   return `<tr><td><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
     <td>${direction}</td><td>${amounts}</td><td>
       <a class="link-btn" href="https://solscan.io/tx/${encodeURIComponent(item.signature)}" target="_blank" rel="noreferrer">原交易</a>

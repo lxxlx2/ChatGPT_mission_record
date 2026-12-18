@@ -169,4 +169,11 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
         return b'{' if str(SEC)+'000' in url else b'[]'
     for offset in (0,60,120):
         refresh_markets(tmp_path,[ROW,dict(ROW,at=SEC-1)],AS_OF+offset,wire)
-    assert sum(str(SEC-1)+'000' in url for url in calls)==1
+    # The healthy second has four distinct empty books. Each is fetched
+    # once, even while the other second is being retried for damaged data.
+    from mission_agent.mission_control.frank_public_markets import market_url
+    healthy = [market_url(venue, SEC-1) for venue in
+               ('Binance', 'Binance_BTC', 'Binance_ETH', 'Binance_SOL')]
+    assert [url for url in calls if str(SEC-1)+'000' in url] == healthy
+    assert calls.count(market_url('Binance', SEC)) == 3
+    assert len(calls) == 7

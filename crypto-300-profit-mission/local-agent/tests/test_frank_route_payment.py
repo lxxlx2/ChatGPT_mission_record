@@ -35,7 +35,8 @@ def split_route(*, change=7_831, prior=200_053):
 def expected():
     return {"currency": "USDC", "instruction_index": 0, "route_amount": "10",
             "other_outflow": "0.075001", "wallet_amount": "10.075001",
-            "residuals": [{"mint": HOP, "quantity": "0.007831"}]}
+            "residuals": [{"mint": HOP, "quantity": "0.007831"}],
+            "matched_legs": [{"paid": "4.203", "quantity": "2.444979"}]}
 
 
 @pytest.mark.parametrize("prior", [0, 200_053])
@@ -147,3 +148,28 @@ def test_two_routes_different_intermediates_only_zero_to_zero_leg_can_be_attribu
     else:
         assert payment["matched_legs"] == [{"paid": "4.203", "quantity": "2.444979",
                                             "via_mint": second, "via_quantity": "0.922159"}]
+
+
+def test_unrelated_pool_accounts_do_not_prove_an_individual_leg():
+    tx = split_route()
+    for side in ("preTokenBalances", "postTokenBalances"):
+        next(row for row in tx["meta"][side] if row["accountIndex"] == 4)["owner"] = _b58(b"r"*32)
+    row = _replay(tx)
+    assert row["paid"] is None
+    assert not row["route_payment"].get("matched_legs")
+
+
+def test_equal_and_opposite_residual_changes_must_reconcile_per_wallet_account():
+    tx = split_route()
+    msg, meta = tx["transaction"]["message"], tx["meta"]
+    # Keep the aggregate retained amount unchanged but move some of it to
+    # a different token account without any supporting transfer.
+    msg["accountKeys"].append({"pubkey": _b58(b"q"*32), "signer": False})
+    for side, amount in (("pre", 0), ("post", 1)):
+        meta[side+"Balances"].append(0)
+        rows = meta[side+"TokenBalances"]
+        rows.append(dict(rows[2], accountIndex=len(msg["accountKeys"]) - 1,
+                         uiTokenAmount={"decimals": 6, "amount": str(amount)}))
+    meta["postTokenBalances"][2]["uiTokenAmount"]["amount"] = "207883"
+    row = _replay(tx)
+    assert not row or (row["paid"] is None and "route_payment" not in row)

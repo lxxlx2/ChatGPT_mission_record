@@ -40,6 +40,45 @@ def _movement(ix, flow, wallet, owner, precision):
     return int(raw)
 
 
+def _matched_legs(by_call, target, precision, funded_accounts, owner, inner):
+    """Report pool exchanges, never allocate router fees or retained inventory."""
+    matches, candidates = [], {}
+    visits = Counter(f["mint"] for group in by_call.values() for f in group)
+    for parent, group in sorted(by_call.items()):
+        # Multiple sends/receipts in the same pool call may include fees.
+        if len(group) != 2:
+            continue
+        debit, credit = sorted(group, key=lambda f: f["direction"] != "OUT")
+        # Simultaneous movements against different counterparties do not
+        # establish the exchange rate for this particular leg.
+        pool = owner[credit["source"]][1]
+        if (debit["direction"] != "OUT" or credit["direction"] != "IN"
+                or owner[debit["destination"]][1] != pool or pool not in inner[parent]["accounts"]
+                or inner[credit["inner_index"]]["parsed"]["info"].get("authority") != pool):
+            continue
+        spent, received = debit["mint"], credit["mint"]
+        if spent == USDC and received != target:
+            if (visits[received] == 2 and credit["destination"] not in funded_accounts
+                    and precision.get(received) is not None and exact_mint(received)):
+                candidates[received] = (debit, credit)
+            continue
+        if received != target:
+            continue
+        leg = {"quantity": _units(credit["raw_amount"], precision[target])}
+        if spent != USDC:
+            if spent not in candidates:
+                continue
+            first, hop = candidates[spent]
+            if hop["destination"] != debit["source"] or hop["raw_amount"] != debit["raw_amount"]:
+                continue
+            leg.update(via_mint=spent, via_quantity=_units(hop["raw_amount"], precision[spent]))
+            debit = first
+        leg["paid"] = _units(debit["raw_amount"], 6)
+        if all(leg.values()):
+            matches.append(leg)
+    return matches
+
+
 def _extract(tx, event):
     ev, wallet = event["evidence"], event["wallet"]
     meta, msg = tx["meta"], tx["transaction"]["message"]
@@ -185,8 +224,6 @@ def _extract(tx, event):
             if parsed["type"] != "transfer" or deposits[key] <= 0:
                 return result
             deposits[key] -= 1
-    if any(delta for asset, delta in balances.items() if asset not in (target, USDC, WSOL)):
-        return result
     if balances[WSOL] != 0:
         # A pre-existing WSOL account may be closed back to the signer.
         closed = [ix["parsed"]["info"] for ix in outer[route+1:] if ix["programId"] == LEGACY_TOKEN_PROGRAM
@@ -197,11 +234,46 @@ def _extract(tx, event):
                 and meta["postBalances"][keys.index(wallet)] - meta["preBalances"][keys.index(wallet)] == -balances[WSOL]):
             return result
     paid = _units(str(-changes[USDC]), 6)
-    result.update(paid=paid, currency="USDC", swap_amounts={
-        "currency": "USDC", "instruction_index": route, "dex_amount": paid,
+    payment = {
+        "currency": "USDC", "instruction_index": route,
         "wallet_amount": _units(str(-balances[USDC]), 6),
         "other_outflow": _units(str(other), 6) if other else "0",
-    })
+    }
+    residuals = [{"mint": asset, "quantity": _units(str(delta), decimals[asset])}
+                 for asset, delta in sorted(balances.items()) if delta and asset not in (target, USDC, WSOL)]
+    if residuals:
+        # Several net assets for one payment. The route debit is proven but
+        # the full target cost is not, even if one pool leg can be matched.
+        if (not paid or not payment["wallet_amount"] or (other and not payment["other_outflow"])
+                or any(not r["quantity"] or not exact_mint(r["mint"]) for r in residuals)
+                or balances[WSOL] or unwrapped):
+            return result
+        # Reconcile each account separately. Mint-wide sums alone could hide
+        # unrelated inventory or transfers across two accounts of the signer.
+        deltas, funded = Counter(), set()
+        for side, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
+            for row in meta[side]:
+                if row["owner"] != wallet:
+                    continue
+                address = keys[row["accountIndex"]]
+                amount = int(row["uiTokenAmount"]["amount"])
+                if amount:
+                    funded.add(address)
+                deltas[address] += sign * amount
+        for flow in flows:
+            out = flow["direction"] == "OUT"
+            account = flow["source"] if out else flow["destination"]
+            deltas[account] -= (-1 if out else 1) * int(flow["raw_amount"])
+        if any(deltas.values()):
+            return result
+        payment.update(route_amount=paid, residuals=residuals)
+        legs = _matched_legs(by_call, target, precision, funded, owner, inner)
+        if legs:
+            payment["matched_legs"] = legs
+        result["route_payment"] = payment
+        return result
+
+    result.update(paid=paid, currency="USDC", swap_amounts={**payment, "dex_amount": paid})
     return result
 
 

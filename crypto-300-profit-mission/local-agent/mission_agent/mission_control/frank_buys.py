@@ -333,6 +333,8 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
                 route = route_buy(original, replay)
                 if route and route["mint"] == item["mint"] and route["quantity"] == item["quantity"]:
                     amounts = route.get("swap_amounts")
+                    if "route_payment" in route and not external_target:
+                        item["route_payment"] = route["route_payment"]
             if (amounts and item["currency"] in (None, amounts["currency"])
                     and item[field] in (None, amounts["wallet_amount"])):
                 item[field] = amounts["dex_amount"]
