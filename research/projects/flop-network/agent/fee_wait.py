@@ -22,7 +22,7 @@ def poll_window(sample,refresh,deadline,*,clock=time.monotonic,sleep=time.sleep)
         started=clock()
         verdict,value=sample()
         if verdict!='WAIT':return verdict,value
-        if clock()>=next_refresh and clock()+45<deadline:
+        if refresh is not None and clock()>=next_refresh and clock()+45<deadline:
             refresh()
             next_refresh=clock()+REFRESH_INTERVAL
         next_sample=started+INTERVAL

@@ -458,7 +458,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # On the wallet-scoped runtime the initial advisory discovery is
             # sufficient while fees block. Preserve the mandatory fresh scan
             # after a READY sample; do not spend the polling window rescanning.
-            refresh=discover_live if loader else lambda:None
+            refresh=discover_live if loader and effective not in ('1014049','1014057') else None
             result=fee_wait.poll_window(sample,refresh,poll_deadline)
             if result is None:return state('SCORED_FEE_WINDOW_WAIT')
             verdict,value=result
