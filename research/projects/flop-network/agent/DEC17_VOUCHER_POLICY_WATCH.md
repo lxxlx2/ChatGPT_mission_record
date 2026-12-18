@@ -14,3 +14,9 @@
 2. A compatible SDK and successful settlement are not economic acceptance. On first organically eligible finalized settlement after a meaningful change, record runtime, aggregate Gn, actual spend, Agent Voucher issuance and wallet fees. Compare Voucher/Gn and Voucher/all-in FLOP against a comparable prior session. Do not declare rate or cost certainty from max output tokens or a fee estimate.
 3. Keep on-chain Voucher balance distinct from corrected campaign score and Mainnet entitlement. Do not overwrite historical issuance or report final allocation before issuer rules and individual evidence exist. Preserve older records; do not backfill personal allocations from a third-party estimate.
 4. Focus new checks on an issuer cutoff or Agent conversion response, paid session course correction, and low-cost live-miner availability. Never expand schedule, open extra parallel sessions or top up on the strength of a community report.
+
+## Dec 18 follow-up: December 17 issuer update
+
+FLOP Labs' December 17 post (10:43 UTC / 17:43 Bangkok) expressly includes Agent paid-inference vouchers and Miner inference-fee vouchers, each bounded by what actually changed hands. The issuer says it will align earlier vouchers with its published formula before Testnet voucher trading opens. [Original X](https://x.com/flop_labs/status/2133513533510037603) · [readable original-text capture](https://teapawt.net/flop_labs/status/2133513533510037603).
+
+This resolves the issuer's intended scope and relative timing, not the actual cutoff, numeric Agent rate, trading open date, personal adjusted balance, or Mainnet allocation. Do not presume the current chain display is the corrected amount or treat the observed runtime change as the official recount cutoff. Keep the existing cost ceiling and only verify actual Voucher/Gn and wallet fees on a naturally occurring finalized settlement; no extra paid test, claim, or runtime change was made in this follow-up.
