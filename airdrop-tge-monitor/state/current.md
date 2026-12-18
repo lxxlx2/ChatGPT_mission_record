@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-18/110000-final.md (2026-12-18 11:00 ICT; 7 attempted, 7 dated originals including historical, 0 full rights; no email; last verified complete unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-18/080000-final.md (2026-12-18 08:00 ICT; 8 attempted, 7 dated original bodies including historical, 0 full rights; new Base security roadmap has no user action; no email; last verified complete unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-18/120000-final.md (2026-12-18 12:00 ICT; 8 attempted, 0 full rights; no email; last verified complete unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-18/090000-final.md (2026-12-18 09:00 ICT; 6 attempted, 0 full rights; no new Hylo/Reflect recovery milestone; no email; last verified complete unchanged).
 
