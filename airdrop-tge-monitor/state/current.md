@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-18/070000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-18/080000-final.md (2026-12-18 08:00 ICT; 8 attempted, 7 dated original bodies including historical, 0 full rights; new Base security roadmap has no user action; no email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-18/050000-final.md (2026-12-18 05:00 ICT; 6 attempted, 0 full rights; Hylo staged reopening unchanged; no email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-18/090000-final.md (2026-12-18 09:00 ICT; 6 attempted, 0 full rights; no new Hylo/Reflect recovery milestone; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-18/060000-final.md (2026-12-18 06:00 ICT; 7 attempted, at least 6 dated original bodies including historical, 0 full rights; no email; last verified complete unchanged).
