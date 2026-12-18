@@ -1,0 +1,3444 @@
+{
+  "report_date": "2026-12-18",
+  "body": "一、今日最重要的5件事\n（1）欧盟第22轮对俄制裁首次启用针对加密平台的反规避工具，对吉尔吉斯斯坦加密平台实施交易禁令，并点名其他第三国的加密及支付平台。用相关通道的人要重新核对平台和司法辖区，不要把禁令泛化为全球统一封禁。\nhttps://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en\n\n（2）Node.js 26 修补了一个可导致远程代码执行的严重漏洞。运营者应立即核对生产服务及容器版本；受影响的 26.x 升至 26.15.1 或更高已修复版本并重启。官方称 24.x、22.x 不受这一个漏洞影响。\nhttps://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability\n\n（3）Chainalysis 的新年度统计：2026年初至12月上旬，已识别加密盗窃超过100亿美元，超2025年全年两倍。统计新发，不是今日新被盗100亿美元。\nhttps://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/\n\n二、BTC/ETH/SOL及主要资产\n（1）09:00曼谷（02:00 UTC）Binance现货已完成5分钟K线，USDT口径：BTC 45,246.19（同刻24小时+0.45%）、ETH 1,450.33（同刻24小时+4.10%）、SOL 56.21（同刻24小时+1.79%）、BNB 439.00（同刻24小时+0.91%）、XRP 0.7718（同刻24小时+4.02%）、ZEC 659.90（同刻24小时+0.44%）、HYPE 62.99（同刻24小时−4.98%）、DOGE 0.04629（同刻24小时+3.30%）。\nhttps://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data\n\n（2）UTC 12月17日自然日完成：BTC 43,869–46,493、收44,843.37，现货成交额12.99亿USDT；ETH 1,355.77–1,508.54、收1,437.69，成交6.98亿；SOL 54.01–58.65、收56.11，成交1.60亿。与滚动24小时报价不同。\nhttps://www.binance.com/en/trade/BTC_USDT\n\n三、二级市场剧烈波动与持续趋势\n（1）Binance USDT永续00:00 UTC结算费率：BTC +0.003652%、ETH +0.010000%、SOL +0.007835%；01:55 UTC未平仓名义额约50.43亿、40.27亿、5.22亿USDT。较昨日23:15 UTC，BTC按币数计未平仓量下降约1.13%，现货也低于该时点；这是单场所仓位收缩，不足以判定全市场清算额。\nhttps://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics\n\n四、监管与政策\n（1）欧盟委员会12月17日确认第22轮制裁：对吉尔吉斯斯坦加密平台实施交易禁令，另列19家第三国加密和支付平台及7家涉俄罗斯加密基础设施实体。具体法律主体、适用范围及生效安排看正式法律附件，不把留在平台的余额等同于被没收。\nhttps://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en\n\n（2）12月16日SEC公司融资部工作人员表示，满足文中条件、仅涉及非证券加密资产的借贷池，特定供应人权益按其分析不构成证券。这不是委员会规则，不覆盖代币化证券作相关资产或抵押品的池，也不是对所有DeFi收益产品的许可。\nhttps://www.sec.gov/newsroom/speeches-statements/corpfin-statement-onchain-lending-pools-121626\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）美国现货ETF：Farside 12月16日BTC全行回填至净流出2.816亿美元，ETH净流出1,200万美元；12月17日已披露小计BTC净流出5,300万美元，ETH净流入70万美元，两行仍有空缺。新小计不可与上一日完整数字相比得出反转。\nhttps://farside.co.uk/btc/ ; https://farside.co.uk/eth/\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）Base 12月17日公布由33家机构参与的后量子工作组，1月启动并安排成员审核整合方式。新事实是协调机制及成员；官方明确用户现在不用转移资产或更换钱包，这不是主网已完成升级或空投。\nhttps://www.base.org/blog/post-quantum-working-group\n\n（2）Zama 12月15日宣布保密协议已部署在BNB Smart Chain测试网，主网仍指向2027年一季度。可跟踪实际主网使用方和合约部署，不把测试网活动当成生产收入或可申领权益。\nhttps://www.zama.org/post/zama-is-now-multichain-bringing-confidentiality-to-the-bnb-chain-ecosystem\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n（1）TENEO发行方12月17日10:06 UTC更新：788名参与者，承诺金额114万美元以上，较前一披露参与者增加、承诺金额反而下降。它是可变化的认购意向，不等于募资到账或个人获配；Kraken窗口仍于12月18日21:00曼谷结束。\nhttps://teneo-protocol.ai/sale ; https://support.kraken.com/articles/teneo-protocol-teneo-token-sale\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）Node.js 公告确认 CVE-2026-143945：Node.js 26 至 26.15.0 可能发生远程代码执行或服务崩溃；修复版为26.15.1。若运营相关服务，升级并重启运行进程与容器；24.x、22.x不受此特定漏洞影响。漏洞公告不是外部已攻击你的证明。\nhttps://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability\n\n（2）Chainalysis 12月17日发布新研究：超过100亿美元损失中，近90亿美元源于服务端事故，个人钱包超过13亿美元的数字是可观测下限。大型事件主导年度总额，不能外推每个平台被盗概率；资金集中与托管风险应单独衡量。\nhttps://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/\n\n（3）Hylo 发行方12月15日至16日公布恢复xZEC以及xBTC、xHYPE的铸造和赎回，均有额度限制。此前只是计划；这次是发行方报告已开放，不等于所有市场恢复、亏损已赔付，亦不等于xONYC、xSOL、eHYUSD或Reflect权益已解决。\nhttps://t.me/s/hylo_announcements\n\n（4）Initia 官方状态在12月18日01:32 UTC标为服务在线，主网列为正常运行（Operational）。这是链方状态变化；Bitget原暂停公告未给出已恢复充提的确认，不能据此认定桥或交易所也可正常入账。\nhttps://status.initia.xyz/ ; https://www.bitget.com/asia/support/articles/12560603903440\n\n（5）Velocity 已转只减仓，不能新存款或借入。普通账户的前端撤出窗口到12月31日07:00曼谷，剩余账户余额按官方计划在1月1日至7日处理；保险基金投资人的单独解除质押截止已过。普通账户、投资人和DFX旧索赔不是同一路径，未确认本人有敞口。\nhttps://velocity.exchange/blog/velocity-wind-down-faq\n\n十、全球局势与跨市场冲击\n（1）12月17日标普500收涨3.2%、纳指涨4.1%；美国财政部10年期官方曲线4.99%，布伦特结算89.66美元。芯片股上涨与约5%的长端利率及能源上行并存，不能只凭纳指反弹判断加密杠杆风险下降。\nhttps://apnews.com/article/wall-street-stocks-dow-nasdaq-b2472dc7c7411c261a8b7c7834f58d33 ; https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202612 ; https://www.reuters.com/business/energy/oil-prices-rise-middle-east-tanker-attacks-revive-supply-concerns-2026-12-17/\n\n（2）美国最新一周初请失业金18.1万，前值修订为19.5万；11月进口价格环比升0.8%、出口价格跌0.7%。劳工和进口数据不是CPI或联储决定，但说明这一轮风险资产反弹未伴随明确的利率放松信号。\nhttps://www.dol.gov/ui/data.pdf ; https://www.bls.gov/news.release/ximpim.nr0.htm\n\n十一、未来24至72小时催化\n（1）12月18日日本央行两日政策会结束；官方日程并未承诺声明发布分钟。观察日元、日债及风险资产反应，不把市场预期写成加息已落地。\nhttps://www.boj.or.jp/en/mopo/mpmsche_minu/\n\n十二、持续趋势与跨市场机会观察清单\n（1）按UTC已完成日线，BTC过去7日约−4.43%、30日约−30.95%，ETH约−0.81%、−21.22%；ETH相对强，但两者中期仍负。下一步看BTC能否有效越过46,493、ETH能否突破1,508.54，且现货成交同步扩大；BTC跌破43,869则本轮短线回升观察失效。\nhttps://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data\n\n十三、今日行动与风险结论\n（1）优先核对账户实际能否充值、赎回或撤出，链方显示在线不是平台到账证明。行情方面，只在现货量和已完整申报的ETF资金流共同确认后再把反弹视为趋势变化；不因夜盘短线拉升追杠杆。\nhttps://farside.co.uk/btc/\n",
+  "items": [
+    {
+      "section": 1,
+      "item_number": 1,
+      "event_key": "eu22-kyrgyz",
+      "role": "highlight",
+      "text": "欧盟第22轮对俄制裁首次启用针对加密平台的反规避工具，对吉尔吉斯斯坦加密平台实施交易禁令，并点名其他第三国的加密及支付平台。用相关通道的人要重新核对平台和司法辖区，不要把禁令泛化为全球统一封禁。"
+    },
+    {
+      "section": 1,
+      "item_number": 2,
+      "event_key": "node-cve-143945",
+      "role": "highlight",
+      "text": "Node.js 26 修补了一个可导致远程代码执行的严重漏洞。运营者应立即核对生产服务及容器版本；受影响的 26.x 升至 26.15.1 或更高已修复版本并重启。官方称 24.x、22.x 不受这一个漏洞影响。"
+    },
+    {
+      "section": 1,
+      "item_number": 3,
+      "event_key": "chainalysis-theft-2026-initial",
+      "role": "highlight",
+      "text": "Chainalysis 的新年度统计：2026年初至12月上旬，已识别加密盗窃超过100亿美元，超2025年全年两倍。统计新发，不是今日新被盗100亿美元。"
+    },
+    {
+      "section": 2,
+      "item_number": 1,
+      "event_key": "spot-1218-0820",
+      "role": "detail",
+      "text": "09:00曼谷（02:00 UTC）Binance现货已完成5分钟K线，USDT口径：BTC 45,246.19（同刻24小时+0.45%）、ETH 1,450.33（同刻24小时+4.10%）、SOL 56.21（同刻24小时+1.79%）、BNB 439.00（同刻24小时+0.91%）、XRP 0.7718（同刻24小时+4.02%）、ZEC 659.90（同刻24小时+0.44%）、HYPE 62.99（同刻24小时−4.98%）、DOGE 0.04629（同刻24小时+3.30%）。"
+    },
+    {
+      "section": 2,
+      "item_number": 2,
+      "event_key": "cash-1217-utc",
+      "role": "detail",
+      "text": "UTC 12月17日自然日完成：BTC 43,869–46,493、收44,843.37，现货成交额12.99亿USDT；ETH 1,355.77–1,508.54、收1,437.69，成交6.98亿；SOL 54.01–58.65、收56.11，成交1.60亿。与滚动24小时报价不同。"
+    },
+    {
+      "section": 3,
+      "item_number": 1,
+      "event_key": "deriv-1218-0820",
+      "role": "detail",
+      "text": "Binance USDT永续00:00 UTC结算费率：BTC +0.003652%、ETH +0.010000%、SOL +0.007835%；01:55 UTC未平仓名义额约50.43亿、40.27亿、5.22亿USDT。较昨日23:15 UTC，BTC按币数计未平仓量下降约1.13%，现货也低于该时点；这是单场所仓位收缩，不足以判定全市场清算额。"
+    },
+    {
+      "section": 4,
+      "item_number": 1,
+      "event_key": "eu22-kyrgyz",
+      "role": "detail",
+      "text": "欧盟委员会12月17日确认第22轮制裁：对吉尔吉斯斯坦加密平台实施交易禁令，另列19家第三国加密和支付平台及7家涉俄罗斯加密基础设施实体。具体法律主体、适用范围及生效安排看正式法律附件，不把留在平台的余额等同于被没收。"
+    },
+    {
+      "section": 4,
+      "item_number": 2,
+      "event_key": "sec-covered-lending-dec16",
+      "role": "detail",
+      "text": "12月16日SEC公司融资部工作人员表示，满足文中条件、仅涉及非证券加密资产的借贷池，特定供应人权益按其分析不构成证券。这不是委员会规则，不覆盖代币化证券作相关资产或抵押品的池，也不是对所有DeFi收益产品的许可。"
+    },
+    {
+      "section": 5,
+      "item_number": 1,
+      "event_key": "etf-1216-final-and-1217-partial",
+      "role": "detail",
+      "text": "美国现货ETF：Farside 12月16日BTC全行回填至净流出2.816亿美元，ETH净流出1,200万美元；12月17日已披露小计BTC净流出5,300万美元，ETH净流入70万美元，两行仍有空缺。新小计不可与上一日完整数字相比得出反转。"
+    },
+    {
+      "section": 6,
+      "item_number": 1,
+      "event_key": "base-pq-wg-dec17",
+      "role": "detail",
+      "text": "Base 12月17日公布由33家机构参与的后量子工作组，1月启动并安排成员审核整合方式。新事实是协调机制及成员；官方明确用户现在不用转移资产或更换钱包，这不是主网已完成升级或空投。"
+    },
+    {
+      "section": 6,
+      "item_number": 2,
+      "event_key": "zama-bsc-testnet",
+      "role": "detail",
+      "text": "Zama 12月15日宣布保密协议已部署在BNB Smart Chain测试网，主网仍指向2027年一季度。可跟踪实际主网使用方和合约部署，不把测试网活动当成生产收入或可申领权益。"
+    },
+    {
+      "section": 7,
+      "item_number": 1,
+      "event_key": "teneo-pledge-dec17-1006",
+      "role": "detail",
+      "text": "TENEO发行方12月17日10:06 UTC更新：788名参与者，承诺金额114万美元以上，较前一披露参与者增加、承诺金额反而下降。它是可变化的认购意向，不等于募资到账或个人获配；Kraken窗口仍于12月18日21:00曼谷结束。"
+    },
+    {
+      "section": 9,
+      "item_number": 1,
+      "event_key": "node-cve-143945",
+      "role": "detail",
+      "text": "Node.js 公告确认 CVE-2026-143945：Node.js 26 至 26.15.0 可能发生远程代码执行或服务崩溃；修复版为26.15.1。若运营相关服务，升级并重启运行进程与容器；24.x、22.x不受此特定漏洞影响。漏洞公告不是外部已攻击你的证明。"
+    },
+    {
+      "section": 9,
+      "item_number": 2,
+      "event_key": "chainalysis-theft-2026-initial",
+      "role": "detail",
+      "text": "Chainalysis 12月17日发布新研究：超过100亿美元损失中，近90亿美元源于服务端事故，个人钱包超过13亿美元的数字是可观测下限。大型事件主导年度总额，不能外推每个平台被盗概率；资金集中与托管风险应单独衡量。"
+    },
+    {
+      "section": 9,
+      "item_number": 3,
+      "event_key": "hylo-xbtc-xhype-xzec-reopen",
+      "role": "detail",
+      "text": "Hylo 发行方12月15日至16日公布恢复xZEC以及xBTC、xHYPE的铸造和赎回，均有额度限制。此前只是计划；这次是发行方报告已开放，不等于所有市场恢复、亏损已赔付，亦不等于xONYC、xSOL、eHYUSD或Reflect权益已解决。"
+    },
+    {
+      "section": 9,
+      "item_number": 4,
+      "event_key": "initia-status-online-1218",
+      "role": "detail",
+      "text": "Initia 官方状态在12月18日01:32 UTC标为服务在线，主网列为正常运行（Operational）。这是链方状态变化；Bitget原暂停公告未给出已恢复充提的确认，不能据此认定桥或交易所也可正常入账。"
+    },
+    {
+      "section": 9,
+      "item_number": 5,
+      "event_key": "velocity-winddown-2026",
+      "role": "detail",
+      "text": "Velocity 已转只减仓，不能新存款或借入。普通账户的前端撤出窗口到12月31日07:00曼谷，剩余账户余额按官方计划在1月1日至7日处理；保险基金投资人的单独解除质押截止已过。普通账户、投资人和DFX旧索赔不是同一路径，未确认本人有敞口。"
+    },
+    {
+      "section": 10,
+      "item_number": 1,
+      "event_key": "us-cross-1217",
+      "role": "detail",
+      "text": "12月17日标普500收涨3.2%、纳指涨4.1%；美国财政部10年期官方曲线4.99%，布伦特结算89.66美元。芯片股上涨与约5%的长端利率及能源上行并存，不能只凭纳指反弹判断加密杠杆风险下降。"
+    },
+    {
+      "section": 10,
+      "item_number": 2,
+      "event_key": "us-initial-claims-1217",
+      "role": "detail",
+      "text": "美国最新一周初请失业金18.1万，前值修订为19.5万；11月进口价格环比升0.8%、出口价格跌0.7%。劳工和进口数据不是CPI或联储决定，但说明这一轮风险资产反弹未伴随明确的利率放松信号。"
+    },
+    {
+      "section": 11,
+      "item_number": 1,
+      "event_key": "boj-dec18-window",
+      "role": "detail",
+      "text": "12月18日日本央行两日政策会结束；官方日程并未承诺声明发布分钟。观察日元、日债及风险资产反应，不把市场预期写成加息已落地。"
+    },
+    {
+      "section": 12,
+      "item_number": 1,
+      "event_key": "btc-eth-trend-1218",
+      "role": "detail",
+      "text": "按UTC已完成日线，BTC过去7日约−4.43%、30日约−30.95%，ETH约−0.81%、−21.22%；ETH相对强，但两者中期仍负。下一步看BTC能否有效越过46,493、ETH能否突破1,508.54，且现货成交同步扩大；BTC跌破43,869则本轮短线回升观察失效。"
+    },
+    {
+      "section": 13,
+      "item_number": 1,
+      "event_key": "risk-1218",
+      "role": "detail",
+      "text": "优先核对账户实际能否充值、赎回或撤出，链方显示在线不是平台到账证明。行情方面，只在现货量和已完整申报的ETF资金流共同确认后再把反弹视为趋势变化；不因夜盘短线拉升追杠杆。"
+    }
+  ],
+  "events": [
+    {
+      "event_key": "spot-1218-0820",
+      "family_key": "tape-spot",
+      "kind": "CORE_QUOTE",
+      "material_version": "2026-12-18-spot-1218-0820",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "actual_delta": "09:00曼谷（02:00 UTC）Binance现货已完成5分钟K线，USDT口径：BTC 45,246.19（同刻24小时+0.45%）、ETH 1,450.33（同刻24小时+4.10%）、SOL 56.21（同刻24小时+1.79%）、BNB 439.00（同刻24小时+0.91%）、XRP 0.7718（同刻24小时+4.02%）、ZEC 659.90（同刻24小时+0.44%）、HYPE 62.99（同刻24小时−4.98%）、DOGE 0.04629（同刻24小时+3.30%）。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "cash-1217-utc",
+      "family_key": "spot-completed-day",
+      "kind": "CORE_QUOTE",
+      "material_version": "2026-12-18-cash-1217-utc",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT",
+      "actual_delta": "UTC 12月17日自然日完成：BTC 43,869–46,493、收44,843.37，现货成交额12.99亿USDT；ETH 1,355.77–1,508.54、收1,437.69，成交6.98亿；SOL 54.01–58.65、收56.11，成交1.60亿。与滚动24小时报价不同。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "deriv-1218-0820",
+      "family_key": "tape-deriv",
+      "kind": "TREND_DERIVATIVES",
+      "material_version": "2026-12-18-deriv-1218-0820",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+      "actual_delta": "Binance USDT永续00:00 UTC结算费率：BTC +0.003652%、ETH +0.010000%、SOL +0.007835%；01:55 UTC未平仓名义额约50.43亿、40.27亿、5.22亿USDT。较昨日23:15 UTC，BTC按币数计未平仓量下降约1.13%，现货也低于该时点；这是单场所仓位收缩，不足以判定全市场清算额。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "eu22-kyrgyz",
+      "family_key": "policy:eu:russia-package22",
+      "kind": "MAJOR_POLICY",
+      "material_version": "2026-12-18-eu22-kyrgyz",
+      "published_at": "2026-12-17",
+      "source_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+      "actual_delta": "欧盟委员会12月17日确认第22轮制裁：对吉尔吉斯斯坦加密平台实施交易禁令，另列19家第三国加密和支付平台及7家涉俄罗斯加密基础设施实体。具体法律主体、适用范围及生效安排看正式法律附件，不把留在平台的余额等同于被没收。",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact": "MAJOR",
+      "impact_breadth": "multi-venue",
+      "top5_basis": "Multi-jurisdictional and platform-wide service restrictions affect payment and crypto counterparties across the affected geographies.",
+      "top5_evidence_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en"
+    },
+    {
+      "event_key": "sec-covered-lending-dec16",
+      "family_key": "policy:sec:covered-lending-staff",
+      "kind": "MAJOR_POLICY",
+      "material_version": "2026-12-18-sec-covered-lending-dec16",
+      "published_at": "2026-12-16",
+      "source_url": "https://www.sec.gov/newsroom/speeches-statements/corpfin-statement-onchain-lending-pools-121626",
+      "actual_delta": "12月16日SEC公司融资部工作人员表示，满足文中条件、仅涉及非证券加密资产的借贷池，特定供应人权益按其分析不构成证券。这不是委员会规则，不覆盖代币化证券作相关资产或抵押品的池，也不是对所有DeFi收益产品的许可。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "etf-1216-final-and-1217-partial",
+      "family_key": "etf:daily-us-btc-eth:2026-12-16to17",
+      "kind": "INSTITUTIONAL_FLOW",
+      "material_version": "2026-12-18-etf-1216-final-and-1217-partial",
+      "published_at": "2026-12-18",
+      "source_url": "https://farside.co.uk/btc/",
+      "actual_delta": "美国现货ETF：Farside 12月16日BTC全行回填至净流出2.816亿美元，ETH净流出1,200万美元；12月17日已披露小计BTC净流出5,300万美元，ETH净流入70万美元，两行仍有空缺。新小计不可与上一日完整数字相比得出反转。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "base-pq-wg-dec17",
+      "family_key": "base:pq-working-group",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "material_version": "2026-12-18-base-pq-wg-dec17",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.base.org/blog/post-quantum-working-group",
+      "actual_delta": "Base 12月17日公布由33家机构参与的后量子工作组，1月启动并安排成员审核整合方式。新事实是协调机制及成员；官方明确用户现在不用转移资产或更换钱包，这不是主网已完成升级或空投。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "zama-bsc-testnet",
+      "family_key": "zama:bsc-encrypted-testnet",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "material_version": "2026-12-18-zama-bsc-testnet",
+      "published_at": "2026-12-15",
+      "source_url": "https://www.zama.org/post/zama-is-now-multichain-bringing-confidentiality-to-the-bnb-chain-ecosystem",
+      "actual_delta": "Zama 12月15日宣布保密协议已部署在BNB Smart Chain测试网，主网仍指向2027年一季度。可跟踪实际主网使用方和合约部署，不把测试网活动当成生产收入或可申领权益。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "teneo-pledge-dec17-1006",
+      "family_key": "teneo-pledge-tally",
+      "kind": "TGE_PUBLIC_SALE",
+      "material_version": "2026-12-18-teneo-pledge-dec17-1006",
+      "published_at": "2026-12-17",
+      "source_url": "https://teneo-protocol.ai/sale",
+      "actual_delta": "TENEO发行方12月17日10:06 UTC更新：788名参与者，承诺金额114万美元以上，较前一披露参与者增加、承诺金额反而下降。它是可变化的认购意向，不等于募资到账或个人获配；Kraken窗口仍于12月18日21:00曼谷结束。",
+      "status": "verified",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "2026-12-17-teneo-pledge-tally",
+        "changed_field": "disclosed pledge and participant tally",
+        "old_value": "122万美元以上，744名",
+        "new_value": "788名参与者",
+        "evidence_url": "https://teneo-protocol.ai/sale",
+        "evidence_published_at": "2026-12-17"
+      }
+    },
+    {
+      "event_key": "node-cve-143945",
+      "family_key": "runtime:node:security-release",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-node-cve-143945",
+      "published_at": "2026-12-17",
+      "source_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "actual_delta": "Node.js 公告确认 CVE-2026-143945：Node.js 26 至 26.15.0 可能发生远程代码执行或服务崩溃；修复版为26.15.1。若运营相关服务，升级并重启运行进程与容器；24.x、22.x不受此特定漏洞影响。漏洞公告不是外部已攻击你的证明。",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact": "MAJOR",
+      "impact_breadth": "sector-wide",
+      "top5_basis": "Critical broadly deployed runtime security fix applies across industries including crypto-facing web services, independent of any individual installed version.",
+      "top5_evidence_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "novelty_proof": {
+        "previous_material_version": "obs-2026-10-23",
+        "changed_field": "distinct published CVE and affected major versions",
+        "old_value": "2026-10 Node security patch train",
+        "new_value": "CVE-2026-143945",
+        "evidence_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+        "evidence_published_at": "2026-12-17"
+      }
+    },
+    {
+      "event_key": "chainalysis-theft-2026-initial",
+      "family_key": "crypto-security:chainalysis:2026-theft",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-chainalysis-theft-2026-initial",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+      "actual_delta": "Chainalysis 12月17日发布新研究：超过100亿美元损失中，近90亿美元源于服务端事故，个人钱包超过13亿美元的数字是可观测下限。大型事件主导年度总额，不能外推每个平台被盗概率；资金集中与托管风险应单独衡量。",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact": "MAJOR",
+      "impact_breadth": "sector-wide",
+      "top5_basis": "Primary analytics points to record cross-industry custody risk, distinctly reported as a retrospective investigation, not a new loss event.",
+      "top5_evidence_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/"
+    },
+    {
+      "event_key": "hylo-xbtc-xhype-xzec-reopen",
+      "family_key": "security:hylo:staged-market-reopen",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-hylo-xbtc-xhype-xzec-reopen",
+      "published_at": "2026-12-16",
+      "source_url": "https://t.me/s/hylo_announcements",
+      "actual_delta": "Hylo 发行方12月15日至16日公布恢复xZEC以及xBTC、xHYPE的铸造和赎回，均有额度限制。此前只是计划；这次是发行方报告已开放，不等于所有市场恢复、亏损已赔付，亦不等于xONYC、xSOL、eHYUSD或Reflect权益已解决。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "initia-status-online-1218",
+      "family_key": "security:initia:chain-halt",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-initia-status-online-1218",
+      "published_at": "2026-12-18",
+      "source_url": "https://status.initia.xyz/",
+      "actual_delta": "Initia 官方状态在12月18日01:32 UTC标为服务在线，主网列为正常运行（Operational）。这是链方状态变化；Bitget原暂停公告未给出已恢复充提的确认，不能据此认定桥或交易所也可正常入账。",
+      "status": "verified",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "2026-12-17-initia-dec16",
+        "changed_field": "network service status",
+        "old_value": "12月16日停链和交易所暂停",
+        "new_value": "服务在线",
+        "evidence_url": "https://status.initia.xyz/",
+        "evidence_published_at": "2026-12-18"
+      }
+    },
+    {
+      "event_key": "velocity-winddown-2026",
+      "family_key": "security:velocity:wind-down",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-velocity-winddown-2026",
+      "published_at": "2026-12-14",
+      "source_url": "https://velocity.exchange/blog/velocity-wind-down-faq",
+      "actual_delta": "Velocity 已转只减仓，不能新存款或借入。普通账户的前端撤出窗口到12月31日07:00曼谷，剩余账户余额按官方计划在1月1日至7日处理；保险基金投资人的单独解除质押截止已过。普通账户、投资人和DFX旧索赔不是同一路径，未确认本人有敞口。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "us-cross-1217",
+      "family_key": "macro-us-cross-tape",
+      "kind": "MACRO_CROSS_MARKET",
+      "material_version": "2026-12-18-us-cross-1217",
+      "published_at": "2026-12-17",
+      "source_url": "https://apnews.com/article/wall-street-stocks-dow-nasdaq-b2472dc7c7411c261a8b7c7834f58d33",
+      "actual_delta": "12月17日标普500收涨3.2%、纳指涨4.1%；美国财政部10年期官方曲线4.99%，布伦特结算89.66美元。芯片股上涨与约5%的长端利率及能源上行并存，不能只凭纳指反弹判断加密杠杆风险下降。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "us-initial-claims-1217",
+      "family_key": "macro:us:claims-dec17",
+      "kind": "MACRO_CROSS_MARKET",
+      "material_version": "2026-12-18-us-initial-claims-1217",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.dol.gov/ui/data.pdf",
+      "actual_delta": "美国最新一周初请失业金18.1万，前值修订为19.5万；11月进口价格环比升0.8%、出口价格跌0.7%。劳工和进口数据不是CPI或联储决定，但说明这一轮风险资产反弹未伴随明确的利率放松信号。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "boj-dec18-window",
+      "family_key": "macro:boj:dec18-policy",
+      "kind": "FUTURE_CATALYST",
+      "material_version": "2026-12-18-boj-dec18-window",
+      "published_at": "2026-12-18",
+      "source_url": "https://www.boj.or.jp/en/mopo/mpmsche_minu/",
+      "actual_delta": "12月18日日本央行两日政策会结束；官方日程并未承诺声明发布分钟。观察日元、日债及风险资产反应，不把市场预期写成加息已落地。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "btc-eth-trend-1218",
+      "family_key": "market:relative-strength",
+      "kind": "PERSISTENT_WATCH",
+      "material_version": "2026-12-18-btc-eth-trend-1218",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "actual_delta": "按UTC已完成日线，BTC过去7日约−4.43%、30日约−30.95%，ETH约−0.81%、−21.22%；ETH相对强，但两者中期仍负。下一步看BTC能否有效越过46,493、ETH能否突破1,508.54，且现货成交同步扩大；BTC跌破43,869则本轮短线回升观察失效。",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "risk-1218",
+      "family_key": "market:decision",
+      "kind": "ACTION_CONCLUSION",
+      "material_version": "2026-12-18-risk-1218",
+      "published_at": "2026-12-18",
+      "source_url": "https://farside.co.uk/btc/",
+      "actual_delta": "优先核对账户实际能否充值、赎回或撤出，链方显示在线不是平台到账证明。行情方面，只在现货量和已完整申报的ETF资金流共同确认后再把反弹视为趋势变化；不因夜盘短线拉升追杠杆。",
+      "status": "verified",
+      "source_confirmed": true
+    }
+  ],
+  "source_receipts": [
+    {
+      "lane": "spot",
+      "checked_at": "2026-12-18T02:01:39.740Z",
+      "query_or_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "status": "checked",
+      "result_urls": [
+        "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+        "https://www.binance.com/en/trade/BTC_USDT"
+      ]
+    },
+    {
+      "lane": "derivatives",
+      "checked_at": "2026-12-18T02:01:39.740Z",
+      "query_or_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+      "status": "checked",
+      "result_urls": [
+        "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+        "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History"
+      ]
+    },
+    {
+      "lane": "capital_flows",
+      "checked_at": "2026-12-18T02:01:39.740Z",
+      "query_or_url": "https://farside.co.uk/btc/",
+      "status": "checked",
+      "result_urls": [
+        "https://farside.co.uk/btc/",
+        "https://farside.co.uk/eth/"
+      ]
+    },
+    {
+      "lane": "onchain",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://lookonchain.com/token/bitcoin",
+      "status": "source_gap",
+      "result_urls": [],
+      "error": "Read analytics index results; current independent chain transaction and attributed whale receipts incomplete."
+    },
+    {
+      "lane": "policy",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+      "status": "checked",
+      "result_urls": [
+        "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+        "https://www.sec.gov/newsroom/speeches-statements/corpfin-statement-onchain-lending-pools-121626"
+      ]
+    },
+    {
+      "lane": "infrastructure",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://www.base.org/blog/post-quantum-working-group",
+      "status": "checked",
+      "result_urls": [
+        "https://www.base.org/blog/post-quantum-working-group",
+        "https://www.zama.org/post/zama-is-now-multichain-bringing-confidentiality-to-the-bnb-chain-ecosystem"
+      ]
+    },
+    {
+      "lane": "tge",
+      "checked_at": "2026-12-18T02:01:39.740Z",
+      "query_or_url": "https://teneo-protocol.ai/sale",
+      "status": "checked",
+      "result_urls": [
+        "https://teneo-protocol.ai/sale",
+        "https://support.kraken.com/articles/teneo-protocol-teneo-token-sale"
+      ]
+    },
+    {
+      "lane": "early_nft",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://www.artblocks.io/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.artblocks.io/",
+        "https://docs.opensea.io/changelog/improving-offer-quality-orderbook-reliability",
+        "https://www.reddit.com/r/CryptoCurrency/",
+        "https://www.reddit.com/r/CryptoMarkets/"
+      ]
+    },
+    {
+      "lane": "security",
+      "checked_at": "2026-12-18T02:01:39.740Z",
+      "query_or_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+        "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+        "https://status.initia.xyz/",
+        "https://t.me/s/hylo_announcements",
+        "https://velocity.exchange/blog/velocity-wind-down-faq"
+      ]
+    },
+    {
+      "lane": "backend_framework_auth",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://github.com/laravel/framework/security/advisories",
+      "status": "checked",
+      "result_urls": [
+        "https://github.com/laravel/framework/security/advisories",
+        "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability"
+      ]
+    },
+    {
+      "lane": "cloud_secrets_identity",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://status.railway.com/",
+      "status": "checked",
+      "result_urls": [
+        "https://status.railway.com/",
+        "https://www.microsoft.com/en-us/security/blog/",
+        "https://blog.railway.com/p/railway-express-release"
+      ]
+    },
+    {
+      "lane": "ai_package_supply_chain",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://securitylabs.datadoghq.com/",
+      "status": "checked",
+      "result_urls": [
+        "https://securitylabs.datadoghq.com/",
+        "https://docs.litellm.ai/blog/",
+        "https://github.com/advisories?query=published:%3E%3D2026-12-13"
+      ]
+    },
+    {
+      "lane": "web_pki_tls",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://www.ccadb.org/",
+      "status": "source_gap",
+      "result_urls": [],
+      "error": "Trust directory and Mozilla advisories checked; no date-bearing, currently material CA private-key revocation verified; not a clean assertion."
+    },
+    {
+      "lane": "web_runtime_rce",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "status": "checked",
+      "result_urls": [
+        "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability"
+      ]
+    },
+    {
+      "lane": "macro",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://apnews.com/article/wall-street-stocks-dow-nasdaq-b2472dc7c7411c261a8b7c7834f58d33",
+      "status": "checked",
+      "result_urls": [
+        "https://apnews.com/article/wall-street-stocks-dow-nasdaq-b2472dc7c7411c261a8b7c7834f58d33",
+        "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202612",
+        "https://www.reuters.com/business/energy/oil-prices-rise-middle-east-tanker-attacks-revive-supply-concerns-2026-12-17/",
+        "https://www.dol.gov/ui/data.pdf",
+        "https://www.bls.gov/news.release/ximpim.nr0.htm"
+      ]
+    },
+    {
+      "lane": "forward_catalysts",
+      "checked_at": "2026-12-18T02:01:39.740Z",
+      "query_or_url": "https://www.boj.or.jp/en/mopo/mpmsche_minu/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.boj.or.jp/en/mopo/mpmsche_minu/",
+        "https://support.kraken.com/articles/teneo-protocol-teneo-token-sale"
+      ]
+    },
+    {
+      "lane": "third_party_ipo_access",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://support.kraken.com/gb/articles/anthropic-ipo-access",
+      "status": "checked",
+      "result_urls": [
+        "https://support.kraken.com/gb/articles/anthropic-ipo-access",
+        "https://www.binance.com/en-AU/support/announcement/detail/81e5668f2453429593002ad515a06b4c",
+        "https://www.gate.com/blog/gate-ipo-access-anthropic-subscription-data-allocation",
+        "https://www.bybit.com/en/learn/stocks/anthropic-ipo-trade-on-bybit"
+      ]
+    },
+    {
+      "lane": "official_x",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://x.com/flop_labs",
+      "status": "source_gap",
+      "result_urls": [],
+      "error": "Direct English original social posts incomplete; issuer websites and official announcement channels checked as fallbacks."
+    }
+  ],
+  "market_core": [
+    {
+      "symbol": "BTC",
+      "price": 45246.19,
+      "observed_at": "2026-12-18T01:59:59.999Z",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "symbol": "ETH",
+      "price": 1450.33,
+      "observed_at": "2026-12-18T01:59:59.999Z",
+      "source_url": "https://www.binance.com/en/trade/ETH_USDT"
+    },
+    {
+      "symbol": "SOL",
+      "price": 56.21,
+      "observed_at": "2026-12-18T01:59:59.999Z",
+      "source_url": "https://www.binance.com/en/trade/SOL_USDT"
+    }
+  ],
+  "previous_events": [
+    {
+      "event_key": "teneo-sale-open",
+      "family_key": "teneo-pledge-tally",
+      "material_version": "2026-12-16-sent-offer-open",
+      "report_date": "2026-12-16",
+      "source_url": "https://support.kraken.com/articles/teneo-protocol-teneo-token-sale"
+    },
+    {
+      "event_key": "us-spot-btc-etf-2026-12-11",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "2026-12-11-final",
+      "source_url": "https://farside.co.uk/btc/",
+      "observation_id": "us-spot-etf-2026-12-11",
+      "observation_date": "2026-12-11"
+    },
+    {
+      "event_key": "coinbase-pq-rollout",
+      "family_key": "coinbase-pq-rollout",
+      "material_version": "2026-12-15-digest-planned-rollout",
+      "source_url": "https://www.coinbase.com/blog/coinbases-product-readiness-for-post-quantum-and-other-cryptography-updates"
+    },
+    {
+      "event_key": "ledger-rng-advisory",
+      "family_key": "ledger-rng-advisory",
+      "material_version": "2026-12-16-sent-multichain-advisory",
+      "source_url": "https://www.ledger.com/"
+    },
+    {
+      "event_key": "qubic:weak_seed_wallet_drain:2026-10-18",
+      "family_key": "qubic:weak_seed_wallet_drain",
+      "material_version": "incident_reported_2026-10-20_v1",
+      "report_date": "2026-10-20",
+      "aliases": [
+        "Qubic"
+      ]
+    },
+    {
+      "event_key": "cysic:bridge_mint_exploit:2026-10-17",
+      "family_key": "cysic:bridge_mint_exploit",
+      "material_version": "incident_reported_2026-10-20_v1",
+      "report_date": "2026-10-20",
+      "aliases": [
+        "Cysic"
+      ]
+    },
+    {
+      "event_key": "jpm:jpm-coin-ethereum-expansion:2026-10-19",
+      "family_key": "jpm:jpm-coin-ethereum-expansion",
+      "material_version": "issuer_launch_2026-10-19",
+      "report_date": "2026-10-20",
+      "aliases": [
+        "JPMD",
+        "JPM Coin"
+      ]
+    },
+    {
+      "event_key": "bitget:restricted-counterparty-htx:2026-10-16",
+      "family_key": "cex:htx-source-of-funds-restrictions",
+      "material_version": "bitget_delta_2026-10-16",
+      "report_date": "2026-10-17",
+      "aliases": [
+        "HTX",
+        "Huobi Global SA"
+      ]
+    },
+    {
+      "event_key": "cambria:blast-abstract-transition:2026-10-19",
+      "family_key": "cambria:blast-abstract-transition",
+      "material_version": "secondary_unverified_2026-10-17",
+      "report_date": "2026-10-18",
+      "aliases": [
+        "Cambria"
+      ]
+    },
+    {
+      "event_key": "neosoul:dna-standx-beneficiary:2026-10-15",
+      "family_key": "neosoul:dna-standx-beneficiary",
+      "material_version": "secondary_unverified_2026-10-15",
+      "report_date": "2026-10-17",
+      "aliases": [
+        "NeoSoul"
+      ]
+    },
+    {
+      "event_key": "btc:clifton-collins:2026-10-20:tranche-5",
+      "family_key": "btc:clifton-collins",
+      "material_version": "tx:eb0bde50049e924590a1812af2d2699c13d513415d3f03bbe3d10f316b3d6756",
+      "report_date": "2026-10-21",
+      "source_url": "https://info.arkm.com/research/clifton-collins-fifth-500-btc-40m-transfer-from-drug-dealers-lost-stack",
+      "aliases": [
+        "Clifton Collins"
+      ]
+    },
+    {
+      "event_key": "php:php2shell:2026-10-21",
+      "family_key": "php:php2shell",
+      "material_version": "cve-2026-109618-109619:fix-2026-10-21",
+      "report_date": "2026-10-22",
+      "source_url": "https://www.php.net/archive/2026.php",
+      "aliases": [
+        "PHP2Shell",
+        "CVE-2026-109618",
+        "CVE-2026-109619"
+      ]
+    },
+    {
+      "event_key": "pki:emudhra:2026-10-20",
+      "family_key": "pki:emudhra",
+      "material_version": "8_intermediate_ca_keys_exposed:removal-2026-10-20",
+      "report_date": "2026-10-22",
+      "source_url": "https://blog.mozilla.org/security/2026/10/20/protecting-firefox-users-following-the-compromise-of-emudhra-intermediate-certificates/",
+      "aliases": [
+        "eMudhra",
+        "emSign ECC Root CA"
+      ]
+    },
+    {
+      "event_key": "security:litellm:2026-10-21:poisoned-1.107.0",
+      "family_key": "ai:litellm:release-poison",
+      "material_version": "obs-2026-10-23",
+      "report_date": "2026-10-23",
+      "source_url": "https://docs.litellm.ai/blog/security-incident-oct-21-2026",
+      "aliases": [
+        "litellm"
+      ]
+    },
+    {
+      "event_key": "security:railway:2026-10-21:env-secrets",
+      "family_key": "cloud:railway:secrets",
+      "material_version": "obs-2026-10-23",
+      "report_date": "2026-10-23",
+      "source_url": "https://blog.railway.com/p/security-disclosure-wednesday-october-21st",
+      "aliases": [
+        "railway"
+      ]
+    },
+    {
+      "event_key": "security:connectwise:2026-10-21:microsoft-art-ex",
+      "family_key": "oauth:connectwise:storm0940",
+      "material_version": "obs-2026-10-23",
+      "report_date": "2026-10-23",
+      "source_url": "https://www.microsoft.com/en-us/security/blog/2026/10/21/storm-0940-uses-artex-agentic-ai-connectwise-supply-chain-compromise/",
+      "aliases": [
+        "connectwise"
+      ]
+    },
+    {
+      "event_key": "security:node:2026-10-21:patch-train",
+      "family_key": "runtime:node:security-release",
+      "material_version": "obs-2026-10-23",
+      "report_date": "2026-10-23",
+      "source_url": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases",
+      "aliases": [
+        "node"
+      ]
+    },
+    {
+      "event_key": "security:laravel:2026-10-19:tokenguard",
+      "family_key": "framework:laravel:tokenguard",
+      "material_version": "obs-2026-10-23",
+      "report_date": "2026-10-23",
+      "source_url": "https://github.com/laravel/framework/security/advisories/GHSA-f9x3-7vq9-cph6",
+      "aliases": [
+        "laravel"
+      ]
+    },
+    {
+      "event_key": "litellm:root-cause:2026-10-23",
+      "family_key": "ai:litellm:release-poison",
+      "material_version": "official-2026-10-23-root-cause",
+      "report_date": "2026-10-24",
+      "source_url": "https://docs.litellm.ai/blog/security-incident-oct-21-2026-attack-chain"
+    },
+    {
+      "event_key": "railway:preliminary-impact:2026-10-22",
+      "family_key": "cloud:railway:secrets",
+      "material_version": "official-2026-10-22-preliminary-1.85pct",
+      "report_date": "2026-10-24",
+      "source_url": "https://blog.railway.com/p/preliminary-report-october-security-incident"
+    },
+    {
+      "event_key": "emudhra:tls-exit:2026-10-22",
+      "family_key": "pki:emudhra",
+      "material_version": "official-2026-10-22-global-tls-exit",
+      "report_date": "2026-10-24",
+      "source_url": "https://emudhra.com/en/press-release/emudhra-to-exit-global-ssl-tls-certificate-business"
+    },
+    {
+      "event_key": "etf:btc:2026-10-22",
+      "family_key": "etf:btc:daily",
+      "material_version": "us-session-2026-10-22-final",
+      "report_date": "2026-10-24",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "bitget:usdc-bsc-withdrawal-pause:2026-10-24",
+      "family_key": "bitget:usdc-bsc",
+      "material_version": "official-suspend-2026-10-24-0047-utc8",
+      "report_date": "2026-10-24",
+      "source_url": "https://www.bitget.com/support/articles/12560603898707"
+    },
+    {
+      "event_key": "php:session-upload:2026-10-23",
+      "family_key": "php:session-upload",
+      "material_version": "php-official-2026-10-23-cve-2026-115560",
+      "report_date": "2026-10-24",
+      "source_url": "https://www.php.net/archive/2026.php"
+    },
+    {
+      "event_key": "binance:alpha-removal:2026-10-23",
+      "family_key": "binance:alpha-removal",
+      "material_version": "alpha-removal-2026-10-23",
+      "report_date": "2026-10-24",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/ab3a0eac9e614819b7b6fa0c03504b1f"
+    },
+    {
+      "event_key": "neosoul:dna:kraken-listing:2026-10-22",
+      "family_key": "neosoul:dna:kraken-listing",
+      "material_version": "kraken-official-post-2026-10-22",
+      "report_date": "2026-10-24",
+      "source_url": "https://blog.kraken.com/product/asset-listings/dna-is-available-for-trading"
+    },
+    {
+      "event_key": "policy:sec:fy2027-exam-priorities:2026-10-23",
+      "family_key": "policy:sec:exam-priorities",
+      "material_version": "sec-2026-109-fy2027-exam",
+      "report_date": "2026-10-24",
+      "source_url": "https://www.sec.gov/newsroom/press-releases/2026-109-sec-announces-fiscal-year-2027-examination-priorities"
+    },
+    {
+      "event_key": "tge:extended:xten:2026-10-23-announcement",
+      "family_key": "tge:extended:xten",
+      "material_version": "official-telegram-visible-2026-10-23-time-gap",
+      "report_date": "2026-10-24",
+      "source_url": "https://t.me/s/extended_updates"
+    },
+    {
+      "event_key": "security:initia:2026-10-23:halt-reported",
+      "family_key": "security:initia:chain-halt",
+      "material_version": "secondary-halt-official-status-operational-source-gap",
+      "report_date": "2026-10-24",
+      "source_url": "https://status.initia.xyz/"
+    },
+    {
+      "event_key": "security:connectwise:2026-10-23:recovery-update",
+      "family_key": "oauth:connectwise:storm0940",
+      "material_version": "connectwise-official-2026-10-23T1400Z-restoration-forecast",
+      "report_date": "2026-10-24",
+      "source_url": "https://www.connectwise.com/company/trust/advisories"
+    },
+    {
+      "event_key": "etf:eth:2026-10-22",
+      "family_key": "etf:eth",
+      "material_version": "us-session-2026-10-22-final",
+      "report_date": "2026-10-24",
+      "source_url": "https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "etf:sol:2026-10-22",
+      "family_key": "etf:sol",
+      "material_version": "us-session-2026-10-22-final",
+      "report_date": "2026-10-24",
+      "source_url": "https://farside.co.uk/sol/"
+    },
+    {
+      "event_key": "macro:us-close:2026-10-23",
+      "family_key": "macro:us-close",
+      "material_version": "us-session-2026-10-23",
+      "report_date": "2026-10-24",
+      "source_url": "https://apnews.com/article/e07c72bc5cbe5dffe352ddf30054e35f"
+    },
+    {
+      "event_key": "macro:brent-oil:2026-10-23",
+      "family_key": "macro:brent-oil",
+      "material_version": "brent-close-2026-10-23",
+      "report_date": "2026-10-24",
+      "source_url": "https://www.reuters.com/world/china/global-markets-global-markets-2026-10-23/"
+    },
+    {
+      "event_key": "x100:governance:2026-10-24",
+      "family_key": "security:x100:governance",
+      "material_version": "2026-10-24T14:49:33Z",
+      "report_date": "2026-10-25",
+      "source_url": "https://x.com/blockaid_/status/2114006384735916278",
+      "aliases": [
+        "X100"
+      ]
+    },
+    {
+      "event_key": "keystone:shopify:2026-10-24",
+      "family_key": "security:keystone:customer-orders",
+      "material_version": "2026-10-24 (official post exact minute unavailable)",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.sotwe.com/KeystoneWallet",
+      "aliases": [
+        "Keystone"
+      ]
+    },
+    {
+      "event_key": "railway:revoked-replacement-keys:2026-10-24",
+      "family_key": "cloud:railway:secrets",
+      "material_version": "railway-status-2026-10-24T13:57Z",
+      "report_date": "2026-10-25",
+      "source_url": "https://status.railway.com/",
+      "aliases": [
+        "Railway"
+      ]
+    },
+    {
+      "event_key": "connectwise:cloud-backup:2026-10-24",
+      "family_key": "oauth:connectwise:storm0940",
+      "material_version": "connectwise-2026-10-24T14Z-oct26-target",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.connectwise.com/company/trust/advisories",
+      "aliases": [
+        "ConnectWise 10月24日"
+      ]
+    },
+    {
+      "event_key": "hsbc:redcoin:payme:2026-10-23",
+      "family_key": "infra:hsbc:redcoin",
+      "material_version": "hsbc-official-launch-2026-10-23",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.about.hsbc.com.hk/news-and-media/hsbc-redcoin-launches-today",
+      "aliases": [
+        "RedCoin"
+      ]
+    },
+    {
+      "event_key": "zeabur:shutdown:2026-10-17",
+      "family_key": "cloud:zeabur:shutdown",
+      "material_version": "zeabur-official-2026-10-17-shutdown",
+      "report_date": "2026-10-25",
+      "source_url": "https://zeabur.com/blogs/zeabur-is-shutting-down",
+      "aliases": [
+        "Zeabur停服"
+      ]
+    },
+    {
+      "event_key": "zeabur:cloud-secrets:2026-10-19",
+      "family_key": "cloud:zeabur:security",
+      "material_version": "zeabur-official-preliminary-2026-10-19",
+      "report_date": "2026-10-25",
+      "source_url": "https://dash-new.zeabur.com/blogs/october-2026-security-incident",
+      "aliases": [
+        "Zeabur安全"
+      ]
+    },
+    {
+      "event_key": "circle:gateway:cirbtc-eurc:2026-10-23",
+      "family_key": "infra:circle:gateway",
+      "material_version": "circle-official-2026-10-23-cirbtc-eurc",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.circle.com/blog/circle-gateway-now-supports-cirbtc-and-eurc",
+      "aliases": [
+        "cirBTC"
+      ]
+    },
+    {
+      "event_key": "okxice:tokenized-stock-objections:2026-10-23",
+      "family_key": "rwa:okxice:issuer-objections",
+      "material_version": "reuters-2026-10-23-22-objections",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.reuters.com/legal/government/wells-fargo-intuit-others-object-their-shares-being-tokenized-regulatory-2026-10-23/",
+      "aliases": [
+        "OKX与ICE"
+      ]
+    },
+    {
+      "event_key": "bitget:usdc-bsc:resumed:2026-10-24",
+      "family_key": "bitget:usdc-bsc",
+      "material_version": "bitget-official-2026-10-24-0324",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.bitget.com/support/articles/12560603898714",
+      "aliases": [
+        "Bitget USDC-BSC",
+        "USDC-BSC提币"
+      ]
+    },
+    {
+      "event_key": "arkham:drift:tornado:2026-10-22",
+      "family_key": "onchain:drift-exploiter-tornado",
+      "material_version": "arkham-2026-10-22-122.3m",
+      "report_date": "2026-10-25",
+      "source_url": "https://info.arkm.com/research/drift-protocol-hacker-moves-122-million-into-tornado-cash",
+      "aliases": [
+        "Drift"
+      ]
+    },
+    {
+      "event_key": "lookonchain:eth-whale:2026-10-24",
+      "family_key": "onchain:eth-perp-whale",
+      "material_version": "lookonchain-93184-eth",
+      "report_date": "2026-10-25",
+      "source_url": "https://lookonchain.com/feeds/78511",
+      "aliases": [
+        "93,184 ETH"
+      ]
+    },
+    {
+      "event_key": "electrum:4.8.3:security:2026-10-23",
+      "family_key": "security:electrum:release",
+      "material_version": "electrum-release-4.8.3",
+      "report_date": "2026-10-25",
+      "source_url": "https://github.com/spesmilo/electrum/blob/master/RELEASE-NOTES",
+      "aliases": [
+        "Electrum"
+      ]
+    },
+    {
+      "event_key": "macro:iran-diplomatic-staffing:2026-10-24",
+      "family_key": "macro:iran-us-threats",
+      "material_version": "reuters-ap-oct24",
+      "report_date": "2026-10-25",
+      "source_url": "https://www.reuters.com/world/middle-east/iran-has-ramped-up-efforts-target-us-personnel-intelligence-memo-warns-2026-10-24/",
+      "aliases": [
+        "涉伊朗"
+      ]
+    },
+    {
+      "event_key": "etf:BTC:2026-10-23-partial",
+      "family_key": "etf:btc:daily",
+      "material_version": "farside-2026-10-23-partial-HODL",
+      "report_date": "2026-10-25",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": [
+        "美国BTC现货ETF 10月23日"
+      ]
+    },
+    {
+      "event_key": "etf:ETH:2026-10-23-partial",
+      "family_key": "etf:eth",
+      "material_version": "farside-2026-10-23-partial-ETHV",
+      "report_date": "2026-10-25",
+      "source_url": "https://farside.co.uk/eth/",
+      "aliases": [
+        "美国ETH现货ETF 10月23日"
+      ]
+    },
+    {
+      "event_key": "etf:SOL:2026-10-23-partial",
+      "family_key": "etf:sol",
+      "material_version": "farside-2026-10-23-partial-VSOL",
+      "report_date": "2026-10-25",
+      "source_url": "https://farside.co.uk/sol/",
+      "aliases": [
+        "美国SOL现货ETF 10月23日"
+      ]
+    },
+    {
+      "event_key": "blast:ui-withdrawal-cutoff:2026-10-26",
+      "family_key": "blast:ui-withdrawal-cutoff",
+      "material_version": "2026-10-26-official-live-bridge-ui",
+      "report_date": "2026-10-26",
+      "source_url": "https://blast.io/en/bridge",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:predict-perp:2026-10-25",
+      "family_key": "binance:predict-perp:2026-10-25",
+      "material_version": "binance-predict-2026-10-25-0815UTC",
+      "report_date": "2026-10-26",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/5ef55cf8358e4a48b2512a156e89c8e5",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:wld-aave:2026-10-26",
+      "family_key": "onchain:wld-aave",
+      "material_version": "lookonchain-78592",
+      "report_date": "2026-10-26",
+      "source_url": "https://lookonchain.com/feeds/78592",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:hayes-usdc:2026-10-26",
+      "family_key": "onchain:hayes-usdc",
+      "material_version": "lookonchain-78582",
+      "report_date": "2026-10-26",
+      "source_url": "https://lookonchain.com/feeds/78582",
+      "aliases": []
+    },
+    {
+      "event_key": "ethereum:hoodi-postponed:2026-10-22",
+      "family_key": "ethereum:hoodi-postponed:2026-10-22",
+      "material_version": "ethereum-official-hoodi-delay-2026-10-22",
+      "report_date": "2026-10-26",
+      "source_url": "https://blog.ethereum.org/en/2026/10/22/glamsterdam-hoodi-delay",
+      "aliases": []
+    },
+    {
+      "event_key": "hyperliquid:eqx-equities:2026-10-26",
+      "family_key": "hyperliquid:eqx-equities",
+      "material_version": "lookonchain-78573",
+      "report_date": "2026-10-26",
+      "source_url": "https://lookonchain.com/feeds/78573",
+      "aliases": []
+    },
+    {
+      "event_key": "standx:dusd-checker:2026-10-26",
+      "family_key": "standx:dusd-checker",
+      "material_version": "standx-2026-10-26-checker-secondary",
+      "report_date": "2026-10-26",
+      "source_url": "https://lookonchain.com/feeds/78590",
+      "aliases": []
+    },
+    {
+      "event_key": "ducat:redemption-shutdown:2026-10-26",
+      "family_key": "ducat:redemption-shutdown",
+      "material_version": "ducat-2026-10-26-shutdown-secondary",
+      "report_date": "2026-10-26",
+      "source_url": "https://lookonchain.com/feeds/78601",
+      "aliases": []
+    },
+    {
+      "event_key": "ethereum:acdt102:2026-10-26",
+      "family_key": "ethereum:acdt102",
+      "material_version": "ethereum-pm-2281-oct26",
+      "report_date": "2026-10-26",
+      "source_url": "https://github.com/ethereum/pm/issues/2281",
+      "aliases": []
+    },
+    {
+      "event_key": "connectwise:update-due:2026-10-26",
+      "family_key": "connectwise:update-due",
+      "material_version": "connectwise-oct25-update-oct26-next",
+      "report_date": "2026-10-26",
+      "source_url": "https://www.connectwise.com/company/trust/advisories",
+      "aliases": []
+    },
+    {
+      "event_key": "bnbchain:newl1-devnet-docs:2026-10-26",
+      "family_key": "bnbchain:newl1",
+      "material_version": "official-docs-checked-2026-10-26-devnet-no-public-endpoint",
+      "report_date": "2026-10-26",
+      "source_url": "https://docs.bnbchain.org/newl1/",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:tradfi-perps:2026-10-26",
+      "family_key": "binance:tradfi-perps",
+      "material_version": "2026-10-26T06:15:00Z",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/02d204fc963f4f8687599fc22a13d538",
+      "aliases": []
+    },
+    {
+      "event_key": "php:windows-brotli-builds:2026-10-26",
+      "family_key": "php:windows-brotli-builds",
+      "material_version": "php-windows-brotli-2026-10-26-build-1",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.php.net/archive/2026.php",
+      "aliases": []
+    },
+    {
+      "event_key": "connectwise:cloudbackup:oct26-restoration-not-yet",
+      "family_key": "connectwise:cloudbackup:oct26-restoration-not-yet",
+      "material_version": "connectwise-2026-10-26-1400UTC-not-restored",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.connectwise.com/company/trust/advisories",
+      "aliases": []
+    },
+    {
+      "event_key": "foundation:passport:phishing-mail:2026-10-27",
+      "family_key": "foundation:passport:phishing-mail",
+      "material_version": "lookonchain-78780-foundation-23k",
+      "report_date": "2026-10-27",
+      "source_url": "https://lookonchain.com/feeds/78780",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:BTC:2026-10-26-incomplete",
+      "family_key": "etf:BTC",
+      "material_version": "farside-2026-10-27-0820-IBIT-BTCW-missing",
+      "report_date": "2026-10-27",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:ETH:2026-10-26-incomplete",
+      "family_key": "etf:ETH",
+      "material_version": "farside-2026-10-27-0820-ETHA-ETHB-missing",
+      "report_date": "2026-10-27",
+      "source_url": "https://farside.co.uk/eth/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:SOL:2026-10-26-incomplete",
+      "family_key": "etf:SOL",
+      "material_version": "farside-2026-10-27-0820-VSOL-missing",
+      "report_date": "2026-10-27",
+      "source_url": "https://farside.co.uk/sol/",
+      "aliases": []
+    },
+    {
+      "event_key": "strategy:btc-no-purchase:2026-10-19-25",
+      "family_key": "strategy:btc-no-purchase",
+      "material_version": "strategy-oct26-8k-no-btc-19-25",
+      "report_date": "2026-10-27",
+      "source_url": "https://info.arkm.com/research/strategy-pauses-btc-purchase-bitmine-adds-10k-eth",
+      "aliases": []
+    },
+    {
+      "event_key": "bitmine:eth-add:2026-10-26",
+      "family_key": "bitmine:eth-add",
+      "material_version": "arkham-2026-10-26-bitmine-10452eth",
+      "report_date": "2026-10-27",
+      "source_url": "https://info.arkm.com/research/strategy-pauses-btc-purchase-bitmine-adds-10k-eth",
+      "aliases": []
+    },
+    {
+      "event_key": "mara:btc-bitgo-transfer:2026-10-27",
+      "family_key": "mara:btc-bitgo-transfer",
+      "material_version": "lookonchain-78787-1000btc-bitgo",
+      "report_date": "2026-10-27",
+      "source_url": "https://lookonchain.com/feeds/78787",
+      "aliases": []
+    },
+    {
+      "event_key": "osmosis:proposal1053:passed:2026-10-26",
+      "family_key": "osmosis:proposal1053:passed",
+      "material_version": "lookonchain-78781-proposal1053",
+      "report_date": "2026-10-27",
+      "source_url": "https://lookonchain.com/feeds/78781",
+      "aliases": []
+    },
+    {
+      "event_key": "balancer:unclaimed:2026-10-27",
+      "family_key": "balancer:unclaimed",
+      "material_version": "lookonchain-78783-500k-unclaimed",
+      "report_date": "2026-10-27",
+      "source_url": "https://lookonchain.com/feeds/78783",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:axis-alpha-competition:2026-10-26",
+      "family_key": "binance:axis-alpha-competition",
+      "material_version": "2026-10-26T11:00:00Z",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/aeab048502ff4d3898bcd872fab0354f",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:us-stocks:2026-10-26",
+      "family_key": "macro:us-stocks",
+      "material_version": "2026-10-26T21:00:00Z",
+      "report_date": "2026-10-27",
+      "source_url": "https://apnews.com/article/693ac6c4e67da0332045e66804780be7",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:anthropic-ipo:2026-10-26",
+      "family_key": "macro:anthropic-ipo",
+      "material_version": "SEC-S1-2026-10-26-ANT-no-offering-price",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.anthropic.com/news/s1-sec",
+      "aliases": []
+    },
+    {
+      "event_key": "fomc:oct27-28:calendar",
+      "family_key": "fomc:oct27-28:calendar",
+      "material_version": "fomc-2026-10-27-28-upcoming",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      "aliases": []
+    },
+    {
+      "event_key": "strategy:shareholder-vote:2026-10-28",
+      "family_key": "strategy:shareholder-vote",
+      "material_version": "2026-10-26T17:45:00Z",
+      "report_date": "2026-10-27",
+      "source_url": "https://info.arkm.com/research/strategy-pauses-btc-purchase-bitmine-adds-10k-eth",
+      "aliases": []
+    },
+    {
+      "event_key": "security:cloudflare:workers-ai-glm53-kv-cache-cross-tenant:2026-10-26",
+      "family_key": "security:cloudflare:workers-ai-glm53-kv-cache-cross-tenant",
+      "material_version": "official-disclosure-2026-10-26-155-responses",
+      "report_date": "2026-10-27",
+      "source_url": "https://blog.cloudflare.com/kv-cache-exposure-remediation/",
+      "aliases": [
+        "GLM-5.3跨租户"
+      ]
+    },
+    {
+      "event_key": "security:bloomtrading:sol-wallet-drain:2026-10-26",
+      "family_key": "security:bloomtrading:sol-wallet-drain",
+      "material_version": "bitquery-2026-10-26-9408sol-48wallets-94sec",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.bitquery.io/investigations/bloom-trading-bot-hack",
+      "aliases": [
+        "BloomTrading Solana交易机器人重大钱包损失"
+      ]
+    },
+    {
+      "event_key": "ritual:mainnet-coinbase-price-page:2026-10-27",
+      "family_key": "ritual:mainnet-coinbase-price-page",
+      "material_version": "coinbase-price-page-available-2026-10-27-0822",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.coinbase.com/price/ritual",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:hype:coinbase-deposit:2026-10-26:494310",
+      "family_key": "onchain:hype:coinbase-deposit",
+      "material_version": "lookonchain-feed-78602-three-attributed-wallets",
+      "report_date": "2026-10-27",
+      "source_url": "https://lookonchain.com/feeds/78602",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:brazil-local-products-effective:2026-10-27",
+      "family_key": "binance:brazil-local-products-effective",
+      "material_version": "official-2026-10-08-notice-effective-2026-10-27",
+      "report_date": "2026-10-27",
+      "source_url": "https://www.binance.com/pt-BR/support/faq/detail/d79576b30c8240118a043129e0c21398",
+      "aliases": [
+        "Binance巴西官方10月8日公告"
+      ]
+    },
+    {
+      "event_key": "bybit:network-deposit-withdrawal-sunset:2026-11-06",
+      "family_key": "bybit:network-deposit-withdrawal-sunset",
+      "material_version": "bybit-official-2026-10-23-effective-2026-11-06",
+      "report_date": "2026-10-27",
+      "source_url": "https://announcements.bybit.com/en/article/bybit-to-end-token-deposits-and-withdrawals-via-select-networks-nov-6-2026--art808530fb81de/",
+      "aliases": [
+        "Bybit官方10月23日公告"
+      ]
+    },
+    {
+      "event_key": "keystone:webauth-device-attestation-key-compromise:2026-10-26",
+      "family_key": "keystone:webauth-device-attestation-key-compromise",
+      "material_version": "company-attributed-2026-10-26-webauth-key-18835-units-25964-records",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.cryptotimes.io/2026/10/26/keystone-reports-data-breach-affecting-25964-hardware-wallet-buyers/",
+      "aliases": []
+    },
+    {
+      "event_key": "security:udesk-malicious-customer-support-js:2026-10-27",
+      "family_key": "security:udesk-malicious-customer-support-js",
+      "material_version": "slowmist-original-sample-analysis-2026-10-27-v1",
+      "report_date": "2026-10-28",
+      "source_url": "https://slowmist.medium.com/threat-intelligence-udesk-loads-malicious-js-to-steal-data-and-alter-transfer-addresses-157f331a5b8b",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BTC:2026-10-28T0124Z",
+      "family_key": "spot:BTC",
+      "material_version": "2026-10-28T01:24:28.996Z",
+      "report_date": "2026-10-28",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:ETH:2026-10-28T0124Z",
+      "family_key": "spot:ETH",
+      "material_version": "2026-10-28T01:24:29.014Z",
+      "report_date": "2026-10-28",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:SOL:2026-10-28T0124Z",
+      "family_key": "spot:SOL",
+      "material_version": "2026-10-28T01:24:24.786Z",
+      "report_date": "2026-10-28",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BNB:2026-10-28T0124Z",
+      "family_key": "spot:BNB",
+      "material_version": "2026-10-28T01:24:26.027Z",
+      "report_date": "2026-10-28",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BNBUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:HYPE:2026-10-28T0124Z",
+      "family_key": "spot:HYPE",
+      "material_version": "2026-10-28T01:24:28.727Z",
+      "report_date": "2026-10-28",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "deriv:BTC-ETH:oi-multipoint:2026-10-28",
+      "family_key": "deriv:BTC-ETH:oi-multipoint",
+      "material_version": "binance-futures-2026-10-28T0124Z-btc-eth-multipoint",
+      "report_date": "2026-10-28",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "deriv:SOL:oi-multipoint:2026-10-28",
+      "family_key": "deriv:SOL:oi-multipoint",
+      "material_version": "binance-futures-sol-2026-10-28T0124Z-multipoint",
+      "report_date": "2026-10-28",
+      "source_url": "https://fapi.binance.com/fapi/v1/openInterest?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:cross-margin-pair-forced-settlement:2026-10-30",
+      "family_key": "binance:cross-margin-pair-forced-settlement",
+      "material_version": "official-2026-10-27-cross-margin-auto-settle-2026-10-30T0600Z",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.binance.com/en/support/announcement/b4015154ce33445ebf7b98d1bc12c072",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:isolated-margin-max-leverage-reduction:2026-11-10",
+      "family_key": "binance:isolated-margin-max-leverage-reduction:2026-11-10",
+      "material_version": "official-2026-10-27-23pairs-10x-to-5x",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.binance.com/en/support/announcement/98f858ce2402474a88369532d54494ef",
+      "aliases": []
+    },
+    {
+      "event_key": "bitget:usdc-avax-cchain-withdrawal-suspension:2026-10-28",
+      "family_key": "bitget:usdc-avax-cchain-withdrawal-suspension",
+      "material_version": "official-2026-10-28T0122UTC8-usdc-avax-pause",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.bitget.com/support/articles/12560603898976",
+      "aliases": []
+    },
+    {
+      "event_key": "bitget:haedal-bsc-withdrawal-suspension:2026-10-28",
+      "family_key": "bitget:haedal-bsc-withdrawal-suspension",
+      "material_version": "official-2026-10-28T0601UTC8-haedal-bsc-pause",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.bitget.com/support/articles/12560603899022",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:crossasset:2026-10-26:completed",
+      "family_key": "etf:crossasset:2026-10-26:completed",
+      "material_version": "farside-2026-10-28-0827-completed-2026-10-26",
+      "report_date": "2026-10-28",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:crossasset:2026-10-27:partial",
+      "family_key": "etf:crossasset:2026-10-27:partial",
+      "material_version": "farside-2026-10-28-0827-2026-10-27-partial",
+      "report_date": "2026-10-28",
+      "source_url": "https://farside.co.uk/eth/",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:binance-btc-withdrawal:11330btc:2026-10-27",
+      "family_key": "onchain:binance-btc-withdrawal:11330btc",
+      "material_version": "onchainlens-attributed-11330btc-2026-10-27-v1-txid-gap",
+      "report_date": "2026-10-28",
+      "source_url": "https://lookonchain.com/feeds/78911",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:ibit-coinbase-prime:1698btc:2026-10-27",
+      "family_key": "onchain:ibit-coinbase-prime:1698btc",
+      "material_version": "onchainlens-attributed-2026-10-27-1698btc",
+      "report_date": "2026-10-28",
+      "source_url": "https://lookonchain.com/feeds/78916",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:hype-wintermute-whale:2026-10-28",
+      "family_key": "onchain:hype-wintermute-whale",
+      "material_version": "onchainlens-attributed-123055hype-2026-10-28-v1",
+      "report_date": "2026-10-28",
+      "source_url": "https://lookonchain.com/feeds/78989",
+      "aliases": []
+    },
+    {
+      "event_key": "circle:aci-colombia-usdc-settlement-pilot:2026-10-27",
+      "family_key": "circle:aci-colombia-usdc-settlement-pilot",
+      "material_version": "issuer-joint-press-release-2026-10-27-colombia-breb",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.businesswire.com/news/home/20261027452148/en/ACI-Worldwide-and-Circle-Collaborate-to-Bring-USDC-Settlement-to-Existing-Payments-Infrastructure-in-Latin-America",
+      "aliases": []
+    },
+    {
+      "event_key": "cancore:canton-seed-funding:2026-10-28",
+      "family_key": "cancore:canton-seed-funding",
+      "material_version": "secondary-2026-10-28-cancore-7_2m-seed",
+      "report_date": "2026-10-28",
+      "source_url": "https://lookonchain.com/feeds/78911",
+      "aliases": []
+    },
+    {
+      "event_key": "coindcx:deprecated-wallet-sweeper-loss:2026-10-25",
+      "family_key": "coindcx:deprecated-wallet-sweeper-loss",
+      "material_version": "issuer-2026-10-25-15_99m-usdt-sweeper-failure",
+      "report_date": "2026-10-28",
+      "source_url": "https://coindcx.com/blog/coindcx-news/on-chain-wallet-activity-update-21-oct-2026",
+      "aliases": []
+    },
+    {
+      "event_key": "myriad:bnb-amm-settlement-privatekey-incident:2026-10-28",
+      "family_key": "myriad:bnb-amm-settlement-privatekey-incident",
+      "material_version": "myriad-attributed-2026-10-28-10markets-auto-refund",
+      "report_date": "2026-10-28",
+      "source_url": "https://lookonchain.com/feeds/78989",
+      "aliases": []
+    },
+    {
+      "event_key": "ngrave:advanced-threat-warning:2026-10-28",
+      "family_key": "ngrave:advanced-threat-warning",
+      "material_version": "ngrave-attributed-2026-10-28-security-warning",
+      "report_date": "2026-10-28",
+      "source_url": "https://lookonchain.com/feeds/78985",
+      "aliases": []
+    },
+    {
+      "event_key": "security:gamdom-whitearmor-ransomware-claim:2026-10-26",
+      "family_key": "security:gamdom-whitearmor-ransomware-claim",
+      "material_version": "whitearmor-allegation-2026-10-26-v1",
+      "report_date": "2026-10-28",
+      "source_url": "https://crypto.news/whitearmor-demands-15m-in-bitcoin-from-crypto-casino-gamdom/",
+      "aliases": []
+    },
+    {
+      "event_key": "connectwise:cloudbackup:2026-10-27-thirdparty-validation-delay",
+      "family_key": "connectwise:cloudbackup:2026-10-27-thirdparty-validation-delay",
+      "material_version": "connectwise-official-2026-10-27T1430Z-restoration-awaits-thirdparty-validation",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.connectwise.com/company/trust/advisories",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:us-equity-close:2026-10-27",
+      "family_key": "macro:us-equity-close",
+      "material_version": "market-scale-us-close-2026-10-27-spx-nasdaq",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.marketscale.com/industries/business-services/stocks-rose-again-as-chips-rallied-and-oil-slid-under-100",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:wti-oil-close:2026-10-27",
+      "family_key": "macro:wti-oil-close",
+      "material_version": "market-scale-wti-2026-10-27-99_90",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.marketscale.com/industries/business-services/stocks-rose-again-as-chips-rallied-and-oil-slid-under-100",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:eth-network-wallet-maintenance:2026-10-28",
+      "family_key": "binance:eth-network-wallet-maintenance",
+      "material_version": "binance-official-2026-10-28T0555Z-eth-wallet-maintenance",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.binance.com/en/support/announcement/6d453d371099439a8d25ec1c1d28e5f4",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:epic-quick-spot-delisting:2026-10-28",
+      "family_key": "binance:epic-quick-spot-delisting",
+      "material_version": "binance-official-2026-10-28T0300Z-epic-quick-spot-delisting",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/290a660c0b2e4e888c582cd29ecf9ecc",
+      "aliases": []
+    },
+    {
+      "event_key": "trend:hype:relative-strength-2026-10-28",
+      "family_key": "trend:hype:relative-strength-2026-10-28",
+      "material_version": "hype-two-session-2026-10-27-28-0824",
+      "report_date": "2026-10-28",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "action:2026-10-28:operational-transfer-preflight",
+      "family_key": "action:2026-10-28:operational-transfer-preflight",
+      "material_version": "action-conditional-exchange-preflight-2026-10-28",
+      "report_date": "2026-10-28",
+      "source_url": "https://www.binance.com/en/support/announcement/6d453d371099439a8d25ec1c1d28e5f4",
+      "aliases": []
+    },
+    {
+      "event_key": "action:2026-10-28:market-evidence-risk",
+      "family_key": "action:2026-10-28:market-evidence-risk",
+      "material_version": "action-evidence-risk-2026-10-28",
+      "report_date": "2026-10-28",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BTC:2026-10-29T0223Z",
+      "family_key": "spot:BTC:daily",
+      "material_version": "2026-10-29T02:24:04.006Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:ETH:2026-10-29T0223Z",
+      "family_key": "spot:ETH:daily",
+      "material_version": "2026-10-29T02:24:04.013Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:SOL:2026-10-29T0223Z",
+      "family_key": "spot:SOL:daily",
+      "material_version": "2026-10-29T02:24:03.770Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BNB:2026-10-29T0223Z",
+      "family_key": "spot:BNB:daily",
+      "material_version": "2026-10-29T02:24:04.101Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BNBUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:HYPE:2026-10-29T0223Z",
+      "family_key": "spot:HYPE:daily",
+      "material_version": "2026-10-29T02:24:04.738Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "deriv:btc-eth-sol:2026-10-29T0223Z",
+      "family_key": "deriv:btc-eth-sol:daily",
+      "material_version": "2026-10-29T02:24:06.001Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "trend:crossmarket:2026-10-29T0223Z",
+      "family_key": "trend:crossmarket:daily",
+      "material_version": "2026-10-29T02:24:04.006Z",
+      "report_date": "2026-10-29",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "fed:fomc:2026-10-28:hold-375-400",
+      "family_key": "fed:fomc:rate-decision",
+      "material_version": "fed-official-2026-10-28-10-2-hold-3.75-4.00",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
+      "aliases": []
+    },
+    {
+      "event_key": "binance:spot-pair-removal:2026-10-30",
+      "family_key": "binance:spot-pair-removal:btc-pairs",
+      "material_version": "binance-official-2026-10-27T0830Z-oct30-12-btc-pairs",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/de45689cbd7b4e1fa87055cdf5a85997",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:btc:2026-10-27-final",
+      "family_key": "etf:btc:daily",
+      "material_version": "farside-us-session-2026-10-27-final-176",
+      "report_date": "2026-10-29",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:eth:2026-10-27-final",
+      "family_key": "etf:eth:daily",
+      "material_version": "farside-us-session-2026-10-27-final--60.2",
+      "report_date": "2026-10-29",
+      "source_url": "https://farside.co.uk/eth/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:sol:2026-10-27-final",
+      "family_key": "etf:sol:daily",
+      "material_version": "farside-us-session-2026-10-27-final--19.2",
+      "report_date": "2026-10-29",
+      "source_url": "https://farside.co.uk/sol/",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:coinbase-prime-6168btc:2026-10-28:unverified",
+      "family_key": "onchain:coinbase-prime-6168btc",
+      "material_version": "lookonchain-attributed-2026-10-28-6168btc",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.lookonchain.com/token/bitcoin",
+      "aliases": []
+    },
+    {
+      "event_key": "chainlink:sp-vra-onchain:2026-10-28",
+      "family_key": "chainlink:sp-vra-onchain",
+      "material_version": "joint-issuer-2026-10-28-vra-live-base",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.prnewswire.com/news-releases/chainlink-expands-collaboration-with-sp-global-ratings-to-bring-vault-risk-assessments-onchain-302921507.html",
+      "aliases": []
+    },
+    {
+      "event_key": "predict:pp:2026-10-28:claim-options",
+      "family_key": "predict:pp:claim-options",
+      "material_version": "binance-official-2026-10-28T1000Z-35pct-or-1yr",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/58d55610f5954d6c867bfa71658585dd",
+      "aliases": []
+    },
+    {
+      "event_key": "predict:binancewallet:prime-sale:2026-10-29",
+      "family_key": "predict:binancewallet:prime-sale",
+      "material_version": "binancewallet-official-2026-10-28-0800-1000utc-cap6bnb",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.binance.com/en/square/post/382126588667402",
+      "aliases": []
+    },
+    {
+      "event_key": "security:litellm-enterprise-unauth-file-read:2026-10-27",
+      "family_key": "ai:litellm:enterprise-unauth-file-read",
+      "material_version": "litellm-ghsa-w4c7-34wj-hqm8-2026-10-27",
+      "report_date": "2026-10-29",
+      "source_url": "https://github.com/BerriAI/litellm/security/advisories/GHSA-w4c7-34wj-hqm8",
+      "aliases": []
+    },
+    {
+      "event_key": "connectwise:cloudbackup:2026-10-28-phased-restoration",
+      "family_key": "oauth:connectwise:storm0940",
+      "material_version": "connectwise-official-2026-10-28T1600Z-phased-m365-restoration",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.connectwise.com/company/trust/advisories",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:us-equities:2026-10-28-close",
+      "family_key": "macro:us-equity-close",
+      "material_version": "reuters-us-close-2026-10-28-dow019-sp028-nas027",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.reuters.com/world/asia-pacific/nasdaq-futures-rise-sk-hynix-boosts-chips-before-fed-decision-earnings-2026-10-28/",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:gold-oil:2026-10-28",
+      "family_key": "macro:gold-oil:daily",
+      "material_version": "reuters-2026-10-28-gold-down-oil-up",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.reuters.com/business/gold-slips-oil-fuelled-inflation-fears-ahead-fed-meeting-2026-10-28/",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:bea:gdp-pce-release:2026-10-29",
+      "family_key": "macro:bea:gdp-pce-release",
+      "material_version": "bea-official-schedule-2026-10-29-0830ET",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.bea.gov/news/schedule",
+      "aliases": []
+    },
+    {
+      "event_key": "amazon:q3-earnings:2026-10-29",
+      "family_key": "amazon:q3-earnings-call",
+      "material_version": "amazon-ir-2026-10-29-1700ET",
+      "report_date": "2026-10-29",
+      "source_url": "https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-to-Webcast-Third-Quarter-2026-Financial-Results-Conference-Call/default.aspx",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:etf-completeness:2026-10-29",
+      "family_key": "watch:etf-completeness",
+      "material_version": "2026-10-29-btc-eth-issuer-pending",
+      "report_date": "2026-10-29",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:deriv-confirmation:2026-10-29",
+      "family_key": "watch:deriv-confirmation",
+      "material_version": "2026-10-29-spot-vs-oi-confirmation",
+      "report_date": "2026-10-29",
+      "source_url": "https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "action:predict:2026-10-29",
+      "family_key": "action:predict:eligibility",
+      "material_version": "2026-10-29-verify-before-subscribe",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.binance.com/en/events/primesale-predictfun",
+      "aliases": []
+    },
+    {
+      "event_key": "action:security:2026-10-29",
+      "family_key": "action:security:exposure-check",
+      "material_version": "2026-10-29-exposure-conditional",
+      "report_date": "2026-10-29",
+      "source_url": "https://github.com/BerriAI/litellm/security/advisories/GHSA-w4c7-34wj-hqm8",
+      "aliases": []
+    },
+    {
+      "event_key": "action:macro-risk:2026-10-29",
+      "family_key": "action:macro-risk",
+      "material_version": "2026-10-29-bea-volatility-preflight",
+      "report_date": "2026-10-29",
+      "source_url": "https://www.bea.gov/news/schedule",
+      "aliases": []
+    },
+    {
+      "event_key": "security:binance:potential-wallet-incident:2026-10-29",
+      "family_key": "security:binance:hotwallet-2026-10-29",
+      "material_version": "binance-reuters-2026-10-30-3bn-frozen-deposits-withdrawals-paused",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.reuters.com/legal/transactional/tether-circle-freeze-238-billion-after-binance-reports-security-incident-2026-10-29/",
+      "aliases": []
+    },
+    {
+      "event_key": "security:polymarket:thirdparty-incident:2026-10-29",
+      "family_key": "security:polymarket:thirdparty-2026-10-29",
+      "material_version": "polymarket-status-2026-10-29T1905Z-resolved-reimburse",
+      "report_date": "2026-10-30",
+      "source_url": "https://status.polymarket.com/",
+      "aliases": []
+    },
+    {
+      "event_key": "infra:ice-tradexyz:us-regulated-perps-agreement:2026-10-29",
+      "family_key": "infra:ice-tradexyz-hyperliquid-us-perps",
+      "material_version": "ice-official-2026-10-29-definitive-agreement",
+      "report_date": "2026-10-30",
+      "source_url": "https://ir.theice.com/press/news-details/2026/Intercontinental-Exchange-and-TradeXYZ-to-Bring-Hyperliquid-Based-Perpetual-Markets-Onshore/default.aspx",
+      "aliases": []
+    },
+    {
+      "event_key": "policy:fca:htx-uk-high-court-undertakings:2026-10-29",
+      "family_key": "policy:fca:htx-uk-exit",
+      "material_version": "fca-official-2026-10-29-high-court-undertakings",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.fca.org.uk/news/press-releases/fca-stops-htxs-crypto-promotions",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BTC:2026-10-30T0220Z",
+      "family_key": "spot:BTC:daily",
+      "material_version": "2026-10-30T02:20:28.008Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:ETH:2026-10-30T0220Z",
+      "family_key": "spot:ETH:daily",
+      "material_version": "2026-10-30T02:20:28.012Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:SOL:2026-10-30T0220Z",
+      "family_key": "spot:SOL:daily",
+      "material_version": "2026-10-30T02:20:29.771Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BNB:2026-10-30T0220Z",
+      "family_key": "spot:BNB:daily",
+      "material_version": "2026-10-30T02:20:30.102Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BNBUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:HYPE:2026-10-30T0220Z",
+      "family_key": "spot:HYPE:daily",
+      "material_version": "2026-10-30T02:20:29.709Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "deriv:btc-eth-sol:2026-10-30T0220Z",
+      "family_key": "deriv:btc-eth-sol:daily",
+      "material_version": "2026-10-30T02:20:28Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "trend:crossmarket:2026-10-30T0220Z",
+      "family_key": "trend:crossmarket:daily",
+      "material_version": "2026-10-30T02:20:28Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:btc:2026-10-28-final",
+      "family_key": "etf:btc:daily",
+      "material_version": "farside-us-session-2026-10-28-+137.3",
+      "report_date": "2026-10-30",
+      "source_url": "https://farside.co.uk/btc/",
+      "observation_id": "FARSIDE-BTC-2026-10-28",
+      "observation_date": "2026-10-28",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:eth:2026-10-28-final",
+      "family_key": "etf:eth:daily",
+      "material_version": "farside-us-session-2026-10-28--21.4",
+      "report_date": "2026-10-30",
+      "source_url": "https://farside.co.uk/eth/",
+      "observation_id": "FARSIDE-ETH-2026-10-28",
+      "observation_date": "2026-10-28",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:sol:2026-10-28-final",
+      "family_key": "etf:sol:daily",
+      "material_version": "farside-us-session-2026-10-28--5.7",
+      "report_date": "2026-10-30",
+      "source_url": "https://farside.co.uk/sol/",
+      "observation_id": "FARSIDE-SOL-2026-10-28",
+      "observation_date": "2026-10-28",
+      "aliases": []
+    },
+    {
+      "event_key": "tge:predict:binance-spot:2026-10-30",
+      "family_key": "predict:binance:spot-listing",
+      "material_version": "binance-official-2026-10-29-spot-2026-10-30T1000Z",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.binance.com/en-AE/support/announcement/detail/a259777ee4104befa3daba5c1eadc7b5",
+      "aliases": []
+    },
+    {
+      "event_key": "tge:binance-usd1-wlfi:2026-10-30",
+      "family_key": "binance:usd1:wlfi-reward-campaign-2026-10-30",
+      "material_version": "binance-official-2026-10-29-120mwlfi-2.5musd1-2026-10-30",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/59f28e09ce8e4f01804aac4699bedaff",
+      "aliases": []
+    },
+    {
+      "event_key": "security:electrum:rbf-malicious-server:2026-10-24",
+      "family_key": "security:electrum:release",
+      "material_version": "electrum-ghsa-2026-10-24-cve2026-117601-rbf-inwild",
+      "report_date": "2026-10-30",
+      "source_url": "https://github.com/spesmilo/electrum/security/advisories/GHSA-6jp4-8v48-cc5v",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:bea:gdp-q3-2026-advance",
+      "family_key": "macro:bea:q3-2026-gdp",
+      "material_version": "bea-official-2026-10-29-q3-3.4-vs-q2-2.2",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.bea.gov/data/gdp/gross-domestic-product",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:bea:september-2026-pce",
+      "family_key": "macro:bea:sep-2026-pce",
+      "material_version": "bea-official-2026-10-29-sept-pce3.6-core3.1",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.bea.gov/news/2026/personal-income-and-outlays-september-2026",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:amazon:q3-2026-actual-earnings",
+      "family_key": "amazon:q3-earnings-call",
+      "material_version": "amazon-ir-2026-10-29-q3-actual-aws45.984b-39.3pct",
+      "report_date": "2026-10-30",
+      "source_url": "https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-Announces-Third-Quarter-Results/default.aspx",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:market:2026-10-30-risk-bands",
+      "family_key": "watch:market:risk-bands",
+      "material_version": "2026-10-30T02:20Z-btc76500-sol9234",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:hype:2026-10-30-divergence",
+      "family_key": "watch:hype:divergence",
+      "material_version": "2026-10-30T02:20Z-hype90.39-up14.971",
+      "report_date": "2026-10-30",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "action:cex-risk:2026-10-30",
+      "family_key": "action:cex-risk:daily",
+      "material_version": "2026-10-30-preflight-exchange-security",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.binance.com/en/support/announcement/",
+      "aliases": []
+    },
+    {
+      "event_key": "action:source-discipline:2026-10-30",
+      "family_key": "action:source-discipline:daily",
+      "material_version": "2026-10-30-partial-gap-ipo-no-offer",
+      "report_date": "2026-10-30",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026067168/anthropicpbc-sx1.htm",
+      "aliases": []
+    },
+    {
+      "event_key": "security:binance:official-6p3b-loss-reserve-2026-10-30",
+      "family_key": "security:binance:hotwallet-2026-10-29",
+      "material_version": "binance-official-2026-10-30-1933-loss6p3-reserve6p34-withdrawal34h",
+      "report_date": "2026-10-31",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/d3306d9dca5243548c813b605e1d1751",
+      "aliases": []
+    },
+    {
+      "event_key": "infra:tether:q3-2026-attestation-2026-10-30",
+      "family_key": "stablecoin:tether:q3-2026-attestation",
+      "material_version": "tether-2026-10-30-q3-buffer7p9546-profit1p5",
+      "report_date": "2026-10-31",
+      "source_url": "https://tether.io/news/tether-generates-1-5-billion-in-q3-net-operating-profit-as-reserve-buffer-doubles-to-almost-8-billion/",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BTC:2026-10-31T02:22Z",
+      "family_key": "spot:BTC:rolling24h",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:ETH:2026-10-31T02:22Z",
+      "family_key": "spot:ETH:rolling24h",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:SOL:2026-10-31T02:22Z",
+      "family_key": "spot:SOL:rolling24h",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:BNB:2026-10-31T02:22Z",
+      "family_key": "spot:BNB:rolling24h",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BNBUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "spot:HYPE:2026-10-31T02:22Z",
+      "family_key": "spot:HYPE:rolling24h",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "derivatives:btc-eth-sol:2026-10-31T02:22Z",
+      "family_key": "derivatives:binance:rolling",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "trend:core-rebound:2026-10-31T02:22Z",
+      "family_key": "trend:core-spot-cross-section",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:btc:2026-10-29-final",
+      "family_key": "etf:btc:daily",
+      "material_version": "farside-2026-10-29-BTC-17.2",
+      "report_date": "2026-10-31",
+      "source_url": "https://farside.co.uk/btc/",
+      "observation_id": "FARSIDE-BTC-2026-10-29",
+      "observation_date": "2026-10-29",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:eth:2026-10-29-final",
+      "family_key": "etf:eth:daily",
+      "material_version": "farside-2026-10-29-ETH--105.5",
+      "report_date": "2026-10-31",
+      "source_url": "https://farside.co.uk/eth/",
+      "observation_id": "FARSIDE-ETH-2026-10-29",
+      "observation_date": "2026-10-29",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:sol:2026-10-29-final",
+      "family_key": "etf:sol:daily",
+      "material_version": "farside-2026-10-29-SOL--27.7",
+      "report_date": "2026-10-31",
+      "source_url": "https://farside.co.uk/sol/",
+      "observation_id": "FARSIDE-SOL-2026-10-29",
+      "observation_date": "2026-10-29",
+      "aliases": []
+    },
+    {
+      "event_key": "tge:predict:binance-spot-postponed-2026-10-30",
+      "family_key": "predict:binance:spot-listing",
+      "material_version": "binance-official-2026-10-30-postponed-until-further-notice",
+      "report_date": "2026-10-31",
+      "source_url": "https://www.binance.com/en/square/post/382715428129327",
+      "aliases": []
+    },
+    {
+      "event_key": "security:connectwise:phase1phase2-complete-2026-10-30",
+      "family_key": "oauth:connectwise:storm0940",
+      "material_version": "connectwise-2026-10-30T2100Z-phase1-2-complete-phase3-progress",
+      "report_date": "2026-10-31",
+      "source_url": "https://www.connectwise.com/company/trust/advisories",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:us-close:2026-10-30",
+      "family_key": "macro:us-equity:daily-close",
+      "material_version": "ap-2026-10-30-sp500-1p8-nasdaq-2p9-dow-1p1",
+      "report_date": "2026-10-31",
+      "source_url": "https://apnews.com/article/a01d3551e794fed1a0c317c20bc3f0a2",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:hormuz:limpet-tanker-2026-10-30",
+      "family_key": "macro:hormuz:tanker-attacks",
+      "material_version": "reuters-2026-10-30-limpet-mine-ukmto",
+      "report_date": "2026-10-31",
+      "source_url": "https://www.reuters.com/world/tanker-strait-hormuz-hit-by-limpet-mines-security-sources-say-2026-10-30/",
+      "aliases": []
+    },
+    {
+      "event_key": "catalyst:velodrome-aero:nov2-copy-earn",
+      "family_key": "tokenmerge:velodrome-aero:2026",
+      "material_version": "binance-official-2026-10-16-nov2-copytrading-earn",
+      "report_date": "2026-10-31",
+      "source_url": "https://www.binance.com/en/square/post/377826560934838",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:market-risk:2026-10-31T02:22Z",
+      "family_key": "watch:market:price-depth",
+      "material_version": "binance-2026-10-31T02:22Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:etf:2026-10-30-partial",
+      "family_key": "watch:etf:issuer-completeness",
+      "material_version": "farside-2026-10-30-partial-issuer-rows",
+      "report_date": "2026-10-31",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "action:cex-custody:2026-10-31",
+      "family_key": "action:cex-access-risk",
+      "material_version": "asof-2026-10-31T0119Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/d3306d9dca5243548c813b605e1d1751",
+      "aliases": []
+    },
+    {
+      "event_key": "action:trading-risk:2026-10-31",
+      "family_key": "action:leverage-and-source-check",
+      "material_version": "asof-2026-10-31T0119Z",
+      "report_date": "2026-10-31",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "security:binance:hotwallet-2026-10-29:binance-2026-10-31-replenished90",
+      "family_key": "security:binance:hotwallet-2026-10-29",
+      "material_version": "binance-2026-10-31-replenished90",
+      "report_date": "2026-11-01",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/1fdf1f61559c401da0435895ffcccb62",
+      "aliases": []
+    },
+    {
+      "event_key": "cloud:northflank:secrets:northflank-2026-10-30-ai-keys-rotation",
+      "family_key": "cloud:northflank:secrets",
+      "material_version": "northflank-2026-10-30-ai-keys-rotation",
+      "report_date": "2026-11-01",
+      "source_url": "https://status.northflank.com/cmvv0rn5a092f14rutwccodpp",
+      "aliases": []
+    },
+    {
+      "event_key": "security:defi:stepdrainer-dns:blockaid-attributed-2026-10-31-12sites",
+      "family_key": "security:defi:stepdrainer-dns",
+      "material_version": "blockaid-attributed-2026-10-31-12sites",
+      "report_date": "2026-11-01",
+      "source_url": "https://x.com/blockaid_/status/2116368762488107157",
+      "aliases": []
+    },
+    {
+      "event_key": "security:b14g:core-staking:b14g-attributed-2026-10-31-97mCORE",
+      "family_key": "security:b14g:core-staking",
+      "material_version": "b14g-attributed-2026-10-31-97mCORE",
+      "report_date": "2026-11-01",
+      "source_url": "https://x.com/b14g_network/status/2116570456245596580",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:btc:daily:binance-spot-2026-11-01-0217-BTC",
+      "family_key": "quote:btc:daily",
+      "material_version": "binance-spot-2026-11-01-0217-BTC",
+      "report_date": "2026-11-01",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:eth:daily:binance-spot-2026-11-01-0217-ETH",
+      "family_key": "quote:eth:daily",
+      "material_version": "binance-spot-2026-11-01-0217-ETH",
+      "report_date": "2026-11-01",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:sol:daily:binance-spot-2026-11-01-0217-SOL",
+      "family_key": "quote:sol:daily",
+      "material_version": "binance-spot-2026-11-01-0217-SOL",
+      "report_date": "2026-11-01",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:bnb-hype:daily:binance-spot-2026-11-01-0217-BNB-HYPE",
+      "family_key": "quote:bnb-hype:daily",
+      "material_version": "binance-spot-2026-11-01-0217-BNB-HYPE",
+      "report_date": "2026-11-01",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BNBUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "derivatives:binance:daily:binance-futures-2026-11-01-0217",
+      "family_key": "derivatives:binance:daily",
+      "material_version": "binance-futures-2026-11-01-0217",
+      "report_date": "2026-11-01",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "policy:ripple:occ-national-trust:ripple-2026-10-26-final",
+      "family_key": "policy:ripple:occ-national-trust",
+      "material_version": "ripple-2026-10-26-final",
+      "report_date": "2026-11-01",
+      "source_url": "https://ripple.com/ripple-press/ripple-receives-final-occ-approval-to-establish-national-trust-bank/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:btc:daily:farside-2026-10-30-final-643p2",
+      "family_key": "etf:btc:daily",
+      "material_version": "farside-2026-10-30-final-643p2",
+      "report_date": "2026-11-01",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:eth:farside-2026-10-30-final-155p7",
+      "family_key": "etf:eth",
+      "material_version": "farside-2026-10-30-final-155p7",
+      "report_date": "2026-11-01",
+      "source_url": "https://farside.co.uk/eth/",
+      "aliases": []
+    },
+    {
+      "event_key": "infra:ripple:robinhood-rlusd:ripple-2026-10-27-partnership",
+      "family_key": "infra:ripple:robinhood-rlusd",
+      "material_version": "ripple-2026-10-27-partnership",
+      "report_date": "2026-11-01",
+      "source_url": "https://ripple.com/ripple-press/ripple-and-robinhood-partner-to-power-the-next-generation-of-finance/",
+      "aliases": []
+    },
+    {
+      "event_key": "early:digital-art:rhizome-microgrants:opensea-2026-10-30-rhizome",
+      "family_key": "early:digital-art:rhizome-microgrants",
+      "material_version": "opensea-2026-10-30-rhizome",
+      "report_date": "2026-11-01",
+      "source_url": "https://blog-v3.opensea.io/articles/opensea-digest-october-30-2026",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:fed:nov2-sloos:fed-calendar-2026-10-06",
+      "family_key": "macro:fed:nov2-sloos",
+      "material_version": "fed-calendar-2026-10-06",
+      "report_date": "2026-11-01",
+      "source_url": "https://www.federalreserve.gov/newsevents/2026-november.htm",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:ism-pmi:2026-11-02:ism-calendar-nov2-1000ET",
+      "family_key": "macro:ism-pmi:2026-11-02",
+      "material_version": "ism-calendar-nov2-1000ET",
+      "report_date": "2026-11-01",
+      "source_url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/pmi/september/",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:btc-oi-etf:watch-2026-11-01-0217",
+      "family_key": "watch:btc-oi-etf",
+      "material_version": "watch-2026-11-01-0217",
+      "report_date": "2026-11-01",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "action:withdrawal-status:action-2026-11-01-0824",
+      "family_key": "action:withdrawal-status",
+      "material_version": "action-2026-11-01-0824",
+      "report_date": "2026-11-01",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/1fdf1f61559c401da0435895ffcccb62",
+      "aliases": []
+    },
+    {
+      "event_key": "action:wallet-keys:action-2026-11-01-0824",
+      "family_key": "action:wallet-keys",
+      "material_version": "action-2026-11-01-0824",
+      "report_date": "2026-11-01",
+      "source_url": "https://status.northflank.com/cmvv0rn5a092f14rutwccodpp",
+      "aliases": []
+    },
+    {
+      "event_key": "security:binance:withdrawals-phase1-confirmed:2026-11-01",
+      "family_key": "security:binance:hotwallet-2026-10-29",
+      "material_version": "binance-official-2026-11-01T1530Z-phase1-15networks-reopened-replenished95",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.binance.com/en/square/post/383634490736604",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:btc:2026-11-02-0224",
+      "family_key": "quote:btc:daily",
+      "material_version": "binance-spot-2026-11-02T02:24:38.006Z-BTC",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:eth:2026-11-02-0224",
+      "family_key": "quote:eth:daily",
+      "material_version": "binance-spot-2026-11-02T02:24:40.983Z-ETH",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:sol:2026-11-02-0224",
+      "family_key": "quote:sol:daily",
+      "material_version": "binance-spot-2026-11-02T02:24:40.635Z-SOL",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:bnb:2026-11-02-0224",
+      "family_key": "quote:bnb:daily",
+      "material_version": "binance-spot-2026-11-02T02:24:40.996Z-BNB",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BNBUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "quote:hype:2026-11-02-0224",
+      "family_key": "quote:hype:daily",
+      "material_version": "binance-spot-2026-11-02T02:24:40.735Z-HYPE",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=HYPEUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "derivatives:binance:btc-eth-sol:2026-11-02-0224",
+      "family_key": "derivatives:binance:daily",
+      "material_version": "derivatives:binance:btc-eth-sol:2026-11-02-0224:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "trend:btc-sol-relative:2026-11-02-0224",
+      "family_key": "trend:btc-sol:daily",
+      "material_version": "trend:btc-sol-relative:2026-11-02-0224:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "flow:binance:posthack:2026-11-01-1530Z",
+      "family_key": "flow:binance:withdrawal-resumption:net-flow",
+      "material_version": "flow:binance:posthack:2026-11-01-1530Z:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.binance.com/en/square/post/383634490736604",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:binance:21750btc-cold-to-hot:2026-11-02",
+      "family_key": "onchain:binance:21750btc-cold-to-hot",
+      "material_version": "onchain:binance:21750btc-cold-to-hot:2026-11-02:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.lookonchain.com/feeds/79867",
+      "aliases": []
+    },
+    {
+      "event_key": "security:solanamobile:fake-skr-claim-app:2026-11-02",
+      "family_key": "security:solanamobile:fake-skr-claim",
+      "material_version": "security:solanamobile:fake-skr-claim-app:2026-11-02:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.lookonchain.com/feeds/79870",
+      "aliases": []
+    },
+    {
+      "event_key": "security:thorchain:eth-reorg-10eth-solvency-pause:2026-11-02",
+      "family_key": "security:thorchain:eth-reorg-solvency-2026-10-31",
+      "material_version": "security:thorchain:eth-reorg-10eth-solvency-pause:2026-11-02:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.lookonchain.com/feeds/79862",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:hormuz:2026-11-01-new-tanker-claims",
+      "family_key": "macro:hormuz:nov1-tanker-claim",
+      "material_version": "macro:hormuz:2026-11-01-new-tanker-claims:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.reuters.com/world/middle-east/irans-irgc-navy-says-two-tankers-exploded-after-hitting-mines-hormuz-2026-11-01/",
+      "aliases": []
+    },
+    {
+      "event_key": "catalyst:us-midterm-election:2026-11-03",
+      "family_key": "catalyst:us-midterm:2026-11-03",
+      "material_version": "catalyst:us-midterm-election:2026-11-03:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.fec.gov/introduction-campaign-finance/election-results-and-voting-information/",
+      "aliases": []
+    },
+    {
+      "event_key": "catalyst:circle:q3-earnings:2026-11-04",
+      "family_key": "catalyst:circle:q3-2026-earnings",
+      "material_version": "catalyst:circle:q3-earnings:2026-11-04:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.circle.com/pressroom/circle-to-announce-q3-2026-financial-results-on-november-4-2026",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:btc-sol-etf-risk:2026-11-02",
+      "family_key": "watch:btc-sol-etf:daily",
+      "material_version": "watch:btc-sol-etf-risk:2026-11-02-0224:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "action:exchange-withdrawal-preflight:2026-11-02",
+      "family_key": "action:exchange-withdrawal-preflight:2026-11-02",
+      "material_version": "action:exchange-withdrawal-preflight:2026-11-02:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.binance.com/en/square/post/383634490736604",
+      "aliases": []
+    },
+    {
+      "event_key": "action:wallet-seed-and-crosschain-safety:2026-11-02",
+      "family_key": "action:wallet-safety:2026-11-02",
+      "material_version": "action:wallet-seed-and-crosschain-safety:2026-11-02:v1",
+      "report_date": "2026-11-02",
+      "source_url": "https://www.lookonchain.com/feeds/79870",
+      "aliases": []
+    },
+    {
+      "event_key": "security:binance:2026-11-02:zkpor-generated",
+      "family_key": "security:binance:hotwallet-2026-10-29",
+      "material_version": "binance-official-2026-11-02-zkp-generated-for-ten-assets",
+      "report_date": "2026-11-03",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/185bd9a4717f44088b3be70287b8237f",
+      "aliases": []
+    },
+    {
+      "event_key": "flow:binance:2026-11-02:net-outflow-4p72b",
+      "family_key": "flow:binance:withdrawal-resumption:net-flow",
+      "material_version": "reuters-2026-11-02-netoutflow-4p72bn",
+      "report_date": "2026-11-03",
+      "source_url": "https://www.reuters.com/business/finance/binance-sees-outflows-stabilising-exchange-returns-online-after-63-billion-heist-2026-11-02/",
+      "aliases": []
+    },
+    {
+      "event_key": "issuer:anthropic:2026-11-02:s1a-q3-financials",
+      "family_key": "macro:anthropic-ipo",
+      "material_version": "SEC-S1A-2026-11-02-Q3-17bn-revenue-567m-operating-loss",
+      "report_date": "2026-11-03",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026068676/anthropicpbc-sx1ax1.htm",
+      "aliases": []
+    },
+    {
+      "event_key": "market:binance:2026-11-03T0225Z",
+      "family_key": "market:binance:2026-11-03T0225Z",
+      "material_version": "binance-spot-2026-11-03T0225Z",
+      "report_date": "2026-11-03",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "deriv:binance:2026-11-03T0225Z",
+      "family_key": "deriv:binance:2026-11-03T0225Z",
+      "material_version": "deriv:binance:2026-11-03T0225Z:v1",
+      "report_date": "2026-11-03",
+      "source_url": "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "etf:us:2026-11-02:partial",
+      "family_key": "etf:us:daily",
+      "material_version": "etf:us:2026-11-02:partial-6p7m:v2",
+      "report_date": "2026-11-03",
+      "source_url": "https://farside.co.uk/btc/",
+      "aliases": []
+    },
+    {
+      "event_key": "onchain:btc:2026-11-03:1DbWDZZ-999p953",
+      "family_key": "onchain:btc:dormant:1DbWDZZSVXqSnUNdui77u3NWpDFKbQt92V",
+      "material_version": "onchain:btc:2026-11-03:1DbWDZZ-999p953:v1",
+      "report_date": "2026-11-03",
+      "source_url": "https://lookonchain.com/feeds/79950",
+      "aliases": []
+    },
+    {
+      "event_key": "macro:us:2026-11-02:close",
+      "family_key": "macro:us:2026-11-02:close",
+      "material_version": "macro:us:2026-11-02:close:v1",
+      "report_date": "2026-11-03",
+      "source_url": "https://www.reuters.com/business/media-telecom/wall-street-futures-rise-ai-stocks-catch-their-breath-midterms-focus-2026-11-02/",
+      "aliases": []
+    },
+    {
+      "event_key": "watch:market:2026-11-03:levels",
+      "family_key": "watch:market:2026-11-03:levels",
+      "material_version": "watch:market:2026-11-03:levels:v1",
+      "report_date": "2026-11-03",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
+      "aliases": []
+    },
+    {
+      "event_key": "action:security-and-risk:2026-11-03",
+      "family_key": "action:security-and-risk:2026-11-03",
+      "material_version": "action:security-and-risk:2026-11-03:v1",
+      "report_date": "2026-11-03",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/185bd9a4717f44088b3be70287b8237f",
+      "aliases": []
+    },
+    {
+      "event_key": "sec:mercado-bitcoin:2026-11-02",
+      "family_key": "sec:mercado-bitcoin",
+      "material_version": "chainalysis-original-2026-11-02-v1",
+      "report_date": "2026-11-04",
+      "source_url": "https://www.chainalysis.com/blog/chainalysis-response-mercado-bitcoin/"
+    },
+    {
+      "event_key": "sec:btcpay:2026-11-02",
+      "family_key": "sec:btcpay-server-wallet-drain",
+      "material_version": "btcpay-official-2.4.1-earlier-2026-11-02",
+      "report_date": "2026-11-04",
+      "source_url": "https://blog.btcpayserver.org/btcpay-server-security-incident-2-4-1-and-earlier/"
+    },
+    {
+      "event_key": "sec:signalplus:2026-11-05",
+      "family_key": "sec:signalplus-api-key-revocations",
+      "material_version": "binance-deribit-revoked-2026-11-05",
+      "report_date": "2026-11-05",
+      "source_url": "https://www.reuters.com/technology/binance-removes-all-signalplus-api-keys-after-security-issue-2026-11-05/"
+    },
+    {
+      "event_key": "sec:metamask:2026-11-05",
+      "family_key": "sec:metamask-staking-validator-reward-address",
+      "material_version": "all-affected-validators-exited-2026-11-05",
+      "report_date": "2026-11-06",
+      "source_url": "https://metamask.com/news/user-update"
+    },
+    {
+      "event_key": "cex:binance:recovery-9:2026-11-06",
+      "family_key": "cex:binance-withdrawals-recovery",
+      "material_version": "recovery-update-9-2026-11-06",
+      "report_date": "2026-11-06",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/a2dd10b860a14c35a856fe9d66d6032c"
+    },
+    {
+      "event_key": "reg:mexc:2026-11-06",
+      "family_key": "reg:fincen-mexc-9714",
+      "material_version": "fincen-order-issued-2026-11-06-federal-register-date-pending",
+      "report_date": "2026-11-07",
+      "source_url": "https://www.fincen.gov/news/news-releases/operation-economic-outcast-severs-mexc-globals-access-us-financial-system"
+    },
+    {
+      "event_key": "reg:travel-rule-withdrawn:2026-11-06",
+      "family_key": "reg:fincen-travel-rule-proposal",
+      "material_version": "proposed-amendment-withdrawn-2026-11-06",
+      "report_date": "2026-11-07",
+      "source_url": "https://www.fincen.gov/news/news-releases/fincen-announces-withdrawal-proposed-rule-related-recordkeeping-and-travel-rule"
+    },
+    {
+      "event_key": "cex:gopax:2026-11-06",
+      "family_key": "cex:gopax-crypto-transfer-trade-halt",
+      "material_version": "halt-due-threat-2026-11-06-no-proven-hack",
+      "report_date": "2026-11-07",
+      "source_url": "https://en.yna.co.kr/view/AEN20261106011751320"
+    },
+    {
+      "event_key": "cex:binance:cfo:2026-11-07",
+      "family_key": "cex:binance-cfo",
+      "material_version": "kaiser-ng-to-justin-yek-2026-11-07",
+      "report_date": "2026-11-08",
+      "source_url": "https://www.reuters.com/business/finance/binance-cfo-kaiser-ng-steps-down-justin-yek-named-new-finance-chief-2026-11-07/"
+    },
+    {
+      "event_key": "fintech:nu-mercadopago:2026-11-06",
+      "family_key": "fintech:nu-mercadopago-external-provider-crypto-transfers",
+      "material_version": "external-provider-disruption-2026-11-06",
+      "report_date": "2026-11-08",
+      "source_url": "https://www.reuters.com/world/americas/nubank-halts-crypto-withdrawals-deposits-after-external-provider-disruption-2026-11-06/"
+    },
+    {
+      "event_key": "macro:riyadh-aramco:2026-11-08",
+      "family_key": "macro:riyadh-aramco-office-houthi",
+      "material_version": "debris-limited-damage-2026-11-08",
+      "report_date": "2026-11-08",
+      "source_url": "https://www.reuters.com/world/middle-east/saudi-arabia-says-danger-passed-riyadh-after-alert-day-after-houthi-attack-2026-11-09/"
+    },
+    {
+      "event_key": "macro:riyadh-aramco:2026-11-09",
+      "family_key": "macro:riyadh-aramco-office-houthi",
+      "material_version": "new-civil-defense-alert-all-clear-2026-11-09",
+      "report_date": "2026-11-09",
+      "source_url": "https://www.reuters.com/world/middle-east/saudi-arabia-says-danger-passed-riyadh-after-alert-day-after-houthi-attack-2026-11-09/"
+    },
+    {
+      "event_key": "macro:crypto-lows:2026-11-09",
+      "family_key": "macro:crypto-nov-2026-risk-off",
+      "material_version": "reuters-late-nov08-btc-73708-eth-2223-2026-11-09",
+      "report_date": "2026-11-09",
+      "source_url": "https://www.reuters.com/business/cryptocurrencies-slide-two-month-lows-after-us-midterms-2026-11-08/"
+    },
+    {
+      "event_key": "macro:asia-tech-rebound:2026-11-09",
+      "family_key": "macro:asian-technology-equities",
+      "material_version": "ap-asia-equities-2026-11-09",
+      "report_date": "2026-11-09",
+      "source_url": "https://apnews.com/article/d938f8e6ff42b3706e1d36e6245ec56b"
+    },
+    {
+      "event_key": "market:binance:2026-11-09-1438",
+      "family_key": "market:binance-spot-snapshot",
+      "material_version": "spot-live-2026-11-09T0738Z",
+      "report_date": "2026-11-09",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "sec:ethersphere:bee-js-swarm:2026-11-09",
+      "family_key": "security:ethersphere-beejs-swarm-supply-chain",
+      "material_version": "ghsa-hh7j-5m3j-23pf-2026-11-09-replacement-0563",
+      "report_date": "2026-11-10",
+      "source_url": "https://github.com/advisories/GHSA-hh7j-5m3j-23pf"
+    },
+    {
+      "event_key": "finance:pnc:coinbase-usdc:2026-11-09",
+      "family_key": "finance:pnc-coinbase-usdc-receipt-pilot",
+      "material_version": "coinbase-pnc-limited-pilot-2026-11-09",
+      "report_date": "2026-11-10",
+      "source_url": "https://www.reuters.com/legal/transactional/pnc-offer-stablecoin-payments-clients-coinbase-partnership-2026-11-09/"
+    },
+    {
+      "event_key": "etf:btc:2026-11-09",
+      "family_key": "etf:bitcoin-us-spot-flow",
+      "material_version": "farside-2026-11-09-total-minus-201m",
+      "report_date": "2026-11-10",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "etf:eth:2026-11-09",
+      "family_key": "etf:ethereum-us-spot-flow",
+      "material_version": "farside-2026-11-09-total-minus-184.6m",
+      "report_date": "2026-11-10",
+      "source_url": "https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "reg:fincen:scamcenters:2026-11-09",
+      "family_key": "reg:fincen-scam-centers-exchange",
+      "material_version": "readout-public-2026-11-09-no-new-rule",
+      "report_date": "2026-11-10",
+      "source_url": "https://www.fincen.gov/news/news-releases/readout-fincen-hosts-exchange-event-combat-overseas-scam-centers"
+    },
+    {
+      "event_key": "macro:oil:2026-11-10",
+      "family_key": "macro:oil-middle-east-risk-repricing",
+      "material_version": "reuters-nov10-0930gmt-brent-90.18",
+      "report_date": "2026-11-10",
+      "source_url": "https://www.reuters.com/business/energy/oil-falls-trump-downplays-prospect-escalation-with-iran-2026-11-10/"
+    },
+    {
+      "event_key": "market:binance:2026-11-10-1816",
+      "family_key": "market:binance-spot-snapshot",
+      "material_version": "spot-live-2026-11-10T1116Z",
+      "report_date": "2026-11-10",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "reg:binance:mexc-transfer-restriction:2026-11-10",
+      "family_key": "reg:binance-mexc-counterparty-restrictions",
+      "material_version": "binance-2026-11-10-reject-outgoing-review-incoming",
+      "report_date": "2026-11-11",
+      "source_url": "https://www.binance.com/en-AE/support/announcement/detail/9ef6e347da924cdc90f53577ab483b1f"
+    },
+    {
+      "event_key": "macro:us-cpi:2026-10-released-2026-11-10",
+      "family_key": "macro:us-cpi-releases",
+      "material_version": "bls-oct2026-0p4-core0p3-released-nov10",
+      "report_date": "2026-11-11",
+      "source_url": "https://www.bls.gov/news.release/archives/cpi_11102026.htm"
+    },
+    {
+      "event_key": "ipo:anthropic:sec-s1a2:2026-11-10",
+      "family_key": "ipo:anthropic-equity",
+      "material_version": "sec-000162828026072484-825m-70to78",
+      "report_date": "2026-11-11",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2130357/000162828026072484/0001628280-26-072484-index.htm"
+    },
+    {
+      "event_key": "etf:btc:2026-11-10",
+      "family_key": "etf:bitcoin-us-spot-flow",
+      "material_version": "farside-2026-11-10-minus95m",
+      "report_date": "2026-11-11",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "etf:eth:2026-11-10",
+      "family_key": "etf:ethereum-us-spot-flow",
+      "material_version": "farside-2026-11-10-minus1p3m",
+      "report_date": "2026-11-11",
+      "source_url": "https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "market:binance:2026-11-11-1845",
+      "family_key": "market:binance-spot-snapshot",
+      "material_version": "spot-live-2026-11-11T1145Z-ZECminus13p523",
+      "report_date": "2026-11-11",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=ZECUSDT"
+    },
+    {
+      "event_key": "tech:tsmc:ai-investments:2026-11-10",
+      "family_key": "tech:tsmc-anthropic-openai-investment",
+      "material_version": "board-approval-up-to-500m-each-2026-11-10",
+      "report_date": "2026-11-11",
+      "source_url": "https://www.reuters.com/world/china/tsmc-invest-up-1-billion-anthropic-openai-2026-11-10/"
+    },
+    {
+      "event_key": "etf:btc:2026-11-11",
+      "family_key": "etf:bitcoin-us-spot-flow",
+      "material_version": "farside-2026-11-11-minus299p8m",
+      "report_date": "2026-11-12",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "etf:eth:2026-11-11",
+      "family_key": "etf:ethereum-us-spot-flow",
+      "material_version": "farside-2026-11-11-minus144p8m",
+      "report_date": "2026-11-12",
+      "source_url": "https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "etf:sol:2026-11-11",
+      "family_key": "etf:solana-us-spot-flow",
+      "material_version": "farside-2026-11-11-minus5p9m",
+      "report_date": "2026-11-12",
+      "source_url": "https://farside.co.uk/sol/"
+    },
+    {
+      "event_key": "etf:zec:2026-11-11",
+      "family_key": "etf:zcash-us-spot-flow",
+      "material_version": "farside-2026-11-11-minus14p6m",
+      "report_date": "2026-11-12",
+      "source_url": "https://farside.co.uk/zec/"
+    },
+    {
+      "event_key": "sec:nodejs:2026-11-11-patched",
+      "family_key": "security:nodejs-nov2026-patch",
+      "material_version": "official-patched-v22.23.5-v24.22.3-v26.13.1",
+      "report_date": "2026-11-12",
+      "source_url": "https://nodejs.org/en/blog/vulnerability/november-2026-security-releases"
+    },
+    {
+      "event_key": "sec:laravel:signed-url:2026-11-11",
+      "family_key": "security:laravel-signed-url-expiration",
+      "material_version": "ghsa-v5ch-g375-82r6-and-ghsa-6rv8-qj5v-p8ch-patch12.72.0-13.41.0",
+      "report_date": "2026-11-12",
+      "source_url": "https://github.com/laravel/framework/security/advisories/GHSA-v5ch-g375-82r6"
+    },
+    {
+      "event_key": "market:binance:2026-11-12-1648",
+      "family_key": "market:binance-spot-snapshot",
+      "material_version": "binance-spot-2026-11-12T0948Z-btc73434-eth2045",
+      "report_date": "2026-11-12",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "macro:nvidia-governance-market:2026-11-12",
+      "family_key": "macro:nvidia-governance-global-risk",
+      "material_version": "reuters-2026-11-12-nvda-afterhours-8p8",
+      "report_date": "2026-11-12",
+      "source_url": "https://www.reuters.com/world/china/global-markets-wrapup-1-2026-11-12/"
+    },
+    {
+      "event_key": "security:telegram:widget-quickjs-native-rce:2026-11-11",
+      "family_key": "security:telegram-client-html-widget-rce",
+      "material_version": "research-telejam-tgwidget-2026-11-11-to-13-windows7.4.2-multi-platform-older-builds",
+      "report_date": "2026-11-13",
+      "source_url": "https://github.com/bikini/telejam"
+    },
+    {
+      "event_key": "cex:binance:security-compensation-complete:2026-11-12",
+      "family_key": "cex:binance-2026-10-29-incident-compensation",
+      "material_version": "official-2026-11-12-6p34b-assets-covered-198token-snapshot",
+      "report_date": "2026-11-13",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/0729ad59cde74700b4eaa96c33441e71"
+    },
+    {
+      "event_key": "etf:btc:2026-11-12",
+      "family_key": "etf:bitcoin-us-spot-flow",
+      "material_version": "farside-2026-11-12-minus284p1m",
+      "report_date": "2026-11-13",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "etf:eth:2026-11-12",
+      "family_key": "etf:ethereum-us-spot-flow",
+      "material_version": "farside-2026-11-12-minus70p5m",
+      "report_date": "2026-11-13",
+      "source_url": "https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "market:binance:2026-11-13-0900-1000bkk",
+      "family_key": "market:binance-spot-snapshot",
+      "material_version": "official-1h-kline-2026-11-13T02Z-BTC70252p9-low69900",
+      "report_date": "2026-11-13",
+      "source_url": "https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&startTime=1794535200000&endTime=1794538799999"
+    },
+    {
+      "event_key": "macro:us-ppi:2026-10-released-2026-11-13",
+      "family_key": "macro:us-ppi-releases",
+      "material_version": "BLS-2026-11-13-0p3-mom-6p5-yoy",
+      "report_date": "2026-11-13",
+      "source_url": "https://www.bls.gov/news.release/ppi.htm"
+    },
+    {
+      "event_key": "policy:thai-sec:stablecoin-draft-2026-11-12",
+      "family_key": "policy:thai-sec:stablecoin",
+      "material_version": "nov12-2026-draft-5mTHB-in-out-per-customer-operator",
+      "report_date": "2026-11-14",
+      "source_url": "https://www.sec.or.th/EN/Pages/News_Detail.aspx?Lang=EN&NewsNo=253&NewsYear=2026&SECID=13562"
+    },
+    {
+      "event_key": "etf:btc:2026-11-13",
+      "family_key": "etf:bitcoin-us-spot-flow",
+      "material_version": "farside-2026-11-13-minus185p4m",
+      "report_date": "2026-11-14",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "etf:eth:2026-11-13",
+      "family_key": "etf:ethereum-us-spot-flow",
+      "material_version": "farside-2026-11-13-plus2p3m",
+      "report_date": "2026-11-14",
+      "source_url": "https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "etf:sol:2026-11-13",
+      "family_key": "etf:solana-us-spot-flow",
+      "material_version": "farside-2026-11-13-minus3p1m",
+      "report_date": "2026-11-14",
+      "source_url": "https://farside.co.uk/sol/"
+    },
+    {
+      "event_key": "security:bitcoin-core:2026-11-10-cve2025-62861",
+      "family_key": "security:bitcoin-core:62861-template-halt",
+      "material_version": "public-2026-11-10-high-patched-prior",
+      "report_date": "2026-11-14",
+      "source_url": "https://bitcoincore.org/en/2026/11/10/disclose-cve-2025-62861/"
+    },
+    {
+      "event_key": "security:bitcoin-core:2026-11-10-other",
+      "family_key": "security:bitcoin-core:62859-62860",
+      "material_version": "public-2026-11-10-medium-patched-prior",
+      "report_date": "2026-11-14",
+      "source_url": "https://bitcoincore.org/en/security-advisories/"
+    },
+    {
+      "event_key": "rwa:okxice:us-tokenized-securities-launch-announced-2026-11-11",
+      "family_key": "rwa:okxice:planned-trading-venue-launch",
+      "material_version": "official-2026-11-11-us-eligible-2026-11-23",
+      "report_date": "2026-11-14",
+      "source_url": "https://www.okx.com/en-us/learn/okxice-tsv-launch"
+    },
+    {
+      "event_key": "market:binance-spot:2026-11-14-1258ICT",
+      "family_key": "market:binance-official-24hr-snapshot",
+      "material_version": "2026-11-14T12:58:52+07:00-btc67200",
+      "report_date": "2026-11-14",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "cex:binance-withdrawals:87-networks-reopened-notice-2026-11-14",
+      "family_key": "cex:binance-2026-10-29-incident-withdrawal-recovery",
+      "material_version": "issuer-2026-11-14-87-networks-target-next-week",
+      "report_date": "2026-11-14",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/432646a7f7c34c2a85b69db99af32c16"
+    },
+    {
+      "event_key": "market:binance-spot:2026-11-15-0924ICT",
+      "family_key": "market:binance-spot-official-rolling24h",
+      "material_version": "2026-11-15T09:24:01+07:00-btc64343p83-low62006",
+      "report_date": "2026-11-15",
+      "source_url": "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "derivatives:binance:2026-11-15-0925ICT",
+      "family_key": "market:binance-perp-funding-oi",
+      "material_version": "2026-11-15T09:25+07-BTC_ETH_SOL_SIGN_DIVERGENCE",
+      "report_date": "2026-11-15",
+      "source_url": "https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=2"
+    },
+    {
+      "event_key": "etf:btc:seven-outflow-sessions-through-2026-11-13",
+      "family_key": "etf:bitcoin-us-spot-rolling7",
+      "material_version": "farside-7sessions-2026-11-05-thru-13-minus1907p4m",
+      "report_date": "2026-11-15",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "chainflip:vault-compromise:2026-11-21",
+      "family_key": "security:chainflip-vault-theft",
+      "material_version": "issuer-2026-11-22-122p86137042BTC-520p2243399ETH-3249631p41USDC-758141p33USDT",
+      "report_date": "2026-11-22",
+      "source_url": "https://chainflip.io/return",
+      "aliases": [
+        "Chainflip",
+        "FLIP",
+        "Chainflip vault"
+      ]
+    },
+    {
+      "event_key": "kraken:btc-cad-market-dislocation:2026-11-21",
+      "family_key": "cex:kraken-cad-flash-crash",
+      "material_version": "btc-cad-min-cad24250-executed-orders-stand-2026-11-21",
+      "report_date": "2026-11-22",
+      "source_url": "https://cointelegraph.com/news/bitcoin-17k-kraken-canadian-dollar-market-trades-stand",
+      "aliases": [
+        "BTC/CAD"
+      ]
+    },
+    {
+      "event_key": "hongkong:virtual-assets-bill-gazetted:2026-11-20",
+      "family_key": "regulation:hk-virtual-asset-services-licensing-expansion",
+      "material_version": "government-gazette-2026-11-20-first-reading-dec-02",
+      "report_date": "2026-11-22",
+      "source_url": "https://www.info.gov.hk/gia/general/202611/20/P2026112000582.htm"
+    },
+    {
+      "event_key": "initia-dec16",
+      "family_key": "security:initia:chain-halt",
+      "material_version": "2026-12-17-initia-dec16",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.bitget.com/asia/support/articles/12560603903440"
+    },
+    {
+      "event_key": "wisdomtree-tok-etf",
+      "family_key": "wisdomtree-tok-etf",
+      "material_version": "2026-12-17-wisdomtree-tok-etf",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-investment-management-staff-no-action-interpretive-letters/wt-tok-etf-response-121526"
+    },
+    {
+      "event_key": "binance-spot",
+      "family_key": "binance-spot",
+      "material_version": "2026-12-17T02:00:00Z",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "event_key": "binance-cash-range",
+      "family_key": "binance-cash-range",
+      "material_version": "2026-12-17-binance-cash-range",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "event_key": "derivatives-position",
+      "family_key": "derivatives-position",
+      "material_version": "2026-12-17-derivatives-position",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/futures/BTCUSDT"
+    },
+    {
+      "event_key": "cryptofx-sec-release",
+      "family_key": "cryptofx-sec-release",
+      "material_version": "2026-12-17-cryptofx-sec-release",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.sec.gov/enforcement-litigation/litigation-releases/lr-26719"
+    },
+    {
+      "event_key": "us-spot-etf-daily",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "2026-12-17-us-spot-etf-daily",
+      "report_date": "2026-12-17",
+      "source_url": "https://farside.co.uk/btc/",
+      "observation_id": "us-spot-etf-2026-12-15",
+      "observation_date": "2026-12-15"
+    },
+    {
+      "event_key": "binance-bstocks-hk",
+      "family_key": "binance-bstocks-hk",
+      "material_version": "2026-12-17-binance-bstocks-hk",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/support/announcement/list/00000000000000000048/"
+    },
+    {
+      "event_key": "teneo-pledge-tally",
+      "family_key": "teneo-pledge-tally",
+      "material_version": "2026-12-17-teneo-pledge-tally",
+      "report_date": "2026-12-17",
+      "source_url": "https://teneo-protocol.ai/sale"
+    },
+    {
+      "event_key": "cross-asset-dec16",
+      "family_key": "cross-asset-dec16",
+      "material_version": "2026-12-17-cross-asset-dec16",
+      "report_date": "2026-12-17",
+      "source_url": "https://apnews.com/article/stock-markets-ai-earnings-oil-d65efabbc76f71cb4bac8486137c0aaf"
+    },
+    {
+      "event_key": "zec-nu8-activation",
+      "family_key": "zec-nu8-activation",
+      "material_version": "2026-12-17-zec-nu8-activation",
+      "report_date": "2026-12-17",
+      "source_url": "https://forum.zcashcommunity.com/t/zebra-8-0-0-upgrade-now-nu8-activates-on-mainnet-at-block-3-685-000/60188"
+    },
+    {
+      "event_key": "accenture-thu-earnings",
+      "family_key": "accenture-thu-earnings",
+      "material_version": "2026-12-17-accenture-thu-earnings",
+      "report_date": "2026-12-17",
+      "source_url": "https://newsroom.accenture.com/content/1qfy27-earnings/accenture-to-announce-first-quarter-fiscal-2027-results.pdf#page=1"
+    },
+    {
+      "event_key": "btc-spot-vs-lev",
+      "family_key": "btc-spot-vs-lev",
+      "material_version": "2026-12-17-btc-spot-vs-lev",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "event_key": "sol-relative",
+      "family_key": "sol-relative",
+      "material_version": "2026-12-17-sol-relative",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/futures/BTCUSDT"
+    },
+    {
+      "event_key": "risk-close",
+      "family_key": "risk-close",
+      "material_version": "2026-12-17-risk-close",
+      "report_date": "2026-12-17",
+      "source_url": "https://apnews.com/article/stock-markets-ai-earnings-oil-d65efabbc76f71cb4bac8486137c0aaf"
+    },
+    {
+      "event_key": "chrome-dec15-stable",
+      "family_key": "chrome-stable-release",
+      "material_version": "2026-12-15-159.0.8154.107",
+      "report_date": "2026-12-17",
+      "source_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_0515809033.html"
+    },
+    {
+      "event_key": "strategy-labeled-btc-dec16",
+      "family_key": "strategy-btc-wallet-transfer",
+      "material_version": "dec16-2026-lookonchain-86218",
+      "report_date": "2026-12-17",
+      "source_url": "https://lookonchain.com/feeds/86218"
+    }
+  ],
+  "previous_days_checked": [
+    "2026-12-11",
+    "2026-12-12",
+    "2026-12-13",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17"
+  ],
+  "previous_day_receipts": [
+    {
+      "date": "2026-12-11",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a2632ed82490183",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "8fc70a3c8d7bf8128af7dee96a836e6811d71538"
+    },
+    {
+      "date": "2026-12-12",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a268bd2cc8119b4",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "191c5d146caca77c2a92e91143a48e97b6aee623"
+    },
+    {
+      "date": "2026-12-13",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a26d6315bb289f2",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "320c6b1be353b5054ba7a736891e9b319a26fab4"
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a2726260ceed3da",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "f2734fab8ef5bb9d1913e603c1a6883f40454b47"
+    },
+    {
+      "date": "2026-12-15",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a27792b4d180ac6",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "79221944bc995a3751f802b7ffcd2d203cee1181"
+    },
+    {
+      "date": "2026-12-16",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a27cb1dbf8501fe",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "1306e030d00281e7f25d52d0d13c8a7aca6ad501"
+    },
+    {
+      "date": "2026-12-17",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a281bcd0d26338c",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "exact_body": true,
+      "git_blob_sha": "7323a2a6839e9d6a097d6f1aed5b813d9177b898"
+    }
+  ],
+  "empty_section_reasons": [
+    {
+      "section": 8,
+      "reason": "Inspected Art Blocks site, the actual Dec14 OpenSea technical release, and community discovery. No fresh original qualifying mint with verifiable trend, terms or independent significance met materiality at this cutoff.",
+      "checked_lanes": [
+        "early_nft"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "lane": "labeled_btc",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://lookonchain.com/token/bitcoin",
+      "status": "source_gap",
+      "result_urls": [],
+      "error": "Read analytics index results; current independent chain transaction and attributed whale receipts incomplete."
+    },
+    {
+      "lane": "security",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+        "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+        "https://status.initia.xyz/",
+        "https://t.me/s/hylo_announcements",
+        "https://velocity.exchange/blog/velocity-wind-down-faq"
+      ]
+    },
+    {
+      "lane": "cex_policy",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+      "status": "checked",
+      "result_urls": [
+        "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+        "https://www.sec.gov/newsroom/speeches-statements/corpfin-statement-onchain-lending-pools-121626"
+      ]
+    },
+    {
+      "lane": "etf_flows",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://farside.co.uk/btc/",
+      "status": "checked",
+      "result_urls": [
+        "https://farside.co.uk/btc/",
+        "https://farside.co.uk/eth/"
+      ]
+    },
+    {
+      "lane": "tge_rights",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://teneo-protocol.ai/sale",
+      "status": "checked",
+      "result_urls": [
+        "https://teneo-protocol.ai/sale",
+        "https://support.kraken.com/articles/teneo-protocol-teneo-token-sale"
+      ]
+    },
+    {
+      "lane": "nft_social",
+      "checked_at": "2026-12-18T01:20:39Z",
+      "query_or_url": "https://www.artblocks.io/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.artblocks.io/",
+        "https://docs.opensea.io/changelog/improving-offer-quality-orderbook-reliability",
+        "https://www.reddit.com/r/CryptoCurrency/",
+        "https://www.reddit.com/r/CryptoMarkets/"
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "event_key": "eu22-kyrgyz",
+      "family_key": "policy:eu:russia-package22",
+      "material_version": "2026-12-18-eu22-kyrgyz",
+      "aliases": [
+        "吉尔吉斯斯坦"
+      ],
+      "decision": "include",
+      "source_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+      "published_at": "2026-12-17",
+      "material_delta": "欧盟委员会12月17日确认第22轮制裁：对吉尔吉斯斯坦加密平台实施交易禁令，另列19家第三国加密和支付平台及7家涉俄罗斯加密基础设施实体。具体法律主体、适用范围及生效安排看正式法律附件，不把留在平台的余额等同于被没收。"
+    },
+    {
+      "event_key": "sec-covered-lending-dec16",
+      "family_key": "policy:sec:covered-lending-staff",
+      "material_version": "2026-12-18-sec-covered-lending-dec16",
+      "aliases": [
+        "SEC公司融资部"
+      ],
+      "decision": "include",
+      "source_url": "https://www.sec.gov/newsroom/speeches-statements/corpfin-statement-onchain-lending-pools-121626",
+      "published_at": "2026-12-16",
+      "material_delta": "12月16日SEC公司融资部工作人员表示，满足文中条件、仅涉及非证券加密资产的借贷池，特定供应人权益按其分析不构成证券。这不是委员会规则，不覆盖代币化证券作相关资产或抵押品的池，也不是对所有DeFi收益产品的许可。"
+    },
+    {
+      "event_key": "etf-1216-final-and-1217-partial",
+      "family_key": "etf:daily-us-btc-eth:2026-12-16to17",
+      "material_version": "2026-12-18-etf-1216-final-and-1217-partial",
+      "aliases": [
+        "Farside"
+      ],
+      "decision": "include",
+      "source_url": "https://farside.co.uk/btc/",
+      "published_at": "2026-12-18",
+      "material_delta": "美国现货ETF：Farside 12月16日BTC全行回填至净流出2.816亿美元，ETH净流出1,200万美元；12月17日已披露小计BTC净流出5,300万美元，ETH净流入70万美元，两行仍有空缺。新小计不可与上一日完整数字相比得出反转。"
+    },
+    {
+      "event_key": "base-pq-wg-dec17",
+      "family_key": "base:pq-working-group",
+      "material_version": "2026-12-18-base-pq-wg-dec17",
+      "aliases": [
+        "Base 12月17日"
+      ],
+      "decision": "include",
+      "source_url": "https://www.base.org/blog/post-quantum-working-group",
+      "published_at": "2026-12-17",
+      "material_delta": "Base 12月17日公布由33家机构参与的后量子工作组，1月启动并安排成员审核整合方式。新事实是协调机制及成员；官方明确用户现在不用转移资产或更换钱包，这不是主网已完成升级或空投。"
+    },
+    {
+      "event_key": "zama-bsc-testnet",
+      "family_key": "zama:bsc-encrypted-testnet",
+      "material_version": "2026-12-18-zama-bsc-testnet",
+      "aliases": [
+        "Zama"
+      ],
+      "decision": "include",
+      "source_url": "https://www.zama.org/post/zama-is-now-multichain-bringing-confidentiality-to-the-bnb-chain-ecosystem",
+      "published_at": "2026-12-15",
+      "material_delta": "Zama 12月15日宣布保密协议已部署在BNB Smart Chain测试网，主网仍指向2027年一季度。可跟踪实际主网使用方和合约部署，不把测试网活动当成生产收入或可申领权益。"
+    },
+    {
+      "event_key": "teneo-pledge-dec17-1006",
+      "family_key": "teneo-pledge-tally",
+      "material_version": "2026-12-18-teneo-pledge-dec17-1006",
+      "aliases": [
+        "TENEO"
+      ],
+      "decision": "include",
+      "source_url": "https://teneo-protocol.ai/sale",
+      "published_at": "2026-12-17",
+      "material_delta": "TENEO发行方12月17日10:06 UTC更新：788名参与者，承诺金额114万美元以上，较前一披露参与者增加、承诺金额反而下降。它是可变化的认购意向，不等于募资到账或个人获配；Kraken窗口仍于12月18日21:00曼谷结束。"
+    },
+    {
+      "event_key": "node-cve-143945",
+      "family_key": "runtime:node:security-release",
+      "material_version": "2026-12-18-node-cve-143945",
+      "aliases": [
+        "Node.js"
+      ],
+      "decision": "include",
+      "source_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "published_at": "2026-12-17",
+      "material_delta": "Node.js 公告确认 CVE-2026-143945：Node.js 26 至 26.15.0 可能发生远程代码执行或服务崩溃；修复版为26.15.1。若运营相关服务，升级并重启运行进程与容器；24.x、22.x不受此特定漏洞影响。漏洞公告不是外部已攻击你的证明。"
+    },
+    {
+      "event_key": "chainalysis-theft-2026-initial",
+      "family_key": "crypto-security:chainalysis:2026-theft",
+      "material_version": "2026-12-18-chainalysis-theft-2026-initial",
+      "aliases": [
+        "Chainalysis"
+      ],
+      "decision": "include",
+      "source_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+      "published_at": "2026-12-17",
+      "material_delta": "Chainalysis 12月17日发布新研究：超过100亿美元损失中，近90亿美元源于服务端事故，个人钱包超过13亿美元的数字是可观测下限。大型事件主导年度总额，不能外推每个平台被盗概率；资金集中与托管风险应单独衡量。"
+    },
+    {
+      "event_key": "hylo-xbtc-xhype-xzec-reopen",
+      "family_key": "security:hylo:staged-market-reopen",
+      "material_version": "2026-12-18-hylo-xbtc-xhype-xzec-reopen",
+      "aliases": [
+        "Hylo"
+      ],
+      "decision": "include",
+      "source_url": "https://t.me/s/hylo_announcements",
+      "published_at": "2026-12-16",
+      "material_delta": "Hylo 发行方12月15日至16日公布恢复xZEC以及xBTC、xHYPE的铸造和赎回，均有额度限制。此前只是计划；这次是发行方报告已开放，不等于所有市场恢复、亏损已赔付，亦不等于xONYC、xSOL、eHYUSD或Reflect权益已解决。"
+    },
+    {
+      "event_key": "initia-status-online-1218",
+      "family_key": "security:initia:chain-halt",
+      "material_version": "2026-12-18-initia-status-online-1218",
+      "aliases": [
+        "Initia"
+      ],
+      "decision": "include",
+      "source_url": "https://status.initia.xyz/",
+      "published_at": "2026-12-18",
+      "material_delta": "Initia 官方状态在12月18日01:32 UTC标为服务在线，主网列为正常运行（Operational）。这是链方状态变化；Bitget原暂停公告未给出已恢复充提的确认，不能据此认定桥或交易所也可正常入账。"
+    },
+    {
+      "event_key": "velocity-winddown-2026",
+      "family_key": "security:velocity:wind-down",
+      "material_version": "2026-12-18-velocity-winddown-2026",
+      "aliases": [
+        "Velocity"
+      ],
+      "decision": "include",
+      "source_url": "https://velocity.exchange/blog/velocity-wind-down-faq",
+      "published_at": "2026-12-14",
+      "material_delta": "Velocity 已转只减仓，不能新存款或借入。普通账户的前端撤出窗口到12月31日07:00曼谷，剩余账户余额按官方计划在1月1日至7日处理；保险基金投资人的单独解除质押截止已过。普通账户、投资人和DFX旧索赔不是同一路径，未确认本人有敞口。"
+    }
+  ],
+  "research_note": {
+    "cutoff": "2026-12-18T02:00:00Z",
+    "coverage": "PARTIAL_COVERAGE",
+    "scope": "Three current-day collectors and prior 12:20/16:20/20:20 receipts, dated primary refresh, seven actually sent full bodies and canonical exact matches.",
+    "unresolved": [
+      "Independent trust-store incident coverage, timestamped English direct X, authenticated personal rights, complete Dec17 ETF rows, BTC labeled chain, cross-venue market depth.",
+      "Prior Anthropic issuer route reflects original Nov18 offering or later outstanding share analysis, no new offer verified. Zcash prior predicted activation not replayed without stronger timestamps and independently verified exchange network stage."
+    ],
+    "publication": "Formal single 09:00 publisher candidate",
+    "history_family_normalization": "Historical Node patch-train entry is normalized to a reusable Node runtime security release family for alias matching; original event key/date/version preserved. December CVE is a distinct advisory with exact CVE proof, not a replay.",
+    "publisher_refresh": "09:00 refresh matched-clock spot, OI/current funding/Farside/market policy, reread time-sensitive issuer status and newest public reports, exact same-day dedupe and independently execute final gates before any authorized send; no prebuild send.",
+    "update": "Matched-clock Binance closes, OI at 01:55 UTC, Farside partial BTC −$53.0m with gaps vs −$20m prior reading, Initia issuer timestamp advanced, Teneo unchanged latest dated tally, BOJ official meeting calendar no timestamped result at cutoff."
+  },
+  "prebuild_gate": {
+    "mode": "EXECUTED_REPOSITORY_FUNCTIONS_IN_MEMORY_NOT_NODE_CLI",
+    "ed": {
+      "passed": true,
+      "errors": [],
+      "warnings": [
+        "SOURCE_GAP:onchain",
+        "SOURCE_GAP:web_pki_tls",
+        "SOURCE_GAP:official_x",
+        "DISCOVERY_COVERAGE_PARTIAL:onchain,web_pki_tls,official_x"
+      ],
+      "metrics": {
+        "discovery_completeness": "PARTIAL",
+        "unverified_lanes": [
+          "onchain",
+          "web_pki_tls",
+          "official_x"
+        ],
+        "blank_sections_with_discovery_gaps": [],
+        "checked_lane_count": 15,
+        "required_lane_count": 18,
+        "blank_sections": 1,
+        "headings": 13,
+        "numbered_items": 22,
+        "highlight_count": 3,
+        "source_lanes": 18,
+        "event_count": 19
+      }
+    },
+    "dy": {
+      "passed": true,
+      "errors": [],
+      "warnings": [
+        "DISCOVERY_SOURCE_GAP:labeled_btc"
+      ],
+      "metrics": {
+        "headings": 13,
+        "numbered_items": 22,
+        "candidates": 11,
+        "discovery_lanes": 6
+      }
+    },
+    "ci": "CI_NOT_PROVEN"
+  },
+  "publisher_qa": {
+    "code": "BOTH_NODE_CLI_PASS",
+    "ci": "CI_NOT_PROVEN",
+    "output": "v24.18.0\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [\n    \"SOURCE_GAP:onchain\",\n    \"SOURCE_GAP:web_pki_tls\",\n    \"SOURCE_GAP:official_x\",\n    \"DISCOVERY_COVERAGE_PARTIAL:onchain,web_pki_tls,official_x\"\n  ],\n  \"metrics\": {\n    \"discovery_completeness\": \"PARTIAL\",\n    \"unverified_lanes\": [\n      \"onchain\",\n      \"web_pki_tls\",\n      \"official_x\"\n    ],\n    \"blank_sections_with_discovery_gaps\": [],\n    \"checked_lane_count\": 15,\n    \"required_lane_count\": 18,\n    \"blank_sections\": 1,\n    \"headings\": 13,\n    \"numbered_items\": 22,\n    \"highlight_count\": 3,\n    \"source_lanes\": 18,\n    \"event_count\": 19\n  }\n}\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [\n    \"DISCOVERY_SOURCE_GAP:labeled_btc\"\n  ],\n  \"metrics\": {\n    \"headings\": 13,\n    \"numbered_items\": 22,\n    \"candidates\": 11,\n    \"discovery_lanes\": 6\n  }\n}\n"
+  }
+}
