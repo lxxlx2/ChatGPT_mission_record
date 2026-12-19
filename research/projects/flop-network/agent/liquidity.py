@@ -108,6 +108,20 @@ def recovery_budget(free_raw,spent_raw,verified_grants,refill_at_risk,minimum,re
     buffer=max(FEE,2*recovery_fee,fee_buffer if fee_buffer is not None else 4*recovery_fee)
     return target if plan(free_raw,spent_raw,verified_grants,refill_at_risk,target,limit=limit,fee_buffer=buffer,floor=floor) else 0
 
+def compute_route_minimum(route):
+    """Use a current first-party operator minimum, not a static catalog floor."""
+    amount=route.get('operator_minimum_raw')
+    if (route.get('live_terms') is not True or route.get('quote_verified') is not True
+            or route.get('operator_ready') is not True or type(amount) is not int or amount<=0):
+        return None
+    return amount
+
+
+def compute_quote_rank(route):
+    """Same funding path: compare quoted escrow before reliability tie-breaks."""
+    return route['minimum_raw']
+
+
 def claim_priority(grant,ready,eligible,now):
     """An existing tx receipt is checked even during Faucet downtime."""
     if grant and grant.get('status')=='CHAIN_FINALIZED':return bool(ready and eligible)

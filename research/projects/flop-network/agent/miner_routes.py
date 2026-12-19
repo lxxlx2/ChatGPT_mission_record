@@ -208,6 +208,9 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
                     isinstance(r.get('model'),str) and r['model'].lower()==model and
                     minimum(r) is not None for r in operator)):
                 reject('DIRECT_OPERATOR_LIVE_TERMS_REQUIRED');continue
+        # Capture the exact operator's own model-specific minimum before
+        # third-party enrichment. Legacy floor remains for other runtimes.
+        primary_operator=operator[:]
         # FlopMesh's directory contains multiple operators; exact reviewed
         # address+endpoint matches can supplement missing operator telemetry.
         # Unreviewed pairs never enter the payment catalog.
@@ -269,7 +272,11 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         busy=[x for x in busy if x is not None]
         # No unknown score is promoted to a proven success. Local history is
         # applied by the execution layer after this advisory order.
+        operator_minima=[minimum(r) for r in primary_operator
+                         if isinstance(r.get('model'),str) and r['model'].lower()==model]
+        operator_minimum=(max(operator_minima) if operator_minima and None not in operator_minima else None)
         output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
+                           operator_minimum_raw=operator_minimum,
                            direct_terms=direct,live_minimum=bool(observed),quote_verified=quote_present,
                            high_budget_verified=high_budget_verified,
                            recovery_ready=recovery_ready,operator_ready=ready_now,live_terms=live_terms,

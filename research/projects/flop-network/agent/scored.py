@@ -333,7 +333,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # On 1014057 larger idle escrow does not buy more Voucher for the same verified work.
     minimum_escrow_mode=live_call and effective=='1014057'
     bounded_escrow=recovery_mode or minimum_escrow_mode
-    put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'MINIMUM_USEFUL_ESCROW' if minimum_escrow_mode else 'NORMAL')
+    # This preliminary reserve check only tests whether any amount is
+    # possible. The exact route minimum is validated again after discovery.
+    entry_minimum=1 if minimum_escrow_mode else liquidity.RECOVERY_MIN
+    put(c,'scored_recovery_mode','LOWEST_LIVE_ESCROW' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
     fee_aware=live_call and effective in ('1014047','1014049','1014057')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     # A brief finality pause can clear within the same tick. Reobserve only
@@ -347,7 +350,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
     free=int(balance['free_raw'])
-    if not liquidity.plan(free,spent,cadence,risk,liquidity.RECOVERY_MIN,floor=floor):
+    if not liquidity.plan(free,spent,cadence,risk,entry_minimum,floor=floor):
         put(c,'scored_status','SCORED_RESERVE_HOLD');return None
 
     def scan_live():
@@ -439,13 +442,13 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             buffer=liquidity.estimated_fee_buffer(fee,prior,int(effective))
             report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
                     'fee_lower_bound_raw':str(buffer),
-                    'minimum_budget_raw':str(liquidity.RECOVERY_MIN)}
+                    'minimum_budget_raw':None if minimum_escrow_mode else str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
             if minimum_escrow_mode and fee>liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP:
                 return 'WAIT',None
-            if liquidity.plan(available,spent,cadence,risk,liquidity.RECOVERY_MIN,limit=None,fee_buffer=buffer,floor=effective_floor):
+            if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
             return 'WAIT',None
 
@@ -483,6 +486,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             put(c,'miner_probe_status','NOT_RUN_NO_CANDIDATES')
             return state('SCORED_NO_LIVE_ROUTE')
     else:live=ROUTES
+    if minimum_escrow_mode:
+        live=[{**route,'minimum_raw':quoted,'lowest_live_escrow':True}
+              for route in live if (quoted:=liquidity.compute_route_minimum(route)) is not None]
+        if not live:return state('SCORED_NO_LIVE_ROUTE')
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
@@ -504,8 +511,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             load=(x.get('waiting') is None,x.get('waiting') or 0,
                   x.get('in_progress') is None,x.get('in_progress') or 0,
                   x.get('free_slots') is None,-(x.get('free_slots') or 0))
-            minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow else x['minimum_raw']
-            return (not x.get('operator_ready',False),*load,*observed,*settled,
+            minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
+            price=(liquidity.compute_quote_rank(x),) if minimum_escrow_mode else ()
+            return (*price,not x.get('operator_ready',False),*load,*observed,*settled,
                     *liquidity.observed_route_rank(x,history,rank_now),
                     x.get('miner') not in verified_miners,*q[5:8],not x.get('live_terms',False),minimum)
         candidates.sort(key=rank)
@@ -515,7 +523,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         limit=liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if candidate.get('live_terms') is True else liquidity.CAP)
         minimum=candidate['minimum_raw']
         budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,fee_buffer=fee_buffer,floor=floor)
-        if budget and bounded_escrow:
+        if budget and minimum_escrow_mode:
+            budget=minimum
+        elif budget and bounded_escrow:
             budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
             if not budget:excluded_by_fee=True
         if budget:
@@ -544,7 +554,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         for offset in range(0,len(pending),6):
             if offset and time.monotonic()+20>poll_deadline:break
             batch=pending[offset:offset+6]
-            req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms')} for x in batch]
+            req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms','lowest_live_escrow') if k in x} for x in batch]
             probed=call('scored_session.cjs',['probe',json.dumps(req,separators=(',',':'))],60)
             if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
                 put(c,'miner_probe_status','PROBE_UNAVAILABLE')
@@ -602,8 +612,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         put(c,'scored_reserve_raw',floor)
         limit=liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if route.get('live_terms') is True else liquidity.CAP)
         minimum=int(route['minimum_raw'])
-        budget=(liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
-                if bounded_escrow else liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,floor=floor,fee_buffer=fee_buffer))
+        budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,floor=floor,fee_buffer=fee_buffer)
+        if budget and minimum_escrow_mode:
+            budget=minimum
+        elif budget and bounded_escrow:
+            budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
         if not budget:return state('SCORED_FEE_WINDOW_WAIT')
         route={**route,'budget_raw':str(budget)}
     j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+fee_buffer),reserve_floor_raw=str(floor),fee_buffer_raw=str(fee_buffer),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])

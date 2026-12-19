@@ -66,7 +66,10 @@ async function checkRoute(j,acct,id){
   }
   const floor=BigInt(candidate.floor_flop.split('.')[0])*1000000000000000000n+
    BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
-  if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
+  if(j.lowest_live_escrow===true){
+   if(j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true||
+      raw(j.minimum_raw)<=0n||raw(j.budget_raw)!==raw(j.minimum_raw))throw Error('LIVE_MINIMUM_NOT_VERIFIED');
+  }else if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
   if(raw(j.budget_raw)>3500000000000000000n&&(
     j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true))throw Error('HIGH_BUDGET_NOT_VERIFIED');
   const dns=require('node:dns').promises;
@@ -834,6 +837,7 @@ async function main(){
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const computeVoucherPolicy=liveSpec===1014057;
+  if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
   if(computeVoucherPolicy&&(raw(j.budget_raw)>1000000000000000000n||j.max_tokens!==256))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   const minimumRemaining=raw(j.minimum_remaining_raw);
   const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');

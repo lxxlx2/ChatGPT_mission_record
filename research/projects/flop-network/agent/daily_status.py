@@ -142,6 +142,8 @@ def render(kv,mail,rows,errors,live):
     print("CLI原始观测：RPC "+kv.get("cli_rpc_reachable","未核实")+"；genesis match "+kv.get("cli_genesis_match","未核实")+"；Faucet链绑定 "+kv.get("cli_faucet_matches_rpc","未核实"))
     print("Runtime核验：CLI "+kv.get("rpc_spec_version","未核实")+"；计分门禁来源 "+kv.get("scored_runtime_source","未核实")+"；独立最终版本 "+kv.get("scored_runtime_finalized_spec","未核实")+"；独立实时版本 "+kv.get("scored_runtime_live_spec","未核实"))
     print("业务循环："+kv.get("cycle_status","未核实")+"；已核验执行 Runtime "+kv.get("scored_runtime_effective_spec","未核实")+"；CLI "+kv.get("scored_cli_version","未核实"))
+    if kv.get("scored_recovery_mode")=="LOWEST_LIVE_ESCROW":
+        print("计分策略：按可核实的矿工实时报价从低到高；续领仍按链上矿工实收独立核验")
     if kv.get("scored_recovery_mode")=="REFILL_FIRST":
         print("恢复策略：优先达到续领消费门槛，选择可核实的最小押金")
     if kv.get('scored_fee_window_report'):
