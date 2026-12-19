@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/040000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/050000-final.md (2026-12-20 05:00 ICT; 6 attempted, at least 5 dated including historical, 0 full rights; Hylo treasury SOL unchanged, conversion or payout unverified; no email; last verified complete unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/020000-final.md (2026-12-20 02:00 ICT; 7 attempted; 6 dated records plus Relay official deadline; 0 full rights; exact Titan campaign terms verified, no email; last verified complete unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/060000-final.md (2026-12-20 06:00 ICT; 7 attempted, 0 full rights; Relay UI deadline unchanged, no new Echo conversion, Figure exit, or email; last verified complete unchanged).
