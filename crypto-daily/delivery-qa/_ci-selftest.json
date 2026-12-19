@@ -1,8 +1,8 @@
 {
   "schema": "CRYPTO_DAILY_CLOUD_CI_SELFTEST_V1",
   "state": "NODE_TESTS_PASSED_ON_GITHUB_RUNNER_NOT_PRODUCTION_DELIVERY",
-  "tested_commit": "f0cc8d71b152c1689a6c4f3fa2e24be902eecbb2",
+  "tested_commit": "00e14a5479e4558cbf6ea844c33932e516ef0c44",
   "editorial_rules_blob_sha": "2ed51528d230508ae4e0015762b1d60c9d72e299",
   "gate_blob_sha": "07f192328414802f9e78aa5c642f3a464d147aa7",
-  "checked_at": "2026-11-11T13:20:14.452Z"
+  "checked_at": "2026-12-19T01:57:55.464Z"
 }
