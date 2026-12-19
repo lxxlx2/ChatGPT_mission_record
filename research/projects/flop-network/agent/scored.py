@@ -336,6 +336,13 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_recovery_mode','REFILL_FIRST' if recovery_mode else 'MINIMUM_USEFUL_ESCROW' if minimum_escrow_mode else 'NORMAL')
     fee_aware=live_call and effective in ('1014047','1014049','1014057')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
+    # A brief finality pause can clear within the same tick. Reobserve only
+    # this read-only entry gate, once, before any channel intent or signing.
+    if (fee_aware and balance.get('ok') is not True
+            and balance.get('code') in ('RPC_FINALITY_STALE','RPC_FINALITY_LAG')
+            and time.monotonic()+fee_wait.INTERVAL+fee_wait.SAMPLE_TIMEOUT+10<=poll_deadline):
+        time.sleep(fee_wait.INTERVAL)
+        balance=call('scored_session.cjs',['balance-window',wallet],fee_wait.SAMPLE_TIMEOUT)
     if not balance.get('ok'):return state('SCORED_RPC_UNHEALTHY' if rpc_wait(balance) else 'SCORED_VOUCHER_BALANCE_UNVERIFIED')
     put(c,'scored_voucher_raw',balance['voucher_raw'])
     put(c,'cycle_scoring','SCORED_AGENT_ASSET_OBSERVED')
