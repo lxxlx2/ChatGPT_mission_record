@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-19/110000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-19/120000-final.md (2026-12-19 12:00 ICT; 8 attempted, 6 dated originals including historical, 0 full rights; no email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-19/090000-final.md (2026-12-19 09:00 ICT; 6 attempted, 4 dated originals including historical, 0 full rights; finalized Hylo treasury moves verified, no personal settlement or email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-19/130000-final.md (2026-12-19 13:00 ICT; 6 attempted, 4 dated originals including historical, 0 full rights; Hylo epoch still 1118; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-19/100000-final.md (2026-12-19 10:00 ICT; 7 attempted, 7 dated records including historical, 0 full rights; Titan trading program lead not a claim; no email; last verified complete unchanged).
