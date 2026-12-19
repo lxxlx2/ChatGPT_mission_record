@@ -337,8 +337,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # possible. The exact route minimum is validated again after discovery.
     entry_minimum=1 if minimum_escrow_mode else liquidity.RECOVERY_MIN
     put(c,'scored_recovery_mode','VERIFIED_COMPUTE_YIELD' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
-    fee_headroom,elevated_hold=liquidity.compute_fee_headroom(done+failed,time.time()) if minimum_escrow_mode else (0,False)
-    ack_recovery=liquidity.ack_recovery_context(done+failed,time.time()) if elevated_hold and fee_headroom else None
+    signed_mode=minimum_escrow_mode
+    fee_headroom=liquidity.signed_fee_headroom(done+failed,time.time()) if signed_mode else 0
+    elevated_hold=False
     fee_aware=live_call and effective in ('1014047','1014049','1014057')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     # A brief finality pause can clear within the same tick. Reobserve only
@@ -444,12 +445,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             buffer=liquidity.estimated_fee_buffer(fee,prior,int(effective))
             report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
                     'fee_lower_bound_raw':str(buffer),
-                    **({'compute_fee_headroom_raw':str(fee_headroom),'compute_elevated_hold':elevated_hold} if minimum_escrow_mode else {}),
+                    **({'compute_fee_headroom_raw':str(fee_headroom),'compute_elevated_hold':elevated_hold,'compute_open_mode':'SIGNED_OFFER_ONLY','compute_daily_fee_risk_raw':str(liquidity.SIGNED_DAILY_FEE_RISK)} if minimum_escrow_mode else {}),
                     'minimum_budget_raw':None if minimum_escrow_mode else str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
-            if minimum_escrow_mode and (fee>=fee_headroom or fee>(UNIT//5 if elevated_hold and not ack_recovery else liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP)):
+            if minimum_escrow_mode and (fee>=fee_headroom or fee>liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP):
                 return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
@@ -493,9 +494,6 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         live=[{**route,'minimum_raw':quoted,'lowest_live_escrow':True}
               for route in live if (quoted:=liquidity.compute_route_minimum(route)) is not None]
         if not live:return state('SCORED_NO_LIVE_ROUTE')
-    if ack_recovery and recovery_fee>UNIT//5:
-        live=[x for x in live if liquidity.ack_recovery_route(x,ack_recovery)]
-        if not live:return wait_fee_window()
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
@@ -509,6 +507,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         verified_miners={x.get('miner') for x in done}
         rank_now=time.time()
         history=done+failed
+        failed_ack_miners={j['miner'] for j in failed if j.get('miner')
+            and (j.get('evidence') or {}).get('terminal_event') in ('ForceOpenExpired','TimedOutRefunded')
+            and 0<=rank_now-float(j.get('phase_at_epoch',0))<86400}
         def rank(x):
             q=miner_routes.quality_key(x)
             settled=liquidity.settlement_rank(x,history,rank_now)
@@ -519,8 +520,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                   x.get('free_slots') is None,-(x.get('free_slots') or 0))
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
             if minimum_escrow_mode:
-                return (not x.get('operator_ready',False),not x.get('recovery_ready',False),
-                        bool(ack_recovery and not liquidity.ack_recovery_route(x,ack_recovery)),settled[0],
+                return (not x.get('operator_ready',False),x.get('miner') in failed_ack_miners,
+                        not x.get('recovery_ready',False),settled[0],
                         liquidity.verified_compute_rate(x,history,rank_now),
                         *observed,*load,*settled[1:],minimum)
             return (not x.get('operator_ready',False),*load,*observed,*settled,
@@ -565,7 +566,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             if offset and time.monotonic()+20>poll_deadline:break
             batch=pending[offset:offset+6]
             req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms','lowest_live_escrow') if k in x} for x in batch]
-            probed=call('scored_session.cjs',['probe',json.dumps(req,separators=(',',':'))],60)
+            probed=call('scored_session.cjs',['offer-probe' if signed_mode else 'probe',json.dumps(req,separators=(',',':'))],75 if signed_mode else 60)
             if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
                 put(c,'miner_probe_status','PROBE_UNAVAILABLE')
                 if rpc_wait(probed):return state('SCORED_RPC_UNHEALTHY')
@@ -575,14 +576,14 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 r=result_map.get((x['miner'],x['endpoint'],x['model']),{})
                 ok=r.get('ok') is True
                 report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
-                if ok:passed.append({**x,'live_probe_verified':True})
-                elif r.get('ok') is False:cool[x['endpoint']]=time.time()+300
+                if ok:passed.append({**x,'live_probe_verified':True,**({'signed_offer':r['signed_offer']} if signed_mode else {})})
+                elif r.get('ok') is False and not signed_mode:cool[x['endpoint']]=time.time()+300
             if passed:break
         put(c,'miner_probe_cooldown',json.dumps(cool))
         put(c,'miner_probe_report',json.dumps(report))
         if passed:put(c,'miner_probe_status','READY')
         elif report:put(c,'miner_probe_status','NO_READY_PROOF')
-        if not passed:return state('SCORED_NO_LIVE_ROUTE')
+        if not passed:return state('SCORED_SIGNED_OFFER_WAIT' if signed_mode else 'SCORED_NO_LIVE_ROUTE')
         route=passed[0]
     put(c,'scored_selected_miner',route['miner'])
     put(c,'scored_selected_endpoint',route['endpoint'])
@@ -634,7 +635,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
         j['compute_yield_policy']=1
         j['compute_fee_headroom_raw']=str(fee_headroom)
-        j['compute_elevated_hold']=elevated_hold and not liquidity.ack_recovery_route(route,ack_recovery)
+        j['compute_elevated_hold']=False
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce
         j['channel_scan_scope']=channels.get('scope','FULL_MAP')

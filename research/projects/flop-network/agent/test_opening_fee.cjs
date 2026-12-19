@@ -17,3 +17,11 @@ test('opening fee requires exact successful channel call, signer, nonce and paye
  assert.equal(attribute([...ev,ev[1]],[x],j,acct),null);
  assert.equal(attribute(ev.slice(0,2),[x],j,acct),null);
 });
+
+test('signed opening audit requires recorded exact offer call and its ChannelOpened event',()=>{
+ const offer={...j,open_method:'openChannelWithProfiledOffer'};
+ const offerEvents=ev.map(e=>e.method==='ForceOpenRequested'?{...e,method:'ChannelOpened'}:e);
+ assert.equal(attribute(offerEvents,[x],offer,acct),null);
+ assert.equal(attribute(ev,[{...x,method:offer.open_method}],offer,acct),null);
+ assert.equal(attribute(offerEvents,[{...x,method:offer.open_method}],offer,acct).opening_fee_raw,'400');
+});

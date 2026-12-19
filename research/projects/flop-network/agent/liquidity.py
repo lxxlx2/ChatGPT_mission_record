@@ -42,6 +42,24 @@ def compute_fee_headroom(history, now):
     return max(0,COMPUTE_VOUCHER_DAILY_FEE_RISK-used),recent_paid_refund
 
 
+# Kept separate from prior force-open cap. Signed opens reserve the existing
+# exact per-attempt opening / recovery limits, with room for one consented
+# recovery after two historical force failures.
+SIGNED_DAILY_FEE_RISK=75*UNIT//10
+
+def signed_fee_headroom(history, now):
+    used=0
+    for j in history:
+        if j.get('compute_yield_policy')!=1 or not j.get('channel') or j.get('state') not in ('REFUNDED','VOUCHER_VERIFIED'):continue
+        try:
+            if not 0<=now-float(j['phase_at_epoch'])<86400:continue
+            a,b=(int(j['fee_check'][k]) for k in ('open_raw','recovery_raw'))
+            if j['fee_check']['code']!='FEE_ESTIMATED' or min(a,b)<=0:return 0
+        except (KeyError,TypeError,ValueError):return 0
+        used+=a+b
+    return max(0,SIGNED_DAILY_FEE_RISK-used)
+
+
 def ack_recovery_context(history, now):
     """Allow one alternate-route attempt after an exact paid ACK expiry."""
     refunds=[]
