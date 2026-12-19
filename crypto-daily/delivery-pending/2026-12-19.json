@@ -1,6 +1,6 @@
 {
   "report_date": "2026-12-19",
-  "body": "一、今日最重要的5件事\n（1）欧盟新制裁有了交易所端的具体执行：Binance名单点到 KuCoin（Peken Global Limited）等主体。相关跨平台转账先核对交易对手，不要把条款理解成整个平台停摆。\n（2）有 Cyber L2 资产的用户应先区分官方桥与钱包期限：最早的日常提款界面截止是1月5日，不能等到Binance Wallet 1月22日才处理。\n（3）PHP 命令注入漏洞 CVE-2026-128988 已有各维护分支补丁。维护网站、网关或钱包后端的人先核对运行版本和部署状态。\n\n二、BTC/ETH/SOL及主要资产\n（1）曼谷08:20截点（UTC 01:20），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 46,300.01（+2.14%）、ETH 1,545.81（+6.50%）、SOL 59.01（+4.61%）、BNB 447.8（+1.89%）、XRP 0.7799（+0.88%）、ZEC 686.2（+3.84%）、HYPE 66.24（+5.09%）、DOGE 0.049（+5.60%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n三、二级市场剧烈波动与持续趋势\n（1）Binance USD-M，08:15曼谷基础币种OI／07:00已结资金费率：BTC 114,751.371／0.009262%，ETH 2,854,201.686／0.010000%，SOL 9,131,517.55／0.010000%。从03:15至08:15，BTC OI上升而ETH、SOL下降，三币现货都上涨；不能把分化都归因于新增多仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n（1）Binance公布平台落实措施，列出 KuCoin（Peken Global Limited）、Cryptomus 等从12月18日起适用的受限主体。涉及名单主体的直接或间接转账可能被拦截或进入合规复核。符合资格的既有关系退出有至1月7日的窄例外；不等于两家平台所有余额被冻结。[Binance原文](https://www.binance.com/en/support/announcement/detail/bc7d0069ec434881806e3bdd7582063c)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日ETH已披露的分项合计为流入960万美元、BTC已报分项合计为0；两张表仍有缺项，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）EDX Markets 与 SoFi 公布合作，计划让机构用 SoFiUSD（SOFID）交易、结算和抵押，并参与 SoFi Earn（SOFIE）代币化计息存款的机构上线。两个产品不同；公布合作不是功能已上线，也没有披露新增流动性规模。[EDX发行方公告](https://www.prnewswire.com/news-releases/edx-markets-partners-with-sofi-to-list-sofiusd-support-tokenized-deposits-and-enhance-crypto-trading-liquidity-302971816.html)\n（2）以太坊共识规范合并 Gloas/Glamsterdam 主网配置：epoch 505600，推算到2027年1月26日21:40曼谷。属于排期，不等于主网已升级；Hoodi测试网与这条主网时间线分开。[规范提交](https://github.com/ethereum/consensus-specs/commit/2c9db45b)\n（3）Polymarket Nex 在12月18日22:00–22:36曼谷完成计划维护，涉及预测交易、API和WebSocket。用程序下单的用户只需核对恢复后的订单状态；不是仍在停机或新代币消息。[官方状态](https://status.polymarket.com/en-us/cmxryb3p601lp13pa8hnub7ce)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n（1）TENEO 出售已于12月18日21:00曼谷结束；项目显示788人合计承诺超过114万美元，不是实际结算。实际参与者看 Kraken 发出的结果，TGE 仍为2027年一季度目标、无具体日期。[项目方](https://teneo-protocol.ai/sale)；[Kraken条款](https://support.kraken.com/articles/teneo-protocol-teneo-token-sale)\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）Cyber L2 三个期限不同：官方桥在1月5日19:00曼谷停止受理新的界面提款，链在1月11日19:00停止，Binance Wallet在1月22日17:00结束支持。CYBER代币与留在链上的其他受支持资产走不同官方领取路径；钱包支持结束不是交易所现货下架。[Binance Wallet](https://www.binance.com/en/support/announcement/detail/367c518ec27c47f4979b7b8e7edfdc1d)；[Cyber官方桥](https://cyber.co/bridge)；[以太坊恢复安排](https://cyber.co/l2-migration/recovery)\n（2）PHP 官方发布修复 CVE-2026-128988；受影响环境应升级各自支持分支的安全版本：8.2.37、8.3.38、8.4.29、8.5.14 或 8.6.1。不是所有PHP服务都已被利用，也不等于交易所资金受损。[PHP变更记录](https://www.php.net/ChangeLog-8.php)\n（3）Ledger状态页把部分XLM余额和历史显示缺失归因于数据服务商；发送与兑换仍可用。看到余额显示异常要先比对链上记录，不把显示差额当作资产损失。CL Card维护是另一件事。[Ledger状态](https://status.ledger.com/)\n\n十、全球局势与跨市场冲击\n（1）日本央行7比2决定把政策利率目标上调至1.50%，12月21日生效。纽约时段美元兑日元一度到160.75，后报161.68；加息不等于日元当天持续走强，不能用日元走势替代加密市场的实际资金证据。[日银决定](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf)；[汇率采样](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-18/)\n\n十一、未来24至72小时催化\n（1）12月21日20:30曼谷，芝加哥联储公布11月全国活动指数；美国假期周前可用来对照风险资产和利率反应，当前没有该月读数。[官方日历](https://www.chicagofed.org/research/data/data-release-calendar)\n（2）SECOM计划12月19日完成剩余受影响证书的撤销。用到相关证书的服务应对照证书签发链与实际替换状态；计划日期不是全部完成，更不是浏览器吊销整家根CA。[发行方在Mozilla的跟踪记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)\n\n十二、持续趋势与跨市场机会观察清单\n（1）周末观察ETH与BTC相对强弱时，把现金ETF周末不交易与永续仓位持续变化分开。如果ETH回吐相对涨幅，同时其OI明显上升，重新判断是否出现杠杆堆积，而不是沿用今日的现货强弱排序。[交易所OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)\n\n十三、今日行动与风险结论\n（1）今天优先核对已有头寸涉及的网络和服务商，再决定是否有实际需要处理的期限。没有相关敞口，不因一则限制或维护新闻改变仓位；不把不完整的ETF总额作为下单信号。\n",
+  "body": "一、今日最重要的5件事\n（1）欧盟新制裁有了交易所端的具体执行：Binance名单点到 KuCoin（Peken Global Limited）等主体。相关跨平台转账先核对交易对手，不要把条款理解成整个平台停摆。\n（2）有 Cyber L2 资产的用户应先区分官方桥与钱包期限：最早的日常提款界面截止是1月5日，不能等到Binance Wallet 1月22日才处理。\n（3）PHP 命令注入漏洞 CVE-2026-128988 已有各维护分支补丁。维护网站、网关或钱包后端的人先核对运行版本和部署状态。\n\n二、BTC/ETH/SOL及主要资产\n（1）曼谷09:00截点（UTC 02:00），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 47,051.96（+3.99%）、ETH 1,565.44（+7.94%）、SOL 59.62（+6.07%）、BNB 452.70（+3.12%）、XRP 0.7916（+2.57%）、ZEC 686.30（+4.00%）、HYPE 66.96（+6.30%）、DOGE 0.04988（+7.76%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n三、二级市场剧烈波动与持续趋势\n（1）Binance USD-M，08:55曼谷基础币种OI／07:00已结资金费率：BTC 114,212.200／0.009262%，ETH 2,832,698.198／0.010000%，SOL 9,146,289.07／0.010000%。08:40至08:55，BTC的OI减少614.058 BTC，ETH微升、SOL微降；与三币24小时现货上涨并列看，不足以判断是谁在开新仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n（1）Binance公布平台落实措施，列出 KuCoin（Peken Global Limited）、Cryptomus 等从12月18日起适用的受限主体。涉及名单主体的直接或间接转账可能被拦截或进入合规复核。符合资格的既有关系退出有至1月7日的窄例外；不等于两家平台所有余额被冻结。[Binance原文](https://www.binance.com/en/support/announcement/detail/bc7d0069ec434881806e3bdd7582063c)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日已披露的分项，BTC合计净流出1,320万美元、ETH合计净流入960万美元；两张表仍有基金未披露，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）EDX Markets 与 SoFi 公布合作，计划让机构用 SoFiUSD（SOFID）交易、结算和抵押，并参与 SoFi Earn（SOFIE）代币化计息存款的机构上线。两个产品不同；公布合作不是功能已上线，也没有披露新增流动性规模。[EDX发行方公告](https://www.prnewswire.com/news-releases/edx-markets-partners-with-sofi-to-list-sofiusd-support-tokenized-deposits-and-enhance-crypto-trading-liquidity-302971816.html)\n（2）以太坊共识规范合并 Gloas/Glamsterdam 主网配置：epoch 505600，推算到2027年1月26日21:40曼谷。属于排期，不等于主网已升级；Hoodi测试网与这条主网时间线分开。[规范提交](https://github.com/ethereum/consensus-specs/commit/2c9db45b)\n（3）Polymarket Nex 在12月18日22:00–22:36曼谷完成计划维护，涉及预测交易、API和WebSocket。用程序下单的用户只需核对恢复后的订单状态；不是仍在停机或新代币消息。[官方状态](https://status.polymarket.com/en-us/cmxryb3p601lp13pa8hnub7ce)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n（1）TENEO 出售已于12月18日21:00曼谷结束；项目显示788人合计承诺超过114万美元，不是实际结算。实际参与者看 Kraken 发出的结果，TGE 仍为2027年一季度目标、无具体日期。[项目方](https://teneo-protocol.ai/sale)；[Kraken条款](https://support.kraken.com/articles/teneo-protocol-teneo-token-sale)\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）Cyber L2 三个期限不同：官方桥在1月5日19:00曼谷停止受理新的界面提款，链在1月11日19:00停止，Binance Wallet在1月22日17:00结束支持。CYBER代币与留在链上的其他受支持资产走不同官方领取路径；钱包支持结束不是交易所现货下架。[Binance Wallet](https://www.binance.com/en/support/announcement/detail/367c518ec27c47f4979b7b8e7edfdc1d)；[Cyber官方桥](https://cyber.co/bridge)；[以太坊恢复安排](https://cyber.co/l2-migration/recovery)\n（2）PHP 官方发布修复 CVE-2026-128988；受影响环境应升级各自支持分支的安全版本：8.2.37、8.3.38、8.4.29、8.5.14 或 8.6.1。不是所有PHP服务都已被利用，也不等于交易所资金受损。[PHP变更记录](https://www.php.net/ChangeLog-8.php)\n（3）Ledger状态页把部分XLM余额和历史显示缺失归因于数据服务商；发送与兑换仍可用。看到余额显示异常要先比对链上记录，不把显示差额当作资产损失。CL Card维护是另一件事。[Ledger状态](https://status.ledger.com/)\n\n十、全球局势与跨市场冲击\n（1）日本央行7比2决定把政策利率目标上调至1.50%，12月21日生效。纽约时段美元兑日元一度到160.75，后报161.68；加息不等于日元当天持续走强，不能用日元走势替代加密市场的实际资金证据。[日银决定](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf)；[汇率采样](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-18/)\n\n十一、未来24至72小时催化\n（1）12月21日20:30曼谷，芝加哥联储公布11月全国活动指数；美国假期周前可用来对照风险资产和利率反应，当前没有该月读数。[官方日历](https://www.chicagofed.org/research/data/data-release-calendar)\n（2）SECOM计划12月19日完成剩余受影响证书的撤销。用到相关证书的服务应对照证书签发链与实际替换状态；计划日期不是全部完成，更不是浏览器吊销整家根CA。[发行方在Mozilla的跟踪记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)\n\n十二、持续趋势与跨市场机会观察清单\n（1）周末观察ETH与BTC相对强弱时，把现金ETF周末不交易与永续仓位持续变化分开。如果ETH回吐相对涨幅，同时其OI明显上升，重新判断是否出现杠杆堆积，而不是沿用今日的现货强弱排序。[交易所OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)\n\n十三、今日行动与风险结论\n（1）今天优先核对已有头寸涉及的网络和服务商，再决定是否有实际需要处理的期限。没有相关敞口，不因一则限制或维护新闻改变仓位；不把不完整的ETF总额作为下单信号。\n",
   "items": [
     {
       "section": 1,
@@ -27,14 +27,14 @@
       "section": 2,
       "event_key": "spot-1219-0820",
       "role": "detail",
-      "text": "曼谷08:20截点（UTC 01:20），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 46,300.01（+2.14%）、ETH 1,545.81（+6.50%）、SOL 59.01（+4.61%）、BNB 447.8（+1.89%）、XRP 0.7799（+0.88%）、ZEC 686.2（+3.84%）、HYPE 66.24（+5.09%）、DOGE 0.049（+5.60%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "text": "曼谷09:00截点（UTC 02:00），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 47,051.96（+3.99%）、ETH 1,565.44（+7.94%）、SOL 59.62（+6.07%）、BNB 452.70（+3.12%）、XRP 0.7916（+2.57%）、ZEC 686.30（+4.00%）、HYPE 66.96（+6.30%）、DOGE 0.04988（+7.76%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
       "item_number": 1
     },
     {
       "section": 3,
       "event_key": "deriv-1219-0820",
       "role": "detail",
-      "text": "Binance USD-M，08:15曼谷基础币种OI／07:00已结资金费率：BTC 114,751.371／0.009262%，ETH 2,854,201.686／0.010000%，SOL 9,131,517.55／0.010000%。从03:15至08:15，BTC OI上升而ETH、SOL下降，三币现货都上涨；不能把分化都归因于新增多仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "text": "Binance USD-M，08:55曼谷基础币种OI／07:00已结资金费率：BTC 114,212.200／0.009262%，ETH 2,832,698.198／0.010000%，SOL 9,146,289.07／0.010000%。08:40至08:55，BTC的OI减少614.058 BTC，ETH微升、SOL微降；与三币24小时现货上涨并列看，不足以判断是谁在开新仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
       "item_number": 1
     },
     {
@@ -48,7 +48,7 @@
       "section": 5,
       "event_key": "farside-1217-complete-1218-partial",
       "role": "detail",
-      "text": "Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日ETH已披露的分项合计为流入960万美元、BTC已报分项合计为0；两张表仍有缺项，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)",
+      "text": "Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日已披露的分项，BTC合计净流出1,320万美元、ETH合计净流入960万美元；两张表仍有基金未披露，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)",
       "item_number": 1
     },
     {
@@ -143,10 +143,10 @@
       "kind": "CORE_QUOTE",
       "published_at": "2026-12-19",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
-      "material_version": "spot-1219-0820-v1",
+      "material_version": "spot-1219-0900-v2",
       "status": "verified",
       "source_confirmed": true,
-      "actual_delta": "曼谷08:20截点（UTC 01:20），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 46,300.01（+2.14%）、ETH 1,545.81（+6.50%）、SOL 59.01（+4.61%）、BNB 447.8（+1.89%）、XRP 0.7799（+0.88%）、ZEC 686.2（+3.84%）、HYPE 66.24（+5.09%）、DOGE 0.049（+5.60%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)"
+      "actual_delta": "曼谷09:00截点（UTC 02:00），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 47,051.96（+3.99%）、ETH 1,565.44（+7.94%）、SOL 59.62（+6.07%）、BNB 452.70（+3.12%）、XRP 0.7916（+2.57%）、ZEC 686.30（+4.00%）、HYPE 66.96（+6.30%）、DOGE 0.04988（+7.76%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)"
     },
     {
       "event_key": "deriv-1219-0820",
@@ -154,10 +154,10 @@
       "kind": "TREND_DERIVATIVES",
       "published_at": "2026-12-19",
       "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
-      "material_version": "deriv-1219-0820-v1",
+      "material_version": "deriv-1219-0900-v2",
       "status": "verified",
       "source_confirmed": true,
-      "actual_delta": "Binance USD-M，08:15曼谷基础币种OI／07:00已结资金费率：BTC 114,751.371／0.009262%，ETH 2,854,201.686／0.010000%，SOL 9,131,517.55／0.010000%。从03:15至08:15，BTC OI上升而ETH、SOL下降，三币现货都上涨；不能把分化都归因于新增多仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)"
+      "actual_delta": "Binance USD-M，08:55曼谷基础币种OI／07:00已结资金费率：BTC 114,212.200／0.009262%，ETH 2,832,698.198／0.010000%，SOL 9,146,289.07／0.010000%。08:40至08:55，BTC的OI减少614.058 BTC，ETH微升、SOL微降；与三币24小时现货上涨并列看，不足以判断是谁在开新仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)"
     },
     {
       "event_key": "eu22-binance-dec18",
@@ -189,10 +189,10 @@
       "kind": "INSTITUTIONAL_FLOW",
       "published_at": "2026-12-19",
       "source_url": "https://farside.co.uk/btc/",
-      "material_version": "farside-1217-complete-1218-partial-v1",
+      "material_version": "farside-1217-complete-1218-partial-v2",
       "status": "verified",
       "source_confirmed": true,
-      "actual_delta": "Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日ETH已披露的分项合计为流入960万美元、BTC已报分项合计为0；两张表仍有缺项，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)",
+      "actual_delta": "Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日已披露的分项，BTC合计净流出1,320万美元、ETH合计净流入960万美元；两张表仍有基金未披露，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)",
       "novelty_proof": {
         "previous_material_version": "2026-12-18-etf-1216-final-and-1217-partial",
         "changed_field": "same-date ETF reporting completion",
@@ -3180,7 +3180,7 @@
   "source_receipts": [
     {
       "lane": "spot",
-      "checked_at": "2026-12-19T01:18:36.547Z",
+      "checked_at": "2026-12-19T01:57:24.219Z",
       "query_or_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
       "status": "checked",
       "result_urls": [
@@ -3189,7 +3189,7 @@
     },
     {
       "lane": "derivatives",
-      "checked_at": "2026-12-19T01:18:36.547Z",
+      "checked_at": "2026-12-19T01:57:24.219Z",
       "query_or_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
       "status": "checked",
       "result_urls": [
@@ -3199,7 +3199,7 @@
     },
     {
       "lane": "capital_flows",
-      "checked_at": "2026-12-19T01:18:36.547Z",
+      "checked_at": "2026-12-19T01:57:24.219Z",
       "query_or_url": "https://farside.co.uk/btc/",
       "status": "checked",
       "result_urls": [
@@ -3387,7 +3387,7 @@
     },
     {
       "lane": "etf_flows",
-      "checked_at": "2026-12-19T01:18:36.547Z",
+      "checked_at": "2026-12-19T01:57:24.219Z",
       "query_or_url": "https://farside.co.uk/btc/",
       "status": "checked",
       "result_urls": [
@@ -3432,14 +3432,14 @@
     {
       "event_key": "farside-1217-complete-1218-partial",
       "family_key": "etf:daily-us-btc-eth:2026-12-16to17",
-      "material_version": "farside-1217-complete-1218-partial-v1",
+      "material_version": "farside-1217-complete-1218-partial-v2",
       "aliases": [
         "12月17日完成值"
       ],
       "decision": "include",
       "source_url": "https://farside.co.uk/btc/",
       "published_at": "2026-12-19",
-      "material_delta": "Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日ETH已披露的分项合计为流入960万美元、BTC已报分项合计为0；两张表仍有缺项，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)"
+      "material_delta": "Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日已披露的分项，BTC合计净流出1,320万美元、ETH合计净流入960万美元；两张表仍有基金未披露，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)"
     },
     {
       "event_key": "edx-sofi-dec18",
@@ -3565,20 +3565,20 @@
   "market_core": [
     {
       "symbol": "BTC",
-      "price": 46300.01,
-      "observed_at": "2026-12-19T01:19:59.999Z",
+      "price": 47051.96,
+      "observed_at": "2026-12-19T01:59:59.999Z",
       "source_url": "https://www.binance.com/en/trade/BTC_USDT"
     },
     {
       "symbol": "ETH",
-      "price": 1545.81,
-      "observed_at": "2026-12-19T01:19:59.999Z",
+      "price": 1565.44,
+      "observed_at": "2026-12-19T01:59:59.999Z",
       "source_url": "https://www.binance.com/en/trade/ETH_USDT"
     },
     {
       "symbol": "SOL",
-      "price": 59.01,
-      "observed_at": "2026-12-19T01:19:59.999Z",
+      "price": 59.62,
+      "observed_at": "2026-12-19T01:59:59.999Z",
       "source_url": "https://www.binance.com/en/trade/SOL_USDT"
     }
   ],
@@ -3610,7 +3610,7 @@
     ],
     "publisher_refresh": "Verify final same-clock quotes and Farside reported cells, hostile-wallet notices and matched rights; run mainstream final gates, then own dedupe. No prebuild delivery."
   },
-  "qa_status": "DRAFT_UNVERIFIED_PENDING_PUBLISHER",
+  "qa_status": "PENDING_FORMAL_EXECUTION",
   "prebuild_gate": {
     "mode": "EXECUTED_REPOSITORY_FUNCTIONS_IN_MEMORY_NOT_NODE_CLI",
     "ed": {
@@ -3652,5 +3652,225 @@
       }
     },
     "ci": "CI_NOT_PROVEN"
+  },
+  "formal_receipts": {
+    "checked_at": "2026-12-19T01:57:24.219Z",
+    "spot": [
+      {
+        "symbol": "BTC",
+        "price": 47051.96,
+        "prior": 45246.19,
+        "change": 3.990987970478832,
+        "text": "BTC 47,051.96（+3.99%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "ETH",
+        "price": 1565.44,
+        "prior": 1450.33,
+        "change": 7.93681438017555,
+        "text": "ETH 1,565.44（+7.94%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "SOL",
+        "price": 59.62,
+        "prior": 56.21,
+        "change": 6.066536203522488,
+        "text": "SOL 59.62（+6.07%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "BNB",
+        "price": 452.7,
+        "prior": 439,
+        "change": 3.1207289293849527,
+        "text": "BNB 452.70（+3.12%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "XRP",
+        "price": 0.7916,
+        "prior": 0.7718,
+        "change": 2.565431458927181,
+        "text": "XRP 0.7916（+2.57%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "ZEC",
+        "price": 686.3,
+        "prior": 659.9,
+        "change": 4.000606152447328,
+        "text": "ZEC 686.30（+4.00%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "HYPE",
+        "price": 66.96,
+        "prior": 62.99,
+        "change": 6.3025877123352725,
+        "text": "HYPE 66.96（+6.30%）",
+        "close": 1797645599999
+      },
+      {
+        "symbol": "DOGE",
+        "price": 0.04988,
+        "prior": 0.04629,
+        "change": 7.755454741844892,
+        "text": "DOGE 0.04988（+7.76%）",
+        "close": 1797645599999
+      }
+    ],
+    "derivatives": [
+      {
+        "symbol": "BTC",
+        "oi": {
+          "symbol": "BTCUSDT",
+          "sumOpenInterest": "114212.20000000",
+          "sumOpenInterestValue": "5370154853.02000000",
+          "CMCCirculatingSupply": "20119925.00000000",
+          "timestamp": 1797645300000
+        },
+        "first": {
+          "symbol": "BTCUSDT",
+          "sumOpenInterest": "114826.25800000",
+          "sumOpenInterestValue": "5398923963.89560000",
+          "CMCCirculatingSupply": "20119925.00000000",
+          "timestamp": 1797644400000
+        },
+        "fund": {
+          "symbol": "BTCUSDT",
+          "fundingTime": 1797638400002,
+          "fundingRate": "0.00009262",
+          "markPrice": "45718.70000000",
+          "rateType": "Regular"
+        }
+      },
+      {
+        "symbol": "ETH",
+        "oi": {
+          "symbol": "ETHUSDT",
+          "sumOpenInterest": "2832698.19800000",
+          "sumOpenInterestValue": "4434872298.78880000",
+          "CMCCirculatingSupply": "122311402.27705245",
+          "timestamp": 1797645300000
+        },
+        "first": {
+          "symbol": "ETHUSDT",
+          "sumOpenInterest": "2831229.50900000",
+          "sumOpenInterestValue": "4426627337.32150000",
+          "CMCCirculatingSupply": "122311402.27705245",
+          "timestamp": 1797644400000
+        },
+        "fund": {
+          "symbol": "ETHUSDT",
+          "fundingTime": 1797638400002,
+          "fundingRate": "0.00010000",
+          "markPrice": "1515.03000000",
+          "rateType": "Regular"
+        }
+      },
+      {
+        "symbol": "SOL",
+        "oi": {
+          "symbol": "SOLUSDT",
+          "sumOpenInterest": "9146289.07000000",
+          "sumOpenInterestValue": "545027365.68130000",
+          "CMCCirculatingSupply": "595652311.45554970",
+          "timestamp": 1797645300000
+        },
+        "first": {
+          "symbol": "SOLUSDT",
+          "sumOpenInterest": "9163941.97000000",
+          "sumOpenInterestValue": "545896023.15290000",
+          "CMCCirculatingSupply": "595652311.45554970",
+          "timestamp": 1797644400000
+        },
+        "fund": {
+          "symbol": "SOLUSDT",
+          "fundingTime": 1797638400002,
+          "fundingRate": "0.00010000",
+          "markPrice": "57.70221254",
+          "rateType": "Regular"
+        }
+      }
+    ],
+    "attributed_flow_limit": "BTC and ETH partial; do not infer missing filings",
+    "farside_btc_usdm": -13.2,
+    "farside_eth_usdm": 9.6,
+    "prior_gmail": [
+      {
+        "id": "1a268bd2cc8119b4",
+        "subject": "Crypto Daily Brief｜2026-12-12｜漏发补报（基础设施安全、ETF申赎与市场分化）",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-12",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a268bd2cc8119b4\""
+      },
+      {
+        "id": "1a26d6315bb289f2",
+        "subject": "Crypto Daily Brief｜2026-12-13｜漏发补报（Hylo事故、Ledger警告及ETF资金）",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-13",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a26d6315bb289f2\""
+      },
+      {
+        "id": "1a2726260ceed3da",
+        "subject": "Crypto Daily Brief｜2026-12-14｜漏发补报（交易所资产处置、Hylo后续及监管规则）",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-14",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a2726260ceed3da\""
+      },
+      {
+        "id": "1a27792b4d180ac6",
+        "subject": "Crypto Daily Brief｜2026-12-15｜漏发补报（BitMart临时清算、稳定币许可与市场下跌）",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-15",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a27792b4d180ac6\""
+      },
+      {
+        "id": "1a27cb1dbf8501fe",
+        "subject": "Crypto Daily Brief｜2026-12-16｜漏发补报（钱包安全、RWA与TENEO公售）",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-16",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a27cb1dbf8501fe\""
+      },
+      {
+        "id": "1a281bcd0d26338c",
+        "subject": "Crypto Daily Brief｜2026-12-17｜Initia停链、代币化ETF与BTC资金流",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-17",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a281bcd0d26338c\""
+      },
+      {
+        "id": "1a286e277d2a405a",
+        "subject": "Crypto Daily Brief｜2026-12-18｜欧盟加密制裁、Node.js 修补与ETF资金",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-18",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a286e277d2a405a\""
+      },
+      {
+        "id": "1a2308b6e9d879fa",
+        "subject": "Crypto Monthly Investment Report｜2026-11｜长期机会与投递清单｜漏发补送",
+        "to": "lxx.run688@gmail.com",
+        "sent": true,
+        "date": "2026-12-01",
+        "exact": true,
+        "git_id": "gmail_message_id: \"1a2308b6e9d879fa\""
+      }
+    ]
   }
 }
