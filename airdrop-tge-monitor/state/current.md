@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-19/230000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/000000-final.md (2026-12-20 00:00 ICT; exact schedule, early dispatch; 8 attempted, 8 issuer bodies including historical, 0 full rights; Polymarket maintenance completion and TurboFlow trading promo authenticated, no eligible holder event or email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-19/210000-final.md (2026-12-19 21:00 ICT; 6 attempted, 5 dated bodies including historical, 0 full rights; Hylo epoch 1119 reached but no verified conversion or native xSOL reopening; no email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/010000-final.md (2026-12-20 01:00 ICT; 6 attempted, 6 dated sources including historical, 0 full rights; 38,972.133962017 SOL reached Hylo treasury, conversion/xSOL reopening and payout unverified; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-19/220000-final.md (2026-12-19 22:00 ICT; 7 attempted, 5 dated bodies plus Relay official deadline, 0 full rights; no email; last verified complete unchanged).
