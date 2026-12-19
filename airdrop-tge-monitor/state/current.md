@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-19/150000-final.md (2026-12-19 15:00 ICT; 7 attempted, 7 dated originals including historical, 0 full rights; Crusoe product integration only; no email; last verified complete unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-19/120000-final.md (2026-12-19 12:00 ICT; 8 attempted, 6 dated originals including historical, 0 full rights; no email; last verified complete unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-19/160000-final.md (2026-12-19 16:00 ICT; 8 attempted, 7 dated originals including historical, 0 full rights; no email; last verified complete unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-19/130000-final.md (2026-12-19 13:00 ICT; 6 attempted, 4 dated originals including historical, 0 full rights; Hylo epoch still 1118; no email; last verified complete unchanged).
 
