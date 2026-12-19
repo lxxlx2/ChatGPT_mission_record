@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-19/200000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-19/210000-final.md (2026-12-19 21:00 ICT; 6 attempted, 5 dated bodies including historical, 0 full rights; Hylo epoch 1119 reached but no verified conversion or native xSOL reopening; no email; last verified complete unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-19/180000-final.md (2026-12-19 18:00 ICT; 7 attempted, 6 dated originals including historical Figure contract terms, 0 full rights; no email; last verified complete unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-19/220000-final.md (2026-12-19 22:00 ICT; 7 attempted, 5 dated bodies plus Relay official deadline, 0 full rights; no email; last verified complete unchanged).
