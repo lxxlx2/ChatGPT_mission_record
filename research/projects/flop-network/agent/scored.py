@@ -336,7 +336,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # This preliminary reserve check only tests whether any amount is
     # possible. The exact route minimum is validated again after discovery.
     entry_minimum=1 if minimum_escrow_mode else liquidity.RECOVERY_MIN
-    put(c,'scored_recovery_mode','LOWEST_LIVE_ESCROW' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
+    put(c,'scored_recovery_mode','VERIFIED_COMPUTE_YIELD' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
+    fee_headroom,elevated_hold=liquidity.compute_fee_headroom(done+failed,time.time()) if minimum_escrow_mode else (0,False)
     fee_aware=live_call and effective in ('1014047','1014049','1014057')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     # A brief finality pause can clear within the same tick. Reobserve only
@@ -442,11 +443,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             buffer=liquidity.estimated_fee_buffer(fee,prior,int(effective))
             report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
                     'fee_lower_bound_raw':str(buffer),
+                    **({'compute_fee_headroom_raw':str(fee_headroom),'compute_elevated_hold':elevated_hold} if minimum_escrow_mode else {}),
                     'minimum_budget_raw':None if minimum_escrow_mode else str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
-            if minimum_escrow_mode and fee>liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP:
+            if minimum_escrow_mode and (fee>=fee_headroom or fee>(UNIT//5 if elevated_hold else liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP)):
                 return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
@@ -512,8 +514,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                   x.get('in_progress') is None,x.get('in_progress') or 0,
                   x.get('free_slots') is None,-(x.get('free_slots') or 0))
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
-            price=(liquidity.compute_quote_rank(x),) if minimum_escrow_mode else ()
-            return (*price,not x.get('operator_ready',False),*load,*observed,*settled,
+            if minimum_escrow_mode:
+                return (not x.get('operator_ready',False),settled[0],
+                        liquidity.verified_compute_rate(x,history,rank_now),
+                        *observed,*load,*settled[1:],minimum)
+            return (not x.get('operator_ready',False),*load,*observed,*settled,
                     *liquidity.observed_route_rank(x,history,rank_now),
                     x.get('miner') not in verified_miners,*q[5:8],not x.get('live_terms',False),minimum)
         candidates.sort(key=rank)
@@ -622,6 +627,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+fee_buffer),reserve_floor_raw=str(floor),fee_buffer_raw=str(fee_buffer),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
     if minimum_escrow_mode:
         j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
+        j['compute_yield_policy']=1
+        j['compute_fee_headroom_raw']=str(fee_headroom)
+        j['compute_elevated_hold']=elevated_hold
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce
         j['channel_scan_scope']=channels.get('scope','FULL_MAP')

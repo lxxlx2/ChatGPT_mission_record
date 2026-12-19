@@ -144,12 +144,16 @@ def render(kv,mail,rows,errors,live):
     print("业务循环："+kv.get("cycle_status","未核实")+"；已核验执行 Runtime "+kv.get("scored_runtime_effective_spec","未核实")+"；CLI "+kv.get("scored_cli_version","未核实"))
     if kv.get("scored_recovery_mode")=="LOWEST_LIVE_ESCROW":
         print("计分策略：按可核实的矿工实时报价从低到高；续领仍按链上矿工实收独立核验")
+    if kv.get("scored_recovery_mode")=="VERIFIED_COMPUTE_YIELD":
+        print("计分策略：优先近期可结算矿工与实测算力，每次最多 1024 输出 token；续领按链上矿工实收")
     if kv.get("scored_recovery_mode")=="REFILL_FIRST":
         print("恢复策略：优先达到续领消费门槛，选择可核实的最小押金")
     if kv.get('scored_fee_window_report'):
         try:
             w=json.loads(kv.get("scored_fee_window_report","{}"))
             print("手续费窗口："+str(w.get("code","未核实"))+"；退款估价 "+amount(w.get("recovery_raw"))+" FLOP；手续费预留下界 "+amount(w.get("fee_lower_bound_raw"))+" FLOP（不含开通费）；采样 "+local_time(w.get("observed_at")))
+            if w.get('compute_fee_headroom_raw') is not None:
+                print("测试网手续费风险预算：滚动 24 小时剩余 "+amount(w['compute_fee_headroom_raw'])+" / 5 FLOP（按开通及可能退款估价记账）；较高手续费暂停："+("是" if w.get('compute_elevated_hold') else "否"))
             if w.get('runtime') in (1014049,1014057):
                 print('SDK手续费倍率：实时 '+amount(w.get('sdk_fee_multiplier_raw'))+'x；最终 '+amount(w.get('sdk_fee_finalized_raw'))+'x；上限 '+amount(w.get('sdk_fee_limit_raw'))+'x；门禁 '+str(w.get('sdk_fee_gate','UNVERIFIED')))
         except (ValueError,TypeError,AttributeError):pass

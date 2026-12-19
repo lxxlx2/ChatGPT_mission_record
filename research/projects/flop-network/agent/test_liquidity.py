@@ -2,6 +2,25 @@ import unittest
 from liquidity import UNIT,FEE,CAP,plan,reserve,claim_priority,retry_delay,choose,consecutive_grants,failure_policy
 
 class LiquidityTests(unittest.TestCase):
+    def test_compute_budget_counts_paid_exposure_and_holds_elevated_after_refund(self):
+        from liquidity import compute_fee_headroom
+        fee={'code':'FEE_ESTIMATED','open_raw':str(UNIT),'recovery_raw':str(14*UNIT//10)}
+        paid=dict(state='VOUCHER_VERIFIED',channel='c',compute_yield_policy=1,fee_check=fee,phase_at_epoch=200)
+        unsigned={**paid,'state':'PRECHECK_FAILED','channel':None}
+        refunded={**paid,'state':'REFUNDED'}
+        self.assertEqual(compute_fee_headroom([unsigned,paid],300),(26*UNIT//10,False))
+        self.assertEqual(compute_fee_headroom([refunded,paid,unsigned],300),(UNIT//5,True))
+        self.assertEqual(compute_fee_headroom([refunded],86600),(5*UNIT,False))
+
+    def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
+        from liquidity import verified_compute_rate
+        route=dict(miner='m',endpoint='e',model='x')
+        verified={**route,'state':'VOUCHER_VERIFIED','channel':'c','created':100,'phase_at_epoch':150,
+                  'evidence':dict(state='VOUCHER_VERIFIED',channel='c',tx='t',aggregate_gn='10000')}
+        self.assertEqual(verified_compute_rate(route,[verified],200),-200)
+        self.assertEqual(verified_compute_rate({**route,'model':'other'},[verified],200),0)
+        self.assertEqual(verified_compute_rate(route,[{**verified,'state':'REFUNDED'}],200),0)
+
     def test_refill_first_uses_smallest_reviewed_escrow(self):
         from liquidity import recovery_budget,RECOVERY_MIN
         free=8402533073565019462

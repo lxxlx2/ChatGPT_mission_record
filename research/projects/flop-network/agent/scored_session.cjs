@@ -838,7 +838,9 @@ async function main(){
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const computeVoucherPolicy=liveSpec===1014057;
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
-  if(computeVoucherPolicy&&(raw(j.budget_raw)>1000000000000000000n||j.max_tokens!==256))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  if(computeVoucherPolicy&&(raw(j.budget_raw)>1000000000000000000n||j.max_tokens!==1024||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  const computeFeeHeadroom=computeVoucherPolicy?raw(j.compute_fee_headroom_raw):0n;
+  if(computeVoucherPolicy&&(computeFeeHeadroom<=0n||computeFeeHeadroom>5000000000000000000n))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   const minimumRemaining=raw(j.minimum_remaining_raw);
   const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');
   const configuredFee=raw(j.fee_buffer_raw??'250000000000000000');
@@ -909,7 +911,11 @@ async function main(){
      const fresh=await snap(),exposure=await walletExposure(fresh);
      if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==s.nonce)throw Error('FEE_WALLET_EXPOSURE_CHANGED');
     }
-    if(computeVoucherPolicy&&(openFee>100000000000000000n||recovery>200000000000000000n))throw Error('FEE_COMPUTE_VOUCHER_COST_HIGH');
+    if(computeVoucherPolicy){
+     const openingLimit=j.compute_elevated_hold?100000000000000000n:1200000000000000000n;
+     const recoveryLimit=j.compute_elevated_hold?200000000000000000n:1400000000000000000n;
+     if(openFee>openingLimit||recovery>recoveryLimit||openFee+recovery>computeFeeHeadroom)throw Error('FEE_COMPUTE_VOUCHER_COST_HIGH');
+    }
     if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
     feeApproved=true;save(j);
    }catch(e){

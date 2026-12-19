@@ -9,10 +9,54 @@ LIVE_CAP=None
 # 0.5 escrow is sufficient net of all settlement semantics or miner tariffs.
 RECOVERY_MIN=95*UNIT//100
 REFILL_TARGET=UNIT//2
-# Compute-priced Voucher: limit escrow and avoid expensive fee windows.
+# Compute-priced Voucher: open once for more useful work, with a bounded
+# rolling Testnet fee-at-risk budget. These are preflight estimates, not chain caps.
 COMPUTE_VOUCHER_CAP=UNIT
-COMPUTE_VOUCHER_RECOVERY_FEE_CAP=UNIT//5
-COMPUTE_VOUCHER_MAX_TOKENS=256
+COMPUTE_VOUCHER_RECOVERY_FEE_CAP=14*UNIT//10
+COMPUTE_VOUCHER_DAILY_FEE_RISK=5*UNIT
+COMPUTE_VOUCHER_MAX_TOKENS=1024
+
+
+def compute_fee_headroom(history, now):
+    """Count prepared/paid current-policy attempts, never unsigned probes.
+    Retain opening + possible recovery estimates for 24h rather than assuming
+    the next channel succeeds. Only an exact finalized paid timeout blocks
+    elevated fees; normal low-fee operation can continue.
+    """
+    used=0
+    recent_paid_refund=False
+    for attempt in history:
+        if not attempt.get('channel') or attempt.get('state') not in ('VOUCHER_VERIFIED','REFUNDED'):
+            continue
+        if attempt.get('compute_yield_policy')!=1:continue
+        if not 0<=now-float(attempt.get('phase_at_epoch',0))<86400:continue
+        q=attempt.get('fee_check') or {}
+        if q.get('code')!='FEE_ESTIMATED':
+            return 0,True
+        try:opening,recovery=int(q['open_raw']),int(q['recovery_raw'])
+        except (TypeError,ValueError,KeyError):return 0,True
+        if min(opening,recovery)<=0:return 0,True
+        used+=opening+recovery
+        if attempt['state']=='REFUNDED' and (opening>UNIT//10 or recovery>UNIT//5):
+            recent_paid_refund=True
+    return max(0,COMPUTE_VOUCHER_DAILY_FEE_RISK-used),recent_paid_refund
+
+
+def verified_compute_rate(route, history, now):
+    """Prefer finalized measured work per elapsed second, never escrow as score."""
+    key=tuple(route.get(k) for k in ('miner','endpoint','model'))
+    total_gn=total_s=0
+    for j in history:
+        if tuple(j.get(k) for k in ('miner','endpoint','model'))!=key or j.get('state')!='VOUCHER_VERIFIED':continue
+        e=j.get('evidence') or {}
+        if e.get('state')!='VOUCHER_VERIFIED' or not j.get('channel') or e.get('channel')!=j['channel'] or not e.get('tx'):continue
+        try:
+            stop=float(j['phase_at_epoch']);duration=stop-float(j['created'])
+            gn=int(e['aggregate_gn'])
+        except (KeyError,TypeError,ValueError):continue
+        if 0<=now-stop<86400 and 0<duration<=86400 and gn>0:
+            total_gn+=gn;total_s+=duration
+    return -total_gn/total_s if total_s else 0
 
 
 def consecutive_grants(timestamps_ms):
