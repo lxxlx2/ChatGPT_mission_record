@@ -338,6 +338,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     entry_minimum=1 if minimum_escrow_mode else liquidity.RECOVERY_MIN
     put(c,'scored_recovery_mode','VERIFIED_COMPUTE_YIELD' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
     fee_headroom,elevated_hold=liquidity.compute_fee_headroom(done+failed,time.time()) if minimum_escrow_mode else (0,False)
+    ack_recovery=liquidity.ack_recovery_context(done+failed,time.time()) if elevated_hold and fee_headroom else None
     fee_aware=live_call and effective in ('1014047','1014049','1014057')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     # A brief finality pause can clear within the same tick. Reobserve only
@@ -448,7 +449,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
-            if minimum_escrow_mode and (fee>=fee_headroom or fee>(UNIT//5 if elevated_hold else liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP)):
+            if minimum_escrow_mode and (fee>=fee_headroom or fee>(UNIT//5 if elevated_hold and not ack_recovery else liquidity.COMPUTE_VOUCHER_RECOVERY_FEE_CAP)):
                 return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
@@ -492,6 +493,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         live=[{**route,'minimum_raw':quoted,'lowest_live_escrow':True}
               for route in live if (quoted:=liquidity.compute_route_minimum(route)) is not None]
         if not live:return state('SCORED_NO_LIVE_ROUTE')
+    if ack_recovery and recovery_fee>UNIT//5:
+        live=[x for x in live if liquidity.ack_recovery_route(x,ack_recovery)]
+        if not live:return wait_fee_window()
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
@@ -515,7 +519,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                   x.get('free_slots') is None,-(x.get('free_slots') or 0))
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
             if minimum_escrow_mode:
-                return (not x.get('operator_ready',False),settled[0],
+                return (not x.get('operator_ready',False),not x.get('recovery_ready',False),
+                        bool(ack_recovery and not liquidity.ack_recovery_route(x,ack_recovery)),settled[0],
                         liquidity.verified_compute_rate(x,history,rank_now),
                         *observed,*load,*settled[1:],minimum)
             return (not x.get('operator_ready',False),*load,*observed,*settled,
@@ -629,7 +634,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
         j['compute_yield_policy']=1
         j['compute_fee_headroom_raw']=str(fee_headroom)
-        j['compute_elevated_hold']=elevated_hold
+        j['compute_elevated_hold']=elevated_hold and not liquidity.ack_recovery_route(route,ack_recovery)
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce
         j['channel_scan_scope']=channels.get('scope','FULL_MAP')

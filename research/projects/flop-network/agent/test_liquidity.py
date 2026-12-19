@@ -12,6 +12,24 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(compute_fee_headroom([refunded,paid,unsigned],300),(UNIT//5,True))
         self.assertEqual(compute_fee_headroom([refunded],86600),(5*UNIT,False))
 
+    def test_ack_expiry_allows_only_one_fresh_alternate(self):
+        from liquidity import ack_recovery_context, ack_recovery_route
+        f=dict(state='REFUNDED',compute_yield_policy=1,phase_at_epoch=200,channel='c',
+               miner='old',endpoint='old-e',sdk_error_phase='CHANNEL_PREPARED',
+               fee_check=dict(open_raw=str(UNIT),recovery_raw=str(UNIT)),
+               evidence=dict(ok=True,state='REFUNDED',terminal_event='ForceOpenExpired',
+                             tx='t',channel='c',issued_raw='0',miner_paid_raw='0'))
+        key=ack_recovery_context([f],300)
+        self.assertEqual(key,('old','old-e'))
+        ready=dict(miner='new',endpoint='new-e',recovery_ready=True,waiting=0,free_slots=2,settled1h=5)
+        self.assertTrue(ack_recovery_route(ready,key))
+        self.assertFalse(ack_recovery_route({**ready,'miner':'old'},key))
+        self.assertFalse(ack_recovery_route({**ready,'waiting':1},key))
+        self.assertFalse(ack_recovery_route({**ready,'settled1h':0},key))
+        self.assertIsNone(ack_recovery_context([f,f],300))
+        self.assertIsNone(ack_recovery_context([{**f,'evidence':{**f['evidence'],'terminal_event':'TimedOutRefunded'}}],300))
+        self.assertIsNone(ack_recovery_context([f],86600))
+
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate
         route=dict(miner='m',endpoint='e',model='x')

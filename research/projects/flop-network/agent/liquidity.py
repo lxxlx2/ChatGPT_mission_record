@@ -42,6 +42,37 @@ def compute_fee_headroom(history, now):
     return max(0,COMPUTE_VOUCHER_DAILY_FEE_RISK-used),recent_paid_refund
 
 
+def ack_recovery_context(history, now):
+    """Allow one alternate-route attempt after an exact paid ACK expiry."""
+    refunds=[]
+    for attempt in history:
+        if attempt.get('state')!='REFUNDED' or attempt.get('compute_yield_policy')!=1:continue
+        evidence=attempt.get('evidence') or {}
+        fee=attempt.get('fee_check') or {}
+        try:
+            if not 0<=now-float(attempt['phase_at_epoch'])<86400:continue
+            if int(fee['open_raw'])<=UNIT//10 and int(fee['recovery_raw'])<=UNIT//5:continue
+        except (KeyError,TypeError,ValueError):continue
+        refunds.append((attempt,evidence))
+    if len(refunds)!=1:return None
+    j,e=refunds[0]
+    if (j.get('sdk_error_phase')!='CHANNEL_PREPARED' or not j.get('miner') or not j.get('endpoint')
+            or e.get('ok') is not True or e.get('state')!='REFUNDED'
+            or e.get('terminal_event')!='ForceOpenExpired' or not e.get('tx')
+            or not j.get('channel') or e.get('channel')!=j['channel']
+            or e.get('issued_raw')!='0' or e.get('miner_paid_raw')!='0'):
+        return None
+    return j['miner'],j['endpoint']
+
+
+def ack_recovery_route(route, failed_route):
+    if not failed_route or route.get('miner')==failed_route[0] or route.get('endpoint')==failed_route[1]:
+        return False
+    return (route.get('recovery_ready') is True and route.get('waiting')==0
+            and type(route.get('free_slots')) in (int,float) and route['free_slots']>=1
+            and type(route.get('settled1h')) in (int,float) and route['settled1h']>=2)
+
+
 def verified_compute_rate(route, history, now):
     """Prefer finalized measured work per elapsed second, never escrow as score."""
     key=tuple(route.get(k) for k in ('miner','endpoint','model'))
