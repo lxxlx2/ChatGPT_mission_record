@@ -464,7 +464,7 @@ def _spot_fallback(root, second, get):
     return None if incomplete else next(iter(candidates.values()), None)
 
 
-def _resolve(root, second, get):
+def _resolve(root, second, get, *, allow_spot=True):
     # Cache the plan's reads within a pass, not across refreshes. A cache-only
     # miss must still permit the first actual request for that market.
     quotes = {}
@@ -478,7 +478,7 @@ def _resolve(root, second, get):
         return quotes[venue]
 
     result = _primary(root, second, once)
-    if result is not None or any(q in (None, _FULL) for q in quotes.values()):
+    if not allow_spot or result is not None or any(q in (None, _FULL) for q in quotes.values()):
         return result
     return _spot_fallback(root, second, once)
 
@@ -509,7 +509,7 @@ def audit_markets(root):
     return dict(counts)
 
 
-def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False):
+def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concurrent_primary=False):
     """Reconstruct work from all verified buys. Save a lease before each external request."""
     if root.is_symlink() or (root/'markets').is_symlink():
         raise ValueError('INVALID_MARKET_PATH')
@@ -558,7 +558,12 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False):
     for sec in seconds:
         if stopped():
             return
-        _resolve(root, sec, lambda venue, cached_only=False: get(venue, sec, cached_only=cached_only))
+        # The automatic direct-price worker runs concurrently. On a brand new
+        # second, collect the original books first. The persisted first receipt
+        # allows wider fallback on the next unpriced sweep, even after restart.
+        allow_spot = not concurrent_primary or _file(root, 'Binance', sec).is_file()
+        _resolve(root, sec, lambda venue, cached_only=False: get(venue, sec, cached_only=cached_only),
+                 allow_spot=allow_spot)
 
 
 def _existing_kraken(root, asset, sec, quote="USD"):
@@ -621,7 +626,8 @@ class PublicCoverage:
             if mints:
                 refresh_catalog(self.root, mints, int(time.time()))
         else:
-            refresh_markets(self.root, rows, int(time.time()), stopped=self.stop.is_set)
+            refresh_markets(self.root, rows, int(time.time()), stopped=self.stop.is_set,
+                            concurrent_primary=True)
 
     def _run(self):
         while not self.stop.is_set():
