@@ -125,7 +125,8 @@ def test_invalid_or_partial_never_advances_even_on_restart(ledger,pages):
 
 def test_public_omission_is_not_a_clean_check_and_local_damage_is_visible(ledger):
     local(ledger.db,row(3))
-    bad=cycle(create(ledger,Source([row(4),row(2),row(1)])))
+    # Only row 3 is missing here. A simultaneous public-only row is tested separately.
+    bad=cycle(create(ledger,Source([row(2),row(1)])))
     assert bad['through_slot']==2 and bad['status']=='RETRY_PENDING'
     db=ledger.db
     db.execute("UPDATE signatures SET body='{' WHERE slot=3")
@@ -200,3 +201,76 @@ def test_service_wiring_never_uses_primary_or_requires_new_activity(ledger):
     scanner.rpcs[WALLET].endpoint=RPC
     assert independent_tick(scanner,2,None,health,10100) is None
     assert health['independent_recheck']['status']=='UNAVAILABLE'
+
+
+def test_disputed_public_signature_cannot_disappear_on_retry(ledger):
+    local(ledger.db,row(3))
+    first=cycle(create(ledger,Source([row(4),row(2),row(1)])))
+    next_check=cycle(create(ledger,Source([row(3),row(2),row(1)])),11000)
+    assert first['issues']=={'missing_both':1,'local_only':1}
+    assert next_check['status']=='RETRY_PENDING' and next_check['through_slot']==2
+    assert next_check['issues']==first['issues']
+    assert next_check['reason']=='PUBLIC_OVERLAP_CHANGED'
+
+
+def test_restart_bad_download_and_cooldown_use_real_database_and_subprocess(ledger,tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    # No mocked scheduler, database, threads or wall-clock patch. Only the
+    # independent RPC transport is replaced by a file of finalized pages.
+    program = """
+from pathlib import Path
+import json, sys
+from mission_agent.db.connection import connect
+from mission_agent.frank.rpc import WALLET
+from mission_agent.signals.independent_recheck import IndependentRecheck
+class Download:
+    def call(self, method, params):
+        if method == 'getSlot':
+            return 50
+        return json.loads(Path('page.json').read_bytes())
+db=connect('forward.sqlite')
+job=IndependentRecheck(db,WALLET,2,'https://primary.example',rpc=Download())
+now=int(sys.argv[1])
+a=job.tick(now)
+if job.worker:
+    job.worker.join(3)
+    assert not job.worker.is_alive()
+    a=job.tick(now)
+print(json.dumps([job.worker is not None, a]))
+db.close()
+"""
+    def poll(now):
+        output = subprocess.check_output([sys.executable,'-B','-c',program,str(now)],
+            env=dict(os.environ,PYTHONPATH=str(Path(__file__).resolve().parents[1])),cwd=tmp_path)
+        return json.loads(output)
+
+    path=tmp_path/'page.json'
+    path.write_text(json.dumps([row(3),row(2),row(1)]))
+    ran,initial=poll(10000)
+    assert ran and initial['issues']=={'missing_both':1}
+    path.write_bytes(b'[{"signature":')
+    ran,broken=poll(initial['next_retry_at'])
+    assert ran and broken['status']=='RETRY_PENDING' and broken['through_slot']==3
+    assert broken['issues']==initial['issues']
+    path.write_text(json.dumps([row(4),row(3),row(2)]))
+    assert poll(broken['next_retry_at']-1)==[False,broken]
+    local(ledger.db,row(3))
+    ran,resumed=poll(broken['next_retry_at'])
+    assert ran and resumed['through_slot']==4 and resumed['issues']=={'missing_both':1}
+    local(ledger.db,row(4))
+    ran,ok=poll(resumed['next_retry_at'])
+    assert ran and ok['status']=='MATCHED' and ok['new']==0 and not ok['issues']
+    assert ledger.db.execute("SELECT count(*) FROM frank_reference WHERE first_issue='missing_both'").fetchone()[0]==2
+
+
+def test_damaged_summary_does_not_destroy_durable_anchor_or_stop_next_poll(ledger):
+    job=create(ledger,Source([row(3),row(2),row(1)]))
+    first=cycle(job)
+    ledger.db.execute("UPDATE frank_reference_state SET summary='{'")
+    second=create(ledger,Source([row(4),row(3),row(2)]))
+    assert second.tick(10001)['status']=='RETRY_PENDING'
+    result=cycle(second,first['next_retry_at'])
+    assert result['through_slot']==4 and result['issues']=={'missing_both':2}
