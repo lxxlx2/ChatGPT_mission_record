@@ -121,3 +121,11 @@ test('late FIRST observation of a post-open source BUY is detected from history'
   assert.match(result,/1 条超过10分钟/);
   assert.match(result,/不能拆分为纯索引延迟/);
 });
+
+test('a local response within the browser clock tick survives, future and expired snapshots do not',()=>{
+  const received = 1797753979.229;
+  assert.equal(verify(doc({as_of_epoch:1797753979.2293792}),[row],received)?.recent.length,1);
+  assert.equal(verify(doc({as_of_epoch:1797753979.230}),[row],received),null);
+  assert.equal(verify(doc({as_of_epoch:received-8}),[row],received),null);
+  assert.equal(verify(doc(),[row],NaN),null);
+});
