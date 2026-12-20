@@ -558,10 +558,12 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concur
     for sec in seconds:
         if stopped():
             return
-        # The automatic direct-price worker runs concurrently. On a brand new
-        # second, collect the original books first. The persisted first receipt
-        # allows wider fallback on the next unpriced sweep, even after restart.
-        allow_spot = not concurrent_primary or _file(root, 'Binance', sec).is_file()
+        # Give concurrent direct-price discovery its first pass. Already
+        # captured Kraken legs can proceed immediately. The first public
+        # receipt unlocks the next sweep even if Kraken stays unavailable.
+        allow_spot = (not concurrent_primary or _file(root, 'Binance', sec).is_file()
+                      or all(_existing_kraken(root, asset, sec, 'USDC') is not None
+                             for asset in _BRIDGES))
         _resolve(root, sec, lambda venue, cached_only=False: get(venue, sec, cached_only=cached_only),
                  allow_spot=allow_spot)
 
