@@ -157,3 +157,23 @@ def test_independent_usd_exit_only_after_two_empty_books(tmp_path,case):
         assert m.read_market(tmp_path,SEC)==('ETH',Fraction(999,1000),['Binance','Binance.US'])
     else:
         assert not m.read_market(tmp_path,SEC)
+
+
+def test_original_market_conflict_reaches_the_buy_row(tmp_path):
+    from mission_agent.mission_control.frank_buys import read_buys
+    from mission_agent.mission_control.frank_usd_source import FrankUSDSource
+    from mission_agent.signals.store import Ledger
+    from test_frank_rebuild_buys import config, put
+    from test_frank_usd_recovery import kraken, seed
+
+    cfg=tmp_path/'assets'
+    config(cfg)
+    db=tmp_path/'forward.sqlite'
+    ledger=Ledger(db)
+    put(ledger,9205,at=SEC)
+    ledger.db.close()
+    source=FrankUSDSource(tmp_path)
+    seed(source,('USDC',SEC),kraken(SEC,'USDC/USD',['1.01','1.02']))
+    row,=read_buys(db,cfg,as_of=AS_OF,usd_source=source)['rows']
+    assert not row.get('estimated_entry_price_usd') and not row.get('estimated_spent_usd')
+    assert row.get('usd_evidence_gap')=='IN_SECOND_PRICES_DISAGREE'
