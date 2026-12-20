@@ -174,3 +174,33 @@ def test_multiple_negative_rows_keep_their_own_counts_in_reference_order(db):
     assert [r['signature'] for r in result['rows']]==[OTHER,TARGET]
     assert [r['status'] for r in result['rows']]==['MATCH','CONFLICT']
     assert result['counts']['MATCH']==result['counts']['CONFLICT']==1
+
+
+@pytest.mark.parametrize("kind", ["ACTIVE_TRADE", "HOURLY_29"])
+def test_passive_signature_cannot_be_an_active_evaluation_even_without_alerts(db, kind):
+    body = dict(kind=kind, signal_ids=[], stages=[])
+    db.execute("INSERT INTO v1_evaluations VALUES(?,'frank',?)", (TARGET, json.dumps(body)))
+    result = audit(db)
+    assert result['status'] == 'GAPS'
+    assert result['rows'][0]['status'] == 'CONFLICT'
+
+
+@pytest.mark.parametrize("field", ["v1_evaluation", "v1_leg_evaluations"])
+def test_nested_evaluation_cannot_hide_behind_empty_ledger_links(db, field):
+    ev = dict(kind='ACTIVE_TRADE', signal_ids=[SID])
+    body = dict(signal_ids=[], **{field: [ev] if field.endswith('s') else ev})
+    db.execute("UPDATE signatures SET body=?", (json.dumps(body),))
+    result = audit(db)
+    assert result['status'] == 'GAPS'
+    assert result['rows'][0]['status'] == 'CONFLICT'
+
+
+def test_foreign_trigger_cannot_claim_passive_latest_buy_or_attach_its_mail(db):
+    insert_trade(db, OTHER, [SID])
+    signal(db, OTHER, latest_buy_signature=TARGET)
+    mail(db)
+    result = audit(db)
+    assert result['status'] == 'GAPS'
+    row = result['rows'][0]
+    assert row['status'] == 'CONFLICT'
+    assert row['signal_count'] == row['delivery_count'] == 0
