@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/150000-final.md (2026-12-20 15:00 ICT; 7 attempted, 0 full rights; no verified rTTOK trading or payout, no email; last verified complete unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/120000-final.md (2026-12-20 12:00 ICT; 8 attempted, 0 full rights; OpenSea developer API change not SEA settlement, no email; last verified complete unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/160000-final.md (2026-12-20 16:00 ICT; 8 attempted, 0 full rights; no new holder action or email; last verified complete unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/130000-final.md (2026-12-20 13:00 ICT; 6 attempted, 0 full rights; Hylo treasury unchanged and three latest xSOL samples zero net, no email; last verified complete unchanged).
 
