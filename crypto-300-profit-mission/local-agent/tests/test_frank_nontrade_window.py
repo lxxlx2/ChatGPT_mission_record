@@ -120,3 +120,83 @@ def test_strict_reference_cannot_run_as_unsigned_legacy(tmp_path):
         c.executescript('CREATE TABLE signatures(wallet,signature,slot);CREATE TABLE cursors(wallet,slot);')
     with pytest.raises(ReconciliationError,match='NEGATIVE_WINDOW'):
         reconcile_snapshot(db,sha(db.read_bytes()),file,sha(file.read_bytes()),scanner_source_id='primary')
+
+
+def run_snapshot(tmp_path, fault):
+    from mission_agent.signals.classifier import classify
+    ref,page=fixture(tmp_path)
+    tx=json.loads(gzip.decompress((tmp_path/(SIG+'.json.gz')).read_bytes()))
+    body=classify(SIG,tx,WALLET)
+    assert body['classification']=='UNKNOWN_NEEDS_REVIEW'
+    body.update(person_id='frank',signal_ids=[])
+    cfg=tmp_path/'qual.json'
+    config(cfg)
+    raw_hash=ref['transactions'][0]['raw_sha256']
+    path=tmp_path/'snapshot.sqlite'
+    db=sqlite3.connect(path)
+    db.executescript('''
+        CREATE TABLE cursors(wallet,slot);
+        CREATE TABLE v1_seen(wallet,signature);
+        CREATE TABLE v1_meta(key,value);
+        CREATE TABLE signature_detections(wallet,signature,person_id,slot,block_time,seen_at,state);
+        CREATE TABLE signatures(wallet,signature,person_id,slot,block_time,raw_hash,body,alert_state,seen_at);
+        CREATE TABLE trades(wallet,signature,side,mint,body);
+        CREATE TABLE signals(signal_id,person_id,signal_type,stage,content_hash,body);
+        CREATE TABLE outbox(signal_id,channel,status);
+        CREATE TABLE email_content(signal_id);
+        CREATE TABLE gmail_delivery(signal_id,message_type,delivery_mode);
+        CREATE TABLE v1_evaluations(signature,person_id,body);
+    ''')
+    db.execute('INSERT INTO cursors VALUES(?,100)',(WALLET,))
+    db.execute('INSERT INTO v1_seen VALUES(?,?)',(WALLET,SIG))
+    db.execute("INSERT INTO v1_meta VALUES('policy_hash',?)",(POLICY_SHA256,))
+    db.execute("INSERT INTO signature_detections VALUES(?,?,'frank',18,?,?,'CLASSIFIED_DURABLE')",
+               (WALLET,SIG,AT,AT+5))
+    if fault=='active':
+        body['classification']='ACTIVE_TRADE'
+    if fault=='extra_leg':
+        body['trade_legs']=[{'direction':'SELL'}]
+    if fault=='raw':
+        raw_hash='c'*64
+    db.execute("INSERT INTO signatures VALUES(?,?,'frank',18,?,?,?,'NO',?)",
+               (WALLET,SIG,AT,raw_hash,json.dumps(body),AT+5))
+    errors={
+        'pending':"UPDATE signature_detections SET state='RAW_PENDING'",
+        'time':"UPDATE signature_detections SET block_time=123",
+        'email':"INSERT INTO gmail_delivery VALUES('orphan','FRANK_MULTIPLE_SIGNAL','LIVE')",
+        'dropped':"DROP TABLE email_content",
+        'policy':"UPDATE v1_meta SET value='"+'e'*64+"'",
+        'trade':"INSERT INTO trades SELECT wallet,signature,'SELL','other','{}' FROM signatures",
+    }
+    if fault in errors:
+        db.execute(errors[fault])
+    db.commit()
+    db.close()
+    source=tmp_path/'reference.json'
+    source.write_bytes(encode(ref))
+    original_sha=sha(path.read_bytes())
+    result=reconcile_snapshot(path,original_sha,source,sha(source.read_bytes()),
+        scanner_source_id='primary',buy_archive_root=tmp_path,negative_window_page=page,
+        buy_qualifications=(cfg,sha(cfg.read_bytes()),AS_OF))
+    assert sha(path.read_bytes())==original_sha
+    return result
+
+
+def test_resolved_label_is_separate_from_frozen_classification(tmp_path):
+    report=run_snapshot(tmp_path,None)
+    assert report['status']==report['negative_window']['status']=='MATCHED_WITHIN_SUPPLIED_WINDOW'
+    assert report['stages']['classification']['MATCH']==1
+    assert report['negative_window']['recorded_unknown']==1
+    assert report['negative_window']['archive_resolved']==1
+    assert report['negative_window']['notifications']['MATCH']==1
+    row=report['rows'][0]
+    assert row['stored_classification']=='UNKNOWN_NEEDS_REVIEW'
+    assert row['stages']['classification']['reason']=='BOUND_THIRD_PARTY_MINT_CREDIT'
+    assert row['notification_audit']['delivery_count']==0
+
+
+@pytest.mark.parametrize('fault',['active','extra_leg','raw','pending','time','email','dropped','policy','trade'])
+def test_incomplete_or_contradictory_ledger_still_blocks(tmp_path,fault):
+    result=run_snapshot(tmp_path,fault)
+    assert result['status']==result['negative_window']['status']
+    assert result['status'] in ('GAPS','PARTIAL')
