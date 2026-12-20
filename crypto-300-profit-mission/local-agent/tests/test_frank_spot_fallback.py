@@ -177,3 +177,30 @@ def test_original_market_conflict_reaches_the_buy_row(tmp_path):
     row,=read_buys(db,cfg,as_of=AS_OF,usd_source=source)['rows']
     assert not row.get('estimated_entry_price_usd') and not row.get('estimated_spent_usd')
     assert row.get('usd_evidence_gap')=='IN_SECOND_PRICES_DISAGREE'
+
+
+@pytest.mark.parametrize('priced_by_primary', [True, False])
+def test_public_worker_allows_concurrent_discovery_then_resumes_each_unpriced_second(tmp_path,monkeypatch,priced_by_primary):
+    rows = [dict(BUY)]
+    def page(**kw):
+        assert kw['scope']=='verified' and not kw.get('refresh_usd')
+        return dict(status='LOCAL_EVIDENCE_ONLY',rows=rows,next_cursor=None)
+    calls=[]
+    data={'TAOUSDC':prints('TAOUSDC','300'), 'TAO-USD':prints('TAO-USD','299.91')}
+    monkeypatch.setattr(m,'fetch_url',wire(data,calls))
+    monkeypatch.setattr(m,'time',type('Clock',(),{'time':lambda:AS_OF}))
+    root=tmp_path/m.DIRECTORY
+    m.PublicCoverage(page,tmp_path).run_once()
+    assert calls==['USDCUSDT','BTCUSDC','ETHUSDC','SOLUSDC']
+    assert m.market_pending(root,SEC)
+    if priced_by_primary:
+        rows[0]['estimated_spent_usd']='0.4997'
+    # No refresh or UI action. Restart between automatic sweeps.
+    m.PublicCoverage(page,tmp_path).run_once()
+    if priced_by_primary:
+        assert len(calls)==4
+    else:
+        assert not m.market_pending(root,SEC)
+        assert m.read_market(root,SEC)==('TAO',Fraction(9997,10000),['Binance','Coinbase'])
+        assert calls.count('TAOUSDC')==calls.count('TAO-USD')==1
+        m.PublicCoverage(page,tmp_path).run_once()
