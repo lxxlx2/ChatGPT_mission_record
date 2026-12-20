@@ -2766,3 +2766,18 @@ test('Frank reports three separate same-second market pairs as a conversion, nev
   assert.match(context.buyUsdCell(row,true),/≈\$0\.0000012/);
   assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → X'}),'—');
 });
+
+test('additional spot markets show the same-second estimate on amount and price',()=>{
+  const {context}=harness();
+  for (const asset of ['XRP','DOGE','ADA','LTC']) {
+    const source=asset==='DOGE'?'Binance':'HitBTC';
+    const row={currency:'USDC',paid:'1000',estimated_spent_usd:'1000.002333',
+      estimated_entry_price_usd:'0.00004877',usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',
+      usd_estimate_bridge:asset,usd_estimate_venues:[source,'Coinbase']};
+    const cell=context.buyUsdCell(row);
+    assert.match(cell,/≈\$1000\.0023/);
+    assert.ok(cell.includes(source+' × Coinbase') && cell.includes(asset+' 交叉估算'));
+    assert.match(context.buyUsdCell(row,true),/≈\$0\.000049/);
+    assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → '+asset}),'—');
+  }
+});
