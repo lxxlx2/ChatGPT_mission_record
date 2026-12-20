@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/190000-final.md (2026-12-20 19:00 ICT; 7 attempted, no verified new rights; Texas corroborated known Aalo award; rTTOK no payout/listing, no email; last verified complete unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/160000-final.md (2026-12-20 16:00 ICT; 8 attempted, 0 full rights; no new holder action or email; last verified complete unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/200000-final.md (2026-12-20 20:00 ICT; 8 attempted, no verified new rights; Block Stranding conditional and Perena original gap; no email, last verified complete unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/170000-final.md (2026-12-20 17:00 ICT; 6 attempted, 0 full rights; Hylo treasury unchanged; Theo reserve verifier freshness gap, no email; last verified complete unchanged).
 
