@@ -29,12 +29,16 @@ def wire(data, calls):
         req = urlsplit(url)
         query = parse_qs(req.query)
         if req.hostname == 'api-pub.bitfinex.com':
-            key = 'bitfinex'
-            assert req.path=='/v2/trades/tUSTUSD/hist'
+            code = req.path.split('/')[-2]
+            assert code in ('tUSTUSD','tXRPUSD','tBTCUSD','tDOGE:USD')
+            key = 'bitfinex' if code=='tUSTUSD' else 'bitfinex:'+code
+            assert req.path=='/v2/trades/'+code+'/hist'
             assert query==dict(start=[str(SEC*1000)],end=[str(SEC*1000+999)],limit=['1000'],sort=['1'])
         elif req.hostname == 'api.binance.us':
-            key = 'binance_us'
-            assert query == dict(symbol=['USDTUSD'],startTime=[str(SEC*1000)],
+            symbol = query['symbol'][0]
+            assert symbol in ('USDTUSD','XRPUSD','BTCUSD','DOGEUSD')
+            key = 'binance_us' if symbol=='USDTUSD' else 'binance_us:'+symbol
+            assert query == dict(symbol=[symbol],startTime=[str(SEC*1000)],
                                  endTime=[str(SEC*1000+999)],limit=['1000'])
         elif req.hostname == 'api.hitbtc.com':
             key = 'hit:' + req.path.split('/')[-1]

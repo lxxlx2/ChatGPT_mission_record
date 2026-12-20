@@ -166,14 +166,24 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
     calls=[]
     def wire(url):
         calls.append(url)
-        return b'{' if str(SEC)+'000' in url else b'[]'
+        if str(SEC)+'000' in url:
+            return b'{'
+        if 'history.deribit.com' in url:
+            return b'{"jsonrpc":"2.0","testnet":false,"result":{"has_more":false,"trades":[]}}'
+        return b'[]'
     for offset in (0,60,120):
         refresh_markets(tmp_path,[ROW,dict(ROW,at=SEC-1)],AS_OF+offset,wire)
-    # The healthy second has four distinct empty books. Each is fetched
-    # once, even while the other second is being retried for damaged data.
+    # Keep all four original probes and verify every fallback exactly once.
+    # No USD market is read without a first leg.
     from mission_agent.mission_control.frank_public_markets import market_url
     healthy = [market_url(venue, SEC-1) for venue in
                ('Binance', 'Binance_BTC', 'Binance_ETH', 'Binance_SOL')]
-    assert [url for url in calls if str(SEC-1)+'000' in url] == healthy
+    extras = ['Deribit_BTC','Deribit_ETH','Binance_XRP','HitBTC_XRP','Binance_ADA',
+              'HitBTC_ADA','Binance_LTC','HitBTC_LTC','Binance_DOGE']
+    extras += ['Binance_'+a for a in 'ZEC SUI NEAR PEPE LINK BNB HYPE AVAX WLD ENA STRK AAVE PUMP UNI TAO'.split()]
+    all_healthy = healthy + [market_url(v, SEC-1) for v in extras]
+    assert len(all_healthy)==len(set(all_healthy))==28
+    assert [url for url in calls if url in healthy] == healthy
+    assert [url for url in calls if url in all_healthy] == all_healthy
     assert calls.count(market_url('Binance', SEC)) == 3
-    assert len(calls) == 7
+    assert len(calls) == 7 + len(extras)

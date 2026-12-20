@@ -55,11 +55,13 @@ BRIDGES = (("BTC/USDC", "BTC/USD"), ("ETH/USDC", "ETH/USD"),
 # The public-market worker only needs USD legs for these assets. Keep the
 # single-venue worker's legacy collection plan unchanged.
 ADDITIONAL_USD_ASSETS = ('XRP', 'ADA', 'LTC', 'DOGE')
+SPOT_USD_ASSETS = ('ZEC', 'SUI', 'NEAR', 'PEPE', 'LINK', 'BNB', 'HYPE', 'AVAX',
+                   'WLD', 'ENA', 'STRK', 'AAVE', 'PUMP', 'UNI', 'TAO')
 
 
 def bridge_url(symbol, second):
     if symbol not in ({pair for route in BRIDGES for pair in route}
-                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS}):
+                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS}):
         raise ValueError("INVALID_BRIDGE_PAIR")
     return _window(symbol, second, _second(second))
 
@@ -71,9 +73,10 @@ def usdc_window_urls(second, *, bounds=None):
 def spot_dollar_urls(asset, second, *, bounds=None):
     """The pair and both bounds must be present on the actual request."""
     _second(second)
-    if asset not in ("USDC", "USDT"):
+    if asset not in ("USDC", "USDT", "BTC", "ETH", "SOL", *ADDITIONAL_USD_ASSETS):
         raise ValueError("INVALID_DOLLAR_PAIR")
-    bitfinex_symbol = "tUDCUSD" if asset == "USDC" else "tUSTUSD"
+    code = {"USDC": "UDC", "USDT": "UST", "DOGE": "DOGE:"}.get(asset, asset)
+    bitfinex_symbol = f"t{code}USD"
     lo, hi = bounds or (0, 999)
     start, end = second * 1000 + lo, second * 1000 + hi
     return {

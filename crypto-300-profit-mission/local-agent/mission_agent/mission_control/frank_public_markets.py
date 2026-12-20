@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
-from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
+from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, SPOT_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
                                             bridge_url, capture_url, observe_bridge_tick, observe_usd_tick,
                                             observe_spot_dollar, spot_dollar_urls)
 from ..signals.reconciliation import _unique_pairs
@@ -29,20 +29,26 @@ _MISS = 'NO_TRADE_IN_SECOND'
 _FULL = 'SOURCE_WINDOW_SATURATED'
 _VENUES = ('Binance', 'Coinbase', 'Kraken')
 _BRIDGES = ('BTC', 'ETH', 'SOL')
+_STANDALONE = _BRIDGES + ADDITIONAL_USD_ASSETS
+_SPOT = _STANDALONE + SPOT_USD_ASSETS
 _HITBTC = ('XRP', 'ADA', 'LTC')
-_USDT_DOLLARS = {'BinanceUS': 'binance_us', 'Bitfinex': 'bitfinex'}
+_EXTRA_DOLLARS = {'BinanceUS': 'binance_us', 'Bitfinex': 'bitfinex'}
 
 
 def _instrument(venue):
     # Preserve the names and bytes of the original USDT captures.
-    if venue in _USDT_DOLLARS:
+    if venue in _EXTRA_DOLLARS:
         return venue, 'USDT'
     provider, sep, asset = venue.partition('_')
-    if provider == 'Binance' and asset.endswith('_USDT') and asset[:-5] in _BRIDGES + ADDITIONAL_USD_ASSETS:
+    if provider == 'Deribit' and asset in ('BTC', 'ETH'):
+        return provider, asset
+    if provider in _EXTRA_DOLLARS and asset in _STANDALONE:
+        return provider, asset
+    if provider == 'Binance' and asset.endswith('_USDT') and asset[:-5] in _SPOT:
         return provider, asset
     if provider == 'HitBTC' and asset in _HITBTC:
         return provider, asset
-    if provider not in _VENUES or (sep and asset not in _BRIDGES + ADDITIONAL_USD_ASSETS):
+    if provider not in _VENUES or (sep and asset not in _SPOT):
         raise ValueError('UNKNOWN_VENUE')
     return provider, asset or 'USDT'
 
@@ -56,12 +62,16 @@ def _binance_symbol(asset):
 def market_url(venue, second):
     _second(second)
     provider, asset = _instrument(venue)
-    if provider in _USDT_DOLLARS:
-        return spot_dollar_urls(asset, second)[_USDT_DOLLARS[provider]]
+    if provider in _EXTRA_DOLLARS:
+        return spot_dollar_urls(asset, second)[_EXTRA_DOLLARS[provider]]
     if provider == 'Binance':
         symbol = _binance_symbol(asset)
         return (f'https://data-api.binance.vision/api/v3/aggTrades?symbol={symbol}'
                 f'&startTime={second}000&endTime={second}999&limit=1000')
+    if provider == 'Deribit':
+        return ('https://history.deribit.com/api/v2/public/get_last_trades_by_instrument_and_time'
+                f'?instrument_name={asset}_USDC&start_timestamp={second}000&end_timestamp={second}999'
+                '&count=1000&sorting=asc')
     if provider == 'HitBTC':
         bounds = urlencode({'by': 'timestamp', 'sort': 'ASC', 'from': _second(second)+'.000Z',
                             'till': _second(second+1)+'.000Z', 'limit': 1000})
@@ -90,9 +100,9 @@ def interpret(venue, second, raw):
     if len(raw) > _MAX_CAPTURE:
         raise ValueError('CAPTURE_TOO_LARGE')
     provider, asset = _instrument(venue)
-    if provider == 'Kraken' or provider in _USDT_DOLLARS:
+    if provider == 'Kraken' or provider in _EXTRA_DOLLARS:
         url = market_url(venue, second)
-        if provider in _USDT_DOLLARS:
+        if provider in _EXTRA_DOLLARS:
             tick = observe_spot_dollar(asset, second, url=url, raw=raw)
         elif asset == 'USDT':
             tick = observe_usd_tick('USDT', second, url=url, raw=raw)
@@ -100,8 +110,17 @@ def interpret(venue, second, raw):
             tick = observe_bridge_tick(asset+'/USD', second, url=url, raw=raw)
         if tick.get('reason') in (_MISS, _CONFLICT, _FULL):
             return tick['reason']
-        return _amount(tick.get('usd_per_quote_unit') if asset == 'USDT' else tick.get('quote_per_base'))
-    rows = json.loads(raw, object_pairs_hook=_unique_pairs)
+        field = 'quote_per_base' if provider == 'Kraken' and asset != 'USDT' else 'usd_per_quote_unit'
+        return _amount(tick.get(field))
+    rows = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_pairs)
+    if provider == 'Deribit':
+        if (not isinstance(rows, dict) or rows.get('jsonrpc') != '2.0' or rows.get('testnet') is not False
+                or 'error' in rows or not isinstance(rows.get('result'), dict)):
+            raise ValueError('INVALID_MARKET_RESPONSE')
+        page = rows['result']
+        if page.get('has_more') is not False:
+            raise ValueError('INCOMPLETE_DERIBIT_WINDOW')
+        rows = page.get('trades')
     if provider == 'Coinbase':
         if not isinstance(rows, dict) or rows.get('error') or rows.get('has_next'):
             raise ValueError('INVALID_MARKET_RESPONSE')
@@ -121,6 +140,20 @@ def interpret(venue, second, raw):
                     or row.get('s', symbol) != symbol):
                 raise ValueError('INVALID_PRINT')
             price, size = row.get('p'), row.get('q')
+        elif provider == 'Deribit':
+            # Spot executions only. Index, mark and block prices are not public fills.
+            symbol = asset + '_USDC'
+            ts, trade_id = row.get('timestamp'), row.get('trade_id')
+            if (row.get('instrument_name') != symbol or type(ts) is not int or ts//1000 != second
+                    or not isinstance(trade_id, str) or not re.fullmatch(symbol+r'-[0-9]{1,30}', trade_id)
+                    or row.get('direction') not in ('buy', 'sell') or row.get('block_trade_id') is not None
+                    or row.get('combo_id') is not None):
+                raise ValueError('INVALID_PRINT')
+            price, size = row.get('price'), row.get('amount')
+            if any(type(v) not in (Decimal, int) or not -30 <= Decimal(v).adjusted() < 20
+                   for v in (price, size)):
+                raise ValueError('INVALID_MARKET_NUMBER')
+            price, size = (format(Decimal(v), 'f') for v in (price, size))
         elif provider == 'HitBTC':
             stamp, trade_id = row.get('timestamp'), row.get('id')
             if (not isinstance(stamp, str) or not _TIMESTAMP.fullmatch(stamp)
@@ -252,18 +285,9 @@ def _additional_rates(get, heads):
 
     # USDC -> asset -> USDT -> USD. Never use the ambiguous USDC/USDT
     # print. Reuse the same terminal market across all candidate paths.
-    dollar = _confirmed_dollar(get, '')
-    if dollar == _MISS:
-        # Empty Coinbase and Kraken windows only. Reconcile both USD markets.
-        extra = [(venue, get(venue)) for venue in _USDT_DOLLARS]
-        if any(value in (None, _FULL, _CONFLICT) for _, value in extra):
-            return None
-        rates = {value for _, value in extra if isinstance(value, Fraction)}
-        if len(rates) > 1:
-            return _CONFLICT
-        if rates:
-            value = rates.pop()
-            dollar = ('Binance.US' if extra[0][1] == value else 'Bitfinex', value)
+    dollar = _terminal_dollar(get)
+    if dollar == _CONFLICT:
+        return _CONFLICT
     if not isinstance(dollar, tuple):
         return None
     venue, usd = dollar
@@ -279,7 +303,23 @@ def _additional_rates(get, heads):
     return None if incomplete else next(iter(candidates.values()), None)
 
 
-def _resolve(root, second, get):
+def _terminal_dollar(get):
+    dollar = _confirmed_dollar(get, '')
+    if dollar == _MISS:
+        # Empty Coinbase and Kraken windows only. Reconcile both USD markets.
+        extra = [(venue, get(venue)) for venue in _EXTRA_DOLLARS]
+        if any(value in (None, _FULL, _CONFLICT) for _, value in extra):
+            return None
+        rates = {value for _, value in extra if isinstance(value, Fraction)}
+        if len(rates) > 1:
+            return _CONFLICT
+        if rates:
+            value = rates.pop()
+            dollar = ('Binance.US' if extra[0][1] == value else 'Bitfinex', value)
+    return dollar
+
+
+def _primary(root, second, get):
     """Shared exact-second plan for collection, rendering and retry scheduling."""
     first = get('Binance')
     if first is None:
@@ -339,6 +379,108 @@ def _resolve(root, second, get):
     if first == _CONFLICT and not rates and complete:
         return _additional_rates(get, heads)
     return next(iter(rates.values()), None)
+
+
+def _spot_fallback(root, second, get):
+    """Exhaust the independent spot paths only after all earlier tiers have no rate."""
+    first = get('Binance')
+    via_usdt = isinstance(first, Fraction)
+    candidates, heads = {}, {}
+    incomplete = False
+
+    def record(path, rate, venues):
+        candidates.setdefault(rate, (path, rate, venues))
+
+    for asset in _SPOT:
+        suffix = '_' + asset
+        direct = get('Binance'+suffix)
+        venue = 'Binance'
+        if asset in _BRIDGES:
+            kraken = _saved_quote(root, asset, second)
+            if direct == _MISS and kraken is not None:
+                venue, direct = 'Kraken', kraken
+            elif kraken is not None and kraken != direct:
+                continue
+            if direct == _MISS and asset in ('BTC', 'ETH'):
+                venue, direct = 'Deribit', get('Deribit'+suffix)
+        elif asset in _HITBTC:
+            other = get('HitBTC'+suffix)
+            if other in (None, _FULL):
+                incomplete = True
+            elif direct == _MISS:
+                venue, direct = 'HitBTC', other
+            elif direct == _CONFLICT or other == _CONFLICT:
+                direct = _CONFLICT
+            elif isinstance(other, Fraction) and isinstance(direct, Fraction) and other != direct:
+                return _CONFLICT
+
+        if direct in (None, _FULL):
+            incomplete = True
+        through = _MISS
+        if via_usdt and asset not in _BRIDGES:
+            through = get('Binance'+suffix+'_USDT')
+            if through in (None, _FULL):
+                incomplete = True
+        if not isinstance(direct, Fraction) and not isinstance(through, Fraction):
+            continue
+
+        if venue == 'Deribit':
+            # Some Deribit spot books are Coinbase-routed. Use a distinct USD book.
+            usd = get('Kraken'+suffix)
+            end = ('Kraken', usd) if isinstance(usd, Fraction) else usd
+        else:
+            end = _confirmed_dollar(get, suffix)
+        if end in (None, _FULL):
+            incomplete = True
+        if end == _MISS and asset in _STANDALONE and venue != 'Deribit':
+            exits = [(v, get(v+suffix)) for v in _EXTRA_DOLLARS]
+            if any(q in (None, _FULL) for _, q in exits):
+                incomplete = True
+            quotes = {q for _, q in exits if isinstance(q, Fraction)}
+            if len(quotes) > 1:
+                return _CONFLICT
+            if quotes and all(q != _CONFLICT for _, q in exits):
+                end = ('Binance.US' if exits[0][1] in quotes else 'Bitfinex', quotes.pop())
+
+        if isinstance(direct, Fraction):
+            if isinstance(end, tuple):
+                record(asset, end[1]/direct, [venue, end[0]])
+            if not via_usdt:
+                heads[asset] = (venue, direct)
+        if isinstance(through, Fraction) and isinstance(end, tuple):
+            record('USDT → '+asset, first*end[1]/through, ['Binance', 'Binance', end[0]])
+
+    if not candidates and heads and not incomplete:
+        dollar = _terminal_dollar(get)
+        if isinstance(dollar, tuple):
+            for asset, (venue, direct) in heads.items():
+                middle = get('Binance_'+asset+'_USDT')
+                if middle in (None, _FULL):
+                    incomplete = True
+                elif isinstance(middle, Fraction):
+                    record(asset+' → USDT', middle*dollar[1]/direct, [venue, 'Binance', dollar[0]])
+    if len(candidates) > 1:
+        return _CONFLICT
+    return None if incomplete else next(iter(candidates.values()), None)
+
+
+def _resolve(root, second, get):
+    # Cache the plan's reads within a pass, not across refreshes. A cache-only
+    # miss must still permit the first actual request for that market.
+    quotes = {}
+
+    def once(venue, cached_only=False):
+        if venue not in quotes:
+            value = get(venue, cached_only=cached_only)
+            if not cached_only or value is not None:
+                quotes[venue] = value
+            return value
+        return quotes[venue]
+
+    result = _primary(root, second, once)
+    if result is not None or any(q in (None, _FULL) for q in quotes.values()):
+        return result
+    return _spot_fallback(root, second, once)
 
 
 def market_result(root, second):

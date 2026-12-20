@@ -208,8 +208,10 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
         observed = state.get("status") == "OBSERVED_SECOND_CONVERSION"
         cross = state.get("source") == "KRAKEN_SPOT_CROSS"
         public = None
+        if not observed and state.get("reason") == "IN_SECOND_PRICES_DISAGREE":
+            mark_conflict(key)
+            continue
         if (key[0] == "USDC" and (not observed or cross)
-                and state.get("reason") != "IN_SECOND_PRICES_DISAGREE"
                 and getattr(source, "public_root", None) is not None):
             from .frank_public_markets import market_result, market_pending
             public = market_result(source.public_root, key[1])

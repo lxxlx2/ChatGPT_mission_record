@@ -23,6 +23,8 @@ def wire(data, calls):
         pair = parse_qs(parts.query).get('symbol', [parts.path.split('/')[-2]])[0]
         if parts.hostname == 'api.hitbtc.com':
             pair = 'hit:' + parts.path.split('/')[-1]
+        if parts.hostname == 'history.deribit.com':
+            pair = parse_qs(parts.query)['instrument_name'][0]
         calls.append(pair)
         value = data.get(pair, prints(pair))
         if isinstance(value, Exception):

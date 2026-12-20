@@ -1529,9 +1529,11 @@ function buyUsd(value) {
 function buyUsdCell(item, unitPrice=false) {
   const exact = buyUsd(unitPrice ? item.entry_price_usd : item.spent_usd);
   if (exact !== '—') return esc(exact);
-  const assets = ['BTC','ETH','SOL','XRP','ADA','LTC','DOGE'];
+  const assets = ['BTC','ETH','SOL','XRP','ADA','LTC','DOGE','ZEC','SUI','NEAR','PEPE','LINK',
+    'BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO'];
   const three = ['USDT → BTC','USDT → ETH','USDT → SOL'].includes(item.usd_estimate_bridge)
-    || assets.some(asset => item.usd_estimate_bridge === asset+' → USDT');
+    || assets.some(asset => item.usd_estimate_bridge === asset+' → USDT'
+      || (item.usd_estimate_venues?.length === 3 && item.usd_estimate_bridge === 'USDT → '+asset));
   const cross = item.usd_estimate_basis === 'PAYMENT_ASSET_CROSS_SAME_SECOND'
     && item.currency === 'USDC' && (three || item.usd_estimate_bridge === 'USDT' || assets.includes(item.usd_estimate_bridge));
   if (!cross && item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
