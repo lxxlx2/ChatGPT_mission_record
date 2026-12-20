@@ -2,6 +2,12 @@
 
 ## 当前重做主线
 
+2026-12-20 本机 Dashboard 8766 已更新至 [`803dfba67`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/803dfba6728de09fe5459f48bbd043a45300f387)，Scanner 保持 `425b9f9d2`。[42 笔同秒多价专项实装验收](../../docs/frank-functional/FRANK_USD_ADDITIONAL_MARKETS_20261220.md) 通过。统一验收仍为 `PARTIAL`，服务器暂停。
+
+**原 42 笔新增 5 笔美元估算，37 笔缺证留空。** 本机 88 笔已确认买入中，原 31 笔估算保留，现共 36 笔有估算。52 笔留空，包括本批 37 笔、前批 13 笔和 2 笔无法完整归属付款的交易。新买入自动核对独立同秒换算路径，未使用原交易对的冲突价格、均价、现价或邻秒价格。44 笔待核均有排期。
+
+### 2026-12-20 较早版本的空窗与分笔付款基线
+
 2026-12-20 本机 Dashboard 8766 已更新至 [`90d0f77b9`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/90d0f77b985a1efc013d31ac41f1f1cbfc76829b)，Scanner 保持 `425b9f9d2`。[成交同秒补价与分笔付款专项](../../docs/frank-functional/FRANK_USD_EMPTY_ROUTES_20261220.md) 通过，统一验收仍为 `PARTIAL`。服务器暂停。
 
 **18 笔缺美元的买入新增 5 笔同秒估算，另 2 笔确认整笔兑换支出，未将留存中间币的成本计入目标币。** 后续新买入自动核对。88 笔已确认中 31 笔有美元金额和单价估算，57 笔留空，含上一批 42 笔、本批 13 笔和 2 笔单币付款无法完整归属。44 笔待核均有排期。本机 Chrome 已核对 61 枚币的 221 笔买卖，未更改信号或邮件记录。
