@@ -19,6 +19,22 @@ function classifySdkError(error){
  if(/timeout|timed out|abort/.test(m))return 'SDK_TIMEOUT';
  return 'SDK_OR_RPC_ERROR';
 }
+// Project only the pinned SDK's documented, sanitised diagnostics vocabulary.
+function directDiagnostics(sdk,error){
+ if(typeof sdk?.getDirectSessionDiagnostics!=='function')return undefined;
+ try{
+  const d=sdk.getDirectSessionDiagnostics(error);
+  const fields=[
+   [['acknowledgement','session','settlement'],d?.failure?.stage],
+   [['ACK_TIMEOUT','TRANSACTION_FINALIZED_FAILED','TRANSACTION_UNCONFIRMED','RECONCILIATION_UNKNOWN','TERMINAL_OUTCOME','UNCLASSIFIED'],d?.failure?.code],
+   [['inspect_finalized','expire_force_open','timeout','force_settle','cooperative_settlement'],d?.recovery?.stage],
+   [['FORCE_OPEN_EXPIRED','TIMED_OUT_REFUNDED','SETTLEMENT_POSTED','TRANSACTION_FINALIZED_FAILED','TRANSACTION_UNCONFIRMED','RECONCILIATION_UNKNOWN','TERMINAL_OUTCOME','UNCLASSIFIED'],d?.recovery?.code],
+   [['confirmed','rejected','unknown'],d?.recovery?.outcome]
+  ];
+  if(d?.version!==1||!fields.every(([allowed,value])=>allowed.includes(value)))return undefined;
+  return {version:1,failure:{stage:d.failure.stage,code:d.failure.code},recovery:{stage:d.recovery.stage,code:d.recovery.code,outcome:d.recovery.outcome}};
+ }catch{return undefined}
+}
 function agentTerminalFee(events,wallet,acct){
  const paid=events.filter(x=>String(x.section).toLowerCase()==='transactionpayment'&&String(x.method).toLowerCase()==='transactionfeepaid');
  if(paid.length!==1||!Array.isArray(paid[0].data)||paid[0].data.length!==3)return null;
@@ -26,4 +42,4 @@ function agentTerminalFee(events,wallet,acct){
  if(!/^\d+$/.test(String(fee))||!/^\d+$/.test(String(tip)))return null;
  try{return acct(payer)===acct(wallet)?String(fee):'0'}catch(e){return null}
 }
-module.exports={LIMIT,feeGate,classifySdkError,agentTerminalFee};
+module.exports={LIMIT,feeGate,classifySdkError,directDiagnostics,agentTerminalFee};

@@ -1001,7 +1001,10 @@ async function main(){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }
-   j.sdk_error_phase=j.state;j.sdk_error_code=sdkFeeGuard.classifySdkError(e);save(j);
+   j.sdk_error_phase=j.state;j.sdk_error_code=sdkFeeGuard.classifySdkError(e);
+   const diagnostic=sdkFeeGuard.directDiagnostics(sdk,e);
+   if(diagnostic)j.sdk_direct_diagnostics=diagnostic;
+   save(j);
    throw Error(j.sdk_error_code);
   }
   if(terms&&hex(result.channelId)!==j.channel)throw Error('SIGNED_CHANNEL_RESULT_MISMATCH');

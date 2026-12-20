@@ -28,3 +28,13 @@ test('terminal fee is exact payer and event scoped',()=>{
  assert.equal(agentTerminalFee([event,event],'agent',x=>x),null);
  assert.equal(agentTerminalFee([{...event,data:['agent','bad','0']}],'agent',x=>x),null);
 });
+
+test('direct diagnostics preserve stage and recovery but never raw error fields',()=>{
+ const {directDiagnostics}=require('./sdk_fee_guard.cjs');
+ const failure={stage:'session',code:'UNCLASSIFIED'};
+ const recovery={stage:'timeout',code:'TIMED_OUT_REFUNDED',outcome:'confirmed'};
+ assert.deepEqual(directDiagnostics({getDirectSessionDiagnostics:()=>({version:1,failure:{...failure,message:'private'},recovery,cause:'private'})},Error('private')),{version:1,failure,recovery});
+ assert.equal(directDiagnostics({getDirectSessionDiagnostics:()=>({version:1,failure:{...failure,code:'PRIVATE'},recovery})},Error()),undefined);
+ assert.equal(directDiagnostics({},Error('private')),undefined);
+ assert.equal(directDiagnostics({getDirectSessionDiagnostics:()=>{throw Error('private')}},Error()),undefined);
+});

@@ -95,6 +95,11 @@ def render(kv,mail,rows,errors,live):
         print("最近链上终态："+str(e.get('terminal_event',last['state']))+"；Voucher 实发 "+amount(e.get('issued_raw'))+"；消费 "+amount(e.get('spent_raw'))+" FLOP；本钱包终态交易手续费 "+amount(e.get('terminal_fee_agent_raw'))+" FLOP（不含开通费）")
         if last.get('sdk_error_phase') or last.get('sdk_error_code'):
             print("该会话 SDK 异常阶段："+str(last.get('sdk_error_phase','未核实'))+"；分类 "+str(last.get('sdk_error_code','未核实')))
+        diagnostic=last.get("sdk_direct_diagnostics")
+        if isinstance(diagnostic,dict) and diagnostic.get("version")==1:
+            failure,recovery=(diagnostic.get(k) for k in ("failure","recovery"))
+            if isinstance(failure,dict) and isinstance(recovery,dict):
+                print(f"SDK 官方诊断：{failure.get('stage')}/{failure.get('code')}；恢复 {recovery.get('stage')}/{recovery.get('code')}/{recovery.get('outcome')}")
     try:
         review=json.loads(kv.get('scored_accounting_review','{}'))
         if review.get('state')=='VOUCHER_ACCOUNTING_REVIEW_REQUIRED':
