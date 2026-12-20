@@ -168,3 +168,33 @@ def test_developer_read_window_remains_distinct_from_ranked_buyer_cutoff(monkeyp
     assert result["buyers"][0]["verified_sales"] == []
     assert [p[0] for m, p in source.calls if m == "getTransaction"] == [
         "creator", "dev-buy", "early", "sell", "sniper"]
+
+
+@pytest.mark.parametrize("create_first", [True, False])
+def test_pump_multiple_sales_respect_outer_instruction_order(create_first):
+    tx = pump.transaction("launch", START, "sell", pump.DEV, 11)
+    message = tx["transaction"]["message"]
+    creation = pump.transaction("launch", START, "create")["transaction"]["message"]["instructions"]
+    trades = message["instructions"] * 2
+    message["instructions"] = creation + trades if create_first else trades + creation
+    groups = tx["meta"]["innerInstructions"]
+    groups.append(deepcopy(groups[0]))
+    for index, group in enumerate(groups, start=int(create_first)):
+        group["index"] = index
+    result = launch_flow.collect_launch_flow(pump.MINT, pump.Replay({"launch": tx}), launch=pump.LAUNCH)
+    if create_first:
+        assert result["status"] == "OK"
+        assert result["dev"]["verified_sales"] == [sale("launch", "22")]
+    else:
+        assert result["status"] == "PARTIAL" and "summary" not in result
+        assert result["dev"] is None or result["dev"]["verified_sell"] is None
+
+
+def test_duplicate_pump_launch_does_not_publish_sale_evidence():
+    txs = pump.fixture([("create", START, "create", pump.DEV, 0),
+                        ("sell", START + 1, "sell", pump.DEV, 11),
+                        ("other", START + 2, "create_v2", pump.DEV, 0)])
+    result = launch_flow.collect_launch_flow(pump.MINT, pump.Replay(txs), launch=pump.LAUNCH)
+    assert result["status"] == "PARTIAL" and result["reason"] == "CONFLICTING_LAUNCH_CREATION"
+    assert result["dev"] is None or result["dev"]["verified_sell"] is None
+    assert "summary" not in result
