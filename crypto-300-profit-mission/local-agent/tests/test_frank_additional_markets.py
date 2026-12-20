@@ -28,7 +28,15 @@ def wire(data, calls):
     def fetch(url):
         req = urlsplit(url)
         query = parse_qs(req.query)
-        if req.hostname == 'api.hitbtc.com':
+        if req.hostname == 'api-pub.bitfinex.com':
+            key = 'bitfinex'
+            assert req.path=='/v2/trades/tUSTUSD/hist'
+            assert query==dict(start=[str(SEC*1000)],end=[str(SEC*1000+999)],limit=['1000'],sort=['1'])
+        elif req.hostname == 'api.binance.us':
+            key = 'binance_us'
+            assert query == dict(symbol=['USDTUSD'],startTime=[str(SEC*1000)],
+                                 endTime=[str(SEC*1000+999)],limit=['1000'])
+        elif req.hostname == 'api.hitbtc.com':
             key = 'hit:' + req.path.split('/')[-1]
             assert req.path.startswith('/api/3/public/trades/')
             assert query == dict(by=['timestamp'], sort=['ASC'], limit=['1000'],
@@ -170,3 +178,36 @@ def test_preexisting_kraken_usdt_dollar_receipt_is_never_requested_again(tmp_pat
     assert 'USDT/USD' not in calls and capture.read_bytes()==prior
     assert market.read_market(root,SEC)==('SOL → USDT',Fraction(1001*998,1000*1000),
                                           ['Binance','Binance','Kraken'])
+
+
+@pytest.mark.parametrize('case',['bitfinex','binance_us','same','different','boundary','multi',
+                                 'zero_size','wrong_symbol','incomplete','no_mixing','timeout'])
+def test_unpriced_usdt_requires_bound_independent_dollars(tmp_path,case):
+    cases={**multi(), 'DOGEUSDC':prints('DOGEUSDC','0.09'),
+           'DOGEUSDT':prints('DOGEUSDT','0.091')}
+    if case!='binance_us': cases['bitfinex']=[[100,SEC*1000+999,-18,1.0003]]
+    if case!='bitfinex': cases['binance_us']=prints('USDTUSD','1.0003')
+    if case=='different':cases['binance_us'][0]['p']='1.000300001'
+    if case=='boundary':cases['bitfinex'][0][1]+=1
+    if case=='multi':cases['bitfinex'].append([101,SEC*1000,20,1.00031])
+    if case=='zero_size':cases['bitfinex'][0][2]=0
+    if case=='wrong_symbol':cases['binance_us'][0]['s']='USDCUSD'
+    if case=='incomplete':cases['bitfinex']*=1000
+    if case=='timeout':cases['binance_us']=TimeoutError()
+    if case=='no_mixing':cases['USDT-USD']=prints('USDT-USD','1.0003','1.00031')
+    calls=[]
+    fetch=wire(cases,calls)
+    market.refresh_markets(tmp_path,[BUY],AS_OF,fetch)
+    if case=='no_mixing':
+        assert not {'bitfinex','binance_us','DOGEUSDT'} & set(calls)
+    else:
+        assert {'bitfinex','binance_us'}<=set(calls)
+    if case in ('bitfinex','binance_us','same'):
+        venue='Bitfinex' if case=='bitfinex' else 'Binance.US'
+        assert market.read_market(tmp_path,SEC)==('DOGE → USDT',Fraction(91*10003,90*10000),
+                                                 ['Binance','Binance',venue])
+        assert not market.market_pending(tmp_path,SEC)
+        market.refresh_markets(tmp_path,[BUY],AS_OF+60,fetch)
+        assert len(calls)==len(set(calls))
+    else:
+        assert market.read_market(tmp_path,SEC) is None
