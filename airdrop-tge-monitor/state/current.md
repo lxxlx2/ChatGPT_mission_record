@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/230000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/000000-final.md (2026-12-21 00:00 ICT; 8 attempted, no verified new rights; Base withdrawals incident resolved Dec 9, current Perena body unavailable; no email, last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/210000-final.md (2026-12-20 21:00 ICT; 6 attempted, no verified new rights; Hylo treasury unchanged and Theo dated verification unchanged; no email, last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/010000-final.md (2026-12-21 01:00 ICT; 6 attempted; Hylo native SOL routed to JitoSOL, hyUSD unchanged; no reopening/rights/email; complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/220000-final.md (2026-12-20 22:00 ICT; 7 attempted, no verified new rights; Reya operating-route lead separate from refunded sale; no email, last verified complete unchanged).
