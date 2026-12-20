@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/030000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/040000-final.md (2026-12-21 04:00 ICT; 8 attempted; USPTO POLY application and SEA-referencing contract are not issuer launches; no verified new rights, no email, complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/010000-final.md (2026-12-21 01:00 ICT; 6 attempted; Hylo native SOL routed to JitoSOL, hyUSD unchanged; no reopening/rights/email; complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/050000-final.md (2026-12-21 05:00 ICT; 6 attempted; finalized Hylo JitoSOL, hyUSD and xSOL supply unchanged; no rights, no email, complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/020000-final.md (2026-12-21 02:00 ICT; 7 attempted, no verified new rights; Reya mirror route change reconfirmed, Relay UI cutoff distinct from contract exit; no email, complete marker unchanged).
