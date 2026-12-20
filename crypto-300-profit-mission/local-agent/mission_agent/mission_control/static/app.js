@@ -728,7 +728,9 @@ function renderCandidates(rows) {
 function verifiedF01SourceView(doc, candidates, now=Date.now()/1000) {
   if (!doc || doc.schema_version !== 2 || doc.status !== 'SOURCE_ONLY' ||
       doc.scope !== 'FRANK_LOCAL_INDEX_SOURCE_ONLY_NO_EXECUTION_QUOTE' ||
-      !Number.isFinite(doc.as_of_epoch) || now < doc.as_of_epoch ||
+      // Date.now() drops sub-millisecond fractions returned by the local API.
+      !Number.isFinite(now) || !Number.isFinite(doc.as_of_epoch) ||
+      Math.floor(doc.as_of_epoch * 1000) > Math.floor(now * 1000) ||
       now - doc.as_of_epoch >= 8 || !Array.isArray(doc.source_recent) ||
       doc.source_recent_count !== doc.source_recent.length ||
       !Array.isArray(doc.eligible) || doc.eligible.length !== 0 ||
