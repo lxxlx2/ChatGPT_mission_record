@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/000000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/010000-final.md (2026-12-21 01:00 ICT; 6 attempted; Hylo native SOL routed to JitoSOL, hyUSD unchanged; no reopening/rights/email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/220000-final.md (2026-12-20 22:00 ICT; 7 attempted, no verified new rights; Reya operating-route lead separate from refunded sale; no email, last verified complete unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/020000-final.md (2026-12-21 02:00 ICT; 7 attempted, no verified new rights; Reya mirror route change reconfirmed, Relay UI cutoff distinct from contract exit; no email, complete marker unchanged).
