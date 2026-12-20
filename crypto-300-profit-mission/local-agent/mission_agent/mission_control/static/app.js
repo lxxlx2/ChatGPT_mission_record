@@ -1568,15 +1568,41 @@ function frankRoutePayment(item, detail=false) {
   const line=text=>'<small class="buy-settlement">'+esc(text)+'</small>';
   const summary='整笔兑换 '+formatMoney(route.route_amount)+' USDC';
   if (!detail) return line(summary);
-  const legs=Array.isArray(route.matched_legs) ? route.matched_legs : [];
+  const legs=(Array.isArray(route.matched_legs) ? route.matched_legs : [])
+    .filter(l=>l && positive(l.paid) && positive(l.quantity));
   return esc(summary)+
     (route.other_outflow==='0' ? '' : line('另转出 '+formatMoney(route.other_outflow)+' USDC'))+
     line('钱包净付 '+formatMoney(route.wallet_amount)+' USDC')+
     route.residuals.map(r=>'<small class="buy-settlement">中间币留存 '+esc(formatMoney(r.quantity))+
       ' <code title="'+esc(r.mint)+'">'+esc(short(r.mint))+'</code></small>').join('')+
-    legs.filter(l=>l && positive(l.paid) && positive(l.quantity)).map(l=>line(
-      '其中 '+formatMoney(l.paid)+' USDC → '+formatMoney(l.quantity)+' 枚')).join('')+
+    legs.map(l=>line('其中 '+formatMoney(l.paid)+' USDC → '+formatMoney(l.quantity)+' 枚')).join('')+
+    frankRetainedLegs(route,legs,positive)+
     line('单币成本 —');
+}
+
+// The second hop kept part of the intermediate coin, so its USDC input is not
+// the target's cost. Show the traced flow only when every USDC adds up.
+function frankRetainedLegs(route, matched, positive) {
+  const split=route.residual_legs, rest=route.unassigned_route_outflow;
+  const fixed=(x,n)=>{ const [a,b='']=x.split('.'); return b.length>n ? null : BigInt(a+b.padEnd(n,'0')); };
+  const micro=x=>fixed(x,6);
+  if (!Array.isArray(split) || !split.length || !(rest==='0' || positive(rest)) ||
+      matched.length!==(Array.isArray(route.matched_legs) ? route.matched_legs.length : 0) ||
+      split.length!==route.residuals.length ||
+      !split.every(l=>l && ['input_amount','via_received','via_spent','via_retained','quantity'].every(k=>positive(l[k])) &&
+        route.residuals.filter(r=>r.mint===l.via_mint && r.quantity===l.via_retained).length===1 &&
+        fixed(l.via_received,18)!==null && fixed(l.via_spent,18)!==null && fixed(l.via_retained,18)!==null &&
+        fixed(l.via_received,18)===fixed(l.via_spent,18)+fixed(l.via_retained,18)) ||
+      new Set(split.map(l=>l.via_mint)).size!==split.length) return '';
+  const parts=[route.route_amount,rest,...matched.map(l=>l.paid),...split.map(l=>l.input_amount)].map(micro);
+  if (parts.includes(null) || parts[0]!==parts.slice(1).reduce((a,b)=>a+b,0n)) return '';
+  // Exact ledger digits here: rounded figures would no longer add up on screen.
+  const line=text=>'<small class="buy-settlement">'+text+'</small>';
+  return split.map(l=>line('另有 '+esc(l.input_amount)+' USDC 换入中间币 <code title="'+esc(l.via_mint)+'">'+
+      esc(short(l.via_mint))+'</code>')+
+    line('中间币 转入 '+esc(l.via_received)+' · 转出 '+esc(l.via_spent)+' · 留存 '+esc(l.via_retained))+
+    line('这部分到账 '+esc(l.quantity)+' 枚（含留存，不能折成单币成本）')).join('')+
+    (rest==='0' ? '' : line('未分摊 '+esc(rest)+' USDC'));
 }
 
 function frankBuyRow(item) {

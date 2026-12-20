@@ -2754,6 +2754,45 @@ test('Frank keeps a route-wide payment separate from the unpriced target',()=>{
   assert.doesNotMatch(context.frankBuyRow({...row,route_payment:{...row.route_payment,residuals:[]}}),/整笔兑换/);
 });
 
+test('Frank shows a retained hop as traced flow and never as the cost of the target',()=>{
+  const {context}=harness();
+  const via='TTWofwHbpV5ZsjDVbSCEHn3ySPqNbAZAHcy5SJy5Zzz';
+  const route={currency:'USDC',instruction_index:0,route_amount:'4979.75',other_outflow:'20.25',
+    wallet_amount:'5000',residuals:[{mint:via,quantity:'0.174779'}],
+    matched_legs:[{paid:'680.029832',quantity:'746449.507882',via_mint:tradePool,via_quantity:'3.1'}],
+    residual_legs:[{input_amount:'4298.226243',via_mint:via,via_received:'18.627688',
+      via_spent:'18.452909',via_retained:'0.174779',quantity:'4566055.36498'}],
+    unassigned_route_outflow:'1.493925'};
+  const row={mint,signature:mint,at:1792683606,paid:null,currency:null,
+    spent_usd:null,entry_price_usd:null,direction:'BUY',route_payment:route};
+  const list=context.frankBuyRow(row), detail=context.frankBuyDetailRow(row);
+  assert.equal((list.match(/data-buy-usd>—</g)||[]).length,2);
+  assert.doesNotMatch(list,/换入中间币|未分摊/);
+  assert.match(detail,/其中 680\.03 USDC → 746449\.51 枚/);
+  assert.match(detail,/另有 4298\.226243 USDC 换入中间币/);
+  assert.match(detail,/转入 18\.627688 · 转出 18\.452909 · 留存 0\.174779</);
+  assert.match(detail,/这部分到账 4566055\.36498 枚（含留存，不能折成单币成本）/);
+  assert.match(detail,/未分摊 1\.493925 USDC/);
+  assert.match(detail,/单币成本 —/);
+  assert.doesNotMatch(detail,/手续费|≈\$|\$\d/);
+  const shown=change=>context.frankBuyDetailRow({...row,route_payment:{...route,...change}});
+  const leg=route.residual_legs[0];
+  // Anything that fails to add up falls back to the earlier receipt.
+  for (const change of [
+    {unassigned_route_outflow:'1.493926'}, {unassigned_route_outflow:undefined}, {unassigned_route_outflow:'-1'},
+    {residual_legs:[]}, {residual_legs:[{...leg,via_spent:'18.4'}]}, {residual_legs:[{...leg,quantity:'0'}]},
+    {residual_legs:[{...leg,via_mint:tradePool}]}, {residual_legs:[{...leg,via_retained:'0.2'}]},
+    {residual_legs:[leg,leg]}, {residual_legs:[{...leg,input_amount:'<b>1</b>'}]},
+    {matched_legs:[{paid:'680.029832',quantity:'x'}]}, {route_amount:'4979.7500001'},
+  ]) {
+    const html=shown(change);
+    assert.doesNotMatch(html,/换入中间币|未分摊|<b>/,JSON.stringify(change));
+    assert.match(html,/整笔兑换[\s\S]*单币成本 —/);
+  }
+  assert.doesNotMatch(shown({unassigned_route_outflow:'0',route_amount:'4978.256075'}),/未分摊/);
+  assert.match(shown({unassigned_route_outflow:'0',route_amount:'4978.256075'}),/换入中间币/);
+});
+
 test('Frank reports three separate same-second market pairs as a conversion, never a payment',()=>{
   const {context}=harness();
   const row={currency:'USDC',paid:'3',spent_usd:null,entry_price_usd:null,
