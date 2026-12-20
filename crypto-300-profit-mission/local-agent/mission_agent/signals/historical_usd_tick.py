@@ -52,30 +52,48 @@ BRIDGES = (("BTC/USDC", "BTC/USD"), ("ETH/USDC", "ETH/USD"),
            ("SOL/USDC", "SOL/USD"), ("USDC/USDT", "USDT/USD"))
 
 
+# The public-market worker only needs USD legs for these assets. Keep the
+# single-venue worker's legacy collection plan unchanged.
+ADDITIONAL_USD_ASSETS = ('XRP', 'ADA', 'LTC', 'DOGE')
+
+
 def bridge_url(symbol, second):
-    if symbol not in {pair for route in BRIDGES for pair in route}:
+    if symbol not in ({pair for route in BRIDGES for pair in route}
+                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS}):
         raise ValueError("INVALID_BRIDGE_PAIR")
     return _window(symbol, second, _second(second))
 
 
 def usdc_window_urls(second, *, bounds=None):
+    return spot_dollar_urls("USDC", second, bounds=bounds)
+
+
+def spot_dollar_urls(asset, second, *, bounds=None):
     """The pair and both bounds must be present on the actual request."""
     _second(second)
+    if asset not in ("USDC", "USDT"):
+        raise ValueError("INVALID_DOLLAR_PAIR")
+    bitfinex_symbol = "tUDCUSD" if asset == "USDC" else "tUSTUSD"
     lo, hi = bounds or (0, 999)
     start, end = second * 1000 + lo, second * 1000 + hi
     return {
         "binance_us": "https://api.binance.us/api/v3/aggTrades?" + urlencode({
-            "symbol": "USDCUSD", "startTime": start, "endTime": end, "limit": _COUNT,
+            "symbol": asset+"USD", "startTime": start, "endTime": end, "limit": _COUNT,
         }),
-        "bitfinex": "https://api-pub.bitfinex.com/v2/trades/tUDCUSD/hist?" + urlencode({
+        "bitfinex": f"https://api-pub.bitfinex.com/v2/trades/{bitfinex_symbol}/hist?" + urlencode({
             "start": start, "end": end, "limit": _COUNT, "sort": 1,
         }),
     }
 
 
 def observe_usdc_window(second, *, url, raw, bounds=None):
+    return observe_spot_dollar("USDC", second, url=url, raw=raw, bounds=bounds)
+
+
+def observe_spot_dollar(asset, second, *, url, raw, bounds=None):
     """Read a bounded Binance.US or Bitfinex response without trusting a derived rate."""
-    venue = next((name for name, target in usdc_window_urls(second, bounds=bounds).items() if target == url), None)
+    urls = spot_dollar_urls(asset, second, bounds=bounds)
+    venue = next((name for name, target in urls.items() if target == url), None)
     if venue is None or not isinstance(raw, bytes) or len(raw) > _MAX_CAPTURE:
         return {"status": "UNAVAILABLE", "reason": "CAPTURE_INVALID"}
     try:
@@ -88,7 +106,8 @@ def observe_usdc_window(second, *, url, raw, bounds=None):
         for row in rows:
             if venue == "binance_us":
                 ident, ms, price, size = (row[k] for k in ("a", "T", "p", "q"))
-                if (not isinstance(row, dict) or not _DECIMAL.fullmatch(price)
+                if (not isinstance(row, dict) or row.get('s', asset+'USD') != asset+'USD'
+                        or not _DECIMAL.fullmatch(price)
                         or not _DECIMAL.fullmatch(size) or Decimal(size) <= 0):
                     raise ValueError
             else:

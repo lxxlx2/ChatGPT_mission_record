@@ -1529,9 +1529,11 @@ function buyUsd(value) {
 function buyUsdCell(item, unitPrice=false) {
   const exact = buyUsd(unitPrice ? item.entry_price_usd : item.spent_usd);
   if (exact !== '—') return esc(exact);
-  const three = ['USDT → BTC','USDT → ETH','USDT → SOL'].includes(item.usd_estimate_bridge);
+  const assets = ['BTC','ETH','SOL','XRP','ADA','LTC','DOGE'];
+  const three = ['USDT → BTC','USDT → ETH','USDT → SOL'].includes(item.usd_estimate_bridge)
+    || assets.some(asset => item.usd_estimate_bridge === asset+' → USDT');
   const cross = item.usd_estimate_basis === 'PAYMENT_ASSET_CROSS_SAME_SECOND'
-    && item.currency === 'USDC' && (three || ['BTC','ETH','SOL','USDT'].includes(item.usd_estimate_bridge));
+    && item.currency === 'USDC' && (three || item.usd_estimate_bridge === 'USDT' || assets.includes(item.usd_estimate_bridge));
   if (!cross && item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
   const venues = Array.isArray(item.usd_estimate_venues) ? item.usd_estimate_venues.join(' × ') + ' · ' : '';
   const hint = cross ? venues + (three ? '按成交同秒的三笔市场报价经 ' : '按成交同秒的两笔市场报价经 ') + item.usd_estimate_bridge + ' 交叉估算'
