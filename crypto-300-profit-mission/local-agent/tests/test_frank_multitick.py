@@ -201,7 +201,7 @@ def test_recover_damaged_dollar_fallback_after_first_source_resumes(tmp_path):
     assert read_market(tmp_path, SEC) is None
 
 
-@pytest.mark.parametrize("gap", ["multiple","no_first","no_dollars","additional","alternate_exit"])
+@pytest.mark.parametrize("gap", ["multiple","no_first","no_dollars","additional","alternate_exit","spot_gap"])
 def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, monkeypatch, gap):
     """The first client GET happens only after background discovery has finished."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -261,6 +261,19 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
         cases['USDT-USD'] = {'trades':[dict(time=stamp,trade_id='424',product_id='USDT-USD',
                                                price='1',size='10',exchange='coinbase')]}
 
+    if gap == 'spot_gap':
+        cases.pop('SOL-USD')
+        cases['SOLUSDC'] = []
+        for a in ('XRP ADA LTC DOGE ZEC SUI NEAR PEPE LINK BNB HYPE AVAX WLD ENA STRK AAVE PUMP UNI TAO').split():
+            cases[a+'USDC'] = []
+        for a in ('XRP','ADA','LTC'):
+            cases['hit:'+a+'USDC'] = []
+        for a in ('BTC','ETH'):
+            cases[a+'_USDC'] = dict(jsonrpc='2.0',testnet=False,result=dict(trades=[],has_more=False))
+        cases['NEARUSDC'] = [dict(a=8,T=second*1000+13,p='2',q='29')]
+        cases['NEAR-USD'] = {'trades':[dict(time=stamp,trade_id='420',product_id='NEAR-USD',
+                                            price='1.999',size='9',exchange='coinbase')]}
+
     class Upstream(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -270,6 +283,8 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
             symbol = parse_qs(urlsplit(url).query).get('symbol', [url.split('/')[-2]])[0]
             if urlsplit(url).hostname == 'api.hitbtc.com':
                 symbol = 'hit:' + urlsplit(url).path.split('/')[-1]
+            if urlsplit(url).hostname == 'history.deribit.com':
+                symbol = parse_qs(urlsplit(url).query)['instrument_name'][0]
             calls.append(symbol)
             raw = json.dumps(cases.get(symbol, {})).encode()
             self.send_response(200)
@@ -291,7 +306,7 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
                 assert row['signature'] == signature and row['paid'] == '0.5'
                 assert row['estimated_spent_usd'] == '0.49975'
                 assert row['estimated_entry_price_usd'] == '0.1249375'
-                assert row['usd_estimate_bridge'] == {'no_dollars':'USDT → SOL','additional':'XRP','alternate_exit':'XRP → USDT'}.get(gap,'SOL')
+                assert row['usd_estimate_bridge'] == {'spot_gap':'NEAR','no_dollars':'USDT → SOL','additional':'XRP','alternate_exit':'XRP → USDT'}.get(gap,'SOL')
                 assert row['spent_usd'] is row['entry_price_usd'] is None
         finally:
             upstream.shutdown()

@@ -2791,3 +2791,17 @@ test('USDT can be the last independent leg without implying a direct USDC trade'
   assert.match(context.buyUsdCell(r,true),/≈\$0\.0012/);
   assert.equal(context.buyUsdCell({...r,usd_estimate_bridge:'ETH → DOGE'}),'—');
 });
+
+test('independent spot conversions display in both USD fields only with the correct leg count',()=>{
+  const {context}=harness();
+  for (const asset of ['ZEC','SUI','NEAR','PEPE','LINK','BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO','XRP','LTC']) {
+    const row={currency:'USDC',paid:'1',estimated_spent_usd:'1000.002333',estimated_entry_price_usd:'0.00004877',
+      usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:asset,usd_estimate_venues:['Binance','Coinbase']};
+    assert.match(context.buyUsdCell(row),/≈\$1000\.0023/);
+    row.usd_estimate_bridge='USDT → '+asset;
+    assert.equal(context.buyUsdCell(row),'—');
+    row.usd_estimate_venues=['Binance','Binance','Kraken'];
+    assert.match(context.buyUsdCell(row,true),/≈\$0\.000049/);
+    assert.ok(context.buyUsdCell(row).includes('三笔市场报价经 USDT → '+asset));
+  }
+});
