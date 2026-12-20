@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/160000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/170000-final.md (2026-12-20 17:00 ICT; 6 attempted, 0 full rights; Hylo treasury unchanged; Theo reserve verifier freshness gap, no email; last verified complete unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/140000-final.md (2026-12-20 14:00 ICT; 7 attempted, 0 full rights; Titan official promotion terms reverified, no email; last verified complete unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/180000-final.md (2026-12-20 18:00 ICT; 7 attempted, no verified new rights; Relay UI cutoff unchanged, no email; last verified complete unchanged).
