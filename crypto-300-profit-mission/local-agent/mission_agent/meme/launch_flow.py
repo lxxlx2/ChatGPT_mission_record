@@ -626,13 +626,14 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             return None
         return holder_percent(int(raw), int(supply_raw))
 
-    dev = None
-    if creator:
-        current = current_balances.get(creator, 0) if known_balance else None
-        dev = {"creator": creator, "current_raw": str(current) if current is not None else None,
-               "current_pct": pct(current), "early_bought_raw": None, "status": "UNRESOLVED",
-               "sell_status": "UNRESOLVED", "verified_sell": None,
-               "scope": "CHAIN_VERIFIED_CREATOR; OPENING_WINDOW_TRADES"}
+    def creator_details(owner, scope):
+        current = current_balances.get(owner, 0) if known_balance else None
+        return {"creator": owner, "current_raw": str(current) if current is not None else None,
+                "current_pct": pct(current), "early_bought_raw": None, "status": "UNRESOLVED",
+                "sell_status": "UNRESOLVED", "verified_sell": None, "verified_sales": [],
+                "scope": scope + "; OPENING_WINDOW_TRADES"}
+
+    dev = creator_details(creator, "CHAIN_VERIFIED_CREATOR") if creator else None
     out = {"version": 2, "address": curve or mint, "address_kind": "PUMP_BONDING_CURVE" if verified else "MINT",
            "creator": creator, "dev": dev, "current_balance_source": (
                "COMPLETE_MINT_ENUMERATION" if known_balance else "UNRESOLVED"),
@@ -688,6 +689,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     error_slots = Counter()
     buy_evidence = {}
     sales_by_owner = defaultdict(list)
+    possible_launch_trades = set()
     multi_buyer_txs = 0
 
     def transactions():
@@ -718,29 +720,28 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         parsed += 1
         if progress is not None and parsed % 25 == 0:
             progress(parsed)
-        if any(action == "CREATE" for action, _, _ in actions):
-            if create is not None or sum(action == "CREATE" for action, _, _ in actions) != 1:
+        creations = [owner for action, owner, _ in actions if action == "CREATE"]
+        if creations:
+            if create is not None or len(creations) != 1:
                 return {**out, "status": "PARTIAL", "reason": "CONFLICTING_LAUNCH_CREATION"}
+            # Unlike the order of signatures in a slot, instruction order
+            # within a single transaction is known, including nested swaps.
+            if actions[0][0] != "CREATE":
+                return {**out, "status": "PARTIAL", "reason": "LAUNCH_CREATION_NOT_VERIFIED"}
             if dbc:
-                creator = next(owner for action, owner, _ in actions if action == "CREATE")
-                current = current_balances.get(creator, 0) if known_balance else None
-                dev = {"creator": creator, "current_raw": str(current) if current is not None else None,
-                       "current_pct": pct(current), "early_bought_raw": None, "status": "UNRESOLVED",
-                       "sell_status": "UNRESOLVED", "verified_sell": None,
-                       "scope": "LAUNCH_CREATOR_INSTRUCTION; OPENING_WINDOW_TRADES"}
-                out.update(creator=creator, dev=dev)
+                creator = creations[0]
             create = {"signature": signature, "slot": slot, "block_time": row.get("blockTime"),
                       "create_instruction_observed": True, "basis": "METEORA_DBC_POOL_INITIALIZE" if dbc else "PUMP_MINT_AND_CURVE_CREATE"}
+        if (create is None or slot == create["slot"]) and any(side in {"BUY", "SELL"} for side, _, _ in actions):
+            possible_launch_trades.add(signature)
         tx_buyers, tx_sellers = Counter(), Counter()
         for action, owner, amount in actions:
             if action == "BUY" and owner not in excluded:
                 tx_buyers[owner] += amount
             if action == "SELL":
-                if owner not in excluded and (cutoff is None or slot <= cutoff):
-                    tx_sellers[owner] += amount
-                if dev is not None and owner == creator and dev["verified_sell"] is None:
-                    dev["verified_sell"] = {"signature": signature, "slot": slot, "token_raw": str(amount)}
-                    dev["sell_status"] = "VERIFIED"
+                # The creator may be learned later in this very slot, even
+                # on a different page. Bind the full fill by owner first.
+                tx_sellers[owner] += amount
         for owner, amount in tx_sellers.items():
             sales_by_owner[owner].append({"signature": signature, "slot": slot, "token_raw": str(amount)})
         if not tx_buyers:
@@ -772,7 +773,10 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         latest = max(latest, anchored_slot)
     window_complete = bool(creator) and latest >= end and not any(start <= s <= end for s in error_slots)
     ranked_errors = any(cutoff is None or s <= cutoff for s in error_slots)
-    ordered_buyers = [(o, e) for o, e in buy_evidence.items() if cutoff is None or e["slot"] <= cutoff]
+    # Stable display only. Neither address nor signature is evidence of
+    # execution order. Only finalized block positions can resolve a cutoff.
+    ordered_buyers = sorted(((o, e) for o, e in buy_evidence.items() if cutoff is None or e["slot"] <= cutoff),
+                            key=lambda item: (item[1]["slot"], item[0]))
     tie_overflow = len(ordered_buyers) > MAX_BUYERS
     slot_counts = Counter(buyer["slot"] for buyer in buy_evidence.values())
     rank_by_slot = {}
@@ -788,6 +792,9 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         order_evidence, positions = _finalized_cutoff_order(rpc, cutoff, cutoff_signatures)
         out["cutoff_order"] = order_evidence
         if positions:
+            if cutoff == start and any(positions[sig] < positions[create["signature"]]
+                                       for sig in possible_launch_trades & cutoff_signatures):
+                return {**out, "status": "PARTIAL", "reason": "LAUNCH_CREATION_NOT_VERIFIED"}
             previous = [(owner, evidence) for owner, evidence in ordered_buyers if evidence["slot"] != cutoff]
             cutoff_buyers = [(owner, evidence) for owner, evidence in ordered_buyers if evidence["slot"] == cutoff]
             first_indexes = {owner: min(positions[signature] for signature, _, _ in evidence["purchases"])
@@ -805,12 +812,19 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             else:
                 order_evidence["status"] = "BOUNDARY_WITHIN_ONE_TRANSACTION"
 
+    def sales_for(owner, through=None):
+        return sorted((sale for sale in sales_by_owner.get(owner, ())
+                       if sale["slot"] >= start and (through is None or sale["slot"] <= through)),
+                      key=lambda sale: (sale["slot"], positions.get(sale["signature"], 0), sale["signature"]))
+
     result, tied, excluded_at_cutoff, sniper_rows = [], [], [], []
     after_ranked_window = [(o, e) for o, e in buy_evidence.items() if cutoff is not None and e["slot"] > cutoff]
     for owner, evidence in ordered_buyers + after_ranked_window:
         slot, purchases = evidence["slot"], evidence["purchases"]
         if positions and slot == cutoff:
             purchases = sorted(purchases, key=lambda purchase: positions[purchase[0]])
+        else:
+            purchases = sorted(purchases, key=lambda purchase: purchase[0])
         # A finalized transaction index can order multiple buys by the same
         # wallet. Buys in unresolved slots still have no established first tx.
         signature, first_amount, block_time = (
@@ -819,7 +833,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         buyer_rank = ranked_cutoff.get(owner, rank_by_slot[slot]) if not ranked_errors else None
         # Sales are proved opening trades, independent of the first buy's
         # ordering within its slot or any change in the current holding.
-        verified_sales = [sale for sale in sales_by_owner.get(owner, ()) if sale["slot"] >= create["slot"]]
+        verified_sales = sales_for(owner, cutoff)
         row = {"owner": owner, "rank": buyer_rank,
                "first_signature": signature, "first_signatures": [s for s, _, _ in purchases],
                "first_slot": slot, "first_block_time": block_time, "buy_count": len(purchases),
@@ -834,8 +848,18 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         if cutoff is None or slot <= cutoff:
             rows = tied if tie_overflow and slot == cutoff else excluded_at_cutoff if owner in outside_cutoff else result
             rows.append(row)
+    if dbc:
+        dev = creator_details(creator, "LAUNCH_CREATOR_INSTRUCTION")
+        out.update(creator=creator, dev=dev)
     if dev is not None:
-        if dev["verified_sell"] is None and not transaction_errors:
+        # The creator window also covers sniper slots beyond the buyer
+        # cutoff, even when the creator never made a ranked purchase.
+        dev["verified_sales"] = sales_for(creator)
+        if dev["verified_sales"]:
+            # Backwards-compatible proof of a sale, not a first-sale claim.
+            dev["verified_sell"] = dev["verified_sales"][0]
+            dev["sell_status"] = "VERIFIED"
+        elif not transaction_errors:
             dev["sell_status"] = "NOT_OBSERVED_IN_READ_WINDOW"
         if not transaction_errors and not tie_overflow:
             creator_buy = next((row for row in result if row["is_creator"]), None)
