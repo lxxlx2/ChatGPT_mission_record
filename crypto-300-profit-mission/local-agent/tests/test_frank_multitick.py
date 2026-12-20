@@ -39,7 +39,14 @@ def transport(data, calls):
         symbol = (parse_qs(parts.query)['symbol'][0] if 'symbol=' in url
                   else parts.path.split('/')[-2])
         calls.append(symbol)
-        assert 'USDT-USD' not in url and 'USDT%2FUSD' not in url
+        if symbol in ('USDT-USD', 'USDT/USD'):
+            # Only a terminal USD leg after all direct routes were exhausted.
+            assert {'BTCUSDC','ETHUSDC','SOLUSDC','XRPUSDC','ADAUSDC','LTCUSDC','DOGEUSDC'} <= set(calls)
+            assert any(key.endswith('USDC') and len({r['p'] for r in rows})==1
+                       for key,rows in data.items() if isinstance(rows, list))
+            assert calls.count('USDCUSDT') == 1
+        else:
+            assert 'USDT-USD' not in url and 'USDT%2FUSD' not in url
         if 'binance' in url:
             assert f'startTime={SEC}000&endTime={SEC}999&limit=1000' in url
         if 'coinbase' in url:
@@ -75,6 +82,7 @@ def test_complete_independent_inverse_pair_reaches_both_buy_fields(tmp_path, ass
     assert row['spent_usd'] is row['entry_price_usd'] is None
     assert row['usd_estimate_bridge'] == asset and row['usd_estimate_venues'] == ['Binance', last]
     assert len(calls) == len(set(calls)) == (5 if last == 'Coinbase' else 6)
+    assert not {'USDT-USD', 'USDT/USD'} & set(calls)
     assert not market_pending(root, SEC)
     assert audit_markets(root)['invalid'] == 0
 
@@ -193,7 +201,7 @@ def test_recover_damaged_dollar_fallback_after_first_source_resumes(tmp_path):
     assert read_market(tmp_path, SEC) is None
 
 
-@pytest.mark.parametrize("gap", ["multiple","no_first","no_dollars","additional"])
+@pytest.mark.parametrize("gap", ["multiple","no_first","no_dollars","additional","alternate_exit"])
 def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, monkeypatch, gap):
     """The first client GET happens only after background discovery has finished."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -238,7 +246,7 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
         # USDT/USD is already archived as empty by the main USD worker.
         cases['USDT/USD'] = EMPTY
 
-    if gap == 'additional':
+    if gap in ('additional','alternate_exit'):
         cases['SOLUSDC'] = []
         cases.pop('SOL-USD')
         cases.update({'XRPUSDC': [], 'ADAUSDC': [], 'LTCUSDC': [], 'DOGEUSDC': [],
@@ -246,6 +254,12 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
                       'hit:XRPUSDC':[dict(id=34,timestamp=stamp,price='2',qty='100',side='sell')],
                       'XRP-USD':{'trades':[dict(time=stamp,trade_id='422',product_id='XRP-USD',
                                                price='1.999',size='8',exchange='coinbase')]}})
+
+    if gap == 'alternate_exit':
+        cases['XRP-USD']['trades'].append(dict(cases['XRP-USD']['trades'][0],trade_id='423',price='2'))
+        cases['XRPUSDT'] = [dict(a=11,T=second*1000+33,p='1.999',q='2')]
+        cases['USDT-USD'] = {'trades':[dict(time=stamp,trade_id='424',product_id='USDT-USD',
+                                               price='1',size='10',exchange='coinbase')]}
 
     class Upstream(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -277,7 +291,7 @@ def test_new_multi_price_buy_recovers_through_automatic_http_service(tmp_path, m
                 assert row['signature'] == signature and row['paid'] == '0.5'
                 assert row['estimated_spent_usd'] == '0.49975'
                 assert row['estimated_entry_price_usd'] == '0.1249375'
-                assert row['usd_estimate_bridge'] == {'no_dollars':'USDT → SOL','additional':'XRP'}.get(gap,'SOL')
+                assert row['usd_estimate_bridge'] == {'no_dollars':'USDT → SOL','additional':'XRP','alternate_exit':'XRP → USDT'}.get(gap,'SOL')
                 assert row['spent_usd'] is row['entry_price_usd'] is None
         finally:
             upstream.shutdown()

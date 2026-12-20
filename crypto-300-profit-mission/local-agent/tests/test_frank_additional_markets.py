@@ -156,3 +156,17 @@ def test_alternate_cross_requires_a_single_complete_proof(tmp_path,bad):
     if bad=='different':assert market.market_result(tmp_path,SEC)=='IN_SECOND_PRICES_DISAGREE'
     if bad=='last':assert 'USDT/USD' not in calls and 'BTCUSDT' not in calls
     if bad in ('blocked','unavailable','adjacent','other_asset'):assert market.market_pending(tmp_path,SEC)
+
+
+def test_preexisting_kraken_usdt_dollar_receipt_is_never_requested_again(tmp_path):
+    from mission_agent.mission_control.frank_usd_source import FrankUSDSource
+    from test_frank_usd_recovery import kraken, seed
+    capture = seed(FrankUSDSource(tmp_path), ('USDC',SEC), kraken(SEC,'USDT/USD',['0.998']), 'USDT/USD')
+    prior = capture.read_bytes()
+    root = tmp_path/market.DIRECTORY
+    data = {**multi(),'SOLUSDC':prints('SOLUSDC','10'), 'SOLUSDT':prints('SOLUSDT','10.01')}
+    calls = []
+    market.refresh_markets(root, [BUY], AS_OF, wire(data,calls))
+    assert 'USDT/USD' not in calls and capture.read_bytes()==prior
+    assert market.read_market(root,SEC)==('SOL → USDT',Fraction(1001*998,1000*1000),
+                                          ['Binance','Binance','Kraken'])
