@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/040000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/050000-final.md (2026-12-21 05:00 ICT; 6 attempted; finalized Hylo JitoSOL, hyUSD and xSOL supply unchanged; no rights, no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/020000-final.md (2026-12-21 02:00 ICT; 7 attempted, no verified new rights; Reya mirror route change reconfirmed, Relay UI cutoff distinct from contract exit; no email, complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/060000-final.md (2026-12-21 06:00 ICT; 7 attempted, no verified new rights; Relay UI cutoff distinct from on-chain withdrawal; no email, complete marker unchanged).
