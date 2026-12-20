@@ -1,0 +1,2564 @@
+{
+  "report_date": "2026-12-20",
+  "body": "一、今日最重要的5件事\n（1）Bybit 全球平台纳入限制，不只是欧洲实体。涉及名单中的交易对手时，先看转出和接收两边的官方规则。\n（2）Equiniti 的个案说明了什么时候传统证券和链上形式可以是同一证券，但没有放开第三方代币化股票。\n（3）SECOM 批量吊销已完成，但仍有一批 TLS 证书例外待处理。依赖相关证书的服务应核对实际换证状态。\n\n二、BTC/ETH/SOL及主要资产\n（1）曼谷08:20（01:20 UTC）已收5分钟K线，Binance USDT 现货对比前一日同刻：BTC 46,973.97（+1.43%）；ETH 1,563.18（+1.08%）；SOL 60.19（+2.03%）；BNB 452.8（+1.09%）；XRP 0.7897（+1.23%）；ZEC 672.4（-2.00%）；HYPE 66.74（+0.86%）；DOGE 0.04988（+1.90%）。[交易所口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n三、二级市场剧烈波动与持续趋势\n（1）Binance USD-M：08:15曼谷 OI名义值，BTC 53.736亿、ETH 45.450亿、SOL 5.530亿 USDT；07:00已结算费率分别为 +0.010000%、+0.010000%、+0.008173%。费率均正但不是净开仓方向，不用一家盘的读数代表全市场清算。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n（1）Bybit 全球平台纳入限制：12月18日公告说明，除奥地利 MiCA 实体外，Bybit 也把相关交易对手（包括名单中的 KuCoin 主体）纳入全球平台政策。影响是涉及名单主体的出入金可能被限制，不等于相关平台整体停摆或余额全部冻结。[Bybit原文](https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/)\n（2）Equiniti 获美国 SEC 公司融资部工作人员不执法函。前提是同一个持有人转换前后拥有同一证券，权利完全相同，仅改变持有形式。这不是委员会规则、不是新发行获准，也不是代币化股票和所有第三方凭证普遍获批。[SEC原函](https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826)\n（3）美国《联邦公报》刊登券商金融责任提案 S7-2026-41，拟更新代币化证券和非证券加密资产的净资本、客户保护和账簿等规则，意见截止2027年2月16日。它与上面的单一转让代理个案是两回事，尚未生效。[提案](https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm)\n（4）Kraken 将8月批次下架资产的清算处理延至2027年1月15日结束时；尚未处理的受影响代币在此期间移除，适用时记入清算所得。它没有重开原提现通道；若实际持有受影响币种，查账户明细，不把处理截止当成新的提现期限。[Kraken状态页](https://status.kraken.com/incidents/7szt804285n6)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）12月18日 ETF 完整行：美国现货 BTC ETF 净流入1,260万美元，从昨日稿的缺项小计净流出1,320万美元翻正；ETH ETF 净流入4,300万美元，早先小计为960万美元。这是同一交易日补齐，不是周末又发生一轮申赎。[BTC表](https://farside.co.uk/btc/)；[ETH表](https://farside.co.uk/eth/)\n（2）4,340.56739382 BTC 从两个公开地址在12月18日15:06–18:37 UTC分四笔支出（含交易费 0.00002059 BTC）。链上能核实支出及区块，不能证明已卖出、最终进入哪个交易所或两个地址由同一人控制。[交易1](https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402)、[交易2](https://mempool.space/tx/6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb)、[交易3](https://mempool.space/tx/b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298)、[交易4](https://mempool.space/tx/f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）Circle 原生 USDC 已列入 Canton 主网注册表和支持名单，不是先前的 USDCx。接收前核对平台是否支持该网络与具体资产；注册和官方支持不等于交易所已开通充提或已经产生大额结算。[Circle注册表](https://developers.circle.com/stablecoins/canton-registry)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n无高置信新增。\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）SECOM 宣布12月19日09:00 UTC完成批量吊销；12:56 UTC仍有 15,110 张 TLS 证书待吊销，92,950 张 TLS 已吊销、44,857 张已过期，S/MIME待吊销为零。发行方预计12月26日处理完剩余TLS。运营者检查服务实际使用的证书链，按厂商流程换证，不要当作整家根CA被移除。[发行方报告](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7)\n（2）GALA 以太坊充提：Kraken称充值和提现都可能延迟或不可用；Bitget在短暂恢复后重新暂停该链提现。先查自己使用的平台和链是否实际恢复；两份公告未证实原因、资金损失或 GALA 全网停转。[Kraken](https://status.kraken.com/incidents/5ydjmfrrflgz)；[Bitget](https://www.bitget.com/asia/support/articles/12560603903752)\n（3）Chrome 桌面版新一轮16项安全修复：159.0.8154.112/.113（Windows、macOS），Linux为.112；安装后重启核对实际版本。这与上一轮.107/.108不同，不是已发现钱包资产被盗的证明。[Google桌面公告](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en)\n（4）AWS Deep Java Library 公告列出两项模型加载相关漏洞；使用该库的服务升至0.37.0或更新修复版，并重建、滚动替换现有镜像。没使用该库的账户不因此需要换钱包。[AWS DJL公告](https://aws.amazon.com/security/security-bulletins/2026-233-aws/)\n（5）AWS Lambda Deploy GitHub Action 低于1.2.0的版本涉及凭据暴露风险。维护者应升级至1.2.0或以上，检查现有部署制品和日志；若确认泄露再撤销、轮换受影响凭据。[AWS Action公告](https://aws.amazon.com/security/security-bulletins/2026-234-aws/)\n\n十、全球局势与跨市场冲击\n（1）美国周五现金盘标普500涨1.46%、纳指涨1.92%；曼谷周日尚无新美股、ETF交易或美国现金指数可确认。把周末币价与周五风险资产表现放在不同时间窗口，不用二者的同步上涨推断因果。[AP收盘](https://apnews.com/article/d4b680a5fa081093dd08a4b022ae55ac)\n\n十一、未来24至72小时催化\n（1）12月22日20:30曼谷费城联储非制造业调查，22:00消费者信心和里士满联储制造业。美国GDP、PCE的正式时间为12月23日20:30曼谷，晚于本轮72小时；不要把调查预期当已公布结果。[纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html)；[BEA](https://www.bea.gov/news/schedule)\n\n十二、持续趋势与跨市场机会观察清单\n（1）按UTC完整日收盘，BTC过去7天-1.15%、30天-24.05%，ETH分别+7.25%、-11.00%。等美国现货盘重新开放，看BTC能否守住12月19日UTC低点45,712.16、同时有实际成交和完整申赎确认；若放量跌破，撤回短线企稳判断。[Binance日线口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n十三、今日行动与风险结论\n（1）先核对实际敞口再处理：若要转 GALA，等具体交易所明确支持所用链和方向，而不是看到另一家恢复就发送。若没有相关资产或受影响部署，不因行业公告改仓；假期前把低流动性时段与正式现金盘窗口分开。\n",
+  "items": [
+    {
+      "section": 1,
+      "event_key": "bybit-eu22-global",
+      "role": "highlight",
+      "text": "Bybit 全球平台纳入限制，不只是欧洲实体。涉及名单中的交易对手时，先看转出和接收两边的官方规则。",
+      "item_number": 1
+    },
+    {
+      "section": 1,
+      "event_key": "equiniti-format-1218",
+      "role": "highlight",
+      "text": "Equiniti 的个案说明了什么时候传统证券和链上形式可以是同一证券，但没有放开第三方代币化股票。",
+      "item_number": 2
+    },
+    {
+      "section": 1,
+      "event_key": "secom-bulk-1219",
+      "role": "highlight",
+      "text": "SECOM 批量吊销已完成，但仍有一批 TLS 证书例外待处理。依赖相关证书的服务应核对实际换证状态。",
+      "item_number": 3
+    },
+    {
+      "section": 2,
+      "event_key": "spot-1220-0820",
+      "role": "detail",
+      "text": "曼谷08:20（01:20 UTC）已收5分钟K线，Binance USDT 现货对比前一日同刻：BTC 46,973.97（+1.43%）；ETH 1,563.18（+1.08%）；SOL 60.19（+2.03%）；BNB 452.8（+1.09%）；XRP 0.7897（+1.23%）；ZEC 672.4（-2.00%）；HYPE 66.74（+0.86%）；DOGE 0.04988（+1.90%）。[交易所口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "item_number": 1
+    },
+    {
+      "section": 3,
+      "event_key": "deriv-1220-0820",
+      "role": "detail",
+      "text": "Binance USD-M：08:15曼谷 OI名义值，BTC 53.736亿、ETH 45.450亿、SOL 5.530亿 USDT；07:00已结算费率分别为 +0.010000%、+0.010000%、+0.008173%。费率均正但不是净开仓方向，不用一家盘的读数代表全市场清算。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "item_number": 1
+    },
+    {
+      "section": 4,
+      "event_key": "bybit-eu22-global",
+      "role": "detail",
+      "text": "Bybit 全球平台纳入限制：12月18日公告说明，除奥地利 MiCA 实体外，Bybit 也把相关交易对手（包括名单中的 KuCoin 主体）纳入全球平台政策。影响是涉及名单主体的出入金可能被限制，不等于相关平台整体停摆或余额全部冻结。[Bybit原文](https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/)",
+      "item_number": 1
+    },
+    {
+      "section": 4,
+      "event_key": "equiniti-format-1218",
+      "role": "detail",
+      "text": "Equiniti 获美国 SEC 公司融资部工作人员不执法函。前提是同一个持有人转换前后拥有同一证券，权利完全相同，仅改变持有形式。这不是委员会规则、不是新发行获准，也不是代币化股票和所有第三方凭证普遍获批。[SEC原函](https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826)",
+      "item_number": 2
+    },
+    {
+      "section": 4,
+      "event_key": "us-bd-asset-proposal",
+      "role": "detail",
+      "text": "美国《联邦公报》刊登券商金融责任提案 S7-2026-41，拟更新代币化证券和非证券加密资产的净资本、客户保护和账簿等规则，意见截止2027年2月16日。它与上面的单一转让代理个案是两回事，尚未生效。[提案](https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm)",
+      "item_number": 3
+    },
+    {
+      "section": 4,
+      "event_key": "kraken-aug-liquidation-jan15",
+      "role": "detail",
+      "text": "Kraken 将8月批次下架资产的清算处理延至2027年1月15日结束时；尚未处理的受影响代币在此期间移除，适用时记入清算所得。它没有重开原提现通道；若实际持有受影响币种，查账户明细，不把处理截止当成新的提现期限。[Kraken状态页](https://status.kraken.com/incidents/7szt804285n6)",
+      "item_number": 4
+    },
+    {
+      "section": 5,
+      "event_key": "etf-us-dec18-final-126-430",
+      "role": "detail",
+      "text": "12月18日 ETF 完整行：美国现货 BTC ETF 净流入1,260万美元，从昨日稿的缺项小计净流出1,320万美元翻正；ETH ETF 净流入4,300万美元，早先小计为960万美元。这是同一交易日补齐，不是周末又发生一轮申赎。[BTC表](https://farside.co.uk/btc/)；[ETH表](https://farside.co.uk/eth/)",
+      "item_number": 1
+    },
+    {
+      "section": 5,
+      "event_key": "btc-confirmed-four-980681-700",
+      "role": "detail",
+      "text": "4,340.56739382 BTC 从两个公开地址在12月18日15:06–18:37 UTC分四笔支出（含交易费 0.00002059 BTC）。链上能核实支出及区块，不能证明已卖出、最终进入哪个交易所或两个地址由同一人控制。[交易1](https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402)、[交易2](https://mempool.space/tx/6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb)、[交易3](https://mempool.space/tx/b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298)、[交易4](https://mempool.space/tx/f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4)",
+      "item_number": 2
+    },
+    {
+      "section": 6,
+      "event_key": "circle-canton-native",
+      "role": "detail",
+      "text": "Circle 原生 USDC 已列入 Canton 主网注册表和支持名单，不是先前的 USDCx。接收前核对平台是否支持该网络与具体资产；注册和官方支持不等于交易所已开通充提或已经产生大额结算。[Circle注册表](https://developers.circle.com/stablecoins/canton-registry)",
+      "item_number": 1
+    },
+    {
+      "section": 9,
+      "event_key": "secom-bulk-1219",
+      "role": "detail",
+      "text": "SECOM 宣布12月19日09:00 UTC完成批量吊销；12:56 UTC仍有 15,110 张 TLS 证书待吊销，92,950 张 TLS 已吊销、44,857 张已过期，S/MIME待吊销为零。发行方预计12月26日处理完剩余TLS。运营者检查服务实际使用的证书链，按厂商流程换证，不要当作整家根CA被移除。[发行方报告](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7)",
+      "item_number": 1
+    },
+    {
+      "section": 9,
+      "event_key": "gala-erc20-multivenue",
+      "role": "detail",
+      "text": "GALA 以太坊充提：Kraken称充值和提现都可能延迟或不可用；Bitget在短暂恢复后重新暂停该链提现。先查自己使用的平台和链是否实际恢复；两份公告未证实原因、资金损失或 GALA 全网停转。[Kraken](https://status.kraken.com/incidents/5ydjmfrrflgz)；[Bitget](https://www.bitget.com/asia/support/articles/12560603903752)",
+      "item_number": 2
+    },
+    {
+      "section": 9,
+      "event_key": "chrome-stable-1217-112",
+      "role": "detail",
+      "text": "Chrome 桌面版新一轮16项安全修复：159.0.8154.112/.113（Windows、macOS），Linux为.112；安装后重启核对实际版本。这与上一轮.107/.108不同，不是已发现钱包资产被盗的证明。[Google桌面公告](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en)",
+      "item_number": 3
+    },
+    {
+      "section": 9,
+      "event_key": "aws-djl-233",
+      "role": "detail",
+      "text": "AWS Deep Java Library 公告列出两项模型加载相关漏洞；使用该库的服务升至0.37.0或更新修复版，并重建、滚动替换现有镜像。没使用该库的账户不因此需要换钱包。[AWS DJL公告](https://aws.amazon.com/security/security-bulletins/2026-233-aws/)",
+      "item_number": 4
+    },
+    {
+      "section": 9,
+      "event_key": "aws-action-234",
+      "role": "detail",
+      "text": "AWS Lambda Deploy GitHub Action 低于1.2.0的版本涉及凭据暴露风险。维护者应升级至1.2.0或以上，检查现有部署制品和日志；若确认泄露再撤销、轮换受影响凭据。[AWS Action公告](https://aws.amazon.com/security/security-bulletins/2026-234-aws/)",
+      "item_number": 5
+    },
+    {
+      "section": 10,
+      "event_key": "macro-fri-dec18",
+      "role": "detail",
+      "text": "美国周五现金盘标普500涨1.46%、纳指涨1.92%；曼谷周日尚无新美股、ETF交易或美国现金指数可确认。把周末币价与周五风险资产表现放在不同时间窗口，不用二者的同步上涨推断因果。[AP收盘](https://apnews.com/article/d4b680a5fa081093dd08a4b022ae55ac)",
+      "item_number": 1
+    },
+    {
+      "section": 11,
+      "event_key": "us-dec22-surveys",
+      "role": "detail",
+      "text": "12月22日20:30曼谷费城联储非制造业调查，22:00消费者信心和里士满联储制造业。美国GDP、PCE的正式时间为12月23日20:30曼谷，晚于本轮72小时；不要把调查预期当已公布结果。[纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html)；[BEA](https://www.bea.gov/news/schedule)",
+      "item_number": 1
+    },
+    {
+      "section": 12,
+      "event_key": "persistent-1220",
+      "role": "detail",
+      "text": "按UTC完整日收盘，BTC过去7天-1.15%、30天-24.05%，ETH分别+7.25%、-11.00%。等美国现货盘重新开放，看BTC能否守住12月19日UTC低点45,712.16、同时有实际成交和完整申赎确认；若放量跌破，撤回短线企稳判断。[Binance日线口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "item_number": 1
+    },
+    {
+      "section": 13,
+      "event_key": "action-1220",
+      "role": "detail",
+      "text": "先核对实际敞口再处理：若要转 GALA，等具体交易所明确支持所用链和方向，而不是看到另一家恢复就发送。若没有相关资产或受影响部署，不因行业公告改仓；假期前把低流动性时段与正式现金盘窗口分开。",
+      "item_number": 1
+    }
+  ],
+  "events": [
+    {
+      "event_key": "bybit-eu22-global",
+      "family_key": "policy:eu:russia-package22",
+      "material_version": "bybit-eu22-global-v1",
+      "kind": "MAJOR_POLICY",
+      "published_at": "2026-12-18",
+      "source_url": "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+      "actual_delta": "Bybit 全球平台纳入限制：12月18日公告说明，除奥地利 MiCA 实体外，Bybit 也把相关交易对手（包括名单中的 KuCoin 主体）纳入全球平台政策。影响是涉及名单主体的出入金可能被限制，不等于相关平台整体停摆或余额全部冻结。[Bybit原文](https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/)",
+      "primary_section": 4,
+      "source_confirmed": true,
+      "status": "verified",
+      "impact": "MAJOR",
+      "impact_breadth": "multi-venue",
+      "top5_basis": "This is actual implementation across Bybit EU and its separate global platform and follows independent Binance confirmation; it changes permitted transfers with affected counterparties across multiple venues.",
+      "top5_evidence_url": "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+      "novelty_proof": {
+        "previous_material_version": "eu22-binance-dec18-v1",
+        "changed_field": "venue implementation",
+        "old_value": "Binance已披露名单",
+        "new_value": "Bybit 全球平台纳入限制",
+        "evidence_url": "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+        "evidence_published_at": "2026-12-18"
+      }
+    },
+    {
+      "event_key": "equiniti-format-1218",
+      "family_key": "sec:equiniti:format",
+      "material_version": "equiniti-format-1218-v1",
+      "kind": "MAJOR_POLICY",
+      "published_at": "2026-12-18",
+      "source_url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826",
+      "actual_delta": "Equiniti 获美国 SEC 公司融资部工作人员不执法函。前提是同一个持有人转换前后拥有同一证券，权利完全相同，仅改变持有形式。这不是委员会规则、不是新发行获准，也不是代币化股票和所有第三方凭证普遍获批。[SEC原函](https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826)",
+      "primary_section": 4,
+      "source_confirmed": true,
+      "status": "verified",
+      "impact": "MAJOR",
+      "impact_breadth": "sector-wide",
+      "top5_basis": "An original SEC staff response establishes a concrete same-security route for participating issuers and transfer agents applicable across eligible securities, limited to the described structure and conditions.",
+      "top5_evidence_url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826"
+    },
+    {
+      "event_key": "secom-bulk-1219",
+      "family_key": "security:secom:tls",
+      "material_version": "secom-bulk-1219-v1",
+      "kind": "MAJOR_SECURITY",
+      "published_at": "2026-12-19",
+      "source_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7",
+      "actual_delta": "SECOM 宣布12月19日09:00 UTC完成批量吊销；12:56 UTC仍有 15,110 张 TLS 证书待吊销，92,950 张 TLS 已吊销、44,857 张已过期，S/MIME待吊销为零。发行方预计12月26日处理完剩余TLS。运营者检查服务实际使用的证书链，按厂商流程换证，不要当作整家根CA被移除。[发行方报告](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7)",
+      "primary_section": 9,
+      "source_confirmed": true,
+      "status": "verified",
+      "impact": "MAJOR",
+      "impact_breadth": "sector-wide",
+      "top5_basis": "Issuer reports a completed bulk operation with exact residual population across a large number of public TLS services; the remaining subset leaves time-dependent operational exposure outside crypto too.",
+      "top5_evidence_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7",
+      "novelty_proof": {
+        "previous_material_version": "secom-planned-1219",
+        "changed_field": "bulk revocation post-completion residual",
+        "old_value": "计划执行批量吊销",
+        "new_value": "15,110 张 TLS 证书待吊销",
+        "evidence_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7",
+        "evidence_published_at": "2026-12-19"
+      }
+    },
+    {
+      "event_key": "spot-1220-0820",
+      "family_key": "tape-spot",
+      "material_version": "spot-1220-0820-v1",
+      "kind": "CORE_QUOTE",
+      "published_at": "2026-12-20",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "actual_delta": "曼谷08:20（01:20 UTC）已收5分钟K线，Binance USDT 现货对比前一日同刻：BTC 46,973.97（+1.43%）；ETH 1,563.18（+1.08%）；SOL 60.19（+2.03%）；BNB 452.8（+1.09%）；XRP 0.7897（+1.23%）；ZEC 672.4（-2.00%）；HYPE 66.74（+0.86%）；DOGE 0.04988（+1.90%）。[交易所口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "primary_section": 2,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "deriv-1220-0820",
+      "family_key": "tape-deriv",
+      "material_version": "deriv-1220-0820-v1",
+      "kind": "TREND_DERIVATIVES",
+      "published_at": "2026-12-20",
+      "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+      "actual_delta": "Binance USD-M：08:15曼谷 OI名义值，BTC 53.736亿、ETH 45.450亿、SOL 5.530亿 USDT；07:00已结算费率分别为 +0.010000%、+0.010000%、+0.008173%。费率均正但不是净开仓方向，不用一家盘的读数代表全市场清算。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "primary_section": 3,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "us-bd-asset-proposal",
+      "family_key": "sec:broker-dealer:assets",
+      "material_version": "us-bd-asset-proposal-v1",
+      "kind": "MAJOR_POLICY",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm",
+      "actual_delta": "美国《联邦公报》刊登券商金融责任提案 S7-2026-41，拟更新代币化证券和非证券加密资产的净资本、客户保护和账簿等规则，意见截止2027年2月16日。它与上面的单一转让代理个案是两回事，尚未生效。[提案](https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm)",
+      "primary_section": 4,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "kraken-aug-liquidation-jan15",
+      "family_key": "kraken:aug26:batch-liquidation",
+      "material_version": "kraken-aug-liquidation-jan15-v1",
+      "kind": "MAJOR_POLICY",
+      "published_at": "2026-12-19",
+      "source_url": "https://status.kraken.com/incidents/7szt804285n6",
+      "actual_delta": "Kraken 将8月批次下架资产的清算处理延至2027年1月15日结束时；尚未处理的受影响代币在此期间移除，适用时记入清算所得。它没有重开原提现通道；若实际持有受影响币种，查账户明细，不把处理截止当成新的提现期限。[Kraken状态页](https://status.kraken.com/incidents/7szt804285n6)",
+      "primary_section": 4,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "etf-us-dec18-final-126-430",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "etf-us-dec18-final-126-430-v1",
+      "kind": "INSTITUTIONAL_FLOW",
+      "published_at": "2026-12-19",
+      "source_url": "https://farside.co.uk/btc/",
+      "actual_delta": "12月18日 ETF 完整行：美国现货 BTC ETF 净流入1,260万美元，从昨日稿的缺项小计净流出1,320万美元翻正；ETH ETF 净流入4,300万美元，早先小计为960万美元。这是同一交易日补齐，不是周末又发生一轮申赎。[BTC表](https://farside.co.uk/btc/)；[ETH表](https://farside.co.uk/eth/)",
+      "primary_section": 5,
+      "source_confirmed": true,
+      "status": "verified",
+      "novelty_proof": {
+        "previous_material_version": "etf-1218-provisional-sent",
+        "changed_field": "final_reported_net_flow",
+        "old_value": "BTC净流出1,320万美元／ETH流入960万美元（不足全表）",
+        "new_value": "净流入1,260万美元",
+        "evidence_url": "https://farside.co.uk/btc/",
+        "evidence_published_at": "2026-12-19"
+      }
+    },
+    {
+      "event_key": "btc-confirmed-four-980681-700",
+      "family_key": "btc:dec18:four-confirmed",
+      "material_version": "btc-confirmed-four-980681-700-v1",
+      "kind": "INSTITUTIONAL_FLOW",
+      "published_at": "2026-12-18",
+      "source_url": "https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402",
+      "actual_delta": "4,340.56739382 BTC 从两个公开地址在12月18日15:06–18:37 UTC分四笔支出（含交易费 0.00002059 BTC）。链上能核实支出及区块，不能证明已卖出、最终进入哪个交易所或两个地址由同一人控制。[交易1](https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402)、[交易2](https://mempool.space/tx/6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb)、[交易3](https://mempool.space/tx/b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298)、[交易4](https://mempool.space/tx/f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4)",
+      "primary_section": 5,
+      "source_confirmed": true,
+      "status": "verified",
+      "observation_type": "onchain_tx",
+      "observation_id": "0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402+6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb+b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298+f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4",
+      "observation_date": "2026-12-18",
+      "amount_btc": 4340.56739382
+    },
+    {
+      "event_key": "circle-canton-native",
+      "family_key": "circle:canton:native-usdc",
+      "material_version": "circle-canton-native-v1",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.circle.com/stablecoins/canton-registry",
+      "actual_delta": "Circle 原生 USDC 已列入 Canton 主网注册表和支持名单，不是先前的 USDCx。接收前核对平台是否支持该网络与具体资产；注册和官方支持不等于交易所已开通充提或已经产生大额结算。[Circle注册表](https://developers.circle.com/stablecoins/canton-registry)",
+      "primary_section": 6,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "gala-erc20-multivenue",
+      "family_key": "gala:erc20:funding",
+      "material_version": "gala-erc20-multivenue-v1",
+      "kind": "MAJOR_SECURITY",
+      "published_at": "2026-12-18",
+      "source_url": "https://status.kraken.com/incidents/5ydjmfrrflgz",
+      "actual_delta": "GALA 以太坊充提：Kraken称充值和提现都可能延迟或不可用；Bitget在短暂恢复后重新暂停该链提现。先查自己使用的平台和链是否实际恢复；两份公告未证实原因、资金损失或 GALA 全网停转。[Kraken](https://status.kraken.com/incidents/5ydjmfrrflgz)；[Bitget](https://www.bitget.com/asia/support/articles/12560603903752)",
+      "primary_section": 9,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "chrome-stable-1217-112",
+      "family_key": "chrome:stable",
+      "material_version": "chrome-stable-1217-112-v1",
+      "kind": "MAJOR_SECURITY",
+      "published_at": "2026-12-17",
+      "source_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en",
+      "actual_delta": "Chrome 桌面版新一轮16项安全修复：159.0.8154.112/.113（Windows、macOS），Linux为.112；安装后重启核对实际版本。这与上一轮.107/.108不同，不是已发现钱包资产被盗的证明。[Google桌面公告](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en)",
+      "primary_section": 9,
+      "source_confirmed": true,
+      "status": "verified",
+      "novelty_proof": {
+        "previous_material_version": "chrome-stable-107-108",
+        "changed_field": "fixed browser version",
+        "old_value": "159.0.8154.107/.108",
+        "new_value": "159.0.8154.112/.113",
+        "evidence_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en",
+        "evidence_published_at": "2026-12-17"
+      }
+    },
+    {
+      "event_key": "aws-djl-233",
+      "family_key": "aws:djl:2026-233",
+      "material_version": "aws-djl-233-v1",
+      "kind": "MAJOR_SECURITY",
+      "published_at": "2026-12-18",
+      "source_url": "https://aws.amazon.com/security/security-bulletins/2026-233-aws/",
+      "actual_delta": "AWS Deep Java Library 公告列出两项模型加载相关漏洞；使用该库的服务升至0.37.0或更新修复版，并重建、滚动替换现有镜像。没使用该库的账户不因此需要换钱包。[AWS DJL公告](https://aws.amazon.com/security/security-bulletins/2026-233-aws/)",
+      "primary_section": 9,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "aws-action-234",
+      "family_key": "aws:lambda-deploy:2026-234",
+      "material_version": "aws-action-234-v1",
+      "kind": "MAJOR_SECURITY",
+      "published_at": "2026-12-18",
+      "source_url": "https://aws.amazon.com/security/security-bulletins/2026-234-aws/",
+      "actual_delta": "AWS Lambda Deploy GitHub Action 低于1.2.0的版本涉及凭据暴露风险。维护者应升级至1.2.0或以上，检查现有部署制品和日志；若确认泄露再撤销、轮换受影响凭据。[AWS Action公告](https://aws.amazon.com/security/security-bulletins/2026-234-aws/)",
+      "primary_section": 9,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "macro-fri-dec18",
+      "family_key": "macro:cash-close",
+      "material_version": "macro-fri-dec18-v1",
+      "kind": "MACRO_CROSS_MARKET",
+      "published_at": "2026-12-18",
+      "source_url": "https://apnews.com/article/d4b680a5fa081093dd08a4b022ae55ac",
+      "actual_delta": "美国周五现金盘标普500涨1.46%、纳指涨1.92%；曼谷周日尚无新美股、ETF交易或美国现金指数可确认。把周末币价与周五风险资产表现放在不同时间窗口，不用二者的同步上涨推断因果。[AP收盘](https://apnews.com/article/d4b680a5fa081093dd08a4b022ae55ac)",
+      "primary_section": 10,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "us-dec22-surveys",
+      "family_key": "calendar:us:dec22:surveys",
+      "material_version": "us-dec22-surveys-v1",
+      "kind": "FUTURE_CATALYST",
+      "published_at": "2026-12-20",
+      "source_url": "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+      "actual_delta": "12月22日20:30曼谷费城联储非制造业调查，22:00消费者信心和里士满联储制造业。美国GDP、PCE的正式时间为12月23日20:30曼谷，晚于本轮72小时；不要把调查预期当已公布结果。[纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html)；[BEA](https://www.bea.gov/news/schedule)",
+      "primary_section": 11,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "persistent-1220",
+      "family_key": "watch:spot-trend",
+      "material_version": "persistent-1220-v1",
+      "kind": "PERSISTENT_WATCH",
+      "published_at": "2026-12-20",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "actual_delta": "按UTC完整日收盘，BTC过去7天-1.15%、30天-24.05%，ETH分别+7.25%、-11.00%。等美国现货盘重新开放，看BTC能否守住12月19日UTC低点45,712.16、同时有实际成交和完整申赎确认；若放量跌破，撤回短线企稳判断。[Binance日线口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "primary_section": 12,
+      "source_confirmed": true,
+      "status": "verified"
+    },
+    {
+      "event_key": "action-1220",
+      "family_key": "action:1220",
+      "material_version": "action-1220-v1",
+      "kind": "ACTION_CONCLUSION",
+      "published_at": "2026-12-20",
+      "source_url": "https://status.kraken.com/incidents/5ydjmfrrflgz",
+      "actual_delta": "先核对实际敞口再处理：若要转 GALA，等具体交易所明确支持所用链和方向，而不是看到另一家恢复就发送。若没有相关资产或受影响部署，不因行业公告改仓；假期前把低流动性时段与正式现金盘窗口分开。",
+      "primary_section": 13,
+      "source_confirmed": true,
+      "status": "verified"
+    }
+  ],
+  "previous_events": [
+    {
+      "event_key": "teneo-sale-open",
+      "family_key": "teneo-pledge-tally",
+      "material_version": "2026-12-16-sent-offer-open",
+      "report_date": "2026-12-16",
+      "source_url": "https://support.kraken.com/articles/teneo-protocol-teneo-token-sale"
+    },
+    {
+      "event_key": "us-spot-btc-etf-2026-12-11",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "2026-12-11-final",
+      "source_url": "https://farside.co.uk/btc/",
+      "observation_id": "us-spot-etf-2026-12-11",
+      "observation_date": "2026-12-11"
+    },
+    {
+      "event_key": "coinbase-pq-rollout",
+      "family_key": "coinbase-pq-rollout",
+      "material_version": "2026-12-15-digest-planned-rollout",
+      "source_url": "https://www.coinbase.com/blog/coinbases-product-readiness-for-post-quantum-and-other-cryptography-updates"
+    },
+    {
+      "event_key": "ledger-rng-advisory",
+      "family_key": "ledger-rng-advisory",
+      "material_version": "2026-12-16-sent-multichain-advisory",
+      "source_url": "https://www.ledger.com/"
+    },
+    {
+      "event_key": "initia-dec16",
+      "family_key": "security:initia:chain-halt",
+      "material_version": "2026-12-17-initia-dec16",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.bitget.com/asia/support/articles/12560603903440"
+    },
+    {
+      "event_key": "wisdomtree-tok-etf",
+      "family_key": "wisdomtree-tok-etf",
+      "material_version": "2026-12-17-wisdomtree-tok-etf",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-investment-management-staff-no-action-interpretive-letters/wt-tok-etf-response-121526"
+    },
+    {
+      "event_key": "binance-spot",
+      "family_key": "binance-spot",
+      "material_version": "2026-12-17T02:00:00Z",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "event_key": "binance-cash-range",
+      "family_key": "binance-cash-range",
+      "material_version": "2026-12-17-binance-cash-range",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "event_key": "derivatives-position",
+      "family_key": "derivatives-position",
+      "material_version": "2026-12-17-derivatives-position",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/futures/BTCUSDT"
+    },
+    {
+      "event_key": "cryptofx-sec-release",
+      "family_key": "cryptofx-sec-release",
+      "material_version": "2026-12-17-cryptofx-sec-release",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.sec.gov/enforcement-litigation/litigation-releases/lr-26719"
+    },
+    {
+      "event_key": "us-spot-etf-daily",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "2026-12-17-us-spot-etf-daily",
+      "report_date": "2026-12-17",
+      "source_url": "https://farside.co.uk/btc/",
+      "observation_id": "us-spot-etf-2026-12-15",
+      "observation_date": "2026-12-15"
+    },
+    {
+      "event_key": "binance-bstocks-hk",
+      "family_key": "binance-bstocks-hk",
+      "material_version": "2026-12-17-binance-bstocks-hk",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/support/announcement/list/00000000000000000048/"
+    },
+    {
+      "event_key": "teneo-pledge-tally",
+      "family_key": "teneo-pledge-tally",
+      "material_version": "2026-12-17-teneo-pledge-tally",
+      "report_date": "2026-12-17",
+      "source_url": "https://teneo-protocol.ai/sale"
+    },
+    {
+      "event_key": "cross-asset-dec16",
+      "family_key": "cross-asset-dec16",
+      "material_version": "2026-12-17-cross-asset-dec16",
+      "report_date": "2026-12-17",
+      "source_url": "https://apnews.com/article/stock-markets-ai-earnings-oil-d65efabbc76f71cb4bac8486137c0aaf"
+    },
+    {
+      "event_key": "zec-nu8-activation",
+      "family_key": "zec-nu8-activation",
+      "material_version": "2026-12-17-zec-nu8-activation",
+      "report_date": "2026-12-17",
+      "source_url": "https://forum.zcashcommunity.com/t/zebra-8-0-0-upgrade-now-nu8-activates-on-mainnet-at-block-3-685-000/60188"
+    },
+    {
+      "event_key": "accenture-thu-earnings",
+      "family_key": "accenture-thu-earnings",
+      "material_version": "2026-12-17-accenture-thu-earnings",
+      "report_date": "2026-12-17",
+      "source_url": "https://newsroom.accenture.com/content/1qfy27-earnings/accenture-to-announce-first-quarter-fiscal-2027-results.pdf#page=1"
+    },
+    {
+      "event_key": "btc-spot-vs-lev",
+      "family_key": "btc-spot-vs-lev",
+      "material_version": "2026-12-17-btc-spot-vs-lev",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT"
+    },
+    {
+      "event_key": "sol-relative",
+      "family_key": "sol-relative",
+      "material_version": "2026-12-17-sol-relative",
+      "report_date": "2026-12-17",
+      "source_url": "https://www.binance.com/en/futures/BTCUSDT"
+    },
+    {
+      "event_key": "risk-close",
+      "family_key": "risk-close",
+      "material_version": "2026-12-17-risk-close",
+      "report_date": "2026-12-17",
+      "source_url": "https://apnews.com/article/stock-markets-ai-earnings-oil-d65efabbc76f71cb4bac8486137c0aaf"
+    },
+    {
+      "event_key": "chrome-dec15-stable",
+      "family_key": "chrome-stable-release",
+      "material_version": "2026-12-15-159.0.8154.107",
+      "report_date": "2026-12-17",
+      "source_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_0515809033.html"
+    },
+    {
+      "event_key": "strategy-labeled-btc-dec16",
+      "family_key": "strategy-btc-wallet-transfer",
+      "material_version": "dec16-2026-lookonchain-86218",
+      "report_date": "2026-12-17",
+      "source_url": "https://lookonchain.com/feeds/86218"
+    },
+    {
+      "event_key": "spot-1218-0820",
+      "family_key": "tape-spot",
+      "kind": "CORE_QUOTE",
+      "material_version": "2026-12-18-spot-1218-0820",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "actual_delta": "08:20曼谷（01:20 UTC）Binance现货已完成5分钟K线，USDT口径：BTC 45,340.30（同刻24小时+1.83%）、ETH 1,451.64（+5.34%）、SOL 56.41（+3.47%）、BNB 439.60（+1.70%）、XRP 0.7732（+5.13%）、ZEC 660.60（+1.80%）、HYPE 63.03（−2.97%）、DOGE 0.04641（+4.60%）。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "cash-1217-utc",
+      "family_key": "spot-completed-day",
+      "kind": "CORE_QUOTE",
+      "material_version": "2026-12-18-cash-1217-utc",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.binance.com/en/trade/BTC_USDT",
+      "actual_delta": "UTC 12月17日自然日完成：BTC 43,869–46,493、收44,843.37，现货成交额12.99亿USDT；ETH 1,355.77–1,508.54、收1,437.69，成交6.98亿；SOL 54.01–58.65、收56.11，成交1.60亿。与滚动24小时报价不同。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "deriv-1218-0820",
+      "family_key": "tape-deriv",
+      "kind": "TREND_DERIVATIVES",
+      "material_version": "2026-12-18-deriv-1218-0820",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+      "actual_delta": "Binance USDT永续00:00 UTC结算费率：BTC +0.003652%、ETH +0.010000%、SOL +0.007835%；01:15 UTC持仓名义额约50.35亿、40.14亿、5.22亿USDT。较昨日23:15 UTC，BTC按币数计未平仓量下降约1.13%，现货也低于该时点；这更像仓位收缩，不能仅凭这一场所判定全市场清算额。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "eu22-kyrgyz",
+      "family_key": "policy:eu:russia-package22",
+      "kind": "MAJOR_POLICY",
+      "material_version": "2026-12-18-eu22-kyrgyz",
+      "published_at": "2026-12-17",
+      "source_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+      "actual_delta": "欧盟委员会12月17日确认第22轮制裁：对吉尔吉斯斯坦加密平台实施交易禁令，另列19家第三国加密和支付平台及7家涉俄罗斯加密基础设施实体。具体法律主体、适用范围及生效安排看正式法律附件，不把留在平台的余额等同于被没收。",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact": "MAJOR",
+      "impact_breadth": "multi-venue",
+      "top5_basis": "Multi-jurisdictional and platform-wide service restrictions affect payment and crypto counterparties across the affected geographies.",
+      "top5_evidence_url": "https://finance.ec.europa.eu/news/eu-adopts-22nd-package-sanctions-against-russia-2026-12-17_en",
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "sec-covered-lending-dec16",
+      "family_key": "policy:sec:covered-lending-staff",
+      "kind": "MAJOR_POLICY",
+      "material_version": "2026-12-18-sec-covered-lending-dec16",
+      "published_at": "2026-12-16",
+      "source_url": "https://www.sec.gov/newsroom/speeches-statements/corpfin-statement-onchain-lending-pools-121626",
+      "actual_delta": "12月16日SEC公司融资部工作人员表示，满足文中条件、仅涉及非证券加密资产的借贷池，特定供应人权益按其分析不构成证券。这不是委员会规则，不覆盖代币化证券作相关资产或抵押品的池，也不是对所有DeFi收益产品的许可。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "etf-1216-final-and-1217-partial",
+      "family_key": "etf:daily-us-btc-eth:2026-12-16to17",
+      "kind": "INSTITUTIONAL_FLOW",
+      "material_version": "2026-12-18-etf-1216-final-and-1217-partial",
+      "published_at": "2026-12-18",
+      "source_url": "https://farside.co.uk/btc/",
+      "actual_delta": "美国现货ETF：Farside 12月16日BTC全行回填至净流出2.816亿美元，ETH净流出1,200万美元；12月17日已披露小计BTC净流出2,000万美元，ETH净流入70万美元，两行仍有空缺。新小计不可与上一日完整数字相比得出反转。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "base-pq-wg-dec17",
+      "family_key": "base:pq-working-group",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "material_version": "2026-12-18-base-pq-wg-dec17",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.base.org/blog/post-quantum-working-group",
+      "actual_delta": "Base 12月17日公布由33家机构参与的后量子工作组，1月启动并安排成员审核整合方式。新事实是协调机制及成员；官方明确用户现在不用转移资产或更换钱包，这不是主网已完成升级或空投。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "zama-bsc-testnet",
+      "family_key": "zama:bsc-encrypted-testnet",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "material_version": "2026-12-18-zama-bsc-testnet",
+      "published_at": "2026-12-15",
+      "source_url": "https://www.zama.org/post/zama-is-now-multichain-bringing-confidentiality-to-the-bnb-chain-ecosystem",
+      "actual_delta": "Zama 12月15日宣布保密协议已部署在BNB Smart Chain测试网，主网仍指向2027年一季度。可跟踪实际主网使用方和合约部署，不把测试网活动当成生产收入或可申领权益。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "teneo-pledge-dec17-1006",
+      "family_key": "teneo-pledge-tally",
+      "kind": "TGE_PUBLIC_SALE",
+      "material_version": "2026-12-18-teneo-pledge-dec17-1006",
+      "published_at": "2026-12-17",
+      "source_url": "https://teneo-protocol.ai/sale",
+      "actual_delta": "TENEO发行方12月17日10:06 UTC更新：788名参与者，承诺金额114万美元以上，较前一披露参与者增加、承诺金额反而下降。它是可变化的认购意向，不等于募资到账或个人获配；Kraken窗口仍于12月18日21:00曼谷结束。",
+      "status": "verified",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "2026-12-17-teneo-pledge-tally",
+        "changed_field": "disclosed pledge and participant tally",
+        "old_value": "122万美元以上，744名",
+        "new_value": "788名参与者",
+        "evidence_url": "https://teneo-protocol.ai/sale",
+        "evidence_published_at": "2026-12-17"
+      },
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "node-cve-143945",
+      "family_key": "runtime:node:security-release",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-node-cve-143945",
+      "published_at": "2026-12-17",
+      "source_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "actual_delta": "Node.js 公告确认 CVE-2026-143945：Node.js 26 至 26.15.0 可能发生远程代码执行或服务崩溃；修复版为26.15.1。若运营相关服务，升级并重启运行进程与容器；24.x、22.x不受此特定漏洞影响。漏洞公告不是外部已攻击你的证明。",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact": "MAJOR",
+      "impact_breadth": "sector-wide",
+      "top5_basis": "Critical broadly deployed runtime security fix applies across industries including crypto-facing web services, independent of any individual installed version.",
+      "top5_evidence_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+      "novelty_proof": {
+        "previous_material_version": "obs-2026-10-23",
+        "changed_field": "distinct published CVE and affected major versions",
+        "old_value": "2026-10 Node security patch train",
+        "new_value": "CVE-2026-143945",
+        "evidence_url": "https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability",
+        "evidence_published_at": "2026-12-17"
+      },
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "chainalysis-theft-2026-initial",
+      "family_key": "crypto-security:chainalysis:2026-theft",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-chainalysis-theft-2026-initial",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+      "actual_delta": "Chainalysis 12月17日发布新研究：超过100亿美元损失中，近90亿美元源于服务端事故，个人钱包超过13亿美元的数字是可观测下限。大型事件主导年度总额，不能外推每个平台被盗概率；资金集中与托管风险应单独衡量。",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact": "MAJOR",
+      "impact_breadth": "sector-wide",
+      "top5_basis": "Primary analytics points to record cross-industry custody risk, distinctly reported as a retrospective investigation, not a new loss event.",
+      "top5_evidence_url": "https://www.chainalysis.com/blog/2027-crypto-crime-report-stolen-funds/",
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "hylo-xbtc-xhype-xzec-reopen",
+      "family_key": "security:hylo:staged-market-reopen",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-hylo-xbtc-xhype-xzec-reopen",
+      "published_at": "2026-12-16",
+      "source_url": "https://t.me/s/hylo_announcements",
+      "actual_delta": "Hylo 发行方12月15日至16日公布恢复xZEC以及xBTC、xHYPE的铸造和赎回，均有额度限制。此前只是计划；这次是发行方报告已开放，不等于所有市场恢复、亏损已赔付，亦不等于xONYC、xSOL、eHYUSD或Reflect权益已解决。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "initia-status-online-1218",
+      "family_key": "security:initia:chain-halt",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-initia-status-online-1218",
+      "published_at": "2026-12-18",
+      "source_url": "https://status.initia.xyz/",
+      "actual_delta": "Initia 官方状态在12月18日00:59 UTC标为服务在线，主网列为正常运行（Operational）。这是链方状态变化；Bitget原暂停公告未给出已恢复充提的确认，不能据此认定桥或交易所也可正常入账。",
+      "status": "verified",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "2026-12-17-initia-dec16",
+        "changed_field": "network service status",
+        "old_value": "12月16日停链和交易所暂停",
+        "new_value": "服务在线",
+        "evidence_url": "https://status.initia.xyz/",
+        "evidence_published_at": "2026-12-18"
+      },
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "velocity-winddown-2026",
+      "family_key": "security:velocity:wind-down",
+      "kind": "MAJOR_SECURITY",
+      "material_version": "2026-12-18-velocity-winddown-2026",
+      "published_at": "2026-12-14",
+      "source_url": "https://velocity.exchange/blog/velocity-wind-down-faq",
+      "actual_delta": "Velocity 已转只减仓，不能新存款或借入。普通账户的前端撤出窗口到12月31日07:00曼谷，剩余账户余额按官方计划在1月1日至7日处理；保险基金投资人的单独解除质押截止已过。普通账户、投资人和DFX旧索赔不是同一路径，未确认本人有敞口。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "us-cross-1217",
+      "family_key": "macro-us-cross-tape",
+      "kind": "MACRO_CROSS_MARKET",
+      "material_version": "2026-12-18-us-cross-1217",
+      "published_at": "2026-12-17",
+      "source_url": "https://apnews.com/article/wall-street-stocks-dow-nasdaq-b2472dc7c7411c261a8b7c7834f58d33",
+      "actual_delta": "12月17日标普500收涨3.2%、纳指涨4.1%；美国财政部10年期官方曲线4.99%，布伦特结算89.66美元。芯片股上涨与约5%的长端利率及能源上行并存，不能只凭纳指反弹判断加密杠杆风险下降。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "us-initial-claims-1217",
+      "family_key": "macro:us:claims-dec17",
+      "kind": "MACRO_CROSS_MARKET",
+      "material_version": "2026-12-18-us-initial-claims-1217",
+      "published_at": "2026-12-17",
+      "source_url": "https://www.dol.gov/ui/data.pdf",
+      "actual_delta": "美国最新一周初请失业金18.1万，前值修订为19.5万；11月进口价格环比升0.8%、出口价格跌0.7%。劳工和进口数据不是CPI或联储决定，但说明这一轮风险资产反弹未伴随明确的利率放松信号。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "boj-dec18-window",
+      "family_key": "macro:boj:dec18-policy",
+      "kind": "FUTURE_CATALYST",
+      "material_version": "2026-12-18-boj-dec18-window",
+      "published_at": "2026-12-18",
+      "source_url": "https://www.boj.or.jp/en/mopo/mpmsche_minu/",
+      "actual_delta": "12月18日日本央行两日政策会结束；官方日程并未承诺声明发布分钟。观察日元、日债及风险资产反应，不把市场预期写成加息已落地。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "btc-eth-trend-1218",
+      "family_key": "market:relative-strength",
+      "kind": "PERSISTENT_WATCH",
+      "material_version": "2026-12-18-btc-eth-trend-1218",
+      "published_at": "2026-12-18",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "actual_delta": "按UTC已完成日线，BTC过去7日约−4.43%、30日约−30.95%，ETH约−0.81%、−21.22%；ETH相对强，但两者中期仍负。下一步看BTC能否有效越过46,493、ETH能否突破1,508.54，且现货成交同步扩大；BTC跌破43,869则本轮短线回升观察失效。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "risk-1218",
+      "family_key": "market:decision",
+      "kind": "ACTION_CONCLUSION",
+      "material_version": "2026-12-18-risk-1218",
+      "published_at": "2026-12-18",
+      "source_url": "https://farside.co.uk/btc/",
+      "actual_delta": "优先核对账户实际能否充值、赎回或撤出，链方显示在线不是平台到账证明。行情方面，只在现货量和已完整申报的ETF资金流共同确认后再把反弹视为趋势变化；不因夜盘短线拉升追杠杆。",
+      "status": "verified",
+      "source_confirmed": true,
+      "report_date": "2026-12-18"
+    },
+    {
+      "event_key": "spot-1219-0820",
+      "family_key": "tape-spot",
+      "material_version": "spot-1219-0900-v2",
+      "report_date": "2026-12-19",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
+    },
+    {
+      "event_key": "deriv-1219-0820",
+      "family_key": "tape-deriv",
+      "material_version": "deriv-1219-0900-v2",
+      "report_date": "2026-12-19",
+      "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics"
+    },
+    {
+      "event_key": "eu22-binance-dec18",
+      "family_key": "policy:eu:russia-package22",
+      "material_version": "eu22-binance-dec18-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/bc7d0069ec434881806e3bdd7582063c"
+    },
+    {
+      "event_key": "farside-1217-complete-1218-partial",
+      "family_key": "etf:daily-us-btc-eth:2026-12-16to17",
+      "material_version": "farside-1217-complete-1218-partial-v2",
+      "report_date": "2026-12-19",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "edx-sofi-dec18",
+      "family_key": "infra:edx:sofi-digital-dollars",
+      "material_version": "edx-sofi-dec18-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.prnewswire.com/news-releases/edx-markets-partners-with-sofi-to-list-sofiusd-support-tokenized-deposits-and-enhance-crypto-trading-liquidity-302971816.html"
+    },
+    {
+      "event_key": "ethereum-gloas-mainnet-date",
+      "family_key": "infra:ethereum:glamsterdam:mainnet-schedule",
+      "material_version": "ethereum-gloas-mainnet-date-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://github.com/ethereum/consensus-specs/commit/2c9db45b"
+    },
+    {
+      "event_key": "polymarket-nex-maintenance-dec18",
+      "family_key": "infra:polymarket:nex-maintenance-dec18",
+      "material_version": "polymarket-nex-maintenance-dec18-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://status.polymarket.com/en-us/cmxryb3p601lp13pa8hnub7ce"
+    },
+    {
+      "event_key": "teneo-sale-closed-dec18",
+      "family_key": "teneo-pledge-tally",
+      "material_version": "teneo-sale-closed-dec18-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://teneo-protocol.ai/sale"
+    },
+    {
+      "event_key": "cyber-l2-wallet-closure",
+      "family_key": "security:cyber:l2-sunset",
+      "material_version": "cyber-l2-wallet-closure-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/367c518ec27c47f4979b7b8e7edfdc1d"
+    },
+    {
+      "event_key": "php-dec17-cve128988",
+      "family_key": "security:php:cve-2026-128988",
+      "material_version": "php-dec17-cve128988-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.php.net/ChangeLog-8.php"
+    },
+    {
+      "event_key": "ledger-xlm-provider-visible-history",
+      "family_key": "security:ledger:xlm-provider-status",
+      "material_version": "ledger-xlm-provider-visible-history-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://status.ledger.com/"
+    },
+    {
+      "event_key": "boj-dec18-result",
+      "family_key": "macro:boj:dec18-policy",
+      "material_version": "boj-dec18-result-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf"
+    },
+    {
+      "event_key": "cfnai-nov-2026-dec21",
+      "family_key": "calendar:us:cfnai:nov2026",
+      "material_version": "cfnai-nov-2026-dec21-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.chicagofed.org/research/data/data-release-calendar"
+    },
+    {
+      "event_key": "secom-dec19-planned",
+      "family_key": "security:secom:certificate-deadline",
+      "material_version": "secom-dec19-planned-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473"
+    },
+    {
+      "event_key": "weekend-price-oi-check-dec19",
+      "family_key": "watch:weekend-price-oi",
+      "material_version": "weekend-price-oi-check-dec19-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics"
+    },
+    {
+      "event_key": "action-dec19-crossvenue-safety",
+      "family_key": "action:weekend-conditional",
+      "material_version": "action-dec19-crossvenue-safety-v1",
+      "report_date": "2026-12-19",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/bc7d0069ec434881806e3bdd7582063c"
+    },
+    {
+      "event_key": "etf-dec18-provisional",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "etf-1218-provisional-sent",
+      "report_date": "2026-12-19",
+      "source_url": "https://farside.co.uk/btc/"
+    },
+    {
+      "event_key": "prior-secom-forecast",
+      "family_key": "security:secom:tls",
+      "material_version": "secom-planned-1219",
+      "report_date": "2026-12-19",
+      "source_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7"
+    },
+    {
+      "event_key": "chrome-dec15-stable",
+      "family_key": "chrome:stable",
+      "material_version": "chrome-stable-107-108",
+      "report_date": "2026-12-17",
+      "source_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en"
+    },
+    {
+      "event_key": "sent-13-s1-i1",
+      "family_key": "observed:2026-12-13:1:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）Solana生态Hylo出现资金池安全事故。其官网最新索引显示协议暂停，独立安全研究及英文媒体报道Earn Pool约986万hyUSD损失；本人权益尚未核实。"
+    },
+    {
+      "event_key": "sent-13-s1-i2",
+      "family_key": "observed:2026-12-13:1:2",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（2）Ledger于12月11日更新BTC Taproot安全警告，涉及旧版设备Bitcoin应用。实际使用者应优先核对官方指引，不应把升级本身当作旧风险已经消失。"
+    },
+    {
+      "event_key": "sent-13-s1-i3",
+      "family_key": "observed:2026-12-13:1:3",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（3）12月11日美国BTC现货ETF净流出1.972亿美元，周内累计仍为净流入；周末价格反弹伴随成交额下降。"
+    },
+    {
+      "event_key": "sent-13-s1-i4",
+      "family_key": "observed:2026-12-13:1:4",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（4）高盛向SEC提交撤回Bitcoin Premium Income ETF相关注册修订文件，尚未发行的产品计划终止推进，不是现有基金清盘。"
+    },
+    {
+      "event_key": "sent-13-s2-i1",
+      "family_key": "observed:2026-12-13:2:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）Binance官方现货滚动24小时（USDT）：BTC 48,006.78（+1.240%，区间47,383.40至48,287.99，计价成交额6.936亿）；ETH 1,473.17（+1.202%，1,451.89至1,479.44，1.972亿）；SOL 57.71（+0.348%，56.84至58.36，1.280亿）。"
+    },
+    {
+      "event_key": "sent-13-s2-i2",
+      "family_key": "observed:2026-12-13:2:2",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（2）BNB 453.98（+1.518%，446.67至454.51，2731万）；HYPE 60.11（+1.315%，59.05至60.66，2793万）。采样10:09:35至10:09:40 ICT。滚动窗口不等于自然日收盘；五个资产成交额均低于昨日中午同源截面。https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT （其余替换symbol）"
+    },
+    {
+      "event_key": "sent-13-s3-i1",
+      "family_key": "observed:2026-12-13:3:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）Binance USD-M未平仓量（基础币单位）BTC 106,654.356、ETH 2,647,519.983、SOL 9,706,393.05、BNB 537,211.60、HYPE 4,791,170.15；最新资金费率字段分别为+0.002273%、+0.001956%、+0.007438%、0%、+0.005000%。对比昨日12:29，SOL价格下降约0.64%，基础币OI减少约3.82%，资金费率由微负转正；BTC价格小幅上涨而OI下降约1.26%。不能由这些截面直接推断净多空、清算额或市场趋势已经逆转。https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT ; https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "sent-13-s4-i1",
+      "family_key": "observed:2026-12-13:4:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）ICE Futures U.S.官方通知目录12月8日列明Rule 5.03(j)修订，允许符合要求的承载客户仓位机构接受USDC作为指定期货的客户保证金。当前仅核对到通知索引，具体适用品种、正式实施和客户准入应按交易所最新原文件与券商确认；不能推定普通交易者可立即在任意ICE产品使用USDC。https://www.ice.com/futures-us/notices"
+    },
+    {
+      "event_key": "sent-13-s5-i1",
+      "family_key": "observed:2026-12-13:5:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）Farside最新索引列12月11日美国BTC现货ETF -197.2m USD，其中IBIT -75.8m、FBTC -121.4m、其他已列项为0；与12月7至10日已报数据214.0、418.2、177.1、-40.8m合计，周内净流入571.3m。完整原始行直读未完成，暂以数据商索引及英文二手交叉报道口径为准，ETH/SOL/HYPE当日完整数未核实。https://farside.co.uk/bitcoin-etf-flow-all-data/ ; https://elarateq.ch/en/cockpit/crypto-news-12-december-2026-etf-ledger-hylo-metamask"
+    },
+    {
+      "event_key": "sent-13-s5-i2",
+      "family_key": "observed:2026-12-13:5:2",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（2）SEC索引显示高盛ETF Trust于12月10日提交撤回Bitcoin Premium Income ETF注册修订文件。The Block报道该撤回发生在收购NEOS后；不能据此推定高盛已出售BTC、所有加密产品被取消或现有基金资产清算。https://www.sec.gov/Archives/edgar/data/1479026/000119312526492748/d58512daw.htm ; https://www.theblock.co/news/markets/2026-12-11-goldman-sachs-drops-plans-bitcoin-premium-income-etf-after-neos-acquisition-454762"
+    },
+    {
+      "event_key": "sent-13-s5-i3",
+      "family_key": "observed:2026-12-13:5:3",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（3）The Block于12月11日报道三处长期休眠ETH地址活动，估算总价值约1.33亿美元，归因于Arkham数据。本轮未逐笔核验TXID、地址控制人或最终流向，不将其视作已卖出或密钥失陷。https://www.theblock.co/news/markets/2026-12-11-three-dormant-ethereum-addresses-wake-up-to-move-133-million-in-eth-after-more-than-10-years-454704"
+    },
+    {
+      "event_key": "sent-13-s6-i1",
+      "family_key": "observed:2026-12-13:6:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）ICE保证金规则变化属于稳定币进入受监管金融基础设施的具体机制进展。实际效果取决于合格经纪机构的采用、抵押品管理、合约范围和真实客户余额；不能将制度许可直接换算成USDC新增发行规模。"
+    },
+    {
+      "event_key": "sent-13-s6-i2",
+      "family_key": "observed:2026-12-13:6:2",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（2）MetaMask官方帮助中心最新索引说明自2027年1月31日起结束其Staking服务，之后不能通过该界面进行质押、解除质押或查看相关余额。此次原始帮助页面全文读取失败，但索引与英文报道一致；外部质押协议及自托管钱包是否受影响必须分别核实，不理解为所有MetaMask钱包关闭。https://support.metamask.com/trade/earn/stake/timings-explained/ ; https://coinness.com/en/news/1179150"
+    },
+    {
+      "event_key": "sent-13-s7-i1",
+      "family_key": "observed:2026-12-13:7:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）Hylo属于现有监控名单，当前事故影响产品运行及资金安全。尚未取得新的治理代币TGE、积分兑换、赔偿资格、具体领取时间或个人余额证明；勿根据第三方补偿或退款页面签署授权。实际暂停和安全事件详见第九章。"
+    },
+    {
+      "event_key": "sent-13-s7-i2",
+      "family_key": "observed:2026-12-13:7:2",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（2）本轮未核实新的可执行公售或个人空投领取。原始发行方及投资平台来源仍存在缺口，不代表全市场无机会。"
+    },
+    {
+      "event_key": "sent-13-s9-i1",
+      "family_key": "observed:2026-12-13:9:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）Hylo：官网最新索引显示协议暂停调查，Bitquery链上研究及CoinDesk 12月12日报道Earn Pool约986万hyUSD损失。事故发生在12月11日UTC晚间。官网直接读取返回旧缓存，官方X最新完整原文未能直接取得；因此具体净损失、各资产储备状态、恢复、赔偿和个人损失均未独立确认。若持有Hylo资产，应首先核对实际资产类别、余额、协议暂停状态及官方后续公告，不把所有hyUSD或其他产品视为同等受损。https://hylo.so/protocol-stats ; https://bitquery.io/investigations/hylo-exploit-solana-stablecoin ; https://www.coindesk.com/business/2026/12/12/defi-protocol-collected-usd2-68-million-in-fees-as-a-hack-wiped-out-usd9-9-million-in-its-deposits"
+    },
+    {
+      "event_key": "sent-13-s9-i2",
+      "family_key": "observed:2026-12-13:9:2",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（2）Ledger官方12月11日安全帮助页最新索引要求曾使用低于2.6.0版本Bitcoin应用从Taproot地址（bc1p）发送BTC的用户，将相关账户视为潜在风险并尽快遵循官方资金迁移指导。原文直读失败，The Verge及The Hacker News 12月12日报道交叉支持警告及其他应用调查。具体受影响账户和历史损失未核实，不推定所有硬件钱包、所有BTC地址或助记词均已失陷。勿向陌生网站输入助记词，使用真实官方设备/应用更新和官方安全指引。https://support.ledger.com/article/Ledger-security-update-Bitcoin-Taproot ; https://www.theverge.com/tech/1055404/ledger-tells-taproot-users-to-move-funds ; https://thehackernews.com/2026/12/ledger-urges-affected-users-to-move.html"
+    },
+    {
+      "event_key": "sent-13-s9-i3",
+      "family_key": "observed:2026-12-13:9:3",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（3）GitHub Advisory Database最新索引列12月12日恶意npm包@zebbern/hacktricks-mcp（GHSA-pwmf-wpm2-3jgm）。实际受影响版本、个人环境与暴露范围未核实；仅对实际安装过相应包的环境做安全隔离、依赖核对和凭据风险检查。https://github.com/advisories?query=ecosystem%3Anpm+type%3Amalware+published%3A%3E%3D2026-10-31"
+    },
+    {
+      "event_key": "sent-13-s10-i1",
+      "family_key": "observed:2026-12-13:10:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）美国周末休市。最后完成交易日12月11日标普500为7,066.17、道指48,993.88、纳指综合23,587.96、罗素2000为2,646.16。Reuters本周展望指出12月14日至18日的AI财报、零售及生产者价格数据、欧洲与亚洲央行会议将影响年底风险定价。本周股票市场总体走弱，不能用周五部分反弹认定融资风险解除。https://apnews.com/article/33be69a04075b597a0b49321d8698ea1 ; https://www.reuters.com/business/wall-st-week-ahead-investors-seek-balm-tech-earnings-after-rocky-week-2026-12-11/"
+    },
+    {
+      "event_key": "sent-13-s11-i1",
+      "family_key": "observed:2026-12-13:11:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）12月14日美国常规盘恢复；Oracle当日盘后财报，电话会曼谷12月15日05:00。美国BLS 12月15日20:30 ICT公布11月PPI。两项均在本次72小时范围内，实际结果尚未发生。零售销售12月16日20:30 ICT在本次范围外，后续关注。https://investor.oracle.com/events-and-presentations/event-details/2026/Q2-FY27-Earnings/default.aspx ; https://www.bls.gov/schedule/2026/12_sched_list.htm ; https://www.census.gov/economic-indicators/calendar-listview-2026.html"
+    },
+    {
+      "event_key": "sent-13-s12-i1",
+      "family_key": "observed:2026-12-13:12:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）BTC相对昨日截面回升但成交额明显下降，SOL基础币OI下降且费率上升；12月11日BTC ETF净流出与周内净流入并存。观察周一现货深度、真实资金流和低点是否稳定。Hylo事故需独立关注实际恢复及资金权益，不因SOL或相关代币反弹认定协议风险消除。"
+    },
+    {
+      "event_key": "sent-13-s13-i1",
+      "family_key": "observed:2026-12-13:13:1",
+      "material_version": "1a26d6315bb289f2",
+      "report_date": "2026-12-13",
+      "observed_text": "（1）优先检查实际Ledger BTC地址类型和使用过的应用版本，以及本人Hylo资产类别与真实权益；所有迁移、退款和赔偿均以官方入口为准。本人损失及新claim资格尚未核实。本期是人工恢复，不代表完整覆盖或自动QA通过。没有执行交易；我不是金融顾问。"
+    },
+    {
+      "event_key": "sent-14-s1-i1",
+      "family_key": "observed:2026-12-14:1:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）KuCoin 12月12日公布Fusionist跨链安全事故后的持仓处置及下架方案，涉及换币、补贴和提现安排。这是此前日报未纳入的实际资产处置。"
+    },
+    {
+      "event_key": "sent-14-s1-i2",
+      "family_key": "observed:2026-12-14:1:2",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（2）美国CFTC 12月4日公布事件合约最终规则，12月9日联邦公报列出相关文件；此前日报未覆盖这一预测市场监管进展。"
+    },
+    {
+      "event_key": "sent-14-s1-i3",
+      "family_key": "observed:2026-12-14:1:3",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（3）Hylo事故后续出现拟分批恢复市场的项目方消息；现有原始证据仍不足以确认恢复完成、Earn Pool赔偿或个人损失。"
+    },
+    {
+      "event_key": "sent-14-s2-i1",
+      "family_key": "observed:2026-12-14:2:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）Binance现货滚动24小时（USDT）：BTC 47,676.81（-0.514%，区间47,127.43至48,745.12，计价成交额8.114亿）；ETH 1,476.78（+0.562%，1,457.19至1,497.80，3.894亿）；SOL 57.68（+0.174%，56.84至58.71，1.208亿）。"
+    },
+    {
+      "event_key": "sent-14-s2-i2",
+      "family_key": "observed:2026-12-14:2:2",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（2）BNB 450.50（-0.642%，445.92至460.00，3188万）；HYPE 61.13（+1.985%，59.91至62.27，4246万）。采样09:25至09:26 ICT，滚动窗口不等于自然日收盘。HYPE在五项核心资产中相对较强。https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT （其余替换symbol）"
+    },
+    {
+      "event_key": "sent-14-s3-i1",
+      "family_key": "observed:2026-12-14:3:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）Binance USD-M未平仓量（基础币单位）BTC 104,309.494、ETH 2,673,206.769、SOL 9,508,493.68、BNB 545,309.59、HYPE 4,818,949.57；最新资金费率字段分别为+0.000019%、-0.000488%、-0.001153%、0%、+0.005000%。相对昨日10:09同源截面，BTC价格下降约0.69%，基础币OI下降约2.20%；ETH价格小幅上升，OI增加约0.97%；SOL OI下降约2.04%，资金费率由正转负。上述数据不等同净仓位方向、真实清算量或全市场名义敞口。https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT ; https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "sent-14-s4-i1",
+      "family_key": "observed:2026-12-14:4:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）CFTC 12月4日正式公告批准关于特定活动事件合约的最终规则，为判断相关合约涉及法律列举活动及是否违反公共利益建立框架。12月9日联邦公报索引有对应规则。本轮直接读取公报受限，具体生效日期、适用产品和各州司法冲突尚未完整核对；不能据此推定所有体育预测市场均被禁止或已获许可。https://www.cftc.gov/PressRoom/PressReleases/9334-26 ; https://www.govinfo.gov/content/pkg/FR-2026-12-09/html/2026-25000.htm"
+    },
+    {
+      "event_key": "sent-14-s5-i1",
+      "family_key": "observed:2026-12-14:5:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）周末没有新的美国常规ETF交易日。昨日已报告的12月11日BTC ETF净流出属于上一交易日；本轮未独立获得新一日完整申赎或重大标记钱包交易TXID，不将旧资金流重复列作新事件。下一次常规交易与申赎回填需分开核对。https://farside.co.uk/bitcoin-etf-flow-all-data/"
+    },
+    {
+      "event_key": "sent-14-s5-i2",
+      "family_key": "observed:2026-12-14:5:2",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（2）本轮机构实际资金与融资来源覆盖不足，未确认新的高置信大额投资交割。避免将上市公告、市场价格或融资意向换算成实际机构净买入。"
+    },
+    {
+      "event_key": "sent-14-s6-i1",
+      "family_key": "observed:2026-12-14:6:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）KuCoin 12月11日官方宣布已完成ZetaChain代币迁移，并恢复Solana SPL网络的ZETA充提。相对12月11日报告的发行方宣布迁移，该公告新增交易所实际服务阶段的证据。交易所声明不代表每个账户余额均已独立核对，旧链资产仍须按照各自渠道规则处理。https://www.kucoin.com/announcement/en-kucoin-has-completed-the-zetachain-zeta-token-migration"
+    },
+    {
+      "event_key": "sent-14-s6-i2",
+      "family_key": "observed:2026-12-14:6:2",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（2）KuCoin 12月13日宣布Openhelix（PHELIX）首发上线，官方将产品描述为代币创建、锁仓、流动性和归属管理工具。实际付费收入、使用量、代币经济学和流动性尚未独立核实。交易所公告不能证明产品已有真实商业规模。https://www.kucoin.com/announcement/en-world-premiere-openhelix-phelix-listed-on-kucoin"
+    },
+    {
+      "event_key": "sent-14-s7-i1",
+      "family_key": "observed:2026-12-14:7:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）PHELIX/USDT计划12月14日14:00至15:00 ICT集合竞价，15:00正式交易，12月15日17:00开放提现；网络为BSC。当前尚未到正式交易时点，实际开盘、价格、流通量和个人获配未确认。入口见第六章交易所公告。"
+    },
+    {
+      "event_key": "sent-14-s7-i2",
+      "family_key": "observed:2026-12-14:7:2",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（2）监控项目OnRe：官方12月10日文章公布ONyc接入Pendle，YT及LP参与有10倍积分激励至2027年1月14日。今日TGE自动部分终态记录了该原文。属于新资金策略激励，不构成既有积分兑换或个人分配证明；不因倍数直接推导收益或推荐追加资金。https://www.onre.finance/blog/onyc-launches-on-pendle-expanding-ethereums-reinsurance-yield-market"
+    },
+    {
+      "event_key": "sent-14-s9-i1",
+      "family_key": "observed:2026-12-14:9:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）KuCoin 12月12日完整公告确认，Fusionist此前11月22日跨链桥未经授权铸币事故后，发行方已安排分叉及合约迁移，但尚未向KuCoin提供补偿计划。KuCoin自行提出换币和合资格用户补贴，预计12月18日UTC前完成换币，之后新旧合约仅开放提现，提现截止与正式下架时刻另行公布。用户无需申请补贴；实际资格、兑付金额和恢复状态仍须核对账户及原站通知。不要向第三方提供密钥或支付补贴申请费。https://www.kucoin.com/announcement/en-kucoin-announcement-on-the-resolution-plan-and-delisting-of-fusionist-ace"
+    },
+    {
+      "event_key": "sent-14-s9-i2",
+      "family_key": "observed:2026-12-14:9:2",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（2）Hylo：继昨日已报告资金池事故后，项目方社交镜像新增消息称拟逐步恢复xBTC、xHYPE、xZEC和xONYC市场，并称直接损失集中于eHYUSD，其他部分资产保持抵押。镜像不是原始X证明，实际重启交易、抵押余额、追回资产与赔偿均未独立核实。今日原任务仍无法取得当前原始事故正文。保持资金安全核验状态，禁止把计划重启写成已恢复或把其他产品声明当成全部资金安全证明。https://x.com/hylo_so ; https://www.xitter.cf/hylo_so ; https://www.theblock.co/news/defi/2026-12-12-gg-no-re-hacker-nets-5-2-million-from-solana-protocol-hylo-in-12-seconds-455033"
+    },
+    {
+      "event_key": "sent-14-s9-i3",
+      "family_key": "observed:2026-12-14:9:3",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（3）GitHub Advisory Database 12月13日新增恶意npm包公告，包括dsh-pcwork（GHSA-4rm8-c2c7-2qhv）、@piezas/mock-win32-x64（GHSA-4vhx-6c2m-55hv）及@appthreat/parsa-darwin-x64（GHSA-w463-4672-x897）。单项版本范围未独立核对。实际安装过对应依赖的环境应核对官方公告、隔离异常程序并通过可信环境检查可能暴露的凭据；不能从包名推定用户已感染。https://github.com/advisories?query=type%3Amalware+ecosystem%3Anpm&sort=published"
+    },
+    {
+      "event_key": "sent-14-s10-i1",
+      "family_key": "observed:2026-12-14:10:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）Reuters 12月14日00:42 UTC报道亚洲早盘反弹，日经约涨2%，标普期货+0.5%，纳指期货+0.3%，美元兑日元约161.45。Saxo当天晨间报告列10年美债4.903%、2年4.768%。不同来源为各自采样时点，不是美国当日正式收盘。亚洲股市修复与BTC较昨日截面回落并存，风险偏好并未同步。https://www.reuters.com/world/china/global-markets-global-markets-2026-12-14/ ; https://www.home.saxo/en-gb/content/articles/macro/asia-market-quick-take--14-december-2026-14122026"
+    },
+    {
+      "event_key": "sent-14-s11-i1",
+      "family_key": "observed:2026-12-14:11:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）今天美国常规盘恢复，Oracle盘后财报与12月15日05:00 ICT电话会；12月15日20:30 ICT美国PPI，12月16日20:30 ICT零售销售。英国央行及ECB 12月17日决议在本次72小时之后，列后续观察。市场预期加息不等于已决定。https://investor.oracle.com/events-and-presentations/event-details/2026/Q2-FY27-Earnings/default.aspx ; https://www.bls.gov/schedule/2026/12_sched_list.htm ; https://www.census.gov/economic-indicators/calendar-listview-2026.html ; https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
+    },
+    {
+      "event_key": "sent-14-s12-i1",
+      "family_key": "observed:2026-12-14:12:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）BTC基础币OI连续两个截面下降，SOL OI继续收缩；HYPE价格较昨日上涨约1.7%，OI小幅增加。观察美国正式交易恢复后的成交深度、ETF实际资金与BTC本次47,127.43低点；若低点下移且资金转弱，企稳假设减弱。个别资产强势不代表整个市场风险解除。"
+    },
+    {
+      "event_key": "sent-14-s13-i1",
+      "family_key": "observed:2026-12-14:13:1",
+      "material_version": "1a2726260ceed3da",
+      "report_date": "2026-12-14",
+      "observed_text": "（1）优先核对实际持有的事故相关资产、ACE换币资格和旧链迁移渠道；Hylo赔偿及恢复只采用官方当前证据。PHELIX及OnRe新激励尚不足以确定可实现投资回报。没有执行交易；我不是金融顾问。"
+    },
+    {
+      "event_key": "sent-15-s1-i1",
+      "family_key": "observed:2026-12-15:1:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）BitMart母公司被开曼法院委任联合临时清算人。12月14日英文报道进一步揭示控制权和客户资产风险；须关注清算方正式公告及实际索赔安排。"
+    },
+    {
+      "event_key": "sent-15-s1-i2",
+      "family_key": "observed:2026-12-15:1:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）美国OCC于12月14日宣布接受支付稳定币发行人许可申请及特定豁免请求，进入具体监管实施阶段。"
+    },
+    {
+      "event_key": "sent-15-s1-i3",
+      "family_key": "observed:2026-12-15:1:3",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（3）美国24州总检察长于12月14日对CFTC预测市场规则提起诉讼；马萨诸塞州最高司法法院同日维持对Kalshi体育事件合约的限制。"
+    },
+    {
+      "event_key": "sent-15-s1-i4",
+      "family_key": "observed:2026-12-15:1:4",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（4）核心加密资产普遍回落，BTC和ETH滚动24小时分别下跌约4.92%及6.35%；美国股市12月14日再度走弱。"
+    },
+    {
+      "event_key": "sent-15-s2-i1",
+      "family_key": "observed:2026-12-15:2:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）Binance现货滚动24小时（USDT）：BTC 45,507.38（-4.916%，区间45,055.00至47,893.75，计价成交额11.582亿）；ETH 1,388.99（-6.345%，1,366.64至1,490.31，4.434亿）；SOL 55.46（-4.313%，54.62至58.30，1.782亿）。"
+    },
+    {
+      "event_key": "sent-15-s2-i2",
+      "family_key": "observed:2026-12-15:2:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）BNB 435.38（-3.555%，429.56至451.88，5088万）；HYPE 61.15（-0.310%，60.05至63.45，6514万）。采样09:38 ICT；以上为滚动窗口，非自然日收盘。HYPE相对抗跌，但不能推断未来方向。https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT （其余替换symbol）"
+    },
+    {
+      "event_key": "sent-15-s3-i1",
+      "family_key": "observed:2026-12-15:3:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）Binance USD-M未平仓量（基础币单位）：BTC 108,140.235、ETH 2,688,829.634、SOL 9,388,458.66、BNB 540,795.90、HYPE 4,748,296.07。最新资金费率字段依次为-0.000041%、-0.014005%、-0.008912%、0%、+0.000434%。相较昨日09:25至09:26截面，BTC价格下降约4.55%而基础币OI增加约3.67%，ETH价格下降约5.95%而OI增加约0.58%，资金费率明显转负；HYPE价格基本持平而OI下降约1.47%。不能据此直接确定全市场净空仓或准确清算量。https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT ; https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "sent-15-s4-i1",
+      "family_key": "observed:2026-12-15:4:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）OCC 12月14日新闻稿2026-115及配套公告2026-64、65，明确开放GENIUS Act下支付稳定币发行人许可/注册申请及合格豁免请求窗口。原始官方索引与公告摘要可核对，完整原文直读失败；申请开放不等于任何特定发行人已经获批或全部稳定币具备存款保险。https://occ.gov/news-issuances/news-releases/2026/nr-occ-2026-115.html ; https://occ.gov/news-issuances/bulletins/2026/bulletin-2026-64.html ; https://www.occ.gov/news-issuances/bulletins/2026/bulletin-2026-65.html"
+    },
+    {
+      "event_key": "sent-15-s4-i2",
+      "family_key": "observed:2026-12-15:4:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）纽约及俄亥俄州总检察长官网12月14日确认24州联合挑战CFTC事件合约最终规则。Reuters同日报道马萨诸塞州最高司法法院维持对Kalshi体育事件合约的禁令。联邦监管与州赌博监管权限争议仍在诉讼中，不能认定所有预测市场已经被全国禁止或全面获准。持有相关平台资产者应检查具体账户所在地和产品实际规则。https://ag.ny.gov/press-release/2026/attorney-general-james-sues-trump-administration-uphold-states-gambling-laws ; https://www.ohioattorneygeneral.gov/Media/News-Releases/December-2026/AG-Wilson-Coalition-of-States-Sue-CFTC-Over-Sports ; https://www.reuters.com/world/top-massachusetts-court-bars-kalshi-allowing-sports-bets-prediction-market-2026-12-14/"
+    },
+    {
+      "event_key": "sent-15-s5-i1",
+      "family_key": "observed:2026-12-15:5:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）Farside 12月14日美国BTC现货ETF最新索引版本已报净流出小计1.351亿美元，另有更早不完整快照净流出1970万美元。当前仍存在缺报发行人，完整最终统计未确认；ETH/SOL/HYPE最新完整行未取得。https://farside.co.uk/btc/?from=article-links"
+    },
+    {
+      "event_key": "sent-15-s5-i2",
+      "family_key": "observed:2026-12-15:5:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）21Shares 12月14日SEC 8-K正式披露基金名称从ARK 21Shares Bitcoin ETF改为21Shares Bitcoin ETF，Cboe BZX证券代码由ARKB变更为TBIT。此为现有基金名称及代码变更，不是新基金发行、赎回或持有量归零。实际账户显示与期权合约标识应分别核对。https://www.sec.gov/Archives/edgar/data/1869699/000121390026129288/ea0315308-8k_21shares.htm"
+    },
+    {
+      "event_key": "sent-15-s5-i3",
+      "family_key": "observed:2026-12-15:5:3",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（3）The Block 12月13日美东晚间报道一处休眠约六年的BTC钱包移动约1.86亿美元资产。当前未逐笔独立核对TXID、最终流向和实体身份，不把转账视作实际卖出。https://www.theblock.co/news/markets/2026-12-13-bitcoin-og-moves-186-million-btc-455073"
+    },
+    {
+      "event_key": "sent-15-s6-i1",
+      "family_key": "observed:2026-12-15:6:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）Kraken 12月14日官方博客索引宣布Onchain Borrow，可使用BTC抵押借入USDC，入口为Kraken Pro。原文直接访问失败，实际支持地区、利率、清算门槛、链上合约及个人账户资格需另行核验。产品上线不等于已有贷款余额或无清算风险。https://blog.kraken.com/product/borrow/introducing-onchain-borrow"
+    },
+    {
+      "event_key": "sent-15-s6-i2",
+      "family_key": "observed:2026-12-15:6:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）Ethereum Foundation 12月1日发布的Glamsterdam Hoodi测试网升级计划将于12月15日19:12:24 UTC（曼谷12月16日02:12:24）到达实际预定时点。当前尚未发生，属于测试网升级，不代表主网已经实施。https://blog.ethereum.org/en/2026/12/01/glamsterdam-hoodi-reschedule"
+    },
+    {
+      "event_key": "sent-15-s7-i1",
+      "family_key": "observed:2026-12-15:7:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）KuCoin 12月14日公告索引新增Openhelix上市活动，标题列总奖励池560,000 PHELIX。这是昨日已报上市后的不同活动阶段；未取得完整活动资格、费用、任务与个人获配规则，不据奖励池推定个人收益。https://www.kucoin.com/announcement/activities"
+    },
+    {
+      "event_key": "sent-15-s7-i2",
+      "family_key": "observed:2026-12-15:7:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）未核实新的个人空投领取或可执行公售。现有Hylo、Reflect权益风险详见第九章，恢复与赔偿均未确认。原始发行方/平台覆盖有缺口。"
+    },
+    {
+      "event_key": "sent-15-s9-i1",
+      "family_key": "observed:2026-12-15:9:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）BitMart：清算方官网索引确认开曼大法院于12月8日对GBM Global Holding Company Limited委任三名联合临时清算人，CoinDesk于12月14日报道董事会权限被暂停。相关报道指提现仍受限；完整法院命令、当前实际提现状态及客户债权申报安排未独立核实，勿假设已经开放赔付。应优先通过清算方正式渠道核对余额和债权证据，不向第三方交付密钥或支付解冻费。https://www.bitmart-liquidation.com/ ; https://www.coindesk.com/policy/2026/12/14/cayman-islands-court-strips-bitmart-board-of-power-and-hands-control-to-provisional-liquidators"
+    },
+    {
+      "event_key": "sent-15-s9-i2",
+      "family_key": "observed:2026-12-15:9:2",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（2）Reflect关联风险补报：12月13日英文报道指Hylo事故导致eHYUSD初步净值由约1.52美元降至0.335美元，Reflect相关分层市场暂停存取款进入恢复模式。Reflect原始产品页面可确认依赖Hylo Earn Pool；最新正式公告及实际链上净值/个人权益未取得。旧Reflect恢复门户针对其他事故，不是本次新赔偿入口。Hylo仍只见拟分批恢复消息，没有新确认的eHYUSD恢复或赔偿方案。https://tranches.reflect.money/ ; https://cryptobriefing.com/reflect-pauses-ehyusd-market-after-exploit/ ; https://www.tokenpost.com/news/technology/74142 ; https://t.me/s/hylo_announcements"
+    },
+    {
+      "event_key": "sent-15-s9-i3",
+      "family_key": "observed:2026-12-15:9:3",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（3）Coinbase原始公司博客公布加速钱包密码迁移的时间表，目标2027年1月19日前提高平台托管BTC的抗量子及其他密码风险能力，其他UTXO网络单次使用密钥的升级计划于12月14日开始。属于公司公布的迁移策略与目标；不证明底层BTC已采用原生后量子签名，也不证明全部账户实际迁移完成。https://www.coinbase.com/en-gb/blog/coinbases-product-readiness-for-post-quantum-and-other-cryptography-updates"
+    },
+    {
+      "event_key": "sent-15-s9-i4",
+      "family_key": "observed:2026-12-15:9:4",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（4）GitHub安全公告索引12月14日列出恶意npm包log-input（GHSA-4qgc-vfxv-5j39）、@uniclipboard/cli-linux-x64（GHSA-28cj-36g5-9g4m）、@vitest-core/vitest（GHSA-vj4r-jvv5-2g25）。具体受影响版本及个人设备状态未核实；只对实际安装或执行相关依赖的环境进行安全检查。https://github.com/advisories?query=ecosystem%3Anpm+type%3Amalware&sort=published"
+    },
+    {
+      "event_key": "sent-15-s10-i1",
+      "family_key": "observed:2026-12-15:10:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）12月14日美国标普500收6,984.58（约-1.2%）、道指48,499.55（约-1.0%）、纳指23,308.75（约-1.2%）、罗素2000为2,620.58（约-1.0%）。Oracle盘后报告收入增长38%，但Reuters 12月15日亚洲盘仍报道科技风险担忧；市场反应与企业实际业绩不能混为一谈。https://apnews.com/article/e3bcc15def76e6735c90f45b11f08d9e ; https://www.reuters.com/business/us-stock-futures-muted-ai-stocks-steady-after-selloff-2026-12-14/ ; https://www.sec.gov/Archives/edgar/data/1341439/000119312526495937/orcl-ex99_1.htm"
+    },
+    {
+      "event_key": "sent-15-s11-i1",
+      "family_key": "observed:2026-12-15:11:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）12月15日20:30 ICT美国PPI；12月16日02:12:24 ICT Ethereum Hoodi升级预定时点；12月16日20:30 ICT美国零售销售；12月17日欧洲央行和英国央行政策决定。后续Micron业绩及日本央行决议按官方实际日程核查，不能预写结果。https://www.bls.gov/schedule/2026/12_sched_list.htm ; https://www.census.gov/economic-indicators/calendar-listview-2026.html ; https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates ; https://www.ecb.europa.eu/press/govcdec/html/index.en.html"
+    },
+    {
+      "event_key": "sent-15-s12-i1",
+      "family_key": "observed:2026-12-15:12:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）BTC、ETH价格下降同时基础币OI增加；ETH费率转为明显负值。短期观察实际现货深度、ETF缺报回填及BTC本次45,055低点；若现货需求继续减弱且低点下移，企稳假设弱化。即使出现负费率也不构成确定反弹信号。HYPE相对强势须用实际成交持续性核验。"
+    },
+    {
+      "event_key": "sent-15-s13-i1",
+      "family_key": "observed:2026-12-15:13:1",
+      "material_version": "1a27792b4d180ac6",
+      "report_date": "2026-12-15",
+      "observed_text": "（1）优先核查实际持有的BitMart、Hylo/Reflect相关资产与个人权益，严防假清算/赔偿入口。稳定币许可、预测市场诉讼及测试网升级均按真实落地节点判断；没有执行交易。人工补报未达到完整自动覆盖或CI验收，我不是金融顾问。"
+    },
+    {
+      "event_key": "sent-16-s1-i1",
+      "family_key": "observed:2026-12-16:1:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）Ledger于12月15日公布签名随机数漏洞技术报告，明确扩展至多个设备应用，受影响账户应按官方指引更新及迁移资金。"
+    },
+    {
+      "event_key": "sent-16-s1-i2",
+      "family_key": "observed:2026-12-16:1:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）法国央行与Euroclear正式宣布代币化短期商业票据运营基础设施上线，RWA进入受监管市场实际运营阶段。"
+    },
+    {
+      "event_key": "sent-16-s1-i3",
+      "family_key": "observed:2026-12-16:1:3",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（3）CertiK发布年度安全统计，截至12月14日记录96.2亿美元总损失，包含已追回或冻结资金；安全风险仍需独立于币价判断。"
+    },
+    {
+      "event_key": "sent-16-s1-i4",
+      "family_key": "observed:2026-12-16:1:4",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（4）Trezor物流合作方泄露事件扩大，官方更新受影响客户总数至114,133人。须警惕针对硬件钱包用户的定向钓鱼。"
+    },
+    {
+      "event_key": "sent-16-s2-i1",
+      "family_key": "observed:2026-12-16:2:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）Binance现货滚动24小时（USDT）：BTC 44,569.51（-2.244%，区间43,675.00至46,185.45，计价成交额19.254亿）；ETH 1,386.48（-0.381%，1,351.20至1,422.93，5.150亿）；SOL 55.15（-0.756%，54.65至56.70，2.243亿）。"
+    },
+    {
+      "event_key": "sent-16-s2-i2",
+      "family_key": "observed:2026-12-16:2:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）BNB 431.56（-0.946%，417.57至439.95，8003万）；HYPE 62.04（+1.373%，59.16至65.35，4007万）。五币为同一近似时点的滚动窗口，非自然日收盘。https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT （其余替换symbol）"
+    },
+    {
+      "event_key": "sent-16-s3-i1",
+      "family_key": "observed:2026-12-16:3:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）Binance USD-M未平仓量（基础币单位）：BTC 110,305.159、ETH 2,701,683.425、SOL 9,276,177.08、BNB 527,367.56、HYPE 4,726,226.15。标记价格接口资金费率字段分别为+0.006839%、+0.005660%、+0.003137%、+0.001321%、+0.000407%，并非已支付资金费用。相较昨日09:38截面，BTC现货下跌约2.06%，基础币OI增加约2.00%；ETH资金费率由负转正。价格与OI的组合只能显示风险敞口变化，不能直接确定净空仓、清算总额或反弹方向。https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT ; https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"
+    },
+    {
+      "event_key": "sent-16-s4-i1",
+      "family_key": "observed:2026-12-16:4:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）英国议会财政委员会12月14日启动数字资产金融服务调查，涉及稳定币、代币化及数字英镑，征集书面证据截至2027年1月25日。该程序属于议会调查，尚非新法生效或数字英镑正式发行。https://committees.parliament.uk/committee/158/treasury-committee/news/219771/stablecoins-tokenisation-and-the-digital-pound-new-inquiry-on-digital-assets-in-financial-services-launches"
+    },
+    {
+      "event_key": "sent-16-s5-i1",
+      "family_key": "observed:2026-12-16:5:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）Farside本轮实际读取：12月14日BTC现货ETF净流出小计2.890亿美元，较昨日披露的1.351亿美元初步读数增加1.539亿美元，仍有缺报；ETH当日净流出4650万美元。12月15日BTC已报小计净流出1.101亿美元，FBTC净流出1.114亿美元，IBIT等仍缺报；ETH已报小计0，ETHA与ETHB尚未填报。零小计不等于完整市场零流量。https://farside.co.uk/btc/ ; https://farside.co.uk/eth/"
+    },
+    {
+      "event_key": "sent-16-s6-i1",
+      "family_key": "observed:2026-12-16:6:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）法国央行12月15日宣布与Euroclear共同推出代币化NEU CP运营基础设施，属于Project Pythagore从项目准备进入实际运营的新节点。短期债务可以使用DLT相关基础设施与中央银行货币结算安排；目前未确认实际累计发行量、首批成交规模或任何公链代币收入。https://www.banque-france.fr/en/press-release/banque-de-france-and-euroclear-bring-tokenised-commercial-paper-market"
+    },
+    {
+      "event_key": "sent-16-s6-i2",
+      "family_key": "observed:2026-12-16:6:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）RedStone 12月15日披露为Securitize代币化基金（包括BUIDL、HINC、SCOPE、ACRED）提供ML-DSA签名净资产值预言机测试，媒体报道部署于Sepolia测试网。项目方技术声明并不证明这些基金全部生产资产已完成后量子迁移，也不证明底层以太坊原生签名已经更换。https://www.redstone.finance/blog/securitize-tokenized-funds-get-post-quantum-nav-feeds-from-redstone/"
+    },
+    {
+      "event_key": "sent-16-s6-i3",
+      "family_key": "observed:2026-12-16:6:3",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（3）Glamsterdam状态变化：12月15日19:12:24 UTC为Hoodi测试网预定升级时点；CoinMarketCap随后报道客户端团队Nethermind确认上线，公共信标节点在21:00 UTC附近观察到升级后终局区块。尚未独立通过节点验证；主网激活日期仍未确认。普通ETH持有人无需因测试网升级兑换代币。https://blog.ethereum.org/en/2026/12/01/glamsterdam-hoodi-reschedule ; https://coinmarketcap.com/academy/article/ethereum-glamsterdam-live-hoodi-testnet"
+    },
+    {
+      "event_key": "sent-16-s6-i4",
+      "family_key": "observed:2026-12-16:6:4",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（4）Binance 12月15日宣布将于12月18日15:30、15:35、15:40 ICT分别上线EURUSDUSDC、GBPUSDUSDC、USDJPYUSDC永续合约。产品以USDC结算，属于外汇价格衍生品，不等同持有真实外汇、股票或IPO额度；实际可用地区及保证金规则以官方页面为准。https://www.binance.com/en-PH/support/announcement/detail/fb1d142e0ac148b29bfde744e5f50928"
+    },
+    {
+      "event_key": "sent-16-s7-i1",
+      "family_key": "observed:2026-12-16:7:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）TENEO公售已开放：Kraken官方条款明确12月15日21:00至12月18日21:00 ICT接受USDC认购意向，固定价格0.004美元，FDV 4000万美元，目标募资250万美元，最低10美元、最高10万美元，TGE时100%解锁。采用账户活跃度优先与随机抽签两轮，认购时间和金额不提高获配概率，实际额度不保证。需要已验证且符合地区条件的Kraken网页账户，提交前核对账户资格。TGE具体时间未确认，不能根据公售截止时间推断上线价格。https://support.kraken.com/articles/teneo-protocol-teneo-token-sale ; https://www.kraken.com/launch/teneo"
+    },
+    {
+      "event_key": "sent-16-s7-i2",
+      "family_key": "observed:2026-12-16:7:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）现有Hylo/Reflect事故权益仍待新的原始发行方及链上证据；未发现本轮可独立核实的个人赔偿、申领或恢复节点，不提供未经确认的入口。"
+    },
+    {
+      "event_key": "sent-16-s8-i1",
+      "family_key": "observed:2026-12-16:8:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）BNB Chain 12月15日官方宣布隐私主题线上黑客松，活动持续至2027年1月15日，基础奖池6.5万美元。面向开发者的项目竞赛与普通代币空投不同，具体获奖概率、提交标准及奖金条件须阅读官方条款。该活动是隐私生态开发线索，不代表任何参赛项目承诺发币。https://www.bnbchain.org/en/blog/introducing-the-bnb-chain-privacy-hackathon-with-65-000-in-base-prizes"
+    },
+    {
+      "event_key": "sent-16-s9-i1",
+      "family_key": "observed:2026-12-16:9:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）Ledger 12月15日原始技术报告补充12月11日警告：OS签名随机数存在偏差，影响旧Bitcoin Taproot应用及Kaspa、Qtum、Acre、Babylon Vault、Core、Hashi、Solar等设备应用。公司称已于12月11日发布修复，助记词本身不受该缺陷影响；曾使用受影响版本签名的账户仍可能面临密钥风险。更新不能消除已经公开的历史签名风险，应按官方具体设备版本、资产类型及迁移顺序处理。https://www.ledger.com/blog-os-randomness-signatures-technical-report"
+    },
+    {
+      "event_key": "sent-16-s9-i2",
+      "family_key": "observed:2026-12-16:9:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）Trezor 12月14日更新原始物流泄露公告：两组数据共涉及114,133客户，包括10,169名较近期订单客户及103,964名较早订单客户。披露信息涉及姓名、电话、配送地址、电邮与订单详情；部分匿名取货客户暴露范围较小。公司未报告助记词或PIN泄露。需防范假设备更新、冒充客服和定向社会工程。https://trezor.io/blog/news/data-breach-at-trezor-shipping-partner-skladon"
+    },
+    {
+      "event_key": "sent-16-s9-i3",
+      "family_key": "observed:2026-12-16:9:3",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（3）CertiK 12月15日发布Hack3D报告：2026年1月1日至12月14日850起事件合计总损失96.2亿美元，包含已冻结或追回资产。剔除2026 Binance与2025 Bybit各自最大事件后，统计损失仍由24.1亿美元升至32.3亿美元，增33.9%。该数据是机构统计，不是所有用户最终净损失或新的单日事故。https://www.certik.com/certik-report/hack3d/certik-hack3d-2026-report"
+    },
+    {
+      "event_key": "sent-16-s9-i4",
+      "family_key": "observed:2026-12-16:9:4",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（4）GitHub 12月15日恶意包公告索引包括socketon（GHSA-6363-fc8h-fqcg）、tickmetric（GHSA-w55g-wmqj-qm4f）及@dead.internet.company/llm-redteam-fuzzer（GHSA-v2jh-p2cm-8vm9）。仅对实际使用相关依赖的环境进行排查；未确认个人设备感染或密钥泄露。https://github.com/advisories?query=type%3Amalware"
+    },
+    {
+      "event_key": "sent-16-s10-i1",
+      "family_key": "observed:2026-12-16:10:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）12月15日美国收盘标普500为6,893.46（约-1.30%）、道指47,713.51（约-1.62%）、纳指23,106.43（约-0.87%）。Oracle实际常规盘上涨约9.9%，与大盘走弱形成分化。Reuters报道WTI结算76.08美元、Brent 83.17美元，美国2年及10年期收益率分别约4.689%和4.837%。https://apnews.com/article/37b550b57015b933455a6c8c7a94d4cc ; https://www.reuters.com/business/wall-st-futures-rebound-oracle-results-ease-ai-nervousness-2026-12-15/ ; https://www.reuters.com/world/china/global-markets-global-markets-2026-12-15/"
+    },
+    {
+      "event_key": "sent-16-s10-i2",
+      "family_key": "observed:2026-12-16:10:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）BLS 12月15日发布11月最终需求PPI环比-0.1%，商品-1.4%、服务+0.5%；前月环比修订为+0.1%。商品通胀缓和与服务价格上涨并存，不能直接据此推定下次联储降息。https://www.bls.gov/news.release/archives/ppi_12152026.htm"
+    },
+    {
+      "event_key": "sent-16-s11-i1",
+      "family_key": "observed:2026-12-16:11:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）12月16日20:30 ICT美国11月零售销售；12月17日欧洲央行、英国央行政策决定；12月18日04:30 ICT Micron财报电话会。已知日程是观察窗口，实际结果仍未发布。另有本期首次确认的TENEO公售截止及Binance外汇永续上线，具体时间见第六、七章。https://www.census.gov/economic-indicators/calendar-listview-2026.html ; https://www.ecb.europa.eu/press/govcdec/html/index.en.html ; https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates ; https://investors.micron.com/news/press-release/2026/Micron-Technology-to-Report-Fiscal-First-Quarter-Results-on-December-17-2026/default.aspx"
+    },
+    {
+      "event_key": "sent-16-s12-i1",
+      "family_key": "observed:2026-12-16:12:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）BTC现货较12月9日48,305.26下降约7.74%，今日OI却与当日110,337.879接近。HYPE今日较昨日61.15上涨约1.46%，基础币OI略降。短期仍以现货流动性、ETF回填和是否再次跌破43,675观察弱势是否延续；价格收复低点不自动构成趋势反转，杠杆结构变化仍需连续数据验证。"
+    },
+    {
+      "event_key": "sent-16-s12-i2",
+      "family_key": "observed:2026-12-16:12:2",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（2）受监管RWA项目与后量子预言机测试分别体现结算基础设施落地和密码迁移研究进展。未来应观察实际发行规模、链上生产交易与协议付费收入，不能将技术合作直接转为代币估值增长。"
+    },
+    {
+      "event_key": "sent-16-s13-i1",
+      "family_key": "observed:2026-12-16:13:1",
+      "material_version": "1a27cb1dbf8501fe",
+      "report_date": "2026-12-16",
+      "observed_text": "（1）钱包实际使用者优先核查Ledger旧应用签名及Trezor订单暴露范围；不要在陌生网站输入助记词。TENEO仅为可核验的公售机会，仍须独立尽调并确认账户资格、发行后流动性及分配结果。未确认个人资金损失或新赔偿权益，不执行任何交易。以上研究不构成具体投资行动建议，我不是金融顾问。"
+    },
+    {
+      "event_key": "sent-17-s1-i1",
+      "family_key": "observed:2026-12-17:1:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）Initia因安全事件停链，部分关联网络也暂停，交易所限制充提。对有敞口的人，首要信号是你使用的网络和交易所分别正式恢复，而不是INIT价格反弹。"
+    },
+    {
+      "event_key": "sent-17-s1-i2",
+      "family_key": "observed:2026-12-17:1:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）WisdomTree取得美国SEC工作人员针对特定代币化ETF设计的不执法函。这给同一ETF并存传统与链上份额提供了参考，不是全行业获批，更不代表代币已可交易。"
+    },
+    {
+      "event_key": "sent-17-s2-i1",
+      "family_key": "observed:2026-12-17:2:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）曼谷09:00（02:00 UTC），Binance现货USDT口径：BTC 45,042.04（同刻24小时+0.95%）；ETH 1,393.23（+0.19%）；SOL 55.22（持平）；BNB 435.05（+0.90%）；ZEC 657.02（+5.35%）。以实际5分钟收盘比较，不把UTC自然日涨跌混作滚动24小时。"
+    },
+    {
+      "event_key": "sent-17-s2-i2",
+      "family_key": "observed:2026-12-17:2:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）截至UTC 12月16日自然日收盘，BTC低点42,507、收44,038.03，Binance该日成交额约15.30亿USDT；ETH低点1,304.55、收1,360.46，约5.02亿；SOL低点52.97、收54.21，约1.54亿。09:00已高于昨日收盘，但单看反弹还不足以判断区间反转。"
+    },
+    {
+      "event_key": "sent-17-s3-i1",
+      "family_key": "observed:2026-12-17:3:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）Binance USDT永续：UTC 00:00结算费率，BTC +0.005956%、ETH +0.005417%、SOL +0.000485%；01:00未平仓名义额约51.13亿、36.98亿、5.12亿USDT。12月16日02:00到17日01:00，BTC未平仓币数增约4.7%，ETH基本持平、SOL增约1.2%。BTC反弹同时加仓，不能只解释成空头回补，也不能据正费率认定资金持续净流入。"
+    },
+    {
+      "event_key": "sent-17-s4-i1",
+      "family_key": "observed:2026-12-17:4:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）12月15日SEC投资管理部工作人员就WisdomTree 500 Digital ETF发函：条件包括授权参与者、一级申赎及维持套利机制；这不是SEC规则变更，也不是面向所有ETF的许可。应跟踪正式推出、链上转让限制和实际二级市场深度。"
+    },
+    {
+      "event_key": "sent-17-s4-i2",
+      "family_key": "observed:2026-12-17:4:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）12月16日SEC发布CryptoFX案件诉讼通告，披露得州联邦法院10月26至27日对多名被告作出终局判决。新事实是监管公开通告，并非12月新判决；它也不是针对同名交易所的运营限制。"
+    },
+    {
+      "event_key": "sent-17-s5-i1",
+      "family_key": "observed:2026-12-17:5:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）Farside：12月15日美国现货BTC ETF净流出2.508亿美元、ETH ETF净流入1,400万美元；12月16日表格仍有多只基金空缺，已列BTC合计−1.608亿美元、ETH−1,200万美元，只是已披露小计，不能据此判断整日流量好转。"
+    },
+    {
+      "event_key": "sent-17-s5-i2",
+      "family_key": "observed:2026-12-17:5:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）Lookonchain报告，标记为Strategy相关的钱包在12月16日转移约26,967 BTC（约11.8亿美元），链上报道将其中交易定位到区块980,390。金额和地址归属分别按分析机构口径，未独立确认完整交易总额或最终受益方；转账不等于卖出。后续看收款是否被可靠标记为交易所、以及公司是否披露持仓变化。"
+    },
+    {
+      "event_key": "sent-17-s6-i1",
+      "family_key": "observed:2026-12-17:6:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）Binance公告新增BYD、兆易创新、泡泡玛特bStocks的交易支持，并另公告纳入部分保证金抵押范围。重点是上市证券渠道与抵押品扩张，不是原公司新股认购；代币的交易资格、赎回规则、抵押折扣与基础股票并不等同。"
+    },
+    {
+      "event_key": "sent-17-s7-i1",
+      "family_key": "observed:2026-12-17:7:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）TENEO的新变化是发行方公布真实认购意向进度：12月16日23:05 UTC显示744名参与者、已承诺超过122万美元，约为250万美元目标的49%。这是pledged，不是实际接收金额或个人获配。公售窗口仍于12月18日21:00曼谷结束；需要已验证、地区符合条件的Kraken账户，仍应以最终分配和上市流动性判断。"
+    },
+    {
+      "event_key": "sent-17-s9-i1",
+      "family_key": "observed:2026-12-17:9:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）Initia 12月16日12:56 UTC停止出块；The Block转引发行方初步估计约350万USDC被盗，不等于最终净损失。Bitget原始公告确认20:58曼谷起暂停INIT网络充提，并未给出恢复时点。暂缓跨链和充值；以官方恢复出块、桥恢复和交易平台各自开放为准。"
+    },
+    {
+      "event_key": "sent-17-s9-i2",
+      "family_key": "observed:2026-12-17:9:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）Chrome 12月15日发布桌面稳定版安全更新，Windows/macOS版本为159.0.8154.107/.108、Linux为159.0.8154.107；使用浏览器扩展钱包的人可以先从浏览器内置入口更新并重启，再打开交易或签名页面。厂商的补丁公告不代表钱包已被盗，也不需要交出助记词。"
+    },
+    {
+      "event_key": "sent-17-s10-i1",
+      "family_key": "observed:2026-12-17:10:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）12月16日美股标普500涨1.17%、纳指涨1.48%，10年期美债收益率升到4.90%，路透所报美元指数升至106.62；美国11月名义零售销售环比持平。科技股反弹与币价弱于风险资产可以同时发生，美元和利率仍是检验币价反弹能否延续的关键。"
+    },
+    {
+      "event_key": "sent-17-s11-i1",
+      "family_key": "observed:2026-12-17:11:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）最近窗口：Zcash基金会确认主网NU8以区块3,685,000触发，预计12月17日10:22曼谷，不是已激活。旧Sapling余额仍可提取，新价值不能存入；节点运营者看官方升级公告，持币人看钱包和交易所是否同步放开。"
+    },
+    {
+      "event_key": "sent-17-s11-i2",
+      "family_key": "observed:2026-12-17:11:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）12月17日20:00曼谷，Accenture举行财报电话会。观察企业AI订单与由此产生的营收和资本开支指引，作为科技风险偏好的旁证，不直接外推到AI代币。"
+    },
+    {
+      "event_key": "sent-17-s12-i1",
+      "family_key": "observed:2026-12-17:12:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）BTC：同刻24小时约+0.95%，UTC完结日收盘7日约−12.7%、30日约−32.1%。反弹伴随BTC期货持仓币数增加，现货单日成交额低于前一日约19.42亿USDT。接下来1至3天看能否放量站回45,240，以及ETF完整行是否转正；如果跌回42,507下方，这次止跌观察失效。"
+    },
+    {
+      "event_key": "sent-17-s12-i2",
+      "family_key": "observed:2026-12-17:12:2",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（2）SOL：同刻24小时持平，UTC完结日收盘7日约−13.1%、30日约−24.3%；过去一日Binance现货额1.54亿USDT，费率近零但持仓酌增。下一步观察能否收复56.22、以及能否在BTC反弹时同步放量；失守52.97说明相对弱势没有扭转。"
+    },
+    {
+      "event_key": "sent-17-s13-i1",
+      "family_key": "observed:2026-12-17:13:1",
+      "material_version": "1a281bcd0d26338c",
+      "report_date": "2026-12-17",
+      "observed_text": "（1）将反弹与趋势反转分开：优先观察现货量、完整ETF申赎和收益率是否同时确认，不因永续持仓上涨就追杠杆。涉及暂停充提的网络，先核对你实际用的平台和链分别恢复，再做任何转移。不代为交易。"
+    },
+    {
+      "event_key": "sent-18-s1-i1",
+      "family_key": "observed:2026-12-18:1:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）欧盟第22轮对俄制裁首次启用针对加密平台的反规避工具，对吉尔吉斯斯坦加密平台实施交易禁令，并点名其他第三国的加密及支付平台。用相关通道的人要重新核对平台和司法辖区，不要把禁令泛化为全球统一封禁。"
+    },
+    {
+      "event_key": "sent-18-s1-i2",
+      "family_key": "observed:2026-12-18:1:2",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（2）Node.js 26 修补了一个可导致远程代码执行的严重漏洞。运营者应立即核对生产服务及容器版本；受影响的 26.x 升至 26.15.1 或更高已修复版本并重启。官方称 24.x、22.x 不受这一个漏洞影响。"
+    },
+    {
+      "event_key": "sent-18-s1-i3",
+      "family_key": "observed:2026-12-18:1:3",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（3）Chainalysis 的新年度统计：2026年初至12月上旬，已识别加密盗窃超过100亿美元，超2025年全年两倍。统计新发，不是今日新被盗100亿美元。"
+    },
+    {
+      "event_key": "sent-18-s2-i1",
+      "family_key": "observed:2026-12-18:2:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）09:00曼谷（02:00 UTC）Binance现货已完成5分钟K线，USDT口径：BTC 45,246.19（同刻24小时+0.45%）、ETH 1,450.33（同刻24小时+4.10%）、SOL 56.21（同刻24小时+1.79%）、BNB 439.00（同刻24小时+0.91%）、XRP 0.7718（同刻24小时+4.02%）、ZEC 659.90（同刻24小时+0.44%）、HYPE 62.99（同刻24小时−4.98%）、DOGE 0.04629（同刻24小时+3.30%）。"
+    },
+    {
+      "event_key": "sent-18-s2-i2",
+      "family_key": "observed:2026-12-18:2:2",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（2）UTC 12月17日自然日完成：BTC 43,869–46,493、收44,843.37，现货成交额12.99亿USDT；ETH 1,355.77–1,508.54、收1,437.69，成交6.98亿；SOL 54.01–58.65、收56.11，成交1.60亿。与滚动24小时报价不同。"
+    },
+    {
+      "event_key": "sent-18-s3-i1",
+      "family_key": "observed:2026-12-18:3:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）Binance USDT永续00:00 UTC结算费率：BTC +0.003652%、ETH +0.010000%、SOL +0.007835%；01:55 UTC未平仓名义额约50.43亿、40.27亿、5.22亿USDT。较昨日23:15 UTC，BTC按币数计未平仓量下降约1.13%，现货也低于该时点；这是单场所仓位收缩，不足以判定全市场清算额。"
+    },
+    {
+      "event_key": "sent-18-s4-i1",
+      "family_key": "observed:2026-12-18:4:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）欧盟委员会12月17日确认第22轮制裁：对吉尔吉斯斯坦加密平台实施交易禁令，另列19家第三国加密和支付平台及7家涉俄罗斯加密基础设施实体。具体法律主体、适用范围及生效安排看正式法律附件，不把留在平台的余额等同于被没收。"
+    },
+    {
+      "event_key": "sent-18-s4-i2",
+      "family_key": "observed:2026-12-18:4:2",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（2）12月16日SEC公司融资部工作人员表示，满足文中条件、仅涉及非证券加密资产的借贷池，特定供应人权益按其分析不构成证券。这不是委员会规则，不覆盖代币化证券作相关资产或抵押品的池，也不是对所有DeFi收益产品的许可。"
+    },
+    {
+      "event_key": "sent-18-s5-i1",
+      "family_key": "observed:2026-12-18:5:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）美国现货ETF：Farside 12月16日BTC全行回填至净流出2.816亿美元，ETH净流出1,200万美元；12月17日已披露小计BTC净流出5,300万美元，ETH净流入70万美元，两行仍有空缺。新小计不可与上一日完整数字相比得出反转。"
+    },
+    {
+      "event_key": "sent-18-s6-i1",
+      "family_key": "observed:2026-12-18:6:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）Base 12月17日公布由33家机构参与的后量子工作组，1月启动并安排成员审核整合方式。新事实是协调机制及成员；官方明确用户现在不用转移资产或更换钱包，这不是主网已完成升级或空投。"
+    },
+    {
+      "event_key": "sent-18-s6-i2",
+      "family_key": "observed:2026-12-18:6:2",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（2）Zama 12月15日宣布保密协议已部署在BNB Smart Chain测试网，主网仍指向2027年一季度。可跟踪实际主网使用方和合约部署，不把测试网活动当成生产收入或可申领权益。"
+    },
+    {
+      "event_key": "sent-18-s7-i1",
+      "family_key": "observed:2026-12-18:7:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）TENEO发行方12月17日10:06 UTC更新：788名参与者，承诺金额114万美元以上，较前一披露参与者增加、承诺金额反而下降。它是可变化的认购意向，不等于募资到账或个人获配；Kraken窗口仍于12月18日21:00曼谷结束。"
+    },
+    {
+      "event_key": "sent-18-s9-i1",
+      "family_key": "observed:2026-12-18:9:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）Node.js 公告确认 CVE-2026-143945：Node.js 26 至 26.15.0 可能发生远程代码执行或服务崩溃；修复版为26.15.1。若运营相关服务，升级并重启运行进程与容器；24.x、22.x不受此特定漏洞影响。漏洞公告不是外部已攻击你的证明。"
+    },
+    {
+      "event_key": "sent-18-s9-i2",
+      "family_key": "observed:2026-12-18:9:2",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（2）Chainalysis 12月17日发布新研究：超过100亿美元损失中，近90亿美元源于服务端事故，个人钱包超过13亿美元的数字是可观测下限。大型事件主导年度总额，不能外推每个平台被盗概率；资金集中与托管风险应单独衡量。"
+    },
+    {
+      "event_key": "sent-18-s9-i3",
+      "family_key": "observed:2026-12-18:9:3",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（3）Hylo 发行方12月15日至16日公布恢复xZEC以及xBTC、xHYPE的铸造和赎回，均有额度限制。此前只是计划；这次是发行方报告已开放，不等于所有市场恢复、亏损已赔付，亦不等于xONYC、xSOL、eHYUSD或Reflect权益已解决。"
+    },
+    {
+      "event_key": "sent-18-s9-i4",
+      "family_key": "observed:2026-12-18:9:4",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（4）Initia 官方状态在12月18日01:32 UTC标为服务在线，主网列为正常运行（Operational）。这是链方状态变化；Bitget原暂停公告未给出已恢复充提的确认，不能据此认定桥或交易所也可正常入账。"
+    },
+    {
+      "event_key": "sent-18-s9-i5",
+      "family_key": "observed:2026-12-18:9:5",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（5）Velocity 已转只减仓，不能新存款或借入。普通账户的前端撤出窗口到12月31日07:00曼谷，剩余账户余额按官方计划在1月1日至7日处理；保险基金投资人的单独解除质押截止已过。普通账户、投资人和DFX旧索赔不是同一路径，未确认本人有敞口。"
+    },
+    {
+      "event_key": "sent-18-s10-i1",
+      "family_key": "observed:2026-12-18:10:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）12月17日标普500收涨3.2%、纳指涨4.1%；美国财政部10年期官方曲线4.99%，布伦特结算89.66美元。芯片股上涨与约5%的长端利率及能源上行并存，不能只凭纳指反弹判断加密杠杆风险下降。"
+    },
+    {
+      "event_key": "sent-18-s10-i2",
+      "family_key": "observed:2026-12-18:10:2",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（2）美国最新一周初请失业金18.1万，前值修订为19.5万；11月进口价格环比升0.8%、出口价格跌0.7%。劳工和进口数据不是CPI或联储决定，但说明这一轮风险资产反弹未伴随明确的利率放松信号。"
+    },
+    {
+      "event_key": "sent-18-s11-i1",
+      "family_key": "observed:2026-12-18:11:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）12月18日日本央行两日政策会结束；官方日程并未承诺声明发布分钟。观察日元、日债及风险资产反应，不把市场预期写成加息已落地。"
+    },
+    {
+      "event_key": "sent-18-s12-i1",
+      "family_key": "observed:2026-12-18:12:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）按UTC已完成日线，BTC过去7日约−4.43%、30日约−30.95%，ETH约−0.81%、−21.22%；ETH相对强，但两者中期仍负。下一步看BTC能否有效越过46,493、ETH能否突破1,508.54，且现货成交同步扩大；BTC跌破43,869则本轮短线回升观察失效。"
+    },
+    {
+      "event_key": "sent-18-s13-i1",
+      "family_key": "observed:2026-12-18:13:1",
+      "material_version": "1a286e277d2a405a",
+      "report_date": "2026-12-18",
+      "observed_text": "（1）优先核对账户实际能否充值、赎回或撤出，链方显示在线不是平台到账证明。行情方面，只在现货量和已完整申报的ETF资金流共同确认后再把反弹视为趋势变化；不因夜盘短线拉升追杠杆。"
+    },
+    {
+      "event_key": "sent-19-s1-i1",
+      "family_key": "observed:2026-12-19:1:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）欧盟新制裁有了交易所端的具体执行：Binance名单点到 KuCoin（Peken Global Limited）等主体。相关跨平台转账先核对交易对手，不要把条款理解成整个平台停摆。"
+    },
+    {
+      "event_key": "sent-19-s1-i2",
+      "family_key": "observed:2026-12-19:1:2",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（2）有 Cyber L2 资产的用户应先区分官方桥与钱包期限：最早的日常提款界面截止是1月5日，不能等到Binance Wallet 1月22日才处理。"
+    },
+    {
+      "event_key": "sent-19-s1-i3",
+      "family_key": "observed:2026-12-19:1:3",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（3）PHP 命令注入漏洞 CVE-2026-128988 已有各维护分支补丁。维护网站、网关或钱包后端的人先核对运行版本和部署状态。"
+    },
+    {
+      "event_key": "sent-19-s2-i1",
+      "family_key": "observed:2026-12-19:2:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）曼谷09:00截点（UTC 02:00），Binance已收线的5分钟USDT现货，同刻24小时变化：BTC 47,051.96（+3.99%）、ETH 1,565.44（+7.94%）、SOL 59.62（+6.07%）、BNB 452.70（+3.12%）、XRP 0.7916（+2.57%）、ZEC 686.30（+4.00%）、HYPE 66.96（+6.30%）、DOGE 0.04988（+7.76%）。[交易所行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)"
+    },
+    {
+      "event_key": "sent-19-s3-i1",
+      "family_key": "observed:2026-12-19:3:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）Binance USD-M，08:55曼谷基础币种OI／07:00已结资金费率：BTC 114,212.200／0.009262%，ETH 2,832,698.198／0.010000%，SOL 9,146,289.07／0.010000%。08:40至08:55，BTC的OI减少614.058 BTC，ETH微升、SOL微降；与三币24小时现货上涨并列看，不足以判断是谁在开新仓。[OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)"
+    },
+    {
+      "event_key": "sent-19-s4-i1",
+      "family_key": "observed:2026-12-19:4:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）Binance公布平台落实措施，列出 KuCoin（Peken Global Limited）、Cryptomus 等从12月18日起适用的受限主体。涉及名单主体的直接或间接转账可能被拦截或进入合规复核。符合资格的既有关系退出有至1月7日的窄例外；不等于两家平台所有余额被冻结。[Binance原文](https://www.binance.com/en/support/announcement/detail/bc7d0069ec434881806e3bdd7582063c)"
+    },
+    {
+      "event_key": "sent-19-s5-i1",
+      "family_key": "observed:2026-12-19:5:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）Farside 12月17日完成值：美国现货BTC ETF净流出8,940万美元，ETH ETF净流入4,920万美元。12月18日已披露的分项，BTC合计净流出1,320万美元、ETH合计净流入960万美元；两张表仍有基金未披露，都不是整日结论。[BTC分项](https://farside.co.uk/btc/)；[ETH分项](https://farside.co.uk/eth/)"
+    },
+    {
+      "event_key": "sent-19-s6-i1",
+      "family_key": "observed:2026-12-19:6:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）EDX Markets 与 SoFi 公布合作，计划让机构用 SoFiUSD（SOFID）交易、结算和抵押，并参与 SoFi Earn（SOFIE）代币化计息存款的机构上线。两个产品不同；公布合作不是功能已上线，也没有披露新增流动性规模。[EDX发行方公告](https://www.prnewswire.com/news-releases/edx-markets-partners-with-sofi-to-list-sofiusd-support-tokenized-deposits-and-enhance-crypto-trading-liquidity-302971816.html)"
+    },
+    {
+      "event_key": "sent-19-s6-i2",
+      "family_key": "observed:2026-12-19:6:2",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（2）以太坊共识规范合并 Gloas/Glamsterdam 主网配置：epoch 505600，推算到2027年1月26日21:40曼谷。属于排期，不等于主网已升级；Hoodi测试网与这条主网时间线分开。[规范提交](https://github.com/ethereum/consensus-specs/commit/2c9db45b)"
+    },
+    {
+      "event_key": "sent-19-s6-i3",
+      "family_key": "observed:2026-12-19:6:3",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（3）Polymarket Nex 在12月18日22:00–22:36曼谷完成计划维护，涉及预测交易、API和WebSocket。用程序下单的用户只需核对恢复后的订单状态；不是仍在停机或新代币消息。[官方状态](https://status.polymarket.com/en-us/cmxryb3p601lp13pa8hnub7ce)"
+    },
+    {
+      "event_key": "sent-19-s7-i1",
+      "family_key": "observed:2026-12-19:7:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）TENEO 出售已于12月18日21:00曼谷结束；项目显示788人合计承诺超过114万美元，不是实际结算。实际参与者看 Kraken 发出的结果，TGE 仍为2027年一季度目标、无具体日期。[项目方](https://teneo-protocol.ai/sale)；[Kraken条款](https://support.kraken.com/articles/teneo-protocol-teneo-token-sale)"
+    },
+    {
+      "event_key": "sent-19-s9-i1",
+      "family_key": "observed:2026-12-19:9:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）Cyber L2 三个期限不同：官方桥在1月5日19:00曼谷停止受理新的界面提款，链在1月11日19:00停止，Binance Wallet在1月22日17:00结束支持。CYBER代币与留在链上的其他受支持资产走不同官方领取路径；钱包支持结束不是交易所现货下架。[Binance Wallet](https://www.binance.com/en/support/announcement/detail/367c518ec27c47f4979b7b8e7edfdc1d)；[Cyber官方桥](https://cyber.co/bridge)；[以太坊恢复安排](https://cyber.co/l2-migration/recovery)"
+    },
+    {
+      "event_key": "sent-19-s9-i2",
+      "family_key": "observed:2026-12-19:9:2",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（2）PHP 官方发布修复 CVE-2026-128988；受影响环境应升级各自支持分支的安全版本：8.2.37、8.3.38、8.4.29、8.5.14 或 8.6.1。不是所有PHP服务都已被利用，也不等于交易所资金受损。[PHP变更记录](https://www.php.net/ChangeLog-8.php)"
+    },
+    {
+      "event_key": "sent-19-s9-i3",
+      "family_key": "observed:2026-12-19:9:3",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（3）Ledger状态页把部分XLM余额和历史显示缺失归因于数据服务商；发送与兑换仍可用。看到余额显示异常要先比对链上记录，不把显示差额当作资产损失。CL Card维护是另一件事。[Ledger状态](https://status.ledger.com/)"
+    },
+    {
+      "event_key": "sent-19-s10-i1",
+      "family_key": "observed:2026-12-19:10:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）日本央行7比2决定把政策利率目标上调至1.50%，12月21日生效。纽约时段美元兑日元一度到160.75，后报161.68；加息不等于日元当天持续走强，不能用日元走势替代加密市场的实际资金证据。[日银决定](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf)；[汇率采样](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-18/)"
+    },
+    {
+      "event_key": "sent-19-s11-i1",
+      "family_key": "observed:2026-12-19:11:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）12月21日20:30曼谷，芝加哥联储公布11月全国活动指数；美国假期周前可用来对照风险资产和利率反应，当前没有该月读数。[官方日历](https://www.chicagofed.org/research/data/data-release-calendar)"
+    },
+    {
+      "event_key": "sent-19-s11-i2",
+      "family_key": "observed:2026-12-19:11:2",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（2）SECOM计划12月19日完成剩余受影响证书的撤销。用到相关证书的服务应对照证书签发链与实际替换状态；计划日期不是全部完成，更不是浏览器吊销整家根CA。[发行方在Mozilla的跟踪记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473)"
+    },
+    {
+      "event_key": "sent-19-s12-i1",
+      "family_key": "observed:2026-12-19:12:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）周末观察ETH与BTC相对强弱时，把现金ETF周末不交易与永续仓位持续变化分开。如果ETH回吐相对涨幅，同时其OI明显上升，重新判断是否出现杠杆堆积，而不是沿用今日的现货强弱排序。[交易所OI](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)"
+    },
+    {
+      "event_key": "sent-19-s13-i1",
+      "family_key": "observed:2026-12-19:13:1",
+      "material_version": "1a28c0518f76dc25",
+      "report_date": "2026-12-19",
+      "observed_text": "（1）今天优先核对已有头寸涉及的网络和服务商，再决定是否有实际需要处理的期限。没有相关敞口，不因一则限制或维护新闻改变仓位；不把不完整的ETF总额作为下单信号。"
+    }
+  ],
+  "previous_days_checked": [
+    "2026-12-13",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19"
+  ],
+  "previous_day_receipts": [
+    {
+      "date": "2026-12-13",
+      "gmail_message_id": "1a26d6315bb289f2",
+      "git_blob_sha": "320c6b1be353b5054ba7a736891e9b319a26fab4",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    },
+    {
+      "date": "2026-12-14",
+      "gmail_message_id": "1a2726260ceed3da",
+      "git_blob_sha": "f2734fab8ef5bb9d1913e603c1a6883f40454b47",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    },
+    {
+      "date": "2026-12-15",
+      "gmail_message_id": "1a27792b4d180ac6",
+      "git_blob_sha": "79221944bc995a3751f802b7ffcd2d203cee1181",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    },
+    {
+      "date": "2026-12-16",
+      "gmail_message_id": "1a27cb1dbf8501fe",
+      "git_blob_sha": "1306e030d00281e7f25d52d0d13c8a7aca6ad501",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    },
+    {
+      "date": "2026-12-17",
+      "gmail_message_id": "1a281bcd0d26338c",
+      "git_blob_sha": "7323a2a6839e9d6a097d6f1aed5b813d9177b898",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    },
+    {
+      "date": "2026-12-18",
+      "gmail_message_id": "1a286e277d2a405a",
+      "git_blob_sha": "abfc4f9854bd5e2c5ed61f27bbb2cd78017e1553",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    },
+    {
+      "date": "2026-12-19",
+      "gmail_message_id": "1a28c0518f76dc25",
+      "git_blob_sha": "0521eca26204761768c5ce5f4bc154e6ec9544a8",
+      "sent_readback": true,
+      "canonical_readback": true,
+      "body_equal_after_archive_yaml": true,
+      "full_body_reviewed": true
+    }
+  ],
+  "source_receipts": [
+    {
+      "lane": "spot",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
+      "status": "checked",
+      "result_urls": [
+        "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
+      ]
+    },
+    {
+      "lane": "derivatives",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+      "status": "checked",
+      "result_urls": [
+        "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
+        "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History"
+      ]
+    },
+    {
+      "lane": "capital_flows",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://farside.co.uk/btc/",
+      "status": "checked",
+      "result_urls": [
+        "https://farside.co.uk/btc/",
+        "https://farside.co.uk/eth/"
+      ]
+    },
+    {
+      "lane": "onchain",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402",
+      "status": "checked",
+      "result_urls": [
+        "https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402",
+        "https://mempool.space/tx/6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb",
+        "https://mempool.space/tx/b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298",
+        "https://mempool.space/tx/f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4"
+      ]
+    },
+    {
+      "lane": "policy",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+      "status": "checked",
+      "result_urls": [
+        "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+        "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826",
+        "https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm",
+        "https://status.kraken.com/incidents/7szt804285n6"
+      ]
+    },
+    {
+      "lane": "infrastructure",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://developers.circle.com/stablecoins/canton-registry",
+      "status": "checked",
+      "result_urls": [
+        "https://developers.circle.com/stablecoins/canton-registry",
+        "https://www.circle.com/usdc"
+      ]
+    },
+    {
+      "lane": "tge",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://docs.relay.link/references/protocol/vaults/guides/interacting",
+      "status": "checked",
+      "result_urls": [
+        "https://docs.relay.link/references/protocol/vaults/guides/interacting",
+        "https://teapaw.org/hylo_so"
+      ]
+    },
+    {
+      "lane": "early_nft",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://www.artblocks.io/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.artblocks.io/",
+        "https://docs.opensea.io/changelog/improving-offer-quality-orderbook-reliability"
+      ]
+    },
+    {
+      "lane": "security",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://status.kraken.com/incidents/5ydjmfrrflgz",
+      "status": "checked",
+      "result_urls": [
+        "https://status.kraken.com/incidents/5ydjmfrrflgz",
+        "https://www.bitget.com/asia/support/articles/12560603903752",
+        "https://status.coinbase.com/"
+      ]
+    },
+    {
+      "lane": "backend_framework_auth",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://status.laravel.cloud/",
+      "status": "checked",
+      "result_urls": [
+        "https://status.laravel.cloud/",
+        "https://nodejs.org/en/blog/vulnerability/"
+      ]
+    },
+    {
+      "lane": "cloud_secrets_identity",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://aws.amazon.com/security/security-bulletins/2026-234-aws/",
+      "status": "checked",
+      "result_urls": [
+        "https://aws.amazon.com/security/security-bulletins/2026-234-aws/"
+      ]
+    },
+    {
+      "lane": "ai_package_supply_chain",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://aws.amazon.com/security/security-bulletins/2026-233-aws/",
+      "status": "checked",
+      "result_urls": [
+        "https://aws.amazon.com/security/security-bulletins/2026-233-aws/",
+        "https://github.com/advisories"
+      ]
+    },
+    {
+      "lane": "web_pki_tls",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7",
+      "status": "checked",
+      "result_urls": [
+        "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7"
+      ]
+    },
+    {
+      "lane": "web_runtime_rce",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en",
+      "status": "checked",
+      "result_urls": [
+        "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en",
+        "https://nodejs.org/en/blog/vulnerability/"
+      ]
+    },
+    {
+      "lane": "macro",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://apnews.com/article/d4b680a5fa081093dd08a4b022ae55ac",
+      "status": "checked",
+      "result_urls": [
+        "https://apnews.com/article/d4b680a5fa081093dd08a4b022ae55ac",
+        "https://www.nyse.com/trade/hours-calendars"
+      ]
+    },
+    {
+      "lane": "forward_catalysts",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+      "status": "checked",
+      "result_urls": [
+        "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+        "https://www.bea.gov/news/schedule"
+      ]
+    },
+    {
+      "lane": "third_party_ipo_access",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://support.kraken.com/articles/anthropic-ipo-access",
+      "status": "checked",
+      "result_urls": [
+        "https://support.kraken.com/articles/anthropic-ipo-access",
+        "https://www.binance.com/en/support/faq/detail/b0cf4818ea6a4076af4cd35ac5d350e8",
+        "https://www.gate.com/blog/gate-ipo-access-anthropic-subscription-window-opens-how-to-increase-allocation-weight"
+      ]
+    },
+    {
+      "lane": "official_x",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://x.com",
+      "status": "source_gap",
+      "result_urls": [],
+      "error": "Authenticated direct X unavailable; exact issuer/site and public-source fallbacks used. Not full coverage."
+    }
+  ],
+  "coverage": [
+    {
+      "lane": "labeled_btc",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402",
+      "status": "checked",
+      "result_urls": [
+        "https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402",
+        "https://mempool.space/tx/6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb",
+        "https://mempool.space/tx/b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298",
+        "https://mempool.space/tx/f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4"
+      ]
+    },
+    {
+      "lane": "security",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://status.kraken.com/incidents/5ydjmfrrflgz",
+      "status": "checked",
+      "result_urls": [
+        "https://status.kraken.com/incidents/5ydjmfrrflgz",
+        "https://www.bitget.com/asia/support/articles/12560603903752",
+        "https://status.coinbase.com/"
+      ]
+    },
+    {
+      "lane": "cex_policy",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+      "status": "checked",
+      "result_urls": [
+        "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+        "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826",
+        "https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm",
+        "https://status.kraken.com/incidents/7szt804285n6"
+      ]
+    },
+    {
+      "lane": "etf_flows",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://farside.co.uk/btc/",
+      "status": "checked",
+      "result_urls": [
+        "https://farside.co.uk/btc/",
+        "https://farside.co.uk/eth/"
+      ]
+    },
+    {
+      "lane": "tge_rights",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://docs.relay.link/references/protocol/vaults/guides/interacting",
+      "status": "checked",
+      "result_urls": [
+        "https://docs.relay.link/references/protocol/vaults/guides/interacting",
+        "https://teapaw.org/hylo_so"
+      ]
+    },
+    {
+      "lane": "nft_social",
+      "checked_at": "2026-12-20T01:20:45Z",
+      "query_or_url": "https://www.artblocks.io/",
+      "status": "checked",
+      "result_urls": [
+        "https://www.artblocks.io/",
+        "https://docs.opensea.io/changelog/improving-offer-quality-orderbook-reliability"
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "event_key": "bybit-eu22-global",
+      "family_key": "policy:eu:russia-package22",
+      "material_version": "bybit-eu22-global-v1",
+      "aliases": [
+        "Bybit 全球平台纳入限制"
+      ],
+      "decision": "include",
+      "source_url": "https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/",
+      "published_at": "2026-12-18",
+      "material_delta": "Bybit 全球平台纳入限制：12月18日公告说明，除奥地利 MiCA 实体外，Bybit 也把相关交易对手（包括名单中的 KuCoin 主体）纳入全球平台政策。影响是涉及名单主体的出入金可能被限制，不等于相关平台整体停摆或余额全部冻结。[Bybit原文](https://announcements.bybit.com/en/article/update-to-bybit-s-restricted-counterparty-list-following-the-eu-s-22nd-sanctions-package--artbaf0c3d7b117/)"
+    },
+    {
+      "event_key": "equiniti-format-1218",
+      "family_key": "sec:equiniti:format",
+      "material_version": "equiniti-format-1218-v1",
+      "aliases": [
+        "Equiniti"
+      ],
+      "decision": "include",
+      "source_url": "https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826",
+      "published_at": "2026-12-18",
+      "material_delta": "Equiniti 获美国 SEC 公司融资部工作人员不执法函。前提是同一个持有人转换前后拥有同一证券，权利完全相同，仅改变持有形式。这不是委员会规则、不是新发行获准，也不是代币化股票和所有第三方凭证普遍获批。[SEC原函](https://www.sec.gov/rules-regulations/no-action-interpretive-exemptive-letters/division-corporation-finance-no-action/equiniti-tokenization-program-121826)"
+    },
+    {
+      "event_key": "secom-bulk-1219",
+      "family_key": "security:secom:tls",
+      "material_version": "secom-bulk-1219-v1",
+      "aliases": [
+        "SECOM"
+      ],
+      "decision": "include",
+      "source_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7",
+      "published_at": "2026-12-19",
+      "material_delta": "SECOM 宣布12月19日09:00 UTC完成批量吊销；12:56 UTC仍有 15,110 张 TLS 证书待吊销，92,950 张 TLS 已吊销、44,857 张已过期，S/MIME待吊销为零。发行方预计12月26日处理完剩余TLS。运营者检查服务实际使用的证书链，按厂商流程换证，不要当作整家根CA被移除。[发行方报告](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c7)"
+    },
+    {
+      "event_key": "us-bd-asset-proposal",
+      "family_key": "sec:broker-dealer:assets",
+      "material_version": "us-bd-asset-proposal-v1",
+      "aliases": [
+        "S7-2026-41"
+      ],
+      "decision": "include",
+      "source_url": "https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm",
+      "published_at": "2026-12-17",
+      "material_delta": "美国《联邦公报》刊登券商金融责任提案 S7-2026-41，拟更新代币化证券和非证券加密资产的净资本、客户保护和账簿等规则，意见截止2027年2月16日。它与上面的单一转让代理个案是两回事，尚未生效。[提案](https://www.govinfo.gov/content/pkg/FR-2026-12-17/html/2026-25711.htm)"
+    },
+    {
+      "event_key": "kraken-aug-liquidation-jan15",
+      "family_key": "kraken:aug26:batch-liquidation",
+      "material_version": "kraken-aug-liquidation-jan15-v1",
+      "aliases": [
+        "8月批次下架资产"
+      ],
+      "decision": "include",
+      "source_url": "https://status.kraken.com/incidents/7szt804285n6",
+      "published_at": "2026-12-19",
+      "material_delta": "Kraken 将8月批次下架资产的清算处理延至2027年1月15日结束时；尚未处理的受影响代币在此期间移除，适用时记入清算所得。它没有重开原提现通道；若实际持有受影响币种，查账户明细，不把处理截止当成新的提现期限。[Kraken状态页](https://status.kraken.com/incidents/7szt804285n6)"
+    },
+    {
+      "event_key": "etf-us-dec18-final-126-430",
+      "family_key": "us-spot-etf-daily",
+      "material_version": "etf-us-dec18-final-126-430-v1",
+      "aliases": [
+        "ETF 完整行"
+      ],
+      "decision": "include",
+      "source_url": "https://farside.co.uk/btc/",
+      "published_at": "2026-12-19",
+      "material_delta": "12月18日 ETF 完整行：美国现货 BTC ETF 净流入1,260万美元，从昨日稿的缺项小计净流出1,320万美元翻正；ETH ETF 净流入4,300万美元，早先小计为960万美元。这是同一交易日补齐，不是周末又发生一轮申赎。[BTC表](https://farside.co.uk/btc/)；[ETH表](https://farside.co.uk/eth/)"
+    },
+    {
+      "event_key": "btc-confirmed-four-980681-700",
+      "family_key": "btc:dec18:four-confirmed",
+      "material_version": "btc-confirmed-four-980681-700-v1",
+      "aliases": [
+        "4,340.56739382 BTC"
+      ],
+      "decision": "include",
+      "source_url": "https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402",
+      "published_at": "2026-12-18",
+      "material_delta": "4,340.56739382 BTC 从两个公开地址在12月18日15:06–18:37 UTC分四笔支出（含交易费 0.00002059 BTC）。链上能核实支出及区块，不能证明已卖出、最终进入哪个交易所或两个地址由同一人控制。[交易1](https://mempool.space/tx/0fad250e5768a609e721b15d43a0c697f8c2906b41f0b59fbff7667d4e632402)、[交易2](https://mempool.space/tx/6bfdc11e94c453ebaba7444175a51d6d15049f490b79fdda690df2def07bb4fb)、[交易3](https://mempool.space/tx/b60fab44703c8e068f3fa4f236232783856c44a4add27d69e1b02f460030a298)、[交易4](https://mempool.space/tx/f6c0b7d4a8eef84f608ecee4a0a5d2e9843b59377b62406e1e50c2b732994da4)",
+      "source_tier": "primary-analytics",
+      "asset": "BTC",
+      "amount_btc": 4340.56739382
+    },
+    {
+      "event_key": "circle-canton-native",
+      "family_key": "circle:canton:native-usdc",
+      "material_version": "circle-canton-native-v1",
+      "aliases": [
+        "Circle 原生 USDC"
+      ],
+      "decision": "include",
+      "source_url": "https://developers.circle.com/stablecoins/canton-registry",
+      "published_at": "2026-12-18",
+      "material_delta": "Circle 原生 USDC 已列入 Canton 主网注册表和支持名单，不是先前的 USDCx。接收前核对平台是否支持该网络与具体资产；注册和官方支持不等于交易所已开通充提或已经产生大额结算。[Circle注册表](https://developers.circle.com/stablecoins/canton-registry)"
+    },
+    {
+      "event_key": "gala-erc20-multivenue",
+      "family_key": "gala:erc20:funding",
+      "material_version": "gala-erc20-multivenue-v1",
+      "aliases": [
+        "GALA 以太坊充提"
+      ],
+      "decision": "include",
+      "source_url": "https://status.kraken.com/incidents/5ydjmfrrflgz",
+      "published_at": "2026-12-18",
+      "material_delta": "GALA 以太坊充提：Kraken称充值和提现都可能延迟或不可用；Bitget在短暂恢复后重新暂停该链提现。先查自己使用的平台和链是否实际恢复；两份公告未证实原因、资金损失或 GALA 全网停转。[Kraken](https://status.kraken.com/incidents/5ydjmfrrflgz)；[Bitget](https://www.bitget.com/asia/support/articles/12560603903752)"
+    },
+    {
+      "event_key": "chrome-stable-1217-112",
+      "family_key": "chrome:stable",
+      "material_version": "chrome-stable-1217-112-v1",
+      "aliases": [
+        "159.0.8154.112/.113"
+      ],
+      "decision": "include",
+      "source_url": "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en",
+      "published_at": "2026-12-17",
+      "material_delta": "Chrome 桌面版新一轮16项安全修复：159.0.8154.112/.113（Windows、macOS），Linux为.112；安装后重启核对实际版本。这与上一轮.107/.108不同，不是已发现钱包资产被盗的证明。[Google桌面公告](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html?hl=en)"
+    },
+    {
+      "event_key": "aws-djl-233",
+      "family_key": "aws:djl:2026-233",
+      "material_version": "aws-djl-233-v1",
+      "aliases": [
+        "Deep Java Library"
+      ],
+      "decision": "include",
+      "source_url": "https://aws.amazon.com/security/security-bulletins/2026-233-aws/",
+      "published_at": "2026-12-18",
+      "material_delta": "AWS Deep Java Library 公告列出两项模型加载相关漏洞；使用该库的服务升至0.37.0或更新修复版，并重建、滚动替换现有镜像。没使用该库的账户不因此需要换钱包。[AWS DJL公告](https://aws.amazon.com/security/security-bulletins/2026-233-aws/)"
+    },
+    {
+      "event_key": "aws-action-234",
+      "family_key": "aws:lambda-deploy:2026-234",
+      "material_version": "aws-action-234-v1",
+      "aliases": [
+        "Lambda Deploy GitHub Action"
+      ],
+      "decision": "include",
+      "source_url": "https://aws.amazon.com/security/security-bulletins/2026-234-aws/",
+      "published_at": "2026-12-18",
+      "material_delta": "AWS Lambda Deploy GitHub Action 低于1.2.0的版本涉及凭据暴露风险。维护者应升级至1.2.0或以上，检查现有部署制品和日志；若确认泄露再撤销、轮换受影响凭据。[AWS Action公告](https://aws.amazon.com/security/security-bulletins/2026-234-aws/)"
+    },
+    {
+      "event_key": "us-dec22-surveys",
+      "family_key": "calendar:us:dec22:surveys",
+      "material_version": "us-dec22-surveys-v1",
+      "aliases": [
+        "里士满联储制造业"
+      ],
+      "decision": "include",
+      "source_url": "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+      "published_at": "2026-12-20",
+      "material_delta": "12月22日20:30曼谷费城联储非制造业调查，22:00消费者信心和里士满联储制造业。美国GDP、PCE的正式时间为12月23日20:30曼谷，晚于本轮72小时；不要把调查预期当已公布结果。[纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html)；[BEA](https://www.bea.gov/news/schedule)"
+    }
+  ],
+  "market_core": [
+    {
+      "symbol": "BTC",
+      "price": 46973.97,
+      "observed_at": "2026-12-20T01:19:59.999Z",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
+    },
+    {
+      "symbol": "ETH",
+      "price": 1563.18,
+      "observed_at": "2026-12-20T01:19:59.999Z",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
+    },
+    {
+      "symbol": "SOL",
+      "price": 60.19,
+      "observed_at": "2026-12-20T01:19:59.999Z",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
+    }
+  ],
+  "empty_section_reasons": [
+    {
+      "section": 7,
+      "reason": "Relay remains a UI date, no user position or fresh action; Hylo chain receipt is not redemption; past Anthropic primary windows closed.",
+      "checked_lanes": [
+        "tge",
+        "third_party_ipo_access"
+      ]
+    },
+    {
+      "section": 8,
+      "reason": "Art Blocks, OpenSea and Magic Eden searched; unchanged mechanics or shell, no dated credible new mint, collectable or NFT event.",
+      "checked_lanes": [
+        "early_nft"
+      ]
+    }
+  ],
+  "research_note": "Formal publisher MUST replace 08:20 spot/derivatives with 09:00 post-clock-gate receipts; full sources and historic exact comparisons in handoff. X, complete chain attribution, private rights, complete cross-venue/CVE lanes and current liquidation aggregates not proven.",
+  "prebuild_gate": "BOTH_NODE_GATES_PASS_ON_0820_DRAFT",
+  "qa_status": "QA_PENDING_FINAL_0900_REFRESH",
+  "ci_status": "CI_NOT_PROVEN",
+  "prebuild_node": {
+    "version": "v24.24.0",
+    "exit_code": 0,
+    "output": "v24.24.0\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [\n    \"SOURCE_GAP:official_x\",\n    \"DISCOVERY_COVERAGE_PARTIAL:official_x\"\n  ],\n  \"metrics\": {\n    \"discovery_completeness\": \"PARTIAL\",\n    \"unverified_lanes\": [\n      \"official_x\"\n    ],\n    \"blank_sections_with_discovery_gaps\": [],\n    \"checked_lane_count\": 17,\n    \"required_lane_count\": 18,\n    \"blank_sections\": 2,\n    \"headings\": 13,\n    \"numbered_items\": 21,\n    \"highlight_count\": 3,\n    \"source_lanes\": 18,\n    \"event_count\": 18\n  }\n}\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [],\n  \"metrics\": {\n    \"headings\": 13,\n    \"numbered_items\": 21,\n    \"candidates\": 13,\n    \"discovery_lanes\": 6\n  }\n}\n",
+    "editorial_blob": "07f192328414802f9e78aa5c642f3a464d147aa7",
+    "daily_gate_blob": "78780f0139772dc84e4dcc8e5d3ac2c7a8bfe833",
+    "rules_blob": "2ed51528d230508ae4e0015762b1d60c9d72e299"
+  }
+}
