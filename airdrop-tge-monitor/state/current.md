@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/030000-final.md (2026-12-20 03:00 ICT; 7 attempted, 7 dated records including historical, 0 full rights; no rTTOK settlement or email; last verified complete unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/070000-final.md (2026-12-20 07:00 ICT; 7 attempted, 0 full rights; no new rTTOK settlement or email; last verified complete unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/040000-final.md (2026-12-20 04:00 ICT; 8 attempted, 8 issuer bodies including historical, 0 full rights; no new eligible action or email; last verified complete unchanged).
 
