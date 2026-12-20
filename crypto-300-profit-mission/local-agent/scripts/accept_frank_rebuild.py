@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Keep required suites explicit so a rename or deletion fails the gate. Also
 # collect new domain suites without waiting for another edit to this list.
 REQUIRED_PYTHON_TESTS = (
+    "tests/test_frank_nontrade_window.py", "tests/test_frank_negative_notifications.py",
     "tests/test_frank_increment.py",
     "tests/test_frank_scanner_service_recovery.py", "tests/test_frank_model_recovery.py",
     "tests/test_frank_category_history.py", "tests/test_frank_usd_recovery.py",
@@ -172,7 +173,8 @@ def _wallet(args):
     if args.snapshot is None:
         return {"status": "BLOCKED", "reason": "INDEPENDENT_WINDOW_REQUIRED"}
     evidence = (args.qualifications, args.qualifications_sha256, args.qualification_as_of)
-    extra = {"negative_window_page": args.negative_window_page} if args.negative_window_page is not None else {}
+    page = getattr(args, "negative_window_page", None)
+    extra = {"negative_window_page": page} if page is not None else {}
     try:
         report = reconcile_snapshot(
             args.snapshot, args.snapshot_sha256, args.reference, args.reference_sha256,
