@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/070000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/080000-final.md (2026-12-20 08:00 ICT; 8 attempted, 0 full rights; no new action or email; last verified complete unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/050000-final.md (2026-12-20 05:00 ICT; 6 attempted, at least 5 dated including historical, 0 full rights; Hylo treasury SOL unchanged, conversion or payout unverified; no email; last verified complete unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/090000-final.md (2026-12-20 09:00 ICT; 6 attempted, 0 full rights; three recent xSOL transfers had zero mint/burn, Hylo treasury unchanged; no email; last verified complete unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/060000-final.md (2026-12-20 06:00 ICT; 7 attempted, 0 full rights; Relay UI deadline unchanged, no new Echo conversion, Figure exit, or email; last verified complete unchanged).
