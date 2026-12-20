@@ -2,6 +2,12 @@
 
 ## 当前重做主线
 
+2026-12-21 本机 8766 和 Scanner 已更新至 [`2a2504fb6`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/2a2504fb6e2fbddae9bb4a37a1d982aac1eaf3e7)。[创建者卖出与独立签名对账验收](../../docs/frank-functional/FRANK_DBC_AND_INCREMENT_20261221.md)
+
+**436 条指定签名、尾段 1 条、新版自动核对 28 条，合计 465 条与账本、检测表和原件一致。** 对账使用 Solana 公共主网，独立于 Alchemy 采集。双表同时漏采可检出，差异与重试位置持久化，不触发补发。DBC 和 Pump 已按交易汇总多腿卖出并在确认创建者后归属。DBC 创建者卖出通过 24 种排列和 Chrome 构造场景，真实 DBC 原件仅覆盖一笔买入。独立旧窗口的分类与通知预期仍不完整，统一验收保留 `PARTIAL`。未重查旧 CA，服务器暂停。
+
+### 2026-12-20 美元补价与拆分基线
+
 2026-12-20 本机 Dashboard 8766 当前为 [`29ad2e392`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/29ad2e3925dc97b0a00bba0e5ef3dec1d3fe601f)，Scanner 保持 `425b9f9d2`。[43 笔同秒补价、2 笔拆分及实装验收](../../docs/frank-functional/FRANK_USD_BOOKS_45_20261220.md)
 
 **美元估算覆盖由 43/88 提高至 51/88。** 直接同秒成交补入 6 笔、同秒换算补入 2 笔。35 笔缺唯一价格，另 2 笔有中间币留存，明细展示已核对的各段收支，单币成本仍空。44 笔待核另计，全部已排期。本机专项验收通过。统一脚本仍为 `PARTIAL`，历史独立窗口有 1 笔分类未知，信号与邮件缺独立预期。
