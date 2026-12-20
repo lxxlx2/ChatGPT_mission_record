@@ -198,3 +198,27 @@ def test_duplicate_pump_launch_does_not_publish_sale_evidence():
     assert result["status"] == "PARTIAL" and result["reason"] == "CONFLICTING_LAUNCH_CREATION"
     assert result["dev"] is None or result["dev"]["verified_sell"] is None
     assert "summary" not in result
+
+
+@pytest.mark.parametrize("misordered", ["buy", "sell", None])
+def test_verified_block_positions_bind_sales_and_creation_at_cutoff(monkeypatch, misordered):
+    monkeypatch.setattr(launch_flow, "MAX_BUYERS", 1)
+    create, a, b, sell_z, sell_a = ("1" * 63 + key for key in "23465")
+    txs = pump.fixture([(sell_a, START, "sell", pump.DEV, 2),
+                        (a, START, "buy", "a", 3),
+                        (b, START, "buy", "b", 4),
+                        (sell_z, START, "sell", pump.DEV, 7),
+                        (create, START, "create", pump.DEV, 0)])
+    signatures = [create, b, sell_z, sell_a, a]
+    if misordered:
+        signatures.insert(0, signatures.pop(1 if misordered == "buy" else 2))
+    rpc = pump.Replay(txs, block=pump.cutoff_block(signatures))
+    result = launch_flow.collect_launch_flow(pump.MINT, rpc, launch=pump.LAUNCH)
+    assert len(rpc.block_reads) == 1
+    assert result["cutoff_order"]["status"] == "VERIFIED"
+    if misordered:
+        assert result["status"] == "PARTIAL" and "summary" not in result
+        assert result["dev"] is None or result["dev"]["verified_sell"] is None
+    else:
+        assert result["status"] == "OK" and result["buyers"][0]["owner"] == "b"
+        assert result["dev"]["verified_sales"] == [sale(sell_z), sale(sell_a, "2")]
