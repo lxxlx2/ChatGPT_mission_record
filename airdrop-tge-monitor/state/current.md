@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/200000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/210000-final.md (2026-12-20 21:00 ICT; 6 attempted, no verified new rights; Hylo treasury unchanged and Theo dated verification unchanged; no email, last verified complete unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/180000-final.md (2026-12-20 18:00 ICT; 7 attempted, no verified new rights; Relay UI cutoff unchanged, no email; last verified complete unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-20/220000-final.md (2026-12-20 22:00 ICT; 7 attempted, no verified new rights; Reya operating-route lead separate from refunded sale; no email, last verified complete unchanged).
