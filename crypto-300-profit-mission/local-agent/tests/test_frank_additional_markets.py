@@ -119,3 +119,40 @@ print(json.dumps(calls))
     assert restart(200)==['hit:ADAUSDC']
     assert market.audit_markets(tmp_path)['invalid']==0
     assert restart(300)==[]
+
+
+@pytest.mark.parametrize('asset', ['BTC','ETH','SOL','XRP','DOGE','ADA','LTC'])
+@pytest.mark.parametrize('end', ['Coinbase','Kraken'])
+def test_alternate_cross_never_consumes_the_ambiguous_usdc_usdt_pair(tmp_path, asset, end):
+    pair = 'USDT-USD' if end=='Coinbase' else 'USDT/USD'
+    cases={**multi(),asset+'USDC':prints(asset+'USDC','5.20'),
+           asset+'-USD':prints(asset+'-USD','5.19','5.21'),
+           asset+'USDT':prints(asset+'USDT','5.21'),pair:prints(pair,'0.999')}
+    calls=[]
+    market.refresh_markets(tmp_path,[BUY],AS_OF,wire(cases,calls))
+    assert market.read_market(tmp_path,SEC)==(asset+' → USDT', Fraction(521*999,520*1000),
+                                            ['Binance','Binance',end])
+    assert not market.market_pending(tmp_path,SEC)
+    assert asset+'/USD' not in calls and len(calls)==len(set(calls))
+    market.refresh_markets(tmp_path,[BUY],AS_OF+3600,wire(cases,calls))
+    assert len(calls)==len(set(calls))
+
+
+@pytest.mark.parametrize('bad',['middle','last','other_asset','different','unavailable','adjacent','blocked'])
+def test_alternate_cross_requires_a_single_complete_proof(tmp_path,bad):
+    cases={**multi(),'BTCUSDC':prints('BTCUSDC','25'),
+           'BTCUSDT':prints('BTCUSDT','25.01'), 'USDT-USD':prints('USDT-USD','0.999')}
+    if bad=='middle':cases['BTCUSDT']=prints('BTCUSDT','25.01','25')
+    if bad=='last':cases['USDT-USD']=prints('USDT-USD','0.999','0.998')
+    if bad=='other_asset':cases['BTCUSDT']=prints('ETHUSDT','25.01')
+    if bad=='different':
+        cases.update(ADAUSDC=prints('ADAUSDC','25'),ADAUSDT=prints('ADAUSDT','25.010000000001'))
+    if bad=='unavailable':cases['BTCUSDT']=TimeoutError()
+    if bad=='adjacent':cases['BTCUSDT'][0]['T']+=1000
+    if bad=='blocked':cases['hit:ADAUSDC']=TimeoutError()
+    calls=[]
+    market.refresh_markets(tmp_path,[BUY],AS_OF,wire(cases,calls))
+    assert market.read_market(tmp_path,SEC) is None
+    if bad=='different':assert market.market_result(tmp_path,SEC)=='IN_SECOND_PRICES_DISAGREE'
+    if bad=='last':assert 'USDT/USD' not in calls and 'BTCUSDT' not in calls
+    if bad in ('blocked','unavailable','adjacent','other_asset'):assert market.market_pending(tmp_path,SEC)

@@ -2781,3 +2781,13 @@ test('additional spot markets show the same-second estimate on amount and price'
     assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → '+asset}),'—');
   }
 });
+
+test('USDT can be the last independent leg without implying a direct USDC trade',()=>{
+  const {context}=harness();
+  const r={currency:'USDC',paid:'1',estimated_spent_usd:'1.001875',estimated_entry_price_usd:'0.001234',
+    usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:'DOGE → USDT',
+    usd_estimate_venues:['Binance','Binance','Kraken']};
+  assert.match(context.buyUsdCell(r),/同秒的三笔市场报价经 DOGE → USDT 交叉估算/);
+  assert.match(context.buyUsdCell(r,true),/≈\$0\.0012/);
+  assert.equal(context.buyUsdCell({...r,usd_estimate_bridge:'ETH → DOGE'}),'—');
+});
