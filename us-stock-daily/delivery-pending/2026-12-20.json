@@ -654,8 +654,8 @@
     "error": "Bounded public X query returned no exact issuer post for latest findings; used SEC, company IR and Nasdaq originals.",
     "fallback_url": "https://www.nasdaq.com/press-release/nasdaq-announces-annual-reconstitution-nasdaq-100-indexr-2026-12-12"
   },
-  "status": "DRAFT_UNVERIFIED",
-  "qa_status": "QA_PENDING_FINAL_REFRESH",
+  "status": "READY",
+  "qa_status": "PASS",
   "prebuild_node_qa": {
     "passed": true,
     "node_version": "24.24.0",
@@ -664,5 +664,15 @@
     "numbered_items": 18,
     "prior_observations": 33
   },
-  "ci_status": "CI_NOT_PROVEN"
+  "ci_status": "CI_NOT_PROVEN",
+  "final_publisher_node_qa": {
+    "node": "v24.24.0",
+    "passed": true,
+    "errors": [],
+    "warnings": [],
+    "sections": 12,
+    "numbered_items": 18,
+    "prior_observations": 33
+  },
+  "final_semantic_qa": "Exact unchanged report reviewed against 7 fresh Sent/canonical body matches; recent issuer SEC, market, and release calendar sources refreshed; Sunday prior baseline only; authenticated X/private entitlements unavailable. CI_NOT_PROVEN."
 }
