@@ -44,6 +44,8 @@ def _instrument(venue):
         return provider, asset
     if provider in _EXTRA_DOLLARS and asset in _STANDALONE:
         return provider, asset
+    if provider == 'Binance' and asset.endswith('_USD') and asset[:-4] in ('USDC', 'USDT') + _BRIDGES:
+        return provider, asset
     if provider == 'Binance' and asset.endswith('_USDT') and asset[:-5] in _SPOT:
         return provider, asset
     if provider == 'HitBTC' and asset in _HITBTC:
@@ -56,7 +58,7 @@ def _instrument(venue):
 def _binance_symbol(asset):
     if asset == 'USDT':
         return 'USDCUSDT'
-    return asset.replace('_', '') if asset.endswith('_USDT') else asset + 'USDC'
+    return asset.replace('_', '') if asset.endswith(('_USD', '_USDT')) else asset + 'USDC'
 
 
 def market_url(venue, second):
@@ -381,7 +383,7 @@ def _primary(root, second, get):
     return next(iter(rates.values()), None)
 
 
-def _spot_fallback(root, second, get):
+def _spot_fallback(root, second, get, inputs):
     """Exhaust the independent spot paths only after all earlier tiers have no rate."""
     first = get('Binance')
     via_usdt = isinstance(first, Fraction)
@@ -421,6 +423,8 @@ def _spot_fallback(root, second, get):
             through = get('Binance'+suffix+'_USDT')
             if through in (None, _FULL):
                 incomplete = True
+        if isinstance(direct, Fraction):
+            inputs[asset] = (venue, direct)
         if not isinstance(direct, Fraction) and not isinstance(through, Fraction):
             continue
 
@@ -464,6 +468,52 @@ def _spot_fallback(root, second, get):
     return None if incomplete else next(iter(candidates.values()), None)
 
 
+def _usd_books(get, inputs):
+    """Last tier. Only expand a completed empty direct USDC/USD second.
+
+    Binance international USD books are distinct from both USDT and
+    Binance.US. Reuse the earlier tier's confirmed USDC legs. Compare whole
+    fractions before rounding and wait for every requested leg to finish.
+    """
+    direct = get('Binance_USDC_USD')
+    if isinstance(direct, Fraction):
+        return None, direct, ['Binance']
+    if direct != _MISS:
+        return None
+
+    first = get('Binance')
+    via_usdt = isinstance(first, Fraction)
+    if not inputs and not via_usdt:
+        return None
+    end = get('Binance_USDT_USD')
+    rates = {}
+    if via_usdt and isinstance(end, Fraction):
+        rates[first * end] = ('USDT', ['Binance', 'Binance'])
+    for asset in _SPOT:
+        head = inputs.get(asset)
+        # A/USDT serves either direction. Never walk back through USDT.
+        middle = None
+        if (head and isinstance(end, Fraction)) or (via_usdt and asset in _BRIDGES):
+            middle = get('Binance_' + asset + '_USDT')
+        if head and isinstance(end, Fraction) and isinstance(middle, Fraction):
+            rates.setdefault(middle * end / head[1], (asset+' → USDT', [head[0], 'Binance', 'Binance']))
+        through = via_usdt and isinstance(middle, Fraction)
+        if asset not in _BRIDGES or not (head or through):
+            continue
+        dollar = get('Binance_' + asset + '_USD')
+        if isinstance(dollar, Fraction):
+            if head:
+                rates.setdefault(dollar / head[1], (asset, [head[0], 'Binance']))
+            if through:
+                rates.setdefault(first * dollar / middle, ('USDT → '+asset, ['Binance'] * 3))
+    if len(rates) > 1:
+        return _CONFLICT
+    if rates:
+        rate, (bridge, venues) = rates.popitem()
+        return bridge, rate, venues
+    return None
+
+
 def _resolve(root, second, get, *, allow_spot=True):
     # Cache the plan's reads within a pass, not across refreshes. A cache-only
     # miss must still permit the first actual request for that market.
@@ -478,9 +528,20 @@ def _resolve(root, second, get, *, allow_spot=True):
         return quotes[venue]
 
     result = _primary(root, second, once)
-    if not allow_spot or result is not None or any(q in (None, _FULL) for q in quotes.values()):
+    if not allow_spot:
         return result
-    return _spot_fallback(root, second, once)
+    inputs = {}
+    if result is None and not any(q in (None, _FULL) for q in quotes.values()):
+        result = _spot_fallback(root, second, once, inputs)
+    if result == _CONFLICT:
+        # Retain independent direct evidence for the audit. It cannot
+        # resolve a disagreement between two complete conversion paths.
+        once('Binance_USDC_USD')
+        return result
+    if result is not None or any(q in (None, _FULL) for q in quotes.values()):
+        return result
+    result = _usd_books(once, inputs)
+    return None if any(q in (None, _FULL) for q in quotes.values()) else result
 
 
 def market_result(root, second):

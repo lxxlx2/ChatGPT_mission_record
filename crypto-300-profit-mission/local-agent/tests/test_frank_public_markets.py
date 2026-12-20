@@ -125,7 +125,10 @@ def test_degraded_public_quote_recovers_from_rendered_buys_and_retracts_conflict
     refresh_markets(root,actual_page(),AS_OF+60,wire)
     assert len(calls)==3
     refresh_markets(root,actual_page(),AS_OF+111,wire)
-    assert len(calls)==4 and 'coinbase' in calls[-1]
+    from mission_agent.mission_control.frank_public_markets import market_url
+    assert len(calls)==5 and 'coinbase' in calls[-2]
+    assert calls[-1] == market_url('Binance_USDC_USD', SEC)
+    assert actual_page()[0]['usd_evidence_gap']=='IN_SECOND_PRICES_DISAGREE'
     assert not market_pending(root,SEC)
     assert actual_page()[0].get('estimated_spent_usd') is None
 
@@ -186,4 +189,6 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
     assert [url for url in calls if url in healthy] == healthy
     assert [url for url in calls if url in all_healthy] == all_healthy
     assert calls.count(market_url('Binance', SEC)) == 3
-    assert len(calls) == 7 + len(extras)
+    assert [u for u in calls if u not in all_healthy and u != market_url('Binance', SEC)] == [
+        market_url('Binance_USDC_USD', SEC-1)]
+    assert len(calls) == 8 + len(extras)

@@ -152,7 +152,9 @@ def _buy_usd(item, identity, observations, captures):
         return {**empty, "estimated_spent_usd": decimal_text(amount),
                 "estimated_entry_price_usd": decimal_text(amount / Fraction(quantity)),
                 **({"usd_estimate_venues": venues[0]} if venues else {}),
-                "usd_estimate_basis": "PAYMENT_ASSET_CROSS_SAME_SECOND", "usd_estimate_bridge": bridge}
+                "usd_estimate_basis": ("PAYMENT_ASSET_CROSS_SAME_SECOND" if bridge
+                                       else "PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND"),
+                "usd_estimate_bridge": bridge}
     with localcontext() as context:
         context.prec = max(50, len(value.as_tuple().digits) + len(paid.as_tuple().digits))
         spent = value if field == "spent_usd" else paid * value

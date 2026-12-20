@@ -173,7 +173,9 @@ print(json.dumps(calls))
     assert read_market(tmp_path, SEC) is None
     assert restart(82) == ['ETHUSDC']
     assert list(damaged.parent.glob(damaged.name+'.bad-*'))[0].read_bytes() == b'poison'
-    assert set(restart(101)) == {'BTC-USD','ETH-USD'}
+    recovered = restart(101)
+    assert set(recovered) == {'BTC-USD','ETH-USD','USDCUSD'}
+    assert len(recovered) == 3 and recovered[-1] == 'USDCUSD'
     assert read_market(tmp_path, SEC) is None and not market_pending(tmp_path, SEC)
     assert restart(200) == [] and audit_markets(tmp_path)['invalid'] == 0
 

@@ -1541,7 +1541,7 @@ function buyUsdCell(item, unitPrice=false) {
   if (!cross && item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
   const venues = Array.isArray(item.usd_estimate_venues) ? item.usd_estimate_venues.join(' × ') + ' · ' : '';
   const hint = cross ? venues + (three ? '按成交同秒的三笔市场报价经 ' : '按成交同秒的两笔市场报价经 ') + item.usd_estimate_bridge + ' 交叉估算'
-    : '按成交同秒的支付币美元市价估算，并非美元实付';
+    : venues + '按成交同秒的支付币美元市价估算，并非美元实付';
   const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd);
   return estimate === '—' ? estimate :
     `<span class="buy-usd-estimate" title="${esc(hint)}">≈${esc(estimate)}</span>`;
