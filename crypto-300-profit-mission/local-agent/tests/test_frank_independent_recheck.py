@@ -168,3 +168,35 @@ def test_no_network_on_scanner_thread_or_repeated_poll_while_busy(ledger):
 def test_primary_cannot_review_itself(ledger,host):
     with pytest.raises(ValueError):
         create(ledger,Source(),primary=host)
+
+
+def test_other_side_missing_does_not_hide_double_miss(ledger):
+    local(ledger.db,row(3))
+    mixed=cycle(create(ledger,Source([row(4),row(2),row(1)])))
+    assert mixed['status']=='RETRY_PENDING' and mixed['through_slot']==2
+    assert mixed['issues']=={'missing_both':1,'local_only':1}
+    assert cycle(create(ledger,Source([row(4),row(3),row(2),row(1)])),11000)['issues']=={'missing_both':1}
+
+
+def test_overlap_change_or_position_conflict_does_not_advance(ledger):
+    ok=cycle(create(ledger,Source([row(3),row(2),row(1)])))
+    assert ok['through_slot']==3
+    for now, change in [(11000,{'blockTime':101}), (12000,{'transactionIndex':4})]:
+        result=cycle(create(ledger,Source([row(4),row(3,**change),row(2)])),now)
+        assert result['status']=='RETRY_PENDING' and result['through_slot']==3
+        assert result['issues']=={'missing_both':1}
+
+
+def test_service_wiring_never_uses_primary_or_requires_new_activity(ledger):
+    from scripts.frank_local_signal_service import independent_tick
+    scanner=type('Local',(),dict(ledger=ledger,wallets={WALLET:'frank'},
+                                 rpcs={WALLET:type('Provider',(),dict(endpoint=PRIMARY))()}))()
+    health={}
+    assert independent_tick(scanner,None,None,health,10000) is None and not health
+    job=independent_tick(scanner,2,create(ledger,Source([row(4),row(2),row(1)])),health,10000)
+    job.worker.join(2)
+    independent_tick(scanner,2,job,health,10030)
+    assert health['independent_recheck']['issues']=={'missing_both':1}
+    scanner.rpcs[WALLET].endpoint=RPC
+    assert independent_tick(scanner,2,None,health,10100) is None
+    assert health['independent_recheck']['status']=='UNAVAILABLE'
