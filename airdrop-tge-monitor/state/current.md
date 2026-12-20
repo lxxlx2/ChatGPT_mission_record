@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-20/230000-final.md (2026-12-20 23:00 ICT exact slot, early dispatch; 7 attempted; 1X RCM Dec 21 new note subscription, no verified change to existing rights; no email; last verified complete unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-20/200000-final.md (2026-12-20 20:00 ICT; 8 attempted, no verified new rights; Block Stranding conditional and Perena original gap; no email, last verified complete unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/000000-final.md (2026-12-21 00:00 ICT; 8 attempted, no verified new rights; Base withdrawals incident resolved Dec 9, current Perena body unavailable; no email, last verified complete unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-20/210000-final.md (2026-12-20 21:00 ICT; 6 attempted, no verified new rights; Hylo treasury unchanged and Theo dated verification unchanged; no email, last verified complete unchanged).
 
