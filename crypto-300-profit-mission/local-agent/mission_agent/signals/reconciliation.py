@@ -250,6 +250,23 @@ def _outbox(db, expected_channels, tables, fallback):
     return _state("MATCH", "OUTBOX_ROWS_PRESENT_RECIPIENT_DELIVERY_UNVERIFIED"), states
 
 
+def _summarize(rows, unexpected):
+    summary = {stage: dict.fromkeys(STATUS, 0) for stage in STAGES}
+    for row in rows:
+        for stage, outcome in row["stages"].items():
+            summary[stage][outcome["status"]] += 1
+    if unexpected or any(counts["MISSING"] or counts["CONFLICT"] or counts["DUPLICATE"]
+                         for counts in summary.values()):
+        status = "GAPS"
+    elif not rows:
+        status = "NO_REFERENCE_EVENTS"
+    elif any(counts["UNKNOWN"] for counts in summary.values()):
+        status = "PARTIAL"
+    else:
+        status = "MATCHED_WITHIN_SUPPLIED_WINDOW"
+    return status, summary
+
+
 def _audit(db, reference):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA query_only=ON")
@@ -336,21 +353,8 @@ def _audit(db, reference):
             "detection": detection, "indexed": index_state, "classification": classification,
             "model": model, "signal": signal, "outbox": outbox,
         }, "channels": channel_rows})
-    summary = {stage: dict.fromkeys(STATUS, 0) for stage in STAGES}
-    for row in rows:
-        for stage, outcome in row["stages"].items():
-            summary[stage][outcome["status"]] += 1
-    # Duplicate entries outside the expected set are counted separately.
+    status, summary = _summarize(rows, bool(unexpected))
     unexpected_duplicates = sum(indexed[sig] - 1 for sig in unexpected)
-    if unexpected or any(counts["MISSING"] or counts["CONFLICT"] or counts["DUPLICATE"]
-                         for counts in summary.values()):
-        status = "GAPS"
-    elif not rows:
-        status = "NO_REFERENCE_EVENTS"
-    elif any(counts["UNKNOWN"] for counts in summary.values()):
-        status = "PARTIAL"
-    else:
-        status = "MATCHED_WITHIN_SUPPLIED_WINDOW"
     return {
         "status": status, "start_slot": reference["start_slot"], "end_slot": reference["end_slot"],
         "scanner_cursor_slot": watermark, "reference_signatures": len(expected),
@@ -366,7 +370,7 @@ def _audit(db, reference):
 
 
 def reconcile_snapshot(snapshot, snapshot_sha256, reference, reference_sha256, *, scanner_source_id,
-                       buy_qualifications=None, buy_archive_root=None, buy_legacy_archive_root=None):
+                       buy_qualifications=None, buy_archive_root=None, buy_legacy_archive_root=None, negative_window_page=None):
     """Audit a standalone SQLite backup and independently prepared reference file."""
     if ((buy_archive_root is not None and (buy_qualifications is None or not Path(buy_archive_root).is_absolute()))
             or (buy_legacy_archive_root is not None
@@ -384,6 +388,13 @@ def reconcile_snapshot(snapshot, snapshot_sha256, reference, reference_sha256, *
             if isinstance(exc, ReconciliationError):
                 raise
             raise ReconciliationError("REFERENCE_INVALID_JSON") from None
+        strict = negative_window_page is not None or "proof_mode" in manifest
+        if strict:
+            from .nontrade_window import compare, verify_reference
+            if negative_window_page is None or buy_archive_root is None or buy_qualifications is None:
+                raise ReconciliationError("NEGATIVE_WINDOW_PAGE_AND_ORIGINALS_REQUIRED")
+            receipts = {}
+            breakdown = verify_reference(manifest, negative_window_page, buy_archive_root, ledger_hashes=receipts)
         _snapshot(snapshot, snapshot_sha256)
         with closing(sqlite3.connect(snapshot.resolve().as_uri() + "?mode=ro&immutable=1",
                                      uri=True, timeout=3)) as db:
@@ -394,10 +405,19 @@ def reconcile_snapshot(snapshot, snapshot_sha256, reference, reference_sha256, *
                     db, manifest, result, *buy_qualifications,
                     archive_root=buy_archive_root, legacy_archive_root=buy_legacy_archive_root,
                 )
+                if strict:
+                    compare(db, manifest, result, receipts, breakdown)
+                    result["status"], result["stages"] = _summarize(
+                        result["rows"], result["unexpected_indexed_signatures"])
+                    mail_status = result["negative_window"]["notification_status"]
+                    if mail_status == "GAPS" or (mail_status == "PARTIAL" and result["status"] != "GAPS"):
+                        result["status"] = mail_status
                 if result["buy_admission"]["status"] == "GAPS":
                     result["status"] = "GAPS"
                 elif result["buy_admission"]["status"] != "MATCHED_WITHIN_SUPPLIED_WINDOW" and result["status"] == "MATCHED_WITHIN_SUPPLIED_WINDOW":
                     result["status"] = "PARTIAL"
+                if strict:
+                    result["negative_window"]["status"] = result["status"]
         _snapshot(snapshot, snapshot_sha256)
     except sqlite3.Error:
         raise ReconciliationError("SNAPSHOT_SQLITE_READ_FAILED") from None

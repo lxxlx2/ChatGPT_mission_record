@@ -172,12 +172,14 @@ def _wallet(args):
     if args.snapshot is None:
         return {"status": "BLOCKED", "reason": "INDEPENDENT_WINDOW_REQUIRED"}
     evidence = (args.qualifications, args.qualifications_sha256, args.qualification_as_of)
+    extra = {"negative_window_page": args.negative_window_page} if args.negative_window_page is not None else {}
     try:
         report = reconcile_snapshot(
             args.snapshot, args.snapshot_sha256, args.reference, args.reference_sha256,
             scanner_source_id=args.scanner_source_id,
             buy_qualifications=evidence if args.qualifications is not None else None,
             buy_archive_root=args.buy_archive_root, buy_legacy_archive_root=args.buy_legacy_archive_root,
+            **extra,
         )
     except ReconciliationError:
         return {"status": "FAIL", "reason": "WINDOW_INPUT_REJECTED"}
@@ -185,7 +187,7 @@ def _wallet(args):
         "status", "scope", "start_slot", "end_slot", "scanner_cursor_slot",
         "reference_signatures", "unexpected_indexed_signatures", "stages",
         "snapshot_sha256", "reference_sha256", "reference_capture_sha256",
-        "reference_provenance", "buy_admission",
+        "reference_provenance", "buy_admission", "negative_window", "classification_provenance",
     )
     return {key: report[key] for key in fields if key in report}
 
@@ -216,7 +218,11 @@ def main(argv=None):
     parser.add_argument("--qualification-as-of", type=int)
     parser.add_argument("--buy-archive-root", type=Path, help="Trusted absolute archive directory for legacy buys")
     parser.add_argument("--buy-legacy-archive-root", type=Path, help="Optional second trusted archive directory")
+    parser.add_argument("--negative-window-page", type=Path,
+                        help="Verify nontrade V1 exclusions against a saved finalized page and originals")
     args = parser.parse_args(argv)
+    if args.negative_window_page is not None and args.buy_archive_root is None:
+        parser.error("negative window requires the receipt archive and pinned window")
     window = (args.snapshot, args.snapshot_sha256, args.reference,
               args.reference_sha256, args.scanner_source_id)
     qualification = (args.qualifications, args.qualifications_sha256, args.qualification_as_of)

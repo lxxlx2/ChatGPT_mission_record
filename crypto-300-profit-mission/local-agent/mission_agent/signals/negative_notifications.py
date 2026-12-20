@@ -91,6 +91,8 @@ def audit_notifications(db, reference):
         for entry in entries:
             body = _object(entry['body']) or {}
             ids = body.get('signal_ids')
+            if body.get('v1_evaluation') or body.get('v1_leg_evaluations'):
+                conflict(sig, 'UNEXPECTED_EMBEDDED_EVALUATION')
             if entry['alert_state'] != 'NO':
                 conflict(sig,'LEDGER_ALERT_STATE')
             if not isinstance(ids, list):
@@ -113,6 +115,11 @@ def audit_notifications(db, reference):
         body = _object(entry['body'],canonical=True) or {}
         keys = triggers(body)
         linked = rows.keys() & keys
+        # A passive receipt cannot be the latest buy. That reference alone
+        # does not make it the trigger of another signature's notification.
+        latest_buy = body.get('latest_buy_signature')
+        if _base58_size(latest_buy, 64) and latest_buy in rows:
+            conflict(latest_buy, 'FALSE_LATEST_BUY')
         if not keys:
             issues['UNBOUND_SIGNAL'] += 1
         if sid in parents:
@@ -148,8 +155,10 @@ def audit_notifications(db, reference):
                     conflict(trigger,'ARCHIVED_BLOCKED_SIGNAL','signal_count')
                 if not any(_base58_size(key,64) for key in affected):
                     issues['UNBOUND_BLOCKED_SIGNAL'] += 1
-            elif sig in rows and body.get('signal_ids'):
-                conflict(sig,'EVALUATION_SIGNAL_LINK')
+            elif sig in rows:
+                # Both a trade and the hourly check are owned by an active
+                # signature, even if neither stage reaches its threshold.
+                conflict(sig, 'EVALUATION_SIGNAL_LINK' if body.get('signal_ids') else 'UNEXPECTED_EVALUATION')
     if 'v1_recovered_stages' in tables:
         for sig, in db.execute('SELECT trigger_signature FROM v1_recovered_stages'):
             if sig in rows:

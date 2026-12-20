@@ -20,6 +20,8 @@ def main(argv=None):
     parser.add_argument("--buy-qualification-as-of", type=int, help="Qualification observation cutoff in Unix seconds")
     parser.add_argument("--buy-archive-root", type=Path, help="Trusted absolute archive directory for legacy buys")
     parser.add_argument("--buy-legacy-archive-root", type=Path, help="Optional second trusted archive directory")
+    parser.add_argument("--negative-window-page", type=Path,
+                        help="Verify nontrade V1 exclusions against a saved finalized page and originals")
     args = parser.parse_args(argv)
     buy_options = (args.buy_qualifications, args.buy_qualifications_sha256, args.buy_qualification_as_of)
     if any(x is not None for x in buy_options) and not all(x is not None for x in buy_options):
@@ -28,12 +30,14 @@ def main(argv=None):
             or (args.buy_legacy_archive_root is not None
                 and (args.buy_archive_root is None or not args.buy_legacy_archive_root.is_absolute()))):
         parser.error("supply buy qualification inputs and absolute archive paths, with the primary archive first")
+    extra = {"negative_window_page": args.negative_window_page} if args.negative_window_page is not None else {}
     try:
         result = reconcile_snapshot(args.snapshot, args.snapshot_sha256, args.reference,
                                     args.reference_sha256, scanner_source_id=args.scanner_source_id,
                                     buy_qualifications=buy_options if args.buy_qualifications is not None else None,
                                     buy_archive_root=args.buy_archive_root,
-                                    buy_legacy_archive_root=args.buy_legacy_archive_root)
+                                    buy_legacy_archive_root=args.buy_legacy_archive_root,
+                                    **extra)
     except ReconciliationError as error:
         print(json.dumps({"status": "INVALID_INPUT", "reason": str(error)}))
         return 2
