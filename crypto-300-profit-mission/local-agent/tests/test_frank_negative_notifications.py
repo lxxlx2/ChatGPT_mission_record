@@ -46,7 +46,10 @@ def audit(db, ref=REFERENCE):
     result = audit_notifications(db, ref)
     assert before == db.total_changes and db.execute('PRAGMA query_only').fetchone()[0]
     encoded = json.dumps(result)
-    assert 'secret' not in encoded and SID not in encoded and OTHER not in encoded
+    assert 'secret' not in encoded and SID not in encoded
+    allowed = {tx['signature'] for tx in ref['transactions']}
+    for sig in {TARGET,OTHER}-allowed:
+        assert sig not in encoded
     return result
 
 
