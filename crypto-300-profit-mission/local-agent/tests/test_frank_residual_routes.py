@@ -1,9 +1,12 @@
 """Route leg amounts must reconcile per pool without allocating any unsold hop."""
+import copy
 import gzip
 import json
+from collections import Counter
 
 import pytest
 
+from mission_agent.signals import route_buy as route_module
 from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM, _b58
 from mission_agent.mission_control.frank_buys import read_buys
 from mission_agent.signals.classifier import classify
@@ -106,6 +109,79 @@ def test_no_unproven_residual_leg(fault):
     result = _replay(tx)
     if result:
         assert result["paid"] is None and "residual_legs" not in result.get("route_payment", {})
+
+
+def _traced(monkeypatch):
+    """Inputs of the retained-hop trace for one fully reconciled receipt."""
+    seen = []
+    real = route_module._residual_legs
+    monkeypatch.setattr(route_module, "_residual_legs", lambda *a: seen.append(a) or real(*a))
+    _check(_replay(_retained()))
+    monkeypatch.undo()
+    by_call, covered, target, precision, owner, inner, vaults, retained = seen[0]
+    return [copy.deepcopy(dict(by_call)), set(covered), target, dict(precision), dict(owner),
+            copy.deepcopy(inner), Counter(vaults), dict(retained)]
+
+
+@pytest.mark.parametrize("fault", [
+    "second_credit", "second_usdc_recipient", "unretained_hop", "repeated_hop", "other_output",
+    "no_usdc_start", "other_wallet_account", "retained_mismatch", "untraced_residual",
+    "pool_outside_call", "output_not_signed_by_pool", "repeated_counterparty", "unfinished_start",
+])
+def test_each_trace_condition_alone_withholds_the_retained_leg(monkeypatch, fault):
+    args = _traced(monkeypatch)
+    by_call, covered, target, _, owner, inner, vaults, retained = args
+    assert route_module._residual_legs(*args)
+    first, last = sorted(set(by_call) - covered)
+    pay, credit = by_call[first]
+    sends = [f for f in by_call[last] if f["direction"] == "OUT"]
+    out, = [f for f in by_call[last] if f["direction"] == "IN"]
+    program = owner[pay["source"]][2]
+
+    def account(num, mint, who, delta):
+        addr = _b58(bytes([num])*32)
+        owner[addr], vaults[addr] = (mint, who, program), delta
+        return addr
+
+    if fault == "second_credit":
+        extra = account(120, HOP, owner[credit["source"]][1], -5)
+        by_call[first].append(dict(credit, source=extra, raw_amount="5"))
+    elif fault == "second_usdc_recipient":
+        extra = account(121, USDC, _b58(bytes([122])*32), 7)
+        by_call[first].append(dict(pay, destination=extra, raw_amount="7"))
+    elif fault == "unretained_hop":
+        retained[_b58(bytes([123])*32)] = retained.pop(HOP)
+    elif fault == "repeated_hop":
+        cash = account(124, USDC, owner[pay["destination"]][1], int(pay["raw_amount"]))
+        hop = account(125, HOP, owner[credit["source"]][1], -int(credit["raw_amount"]))
+        by_call[first-1] = [dict(pay, destination=cash), dict(credit, source=hop)]
+        inner[first-1] = inner[first]
+    elif fault == "other_output":
+        out["mint"] = _b58(bytes([126])*32)
+    elif fault == "no_usdc_start":
+        del by_call[first]
+    elif fault == "other_wallet_account":
+        other = account(127, HOP, WALLET, 0)
+        for f in sends:
+            f["source"] = other
+    elif fault == "retained_mismatch":
+        retained[HOP] -= 1
+    elif fault == "untraced_residual":
+        retained[_b58(bytes([128])*32)] = 5
+    elif fault == "pool_outside_call":
+        inner[first]["accounts"].remove(owner[credit["source"]][1])
+    elif fault == "output_not_signed_by_pool":
+        inner[credit["inner_index"]]["parsed"]["info"]["authority"] = WALLET
+    elif fault == "repeated_counterparty":
+        extra = account(129, HOP, _b58(bytes([130])*32), 0)
+        by_call[last] += [dict(sends[0], destination=extra, raw_amount="0")]*2
+    elif fault == "unfinished_start":
+        # A later USDC -> hop call whose hop never reaches the target.
+        cash = account(131, USDC, owner[pay["destination"]][1], int(pay["raw_amount"]))
+        hop = account(132, HOP, owner[credit["source"]][1], -int(credit["raw_amount"]))
+        by_call[len(inner)] = [dict(pay, destination=cash), dict(credit, source=hop)]
+        inner.append(inner[first])
+    assert route_module._residual_legs(*args) == []
 
 
 def test_retained_receipt_replayed_in_verified_pending_and_details_has_no_quote(tmp_path):

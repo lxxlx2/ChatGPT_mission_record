@@ -42,7 +42,7 @@ def _movement(ix, flow, wallet, owner, precision):
 
 def _matched_legs(by_call, target, precision, funded_accounts, owner, inner):
     """Report pool exchanges, never allocate router fees or retained inventory."""
-    matches, candidates = [], {}
+    matches, candidates, covered = [], {}, set()
     visits = Counter(f["mint"] for group in by_call.values() for f in group)
     for parent, group in sorted(by_call.items()):
         # Multiple sends/receipts in the same pool call may include fees.
@@ -60,7 +60,7 @@ def _matched_legs(by_call, target, precision, funded_accounts, owner, inner):
         if spent == USDC and received != target:
             if (visits[received] == 2 and credit["destination"] not in funded_accounts
                     and precision.get(received) is not None and exact_mint(received)):
-                candidates[received] = (debit, credit)
+                candidates[received] = (parent, debit, credit)
             continue
         if received != target:
             continue
@@ -68,7 +68,7 @@ def _matched_legs(by_call, target, precision, funded_accounts, owner, inner):
         if spent != USDC:
             if spent not in candidates:
                 continue
-            first, hop = candidates[spent]
+            start, first, hop = candidates[spent]
             if hop["destination"] != debit["source"] or hop["raw_amount"] != debit["raw_amount"]:
                 continue
             leg.update(via_mint=spent, via_quantity=_units(hop["raw_amount"], precision[spent]))
@@ -76,7 +76,69 @@ def _matched_legs(by_call, target, precision, funded_accounts, owner, inner):
         leg["paid"] = _units(debit["raw_amount"], 6)
         if all(leg.values()):
             matches.append(leg)
-    return matches
+            covered.add(parent)
+            if spent != USDC:
+                covered.add(start)
+    return matches, covered
+
+
+def _residual_legs(by_call, covered, target, precision, owner, inner, vault_deltas, retained):
+    """Trace USDC -> retained mint -> target without valuing the leftover units.
+
+    Keep the old receipt if any remaining call is ambiguous. Gross transfers
+    out of the same wallet account can include separate recipients in the
+    terminal swap. They are not all proceeds to the pool.
+    """
+    starts, legs, vaults = {}, [], set()
+    for parent, group in sorted(by_call.items()):
+        if parent in covered:
+            continue
+        sends = [f for f in group if f["direction"] == "OUT"]
+        credits = [f for f in group if f["direction"] == "IN"]
+        if not sends or len(credits) != 1:
+            return []
+        credit = credits[0]
+        pool = owner[credit["source"]][1]
+        if (pool not in inner[parent]["accounts"]
+                or inner[credit["inner_index"]]["parsed"]["info"].get("authority") != pool
+                or sum(owner[f["destination"]][1] == pool for f in sends) != 1):
+            return []
+        # Require a separate, fully reconciled counterparty account for
+        # each movement, including small additional debits in this call.
+        for f in group:
+            out = f["direction"] == "OUT"
+            vault = f["destination"] if out else f["source"]
+            expected = (1 if out else -1) * int(f["raw_amount"])
+            if vault in vaults or vault_deltas[vault] != expected:
+                return []
+            vaults.add(vault)
+        # _extract has already proved a single outgoing mint per call.
+        via = sends[0]["mint"]
+        if via == USDC:
+            mint = credit["mint"]
+            if len(sends) != 1 or mint not in retained or mint in starts:
+                return []
+            starts[mint] = (sends[0], credit)
+            continue
+        if via not in starts or credit["mint"] != target:
+            return []
+        debit, hop = starts.pop(via)
+        incoming = int(hop["raw_amount"])
+        outgoing = sum(int(f["raw_amount"]) for f in sends)
+        if (any(f["source"] != hop["destination"] for f in sends)
+                or incoming - outgoing != retained[via]):
+            return []
+        leg = dict(input_amount=_units(debit["raw_amount"], 6), via_mint=via,
+                   via_received=_units(hop["raw_amount"], precision[via]),
+                   via_spent=_units(str(outgoing), precision[via]),
+                   via_retained=_units(str(retained[via]), precision[via]),
+                   quantity=_units(credit["raw_amount"], precision[target]))
+        if not all(leg.values()):
+            return []
+        legs.append(leg)
+    if starts or Counter(leg["via_mint"] for leg in legs) != Counter(retained.keys()):
+        return []
+    return legs
 
 
 def _extract(tx, event):
@@ -97,7 +159,7 @@ def _extract(tx, event):
              and set(router["accounts"]) <= set(keys))
     inner, = [group["instructions"] for group in meta["innerInstructions"] if group["index"] == route]
     seen, by_call, changes = set(), defaultdict(list), Counter()
-    received, spent, other = set(), set(), 0
+    received, spent, other, direct = set(), set(), 0, 0
     owner, precision = {}, {USDC: 6, WSOL: 9}
     for side in ("preTokenBalances", "postTokenBalances"):
         indices = set()
@@ -158,6 +220,7 @@ def _extract(tx, event):
         _require(asset == USDC or changes[asset] >= 0)
         if inner[j]["stackHeight"] == 2:
             _require(out and asset == USDC)
+            direct += amount
             continue
         parent = next(k for k in range(j - 1, -1, -1) if inner[k]["stackHeight"] == 2)
         _require(inner[j]["stackHeight"] == 3 and inner[parent]["programId"] not in PROGRAMS
@@ -250,13 +313,14 @@ def _extract(tx, event):
             return result
         # Reconcile each account separately. Mint-wide sums alone could hide
         # unrelated inventory or transfers across two accounts of the signer.
-        deltas, funded = Counter(), set()
+        deltas, funded, vault_deltas = Counter(), set(), Counter()
         for side, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
             for row in meta[side]:
-                if row["owner"] != wallet:
-                    continue
                 address = keys[row["accountIndex"]]
                 amount = int(row["uiTokenAmount"]["amount"])
+                if row["owner"] != wallet:
+                    vault_deltas[address] += sign * amount
+                    continue
                 if amount:
                     funded.add(address)
                 deltas[address] += sign * amount
@@ -267,9 +331,15 @@ def _extract(tx, event):
         if any(deltas.values()):
             return result
         payment.update(route_amount=paid, residuals=residuals)
-        legs = _matched_legs(by_call, target, precision, funded, owner, inner)
+        legs, covered = _matched_legs(by_call, target, precision, funded, owner, inner)
         if legs:
             payment["matched_legs"] = legs
+        if balances[target] == changes[target]:
+            retained = {r["mint"]: balances[r["mint"]] for r in residuals}
+            split = _residual_legs(by_call, covered, target, precision, owner, inner, vault_deltas, retained)
+            if split:
+                payment["residual_legs"] = split
+                payment["unassigned_route_outflow"] = _units(str(direct), 6) if direct else "0"
         result["route_payment"] = payment
         return result
 
