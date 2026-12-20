@@ -2768,7 +2768,12 @@ test('Frank shows a retained hop as traced flow and never as the cost of the tar
   const list=context.frankBuyRow(row), detail=context.frankBuyDetailRow(row);
   assert.equal((list.match(/data-buy-usd>—</g)||[]).length,2);
   assert.doesNotMatch(list,/换入中间币|未分摊/);
-  assert.match(detail,/其中 680\.03 USDC → 746449\.51 枚/);
+  assert.match(detail,/其中 680\.029832 USDC → 746449\.507882 枚</);
+  assert.doesNotMatch(detail,/中间币留存 0\.17 /);
+  // The amounts on screen are the ledger's and sum to the whole exchange.
+  const usdc=[...detail.matchAll(/(?:其中|另有|未分摊) ([0-9.]+) USDC/g)].map(m=>Math.round(Number(m[1])*1e6));
+  assert.equal(usdc.length,3);
+  assert.equal(usdc.reduce((a,b)=>a+b,0),4979750000);
   assert.match(detail,/另有 4298\.226243 USDC 换入中间币/);
   assert.match(detail,/转入 18\.627688 · 转出 18\.452909 · 留存 0\.174779</);
   assert.match(detail,/这部分到账 4566055\.36498 枚（含留存，不能折成单币成本）/);
@@ -2787,6 +2792,7 @@ test('Frank shows a retained hop as traced flow and never as the cost of the tar
   ]) {
     const html=shown(change);
     assert.doesNotMatch(html,/换入中间币|未分摊|<b>/,JSON.stringify(change));
+    assert.match(html,/中间币留存 0\.17 /);
     assert.match(html,/整笔兑换[\s\S]*单币成本 —/);
   }
   assert.doesNotMatch(shown({unassigned_route_outflow:'0',route_amount:'4978.256075'}),/未分摊/);

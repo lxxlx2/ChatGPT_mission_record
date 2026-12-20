@@ -1570,13 +1570,17 @@ function frankRoutePayment(item, detail=false) {
   if (!detail) return line(summary);
   const legs=(Array.isArray(route.matched_legs) ? route.matched_legs : [])
     .filter(l=>l && positive(l.paid) && positive(l.quantity));
+  // With a traced hop every part is shown to the last digit, so the lines
+  // visibly add up to the whole exchange.
+  const traced=frankRetainedLegs(route,legs,positive);
   return esc(summary)+
     (route.other_outflow==='0' ? '' : line('另转出 '+formatMoney(route.other_outflow)+' USDC'))+
     line('钱包净付 '+formatMoney(route.wallet_amount)+' USDC')+
-    route.residuals.map(r=>'<small class="buy-settlement">中间币留存 '+esc(formatMoney(r.quantity))+
-      ' <code title="'+esc(r.mint)+'">'+esc(short(r.mint))+'</code></small>').join('')+
-    legs.map(l=>line('其中 '+formatMoney(l.paid)+' USDC → '+formatMoney(l.quantity)+' 枚')).join('')+
-    frankRetainedLegs(route,legs,positive)+
+    (traced ? '' : route.residuals.map(r=>'<small class="buy-settlement">中间币留存 '+esc(formatMoney(r.quantity))+
+      ' <code title="'+esc(r.mint)+'">'+esc(short(r.mint))+'</code></small>').join(''))+
+    legs.map(l=>line(traced ? '其中 '+l.paid+' USDC → '+l.quantity+' 枚'
+      : '其中 '+formatMoney(l.paid)+' USDC → '+formatMoney(l.quantity)+' 枚')).join('')+
+    traced+
     line('单币成本 —');
 }
 
