@@ -152,6 +152,17 @@ def run_snapshot(tmp_path, fault):
     db.execute("INSERT INTO v1_meta VALUES('policy_hash',?)",(POLICY_SHA256,))
     db.execute("INSERT INTO signature_detections VALUES(?,?,'frank',18,?,?,'CLASSIFIED_DURABLE')",
                (WALLET,SIG,AT,AT+5))
+    if fault == 'authority':
+        body['frank_is_authority'] = True
+    if fault == 'digest':
+        body['evidence']['evidence_sha256'] = 'b' * 64
+    if fault in ('wallet_is_signer', 'wallet_is_fee_payer', 'wallet_authority'):
+        from mission_agent.hashing import digest
+        ev = body['evidence']
+        target = ev['classification_evidence'] if fault == 'wallet_authority' else ev
+        target[fault] = True
+        ev.pop('evidence_sha256')
+        ev['evidence_sha256'] = digest(ev)
     if fault=='active':
         body['classification']='ACTIVE_TRADE'
     if fault=='extra_leg':
@@ -200,3 +211,10 @@ def test_incomplete_or_contradictory_ledger_still_blocks(tmp_path,fault):
     result=run_snapshot(tmp_path,fault)
     assert result['status']==result['negative_window']['status']
     assert result['status'] in ('GAPS','PARTIAL')
+
+
+@pytest.mark.parametrize('fault', ['authority', 'wallet_is_signer', 'wallet_is_fee_payer', 'wallet_authority', 'digest'])
+def test_recorded_evidence_must_not_contradict_passive_credit(tmp_path, fault):
+    report = run_snapshot(tmp_path, fault)
+    assert report['status'] == 'GAPS'
+    assert report['stages']['classification']['CONFLICT'] == 1
