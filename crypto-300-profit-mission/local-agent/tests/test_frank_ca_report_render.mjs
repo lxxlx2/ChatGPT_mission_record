@@ -2850,3 +2850,15 @@ test('independent spot conversions display in both USD fields only with the corr
     assert.ok(context.buyUsdCell(row).includes('三笔市场报价经 USDT → '+asset));
   }
 });
+
+test('Frank identifies the direct USD spot venue without inventing a bridge or a fiat payment',()=>{
+  const {context}=harness();
+  const item={currency:'USDC',estimated_spent_usd:'1000.002333',estimated_entry_price_usd:'0.000046125',
+    usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND',usd_estimate_bridge:null,usd_estimate_venues:['Binance']};
+  for (const unit of [false,true]) {
+    const html=context.buyUsdCell(item,unit);
+    assert.match(html,/Binance · 按成交同秒的支付币美元市价估算，并非美元实付/);
+    assert.match(html,unit ? /≈\$0\.000046/ : /≈\$1000\.0023/);
+    assert.doesNotMatch(html,/交叉估算|null/);
+  }
+});
