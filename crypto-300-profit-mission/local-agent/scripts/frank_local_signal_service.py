@@ -9,6 +9,8 @@ from mission_agent.signals.store import Ledger
 from mission_agent.signals.engine import Engine
 from mission_agent.signals.model_recovery import hold_pending
 from mission_agent.signals import scanner_recheck
+from mission_agent.signals.independent_recheck import IndependentRecheck, PUBLIC
+from mission_agent.frank.rpc import WALLET
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
@@ -172,6 +174,22 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
     return current
 
 
+def independent_tick(scanner, start, task, health, now):
+    """Audit even if the primary is down. No replay or notification authority."""
+    if start is None:
+        return None
+    try:
+        if task is None:
+            if scanner.wallets != {WALLET: 'frank'}:
+                raise ValueError('FRANK_REFERENCE_WALLET_REQUIRED')
+            task = IndependentRecheck(scanner.ledger.db, WALLET, start, scanner.rpcs[WALLET].endpoint)
+        health['independent_recheck'] = task.tick(now)
+    except Exception as exc:
+        health['independent_recheck'] = dict(status='UNAVAILABLE', source=PUBLIC,
+                                             reason=type(exc).__name__)
+    return task
+
+
 def previous_health(path):
     """Health is disposable telemetry. The ledger owns all durable progress."""
     try:
@@ -213,7 +231,11 @@ def main():
     category_mode.add_argument('--keyless-buy-categories', action='store_true',
                                help='Use existing CoinGecko public access for newly indexed unknown buys.')
     p.add_argument('--check',action='store_true',help='Check a standalone SQLite backup without opening a writer.')
+    p.add_argument('--independent-recheck-from', type=int, metavar='SLOT',
+                   help='Audit Frank against the public finalized index from an audited head slot.')
     a=p.parse_args()
+    if a.independent_recheck_from is not None and not 0 < a.independent_recheck_from < 2**63:
+        p.error('Invalid independent audit slot')
     if not a.check or a.rpc_config is not None:
         try:
             endpoint=configured_scanner_rpc(a.rpc_config)
@@ -272,6 +294,7 @@ def main():
         'WAITING_FOR_SCAN' if categories else 'SOURCE_NOT_CONFIGURED' if a.auto_buy_categories else 'NOT_ENABLED'
     )}
     atomic_json(path,health)
+    independent = None
     while not stopped:
         started=time.monotonic();health['last_poll_at']=utc();health['poll_count']+=1
         try:
@@ -288,6 +311,7 @@ def main():
             health.update(health_from_summary(summary_from_db(ledger.db)))
         except Exception as exc:
             health.update(status='RETRY_PENDING',last_error=type(exc).__name__,consecutive_errors=health['consecutive_errors']+1)
+        independent = independent_tick(scanner, a.independent_recheck_from, independent, health, time.time())
         health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
         deadline=time.monotonic()+max(0,30-(time.monotonic()-started))
         while not stopped:

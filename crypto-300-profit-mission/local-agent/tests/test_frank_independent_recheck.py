@@ -235,11 +235,12 @@ db=connect('forward.sqlite')
 job=IndependentRecheck(db,WALLET,2,'https://primary.example',rpc=Download())
 now=int(sys.argv[1])
 a=job.tick(now)
-if job.worker:
+ran = job.worker is not None
+if ran:
     job.worker.join(3)
     assert not job.worker.is_alive()
     a=job.tick(now)
-print(json.dumps([job.worker is not None, a]))
+print(json.dumps([ran, a]))
 db.close()
 """
     def poll(now):
