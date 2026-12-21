@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/190000-final.md (2026-12-21 19:00 ICT; 7 attempted; scheduled 1X time elapsed, actual Series 01 opening and existing rights unverified; no email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/160000-final.md (2026-12-21 16:00 ICT; 8 attempted, no matched issuer rights; TurboFlow 50,000 USDT separate promo; Perena account/source gap; no email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/200000-final.md (2026-12-21 20:00 ICT; 8 attempted, no matched issuer rights; TurboFlow reports USDT promo transfers, no personal receipt; Perena source gap; no email, complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/170000-final.md (2026-12-21 17:00 ICT; xSOL net supply −4,651,037.368811 vs 13:00, treasury unchanged; no matched xONYC/eHYUSD rights; no email, complete marker unchanged).
 
