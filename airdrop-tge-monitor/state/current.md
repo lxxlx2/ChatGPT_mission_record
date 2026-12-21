@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/110000-final.md (2026-12-21 11:00 ICT; 7 attempted; 1X Series 01 not open; historical Crusoe issuer and Apptronik vehicle Form Ds are not IPO filings; no email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/080000-final.md (2026-12-21 08:00 ICT; 8 attempted; OpenSea developer API and Base security updates not token launch or rights; no email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/120000-final.md (2026-12-21 12:00 ICT; 8 attempted; exact OpenSea Stream API technical notice and Block Stranding old product updates, no new token rights; no email, complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/090000-final.md (2026-12-21 09:00 ICT; Hylo +2,305,284.072286 hyUSD finalized, issuer says xSOL reopened; xONYC and eHYUSD compensation not verified; no standalone email; complete marker unchanged).
 
