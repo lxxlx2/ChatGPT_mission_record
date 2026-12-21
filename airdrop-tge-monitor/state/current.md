@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/070000-final.md (2026-12-21 07:00 ICT; 7 attempted, 1X new Series not open at check and no existing holder change; no email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/040000-final.md (2026-12-21 04:00 ICT; 8 attempted; USPTO POLY application and SEA-referencing contract are not issuer launches; no verified new rights, no email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/080000-final.md (2026-12-21 08:00 ICT; 8 attempted; OpenSea developer API and Base security updates not token launch or rights; no email, complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/050000-final.md (2026-12-21 05:00 ICT; 6 attempted; finalized Hylo JitoSOL, hyUSD and xSOL supply unchanged; no rights, no email, complete marker unchanged).
 
