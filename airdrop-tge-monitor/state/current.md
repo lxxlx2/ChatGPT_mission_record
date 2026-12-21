@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/190000-final.md (2026-12-21 19:00 ICT; 7 attempted; scheduled 1X time elapsed, actual Series 01 opening and existing rights unverified; no email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/230000-final.md (2026-12-21 23:00 ICT; 7 attempted, RCM Series 01 opening now authenticated by issuer, no existing personal allocation or payment matched; no email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/200000-final.md (2026-12-21 20:00 ICT; 8 attempted, no matched issuer rights; TurboFlow reports USDT promo transfers, no personal receipt; Perena source gap; no email, complete marker unchanged).
 
