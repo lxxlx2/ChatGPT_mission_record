@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/230000-final.md (2026-12-21 23:00 ICT; 7 attempted, RCM Series 01 opening now authenticated by issuer, no existing personal allocation or payment matched; no email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/200000-final.md (2026-12-21 20:00 ICT; 8 attempted, no matched issuer rights; TurboFlow reports USDT promo transfers, no personal receipt; Perena source gap; no email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/000000-final.md (2026-12-22 00:00 ICT; 8 attempted, Perena USD* mint supply verified, fresh reserves and individual rights not verified; no email, complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/210000-final.md (2026-12-21 21:00 ICT; xSOL net supply +540,080.051977 vs 17:00, treasury unchanged; no matched xONYC/eHYUSD rights; no email, complete marker unchanged).
 
