@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/080000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/090000-final.md (2026-12-21 09:00 ICT; Hylo +2,305,284.072286 hyUSD finalized, issuer says xSOL reopened; xONYC and eHYUSD compensation not verified; no standalone email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/060000-final.md (2026-12-21 06:00 ICT; 7 attempted, no verified new rights; Relay UI cutoff distinct from on-chain withdrawal; no email, complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/100000-final.md (2026-12-21 10:00 ICT; 7 attempted; historical Figure AI SPV differs from issuer IPO; no verified new rights or email; complete marker unchanged).
