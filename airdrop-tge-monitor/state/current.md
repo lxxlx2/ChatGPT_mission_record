@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/110000-final.md (2026-12-21 11:00 ICT; 7 attempted; 1X Series 01 not open; historical Crusoe issuer and Apptronik vehicle Form Ds are not IPO filings; no email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/150000-final.md (2026-12-21 15:00 ICT; 7 attempted, 1X Series 01 pending 19:00 planned slot; historical Aalo SPVs not IPO or matched rights; no email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/120000-final.md (2026-12-21 12:00 ICT; 8 attempted; exact OpenSea Stream API technical notice and Block Stranding old product updates, no new token rights; no email, complete marker unchanged).
 
