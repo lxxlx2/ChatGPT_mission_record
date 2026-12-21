@@ -9,6 +9,7 @@ const walletInventory=require('./wallet_inventory.cjs');
 const sdkFeeGuard=require('./sdk_fee_guard.cjs');
 const rpcFreshness=require('./rpc_freshness.cjs');
 const openingFee=require('./opening_fee.cjs');
+const failedOpen=require('./failed_open.cjs');
 const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
 const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
 const maintenance=retryFence||['retire-prepared','retire-prepared-check'].includes(mode);
@@ -793,6 +794,10 @@ async function main(){
    const e=await s.at.query.computeChannel.channels(j.channel);
    if(!e.isSome){
     if(j.nonce_fence){const ev=await inspectFence();if(ev){out(ev);return}}
+    if(failedOpen.eligible(j)){
+     const ev=await failedOpen.inspect({api,s,j,acct,walletExposure,zeroExposure:walletInventory.zeroExposure});
+     if(ev){out(ev);return}
+    }
     out({ok:true,state:j.nonce_fence?'FENCE_RECONCILIATION_PENDING':'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce,height:s.height});return
    }
    const c=e.unwrap().toJSON();

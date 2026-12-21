@@ -2,6 +2,7 @@
  // The runtime counter is a capacity reservation signal, not a proof of
  // every historical channel. Independently verify local known channels.
 const {retired}=require('./nonce_fence.cjs');
+const failedOpen=require('./failed_open.cjs');
 const HEX=/^0x[0-9a-f]{64}$/i;
 const digits=x=>typeof x==='string'&&/^\d+$/.test(x);
 function zeroExposure(o){
@@ -23,7 +24,9 @@ function collect(rows,wallet,genesis){
    if(!HEX.test(j.channel))return null;
    ids.add(j.channel);
    if(j.state==='PRECHECK_FAILED'){
-    if(j.reason!=='PREPARED_NONCE_RETIRED_NO_OPEN'||!retired({...j,state:'CHANNEL_PREPARED'},j.reconciliation))return null;
+    const prepared={...j,state:'CHANNEL_PREPARED'};
+    if(!(j.reason==='PREPARED_NONCE_RETIRED_NO_OPEN'&&retired(prepared,j.reconciliation))&&
+       !(j.reason===failedOpen.reason&&failedOpen.receipt(prepared,j.reconciliation)))return null;
     absent.add(j.channel);
    }else expectedClosed.add(j.channel);
   }else if(j.state!=='PRECHECK_FAILED')return null;

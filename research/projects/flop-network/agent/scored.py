@@ -283,6 +283,28 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
             put(c,'scored_nonce_fence_reconciliation',json.dumps(ev,sort_keys=True))
             return state('SCORED_PREPARED_NONCE_RETIRED')
+        if st=='PAID_OPEN_REJECTED':
+            # The read-only adapter matched the failed extrinsic, signed offer
+            # and actual fee to this journal. The absent channel is not a refund.
+            try:
+                valid=(effective=='1014057' and j['state']=='CHANNEL_PREPARED'
+                       and ev['reason']=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'
+                       and ev['error']=='MinerCapacityFullyReserved' and ev['runtime']==1014057
+                       and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
+                       and ev['nonce_before']==j['before_nonce']
+                       and int(ev['nonce_after'])==int(j['before_nonce'])+1
+                       and valid_fence_hash(ev['tx']) and valid_fence_hash(ev['block_hash'])
+                       and j['before_height']<ev['block']<=min(ev['height'],j['before_height']+128)
+                       and ev['voucher_raw']==j['before_voucher'] and ev['reserved_raw']=='0'
+                       and int(ev['fee_raw'])==int(j['before_free_raw'])-int(ev['free_raw'])>0
+                       and type(ev['block_time_ms']) is int and 0<ev['block_time_ms']<=time.time()*1000)
+            except (KeyError,ValueError,TypeError):
+                valid=False
+            if not valid:return state('SCORED_CHANNEL_NOT_FOUND')
+            j.update(state='PRECHECK_FAILED',reason=ev['reason'],reconciliation=ev,
+                     phase_at_epoch=ev['block_time_ms']/1000)
+            tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
+            return state('SCORED_PAID_OPEN_REJECTED')
         if st=='VOUCHER_ACCOUNTING_REVIEW_REQUIRED':
             put(c,'scored_accounting_review',json.dumps(ev,sort_keys=True))
             return state('SCORED_VOUCHER_ACCOUNTING_REVIEW_REQUIRED')

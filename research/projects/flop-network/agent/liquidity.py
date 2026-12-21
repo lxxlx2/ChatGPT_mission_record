@@ -50,7 +50,16 @@ SIGNED_DAILY_FEE_RISK=75*UNIT//10
 def signed_fee_headroom(history, now):
     used=0
     for j in history:
-        if j.get('compute_yield_policy')!=1 or not j.get('channel') or j.get('state') not in ('REFUNDED','VOUCHER_VERIFIED'):continue
+        if j.get('compute_yield_policy')!=1 or not j.get('channel'):continue
+        if j.get('state')=='PRECHECK_FAILED' and j.get('reason')=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED':
+            try:
+                if 0<=now-float(j['phase_at_epoch'])<86400:
+                    fee=int(j['reconciliation']['fee_raw'])
+                    if fee<=0:return 0
+                    used+=fee
+            except (KeyError,TypeError,ValueError):return 0
+            continue
+        if j.get('state') not in ('REFUNDED','VOUCHER_VERIFIED'):continue
         try:
             if not 0<=now-float(j['phase_at_epoch'])<86400:continue
             a,b=(int(j['fee_check'][k]) for k in ('open_raw','recovery_raw'))
