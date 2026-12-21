@@ -31,6 +31,8 @@ const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com
 const bytes32=x=>{const s='0x'+String(x).replace(/^0x/,'');if(!HEX.test(s))throw Error('SIGNED_PROOF_FIELDS');return Buffer.from(s.slice(2),'hex')};
 async function selectOffer(api,j,ready){
  if(sdkVersion()!=='0.17.2'||api.genesisHash.toHex()!==GENESIS||api.runtimeVersion.specVersion.toNumber()!==1014057)throw Error('SIGNED_OFFER_RUNTIME');
+ const capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner);
+ if(capacity?.fits!==true)throw Error(capacity?.fits===false?'SIGNED_MINER_CAPACITY_UNAVAILABLE':'SIGNED_MINER_CAPACITY_UNVERIFIED');
  const {proof,challenge}=ready, w=proof.model_identity;
  const admission=require(path.join(sdkDist,'miner-admission.js'));
  const modelHash=bytes32(w.model_hash),enclave=bytes32(proof.enclave_key);
@@ -122,7 +124,13 @@ async function main(){
    const candidates=JSON.parse(filename);
    if(!Array.isArray(candidates)||candidates.length>6)throw Error('PROBE_LIMIT');
    // Public anonymous proof only, no keystore, signer, channel or transaction.
-   const offerApi=mode==='offer-probe'?await sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):null;
+   const offerApi=mode==='offer-probe'?(await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,
+    preferred:process.env.FLOP_READ_RPC,observe:async a=>{
+     if(a.genesisHash.toHex()!==GENESIS||a.runtimeVersion.specVersion.toNumber()!==1014057)throw Error('RPC_NETWORK_OR_RUNTIME');
+     const head=await a.rpc.chain.getFinalizedHead(),at=await a.at(head);
+     const height=(await a.rpc.chain.getHeader(head)).number.toNumber();
+     return rpcFreshness.sample(a,{head:head.toHex(),height,at});
+    }})).api:null;
    try{
     const results=await Promise.all(candidates.map(async j=>{
      try{const proof=await checkRoute(j,acct,id);const offer=offerApi?await selectOffer(offerApi,j,proof):null;
@@ -971,6 +979,12 @@ async function main(){
     }
     if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
     if(terms){
+     // Read chain reservation headroom just before committing the paid intent.
+     // Signed readiness and an offer can coexist with a full on-chain miner.
+     let capacity;
+     try{capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner)}
+     catch{throw Error('FEE_MINER_CAPACITY_UNVERIFIED')}
+     if(capacity?.fits!==true)throw Error(capacity?.fits===false?'FEE_MINER_CAPACITY_UNAVAILABLE':'FEE_MINER_CAPACITY_UNVERIFIED');
      const {channelIdV1}=require(path.join(sdkDist,'compute-channel/transcript.js'));
      const cid=hex(channelIdV1(bytes32(GENESIS),decodeAddress(id.address),decodeAddress(j.miner),BigInt(terms.nonce)));
      if(!HEX.test(cid)||j.channel||j.previous_channels.includes(cid))throw Error('FEE_SIGNED_CHANNEL_INVALID');
