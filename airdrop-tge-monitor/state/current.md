@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/070000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/080000-final.md (2026-12-21 08:00 ICT; 8 attempted; OpenSea developer API and Base security updates not token launch or rights; no email, complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/050000-final.md (2026-12-21 05:00 ICT; 6 attempted; finalized Hylo JitoSOL, hyUSD and xSOL supply unchanged; no rights, no email, complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/090000-final.md (2026-12-21 09:00 ICT; Hylo +2,305,284.072286 hyUSD finalized, issuer says xSOL reopened; xONYC and eHYUSD compensation not verified; no standalone email; complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/060000-final.md (2026-12-21 06:00 ICT; 7 attempted, no verified new rights; Relay UI cutoff distinct from on-chain withdrawal; no email, complete marker unchanged).
