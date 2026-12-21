@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/000000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/010000-final.md (2026-12-22 01:00 ICT; 6 attempted, xSOL net supply −1,991,964.307111 vs 21:00, treasury unchanged; no matched xONYC/eHYUSD rights, no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/220000-final.md (2026-12-21 22:00 ICT; 7 attempted, Relay shared withdrawal liquidity sampled on Ethereum and Arbitrum, no personal rights matched, no email, complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/020000-final.md (2026-12-22 02:00 ICT; 7 attempted, Relay shared withdrawal liquidity resampled, Reya product access delta only, no matched personal rights, no email, complete marker unchanged).
