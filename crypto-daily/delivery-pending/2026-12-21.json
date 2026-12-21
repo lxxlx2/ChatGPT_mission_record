@@ -1,6 +1,6 @@
 {
   "report_date": "2026-12-21",
-  "body": "一、今日最重要的5件事\n（1）Toobit 也暂停了以太坊网络的 GALA 充提。这是第三家交易所的独立公告，不是全链停转。\n（2）美国参议院通过芯片出口管制方案；没有立即改变现行规则。算力设备和数据中心相关项目面临的，是后续交付范围的不确定性。\n\n二、BTC/ETH/SOL及主要资产\n（1）曼谷08:20已收5分钟K线，Binance USDT现货对比前一日同刻：BTC 45,929.56（-2.22%）；ETH 1,517.5（-2.92%）；SOL 58.78（-2.34%）；BNB 447.1（-1.26%）；XRP 0.7685（-2.68%）；ZEC 654.9（-2.60%）；HYPE 66.48（-0.39%）；DOGE 0.04809（-3.59%）。[现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n三、二级市场剧烈波动与持续趋势\n（1）08:20样本八个现货对均下跌。相比06:20采集，BTC和SOL的Binance持仓名义金额略增，ETH略降；不同方向不支持把所有下跌都归因为统一的去杠杆。名义金额还受币价变化影响，无法仅用它推算清算额。[Binance现货及衍生品口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)\n（2）Binance USD-M 08:15持仓名义值：BTC 51.612亿、ETH 43.074亿、SOL 5.453亿 USDT；最后实际结算费率：BTC 0.005012%（07:00）、ETH 0.003011%（07:00）、SOL 0.001059%（07:00）。单一场所的持仓和费率不是全市场净方向。[持仓量](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n（1）美国参议院通过S.6088出口管制方案，包括先进AI芯片出口、防止转移和盟友设备限制。众院未核实通过，现行规则未因此立即改变。对算力基础设施项目，待正式条款明确后再核对设备交付及资本支出，而不是把投票当成代币收入变化。[参议院会务](https://www.democrats.senate.gov/2026/12/20/wrap-up-for-saturday-december-19-2026)；[银行委员会](https://www.banking.senate.gov/newsroom/minority/warren-statement-on-passage-of-export-control-bills/)\n（2）ECB在12月18日的理事会文件中仍将数字欧元试点放在2027年下半年。欧盟两立法机构12月10日达成政治协议，仍需正式通过，不代表已发行，也没有自动改变交易所使用的欧元稳定币权限。[ECB](https://www.ecb.europa.eu/press/govcdec/otherdec/2026/html/ecb.gc261218~2d21328f73.en.html)；[欧盟理事会](https://www.consilium.europa.eu/en/press/press-releases/2026/12/10/single-currency-package-council-and-parliament-secure-agreement-on-digital-euro-and-cash-safeguards/)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）USD.AI年报称今年已完成22笔融资，共6.01亿美元；另有19笔、21.8亿美元在推进。后者不是已放款，也不能把年度放款累计当当前池净值或桥迁移金额。比较GPU抵押贷款时，应拆开放款额、存量和意向名单。[发行方年报](https://usd.ai/blog/lighthouse-2026-usdai-year-in-review)\n（2）把12月14日至18日五个完整美国交易日相加，现货BTC ETF合计净流出9.024亿美元，现货ETH ETF合计净流入4,770万美元。两类产品一出一进；单个周五的回补没有把BTC周度资金扭成净流入。周末无额外现金申赎时段。[BTC逐日表](https://farside.co.uk/btc/)；[ETH逐日表](https://farside.co.uk/eth/)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）WisdomTree确认其国债货基WTGXX已原生发行在Tempo，并经Privy向符合资格的平台提供。企业客户可使用USDC或OUSD申购，基金份额只能在白名单钱包之间转移，盘外流动性还取决于库存和费用。它是货基份额，不是无条件可赎回的稳定币，也不是上期讨论的代币化ETF。[WisdomTree原文](https://www.wisdomtree.com/onchain/insights/blog/privy-and-tempo-bring-wtgxx-to-financial-platforms)\n（2）RENDER进入治理已批准的第4奖励年度（12月20日起）。计划全年发行从590万减至456万 RENDER；这是全年度预算，不是当天投放，也不等于流通供应净减，实际仍要看发放和销毁。[RNP-025原文](https://github.com/rendernetwork/RNPs/blob/main/RNP-025.md)\n（3）Binance公告计划12月21日曼谷16:30至16:45依次上线白银、黄金、SOXL和Sandisk的USDC永续；上线前没有实际成交可比较。它们是USDC结算衍生品，不是股票、ETF份额或新增申购权。标的市场休市时，更要区分合约价格与标的可成交价格。[Binance公告](https://www.binance.com/en/support/announcement/detail/90f7cb4e9bbb44b68611c6cd3e257b26)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n无高置信新增。\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）Toobit 也暂停了以太坊网络的 GALA 充提，官方公告栏列12月18日21:13（显示时区未标明），这是新核到的第三家交易所，不是今天新发的停服。Kraken和Bitget的旧状态没有证明恢复；转账前分开核对交易所、链和充提方向，交易所公告本身不能证明失窃金额或全链停转。[Toobit公告栏](https://www.toobit.com/en-US/announcement)；[Kraken状态](https://status.kraken.com/incidents/5ydjmfrrflgz)\n（2）Lightning Labs发布LND 0.22-beta。已有通道不受该版本新开通道规则影响；运营者先核对对端及客户端兼容性，使用静态地址的Loop用户需要相容版本。这是节点软件变更，不是普通BTC持有人必须转移资产。[Lightning Labs](https://lightning.engineering/posts/2026-12-18-lnd-0.22-launch/)\n（3）Hylo资金处理出现新的已终局步骤：金库净增29,571.928772405 JitoSOL。此笔没有新增hyUSD，意味着资产移到JitoSOL，但没有证实兑换已完成、xSOL已重开或用户赔偿到账。[Solana交易](https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q)\n\n十、全球局势与跨市场冲击\n（1）曼谷07:50左右日经225延迟报61,018.08（+0.886%）；07:55美股电子期货样本标普约+0.054%、纳指100约−0.098%。亚洲现金盘与美国电子期货不是同一交易时段，不能把两者说成同步走强。日本央行1.5%的政策指引今天生效，但不是二次加息。[期货](https://finance.yahoo.com/quote/ES%3DF/)；[日经](https://finance.yahoo.com/quote/%5EN225/)；[日本央行](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf)\n\n十一、未来24至72小时催化\n（1）12月23日曼谷20:30，BEA发布三季度GDP第三次估计和11月个人收入、支出及PCE。Reuters调查的核心PCE同比预期约3.3%，不是实际结果。若实际通胀与预期不同，先看美债和美元是否同向确认，再判断币价波动是否反映利率变化。[BEA日程](https://www.bea.gov/news/schedule/full)；[Reuters调查](https://www.reuters.com/business/take-five/global-markets-themes-2026-12-18/)\n\n十二、持续趋势与跨市场机会观察清单\n（1）截至12月20日UTC日线，7天／30天分别为BTC -2.43%／-21.22%、ETH +4.88%／-5.02%、SOL +3.53%／-13.62%。把BTC该日低点 45,738 作为下一次复核区间下沿；若跌破且成交放大、持仓同步增加，则周末跌幅不能再归因于成交清淡。[日线口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n十三、今日行动与风险结论\n（1）如果涉及交易所充提，先核对币种、网络和方向，不把其他平台的公告当成自己账户可用。若看市场方向，周末行情不能替代美国完整交易时段；下一个可验证信号是ETF完整流量与同一时点的现货和持仓。\n",
+  "body": "一、今日最重要的5件事\n（1）Toobit 也暂停了以太坊网络的 GALA 充提。这是第三家交易所的独立公告，不是全链停转。\n（2）美国参议院通过芯片出口管制方案；没有立即改变现行规则。算力设备和数据中心相关项目面临的，是后续交付范围的不确定性。\n\n二、BTC/ETH/SOL及主要资产\n（1）曼谷09:00（02:00 UTC）已收5分钟K线，Binance USDT现货对比前一日同刻：BTC 46,093.78（-1.93%）；ETH 1,519.28（-2.80%）；SOL 59.07（-1.63%）；BNB 448（-1.15%）；XRP 0.7709（-2.19%）；ZEC 661.7（-1.40%）；HYPE 66.67（-0.10%）；DOGE 0.0483（-3.07%）。[现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n三、二级市场剧烈波动与持续趋势\n（1）与前一日同刻相比，09:00八个样本全部下跌。BTC由08:20的45,929.56反弹到46,093.78，仍低于昨日同刻；DOGE跌幅大于BTC，HYPE跌幅较小。强弱差异不等于资金已转向，仍需用成交和后续持仓确认。[Binance现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n（2）Binance USD-M 08:55持仓名义值：BTC 51.705亿、ETH 43.028亿、SOL 5.489亿 USDT；最后实际结算费率：BTC 0.005012%（07:00）、ETH 0.003011%（07:00）、SOL 0.001059%（07:00）。单一场所的持仓和费率不是全市场净方向。[持仓量](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n（1）美国参议院通过S.6088出口管制方案，包括先进AI芯片出口、防止转移和盟友设备限制。众院未核实通过，现行规则未因此立即改变。对算力基础设施项目，待正式条款明确后再核对设备交付及资本支出，而不是把投票当成代币收入变化。[参议院会务](https://www.democrats.senate.gov/2026/12/20/wrap-up-for-saturday-december-19-2026)；[银行委员会](https://www.banking.senate.gov/newsroom/minority/warren-statement-on-passage-of-export-control-bills/)\n（2）ECB在12月18日的理事会文件中仍将数字欧元试点放在2027年下半年。欧盟两立法机构12月10日达成政治协议，仍需正式通过，不代表已发行，也没有自动改变交易所使用的欧元稳定币权限。[ECB](https://www.ecb.europa.eu/press/govcdec/otherdec/2026/html/ecb.gc261218~2d21328f73.en.html)；[欧盟理事会](https://www.consilium.europa.eu/en/press/press-releases/2026/12/10/single-currency-package-council-and-parliament-secure-agreement-on-digital-euro-and-cash-safeguards/)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）USD.AI年报称今年已完成22笔融资，共6.01亿美元；另有19笔、21.8亿美元在推进。后者不是已放款，也不能把年度放款累计当当前池净值或桥迁移金额。比较GPU抵押贷款时，应拆开放款额、存量和意向名单。[发行方年报](https://usd.ai/blog/lighthouse-2026-usdai-year-in-review)\n（2）把12月14日至18日五个完整美国交易日相加，现货BTC ETF合计净流出9.024亿美元，现货ETH ETF合计净流入4,770万美元。两类产品一出一进；单个周五的回补没有把BTC周度资金扭成净流入。周末无额外现金申赎时段。[BTC逐日表](https://farside.co.uk/btc/)；[ETH逐日表](https://farside.co.uk/eth/)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）WisdomTree确认其国债货基WTGXX已原生发行在Tempo，并经Privy向符合资格的平台提供。企业客户可使用USDC或OUSD申购，基金份额只能在白名单钱包之间转移，盘外流动性还取决于库存和费用。它是货基份额，不是无条件可赎回的稳定币，也不是上期讨论的代币化ETF。[WisdomTree原文](https://www.wisdomtree.com/onchain/insights/blog/privy-and-tempo-bring-wtgxx-to-financial-platforms)\n（2）RENDER进入治理已批准的第4奖励年度（12月20日起）。计划全年发行从590万减至456万 RENDER；这是全年度预算，不是当天投放，也不等于流通供应净减，实际仍要看发放和销毁。[RNP-025原文](https://github.com/rendernetwork/RNPs/blob/main/RNP-025.md)\n（3）Binance公告计划12月21日曼谷16:30至16:45依次上线白银、黄金、SOXL和Sandisk的USDC永续；上线前没有实际成交可比较。它们是USDC结算衍生品，不是股票、ETF份额或新增申购权。标的市场休市时，更要区分合约价格与标的可成交价格。[Binance公告](https://www.binance.com/en/support/announcement/detail/90f7cb4e9bbb44b68611c6cd3e257b26)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n无高置信新增。\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）Toobit 也暂停了以太坊网络的 GALA 充提，官方公告栏列12月18日21:13（显示时区未标明），这是新核到的第三家交易所，不是今天新发的停服。Kraken和Bitget的旧状态没有证明恢复；转账前分开核对交易所、链和充提方向，交易所公告本身不能证明失窃金额或全链停转。[Toobit公告栏](https://www.toobit.com/en-US/announcement)；[Kraken状态](https://status.kraken.com/incidents/5ydjmfrrflgz)\n（2）Lightning Labs发布LND 0.22-beta。已有通道不受该版本新开通道规则影响；运营者先核对对端及客户端兼容性，使用静态地址的Loop用户需要相容版本。这是节点软件变更，不是普通BTC持有人必须转移资产。[Lightning Labs](https://lightning.engineering/posts/2026-12-18-lnd-0.22-launch/)\n（3）Hylo称xSOL已恢复铸造和赎回，仍设交易量保护。链上独立核实：曼谷08:22:57，金库新增2,305,284.072286 hyUSD，余额升至3,095,179.341534 hyUSD；此前的JitoSOL余额归零。金库兑换和xSOL恢复不等于受损的eHYUSD已经赔偿，xONYC也只是下一项计划。暂未核实个人领取或Reflect恢复。[发行方帖文镜像](https://teapaw.org/hylo_so?filter=posts)；[Solana交易](https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw)\n\n十、全球局势与跨市场冲击\n（1）曼谷07:50左右日经225延迟报61,018.08（+0.886%）；07:55美股电子期货样本标普约+0.054%、纳指100约−0.098%。亚洲现金盘与美国电子期货不是同一交易时段，不能把两者说成同步走强。日本央行1.5%的政策指引今天生效，但不是二次加息。[期货](https://finance.yahoo.com/quote/ES%3DF/)；[日经](https://finance.yahoo.com/quote/%5EN225/)；[日本央行](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2026/k261218a.pdf)\n\n十一、未来24至72小时催化\n（1）12月23日曼谷20:30，BEA发布三季度GDP第三次估计和11月个人收入、支出及PCE。Reuters调查的核心PCE同比预期约3.3%，不是实际结果。若实际通胀与预期不同，先看美债和美元是否同向确认，再判断币价波动是否反映利率变化。[BEA日程](https://www.bea.gov/news/schedule/full)；[Reuters调查](https://www.reuters.com/business/take-five/global-markets-themes-2026-12-18/)\n\n十二、持续趋势与跨市场机会观察清单\n（1）截至12月20日UTC日线，7天／30天分别为BTC -2.43%／-21.22%、ETH +4.88%／-5.02%、SOL +3.53%／-13.62%。把BTC该日低点 45,738 作为下一次复核区间下沿；若跌破且成交放大、持仓同步增加，则周末跌幅不能再归因于成交清淡。[日线口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)\n\n十三、今日行动与风险结论\n（1）如果涉及交易所充提，先核对币种、网络和方向，不把其他平台的公告当成自己账户可用。若看市场方向，周末行情不能替代美国完整交易时段；下一个可验证信号是ETF完整流量与同一时点的现货和持仓。\n",
   "items": [
     {
       "section": 1,
@@ -19,22 +19,22 @@
     {
       "section": 2,
       "item_number": 1,
-      "text": "曼谷08:20已收5分钟K线，Binance USDT现货对比前一日同刻：BTC 45,929.56（-2.22%）；ETH 1,517.5（-2.92%）；SOL 58.78（-2.34%）；BNB 447.1（-1.26%）；XRP 0.7685（-2.68%）；ZEC 654.9（-2.60%）；HYPE 66.48（-0.39%）；DOGE 0.04809（-3.59%）。[现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
-      "event_key": "spot-1221-prebuild",
+      "text": "曼谷09:00（02:00 UTC）已收5分钟K线，Binance USDT现货对比前一日同刻：BTC 46,093.78（-1.93%）；ETH 1,519.28（-2.80%）；SOL 59.07（-1.63%）；BNB 448（-1.15%）；XRP 0.7709（-2.19%）；ZEC 661.7（-1.40%）；HYPE 66.67（-0.10%）；DOGE 0.0483（-3.07%）。[现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "event_key": "spot-1221-0900",
       "role": "detail"
     },
     {
       "section": 3,
       "item_number": 1,
-      "text": "08:20样本八个现货对均下跌。相比06:20采集，BTC和SOL的Binance持仓名义金额略增，ETH略降；不同方向不支持把所有下跌都归因为统一的去杠杆。名义金额还受币价变化影响，无法仅用它推算清算额。[Binance现货及衍生品口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)",
+      "text": "与前一日同刻相比，09:00八个样本全部下跌。BTC由08:20的45,929.56反弹到46,093.78，仍低于昨日同刻；DOGE跌幅大于BTC，HYPE跌幅较小。强弱差异不等于资金已转向，仍需用成交和后续持仓确认。[Binance现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
       "event_key": "dec21-morning-risk-breadth",
       "role": "detail"
     },
     {
       "section": 3,
       "item_number": 2,
-      "text": "Binance USD-M 08:15持仓名义值：BTC 51.612亿、ETH 43.074亿、SOL 5.453亿 USDT；最后实际结算费率：BTC 0.005012%（07:00）、ETH 0.003011%（07:00）、SOL 0.001059%（07:00）。单一场所的持仓和费率不是全市场净方向。[持仓量](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
-      "event_key": "deriv-1221-prebuild",
+      "text": "Binance USD-M 08:55持仓名义值：BTC 51.705亿、ETH 43.028亿、SOL 5.489亿 USDT；最后实际结算费率：BTC 0.005012%（07:00）、ETH 0.003011%（07:00）、SOL 0.001059%（07:00）。单一场所的持仓和费率不是全市场净方向。[持仓量](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "event_key": "deriv-1221-0900",
       "role": "detail"
     },
     {
@@ -103,8 +103,8 @@
     {
       "section": 9,
       "item_number": 3,
-      "text": "Hylo资金处理出现新的已终局步骤：金库净增29,571.928772405 JitoSOL。此笔没有新增hyUSD，意味着资产移到JitoSOL，但没有证实兑换已完成、xSOL已重开或用户赔偿到账。[Solana交易](https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q)",
-      "event_key": "hylo-jitosol-tx483871962",
+      "text": "Hylo称xSOL已恢复铸造和赎回，仍设交易量保护。链上独立核实：曼谷08:22:57，金库新增2,305,284.072286 hyUSD，余额升至3,095,179.341534 hyUSD；此前的JitoSOL余额归零。金库兑换和xSOL恢复不等于受损的eHYUSD已经赔偿，xONYC也只是下一项计划。暂未核实个人领取或Reflect恢复。[发行方帖文镜像](https://teapaw.org/hylo_so?filter=posts)；[Solana交易](https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw)",
+      "event_key": "hylo-hyusd-tx484016330-xsol-reopen",
       "role": "detail"
     },
     {
@@ -214,23 +214,23 @@
       "status": "verified"
     },
     {
-      "event_key": "hylo-jitosol-tx483871962",
+      "event_key": "hylo-hyusd-tx484016330-xsol-reopen",
       "family_key": "security:hylo:staged-market-reopen",
-      "material_version": "hylo-treasury-finalized-jito-20261220-v2",
+      "material_version": "hylo-hyusd-conversion-xsol-resumed-dec21-v3",
       "kind": "MAJOR_SECURITY",
-      "published_at": "2026-12-20",
-      "source_url": "https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q",
-      "actual_delta": "Hylo资金处理出现新的已终局步骤：金库净增29,571.928772405 JitoSOL。此笔没有新增hyUSD，意味着资产移到JitoSOL，但没有证实兑换已完成、xSOL已重开或用户赔偿到账。[Solana交易](https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q)",
+      "published_at": "2026-12-21",
+      "source_url": "https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw",
+      "actual_delta": "Hylo称xSOL已恢复铸造和赎回，仍设交易量保护。链上独立核实：曼谷08:22:57，金库新增2,305,284.072286 hyUSD，余额升至3,095,179.341534 hyUSD；此前的JitoSOL余额归零。金库兑换和xSOL恢复不等于受损的eHYUSD已经赔偿，xONYC也只是下一项计划。暂未核实个人领取或Reflect恢复。[发行方帖文镜像](https://teapaw.org/hylo_so?filter=posts)；[Solana交易](https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw)",
       "primary_section": 9,
       "source_confirmed": true,
       "status": "verified",
       "novelty_proof": {
         "previous_material_version": "2026-12-18-hylo-xbtc-xhype-xzec-reopen",
-        "changed_field": "资金恢复链上里程碑",
-        "old_value": "恢复部分市场；无JitoSOL凭证",
-        "new_value": "金库净增29,571.928772405 JitoSOL",
-        "evidence_url": "https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q",
-        "evidence_published_at": "2026-12-20"
+        "changed_field": "treasury conversion and issuer report of xSOL market reopening",
+        "old_value": "xBTC xHYPE xZEC only; no completed treasury conversion",
+        "new_value": "Hylo称xSOL已恢复铸造和赎回",
+        "evidence_url": "https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw",
+        "evidence_published_at": "2026-12-21"
       }
     },
     {
@@ -296,35 +296,35 @@
     {
       "event_key": "dec21-morning-risk-breadth",
       "family_key": "market:overnight:spot-breadth",
-      "material_version": "eight-down-cross-oi-v1",
+      "material_version": "eight-down-09-tape-v2",
       "kind": "TREND_DERIVATIVES",
       "published_at": "2026-12-21",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
-      "actual_delta": "08:20样本八个现货对均下跌。相比06:20采集，BTC和SOL的Binance持仓名义金额略增，ETH略降；不同方向不支持把所有下跌都归因为统一的去杠杆。名义金额还受币价变化影响，无法仅用它推算清算额。[Binance现货及衍生品口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)",
+      "actual_delta": "与前一日同刻相比，09:00八个样本全部下跌。BTC由08:20的45,929.56反弹到46,093.78，仍低于昨日同刻；DOGE跌幅大于BTC，HYPE跌幅较小。强弱差异不等于资金已转向，仍需用成交和后续持仓确认。[Binance现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
       "primary_section": 3,
       "source_confirmed": true,
       "status": "verified"
     },
     {
-      "event_key": "spot-1221-prebuild",
+      "event_key": "spot-1221-0900",
       "family_key": "tape-spot",
-      "material_version": "spot-1221-0820-v1",
+      "material_version": "spot-1221-0900-v1",
       "kind": "CORE_QUOTE",
       "published_at": "2026-12-21",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
-      "actual_delta": "曼谷08:20已收5分钟K线，Binance USDT现货对比前一日同刻：BTC 45,929.56（-2.22%）；ETH 1,517.5（-2.92%）；SOL 58.78（-2.34%）；BNB 447.1（-1.26%）；XRP 0.7685（-2.68%）；ZEC 654.9（-2.60%）；HYPE 66.48（-0.39%）；DOGE 0.04809（-3.59%）。[现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
+      "actual_delta": "曼谷09:00（02:00 UTC）已收5分钟K线，Binance USDT现货对比前一日同刻：BTC 46,093.78（-1.93%）；ETH 1,519.28（-2.80%）；SOL 59.07（-1.63%）；BNB 448（-1.15%）；XRP 0.7709（-2.19%）；ZEC 661.7（-1.40%）；HYPE 66.67（-0.10%）；DOGE 0.0483（-3.07%）。[现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
       "primary_section": 2,
       "source_confirmed": true,
       "status": "verified"
     },
     {
-      "event_key": "deriv-1221-prebuild",
+      "event_key": "deriv-1221-0900",
       "family_key": "tape-deriv",
-      "material_version": "deriv-1221-0820-v1",
+      "material_version": "deriv-1221-0900-v1",
       "kind": "TREND_DERIVATIVES",
       "published_at": "2026-12-21",
       "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
-      "actual_delta": "Binance USD-M 08:15持仓名义值：BTC 51.612亿、ETH 43.074亿、SOL 5.453亿 USDT；最后实际结算费率：BTC 0.005012%（07:00）、ETH 0.003011%（07:00）、SOL 0.001059%（07:00）。单一场所的持仓和费率不是全市场净方向。[持仓量](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "actual_delta": "Binance USD-M 08:55持仓名义值：BTC 51.705亿、ETH 43.028亿、SOL 5.489亿 USDT；最后实际结算费率：BTC 0.005012%（07:00）、ETH 0.003011%（07:00）、SOL 0.001059%（07:00）。单一场所的持仓和费率不是全市场净方向。[持仓量](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)；[资金费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
       "primary_section": 3,
       "source_confirmed": true,
       "status": "verified"
@@ -2060,7 +2060,7 @@
   "source_receipts": [
     {
       "lane": "spot",
-      "checked_at": "2026-12-21T01:20:47.899Z",
+      "checked_at": "2026-12-21T02:01:48.187Z",
       "query_or_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
       "status": "checked",
       "result_urls": [
@@ -2069,7 +2069,7 @@
     },
     {
       "lane": "derivatives",
-      "checked_at": "2026-12-21T01:20:47.899Z",
+      "checked_at": "2026-12-21T02:01:48.187Z",
       "query_or_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
       "status": "checked",
       "result_urls": [
@@ -2079,7 +2079,7 @@
     },
     {
       "lane": "capital_flows",
-      "checked_at": "2026-12-21T01:20:47.899Z",
+      "checked_at": "2026-12-21T02:01:48.187Z",
       "query_or_url": "https://farside.co.uk/btc/",
       "status": "checked",
       "result_urls": [
@@ -2090,13 +2090,14 @@
     },
     {
       "lane": "onchain",
-      "checked_at": "2026-12-21T01:20:47.899Z",
+      "checked_at": "2026-12-21T02:01:48.187Z",
       "query_or_url": "https://info.arkm.com/research",
       "status": "checked",
       "result_urls": [
         "https://info.arkm.com/research",
         "https://lookonchain.com/token/bitcoin",
-        "https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q"
+        "https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q",
+        "https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw"
       ]
     },
     {
@@ -2146,7 +2147,7 @@
     },
     {
       "lane": "security",
-      "checked_at": "2026-12-21T01:20:47.899Z",
+      "checked_at": "2026-12-21T02:01:48.187Z",
       "query_or_url": "https://status.kraken.com/incidents/5ydjmfrrflgz",
       "status": "checked",
       "result_urls": [
@@ -2154,7 +2155,8 @@
         "https://www.toobit.com/en-US/announcement",
         "https://status.coinbase.com/",
         "https://lightning.engineering/posts/2026-12-18-lnd-0.22-launch/",
-        "https://metamask.com/news/user-update"
+        "https://metamask.com/news/user-update",
+        "https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw"
       ]
     },
     {
@@ -2268,7 +2270,8 @@
         "https://www.toobit.com/en-US/announcement",
         "https://status.coinbase.com/",
         "https://lightning.engineering/posts/2026-12-18-lnd-0.22-launch/",
-        "https://metamask.com/news/user-update"
+        "https://metamask.com/news/user-update",
+        "https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw"
       ]
     },
     {
@@ -2383,17 +2386,17 @@
       "source_tier": "issuer-original"
     },
     {
-      "event_key": "hylo-jitosol-tx483871962",
+      "event_key": "hylo-hyusd-tx484016330-xsol-reopen",
       "family_key": "security:hylo:staged-market-reopen",
-      "material_version": "hylo-treasury-finalized-jito-20261220-v2",
+      "material_version": "hylo-hyusd-conversion-xsol-resumed-dec21-v3",
       "aliases": [
-        "Hylo资金处理出现新的已终局步骤：金库净增29,571.928772405 JitoSOL"
+        "Hylo称xSOL已恢复铸造和赎回"
       ],
       "decision": "include",
-      "source_url": "https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q",
-      "published_at": "2026-12-20",
-      "material_delta": "Hylo资金处理出现新的已终局步骤：金库净增29,571.928772405 JitoSOL。此笔没有新增hyUSD，意味着资产移到JitoSOL，但没有证实兑换已完成、xSOL已重开或用户赔偿到账。[Solana交易](https://explorer.solana.com/tx/3TMgDu3tmyPuNkmxKyihnbMfw8MZEvxfgut7hchr6nh7jJwcQsHY5CeijzupWVgCdmcvXg6WVEKgMqt1L5iSP71Q)",
-      "source_tier": "issuer-original"
+      "source_url": "https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw",
+      "published_at": "2026-12-21",
+      "material_delta": "Hylo称xSOL已恢复铸造和赎回，仍设交易量保护。链上独立核实：曼谷08:22:57，金库新增2,305,284.072286 hyUSD，余额升至3,095,179.341534 hyUSD；此前的JitoSOL余额归零。金库兑换和xSOL恢复不等于受损的eHYUSD已经赔偿，xONYC也只是下一项计划。暂未核实个人领取或Reflect恢复。[发行方帖文镜像](https://teapaw.org/hylo_so?filter=posts)；[Solana交易](https://explorer.solana.com/tx/5r2irZCf69ucQLroJ1bmBzpaJLzAUeoLtxu7f1AbPZJPQrHvyM9EXhKsRroMyxbabQA4kkCnTwhnvo8YrqqgXwWw)",
+      "source_tier": "chain-finalized-and-issuer-account-mirror"
     },
     {
       "event_key": "us-gdp-pce-dec23-consensus",
@@ -2463,14 +2466,14 @@
     {
       "event_key": "dec21-morning-risk-breadth",
       "family_key": "market:overnight:spot-breadth",
-      "material_version": "eight-down-cross-oi-v1",
+      "material_version": "eight-down-09-tape-v2",
       "aliases": [
-        "08:20样本八个现货对均下跌"
+        "与前一日同刻相比，09:00八个样本全部下跌"
       ],
       "decision": "include",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data",
       "published_at": "2026-12-21",
-      "material_delta": "08:20样本八个现货对均下跌。相比06:20采集，BTC和SOL的Binance持仓名义金额略增，ETH略降；不同方向不支持把所有下跌都归因为统一的去杠杆。名义金额还受币价变化影响，无法仅用它推算清算额。[Binance现货及衍生品口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics)",
+      "material_delta": "与前一日同刻相比，09:00八个样本全部下跌。BTC由08:20的45,929.56反弹到46,093.78，仍低于昨日同刻；DOGE跌幅大于BTC，HYPE跌幅较小。强弱差异不等于资金已转向，仍需用成交和后续持仓确认。[Binance现货口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data)",
       "source_tier": "issuer-original"
     },
     {
@@ -2549,20 +2552,20 @@
   "market_core": [
     {
       "symbol": "BTC",
-      "price": 45929.56,
-      "observed_at": "2026-12-21T01:19:59.999Z",
+      "price": 46093.78,
+      "observed_at": "2026-12-21T01:59:59.999Z",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
     },
     {
       "symbol": "ETH",
-      "price": 1517.5,
-      "observed_at": "2026-12-21T01:19:59.999Z",
+      "price": 1519.28,
+      "observed_at": "2026-12-21T01:59:59.999Z",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
     },
     {
       "symbol": "SOL",
-      "price": 58.78,
-      "observed_at": "2026-12-21T01:19:59.999Z",
+      "price": 59.07,
+      "observed_at": "2026-12-21T01:59:59.999Z",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints#klinecandlestick-data"
     }
   ],
@@ -2584,11 +2587,11 @@
       ]
     }
   ],
-  "research_note": "Exact clock handoff; scoped GALA third venue, Hylo finalized intermediate, WTGXX, RNP-025 and adjusted recent market numbers; no direct X or exhaustive chain and private rights. Dec21 09:00 must refresh tape and source news.",
+  "research_note": "09:00 strict final Binance and new finalized Hylo conversion and issuer mirror xSOL reopening. Retain qualified restitution scope.",
   "prebuild_gate": "BOTH_NODE_GATES_PASS_ON_0820_DRAFT",
-  "qa_status": "QA_PENDING_FINAL_0900_REFRESH",
+  "qa_status": "INDEPENDENT_EXECUTABLE_GATES_PASS",
   "ci_status": "CI_NOT_PROVEN",
-  "market_clock_gate": "2026-12-21T01:20:47.899Z",
+  "market_clock_gate": "2026-12-21T02:01:48.187Z",
   "prebuild_node": {
     "version": "v24.24.0",
     "exit_code": 0,
@@ -2596,6 +2599,7 @@
   },
   "research_path": "crypto-daily/research/2026-12-21/082000.md",
   "research_blob": "db0613da65855b1c641d26b5996e997df0d4068c",
-  "subject_candidate": "Crypto Daily Brief｜2026-12-21｜GALA充提扩至第三家、Hylo金库进展与ETF分化",
-  "status": "DRAFT_UNVERIFIED"
+  "subject_candidate": "Crypto Daily Brief｜2026-12-21｜Hylo称xSOL恢复、GALA充提与ETF资金分化",
+  "status": "READY",
+  "final_node": "v24.24.0\n07f192328414802f9e78aa5c642f3a464d147aa7\n78780f0139772dc84e4dcc8e5d3ac2c7a8bfe833\n2ed51528d230508ae4e0015762b1d60c9d72e299\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [\n    \"SOURCE_GAP:official_x\",\n    \"DISCOVERY_COVERAGE_PARTIAL:official_x\"\n  ],\n  \"metrics\": {\n    \"discovery_completeness\": \"PARTIAL\",\n    \"unverified_lanes\": [\n      \"official_x\"\n    ],\n    \"blank_sections_with_discovery_gaps\": [],\n    \"checked_lane_count\": 17,\n    \"required_lane_count\": 18,\n    \"blank_sections\": 2,\n    \"headings\": 13,\n    \"numbered_items\": 19,\n    \"highlight_count\": 2,\n    \"source_lanes\": 18,\n    \"event_count\": 17\n  }\n}\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [],\n  \"metrics\": {\n    \"headings\": 13,\n    \"numbered_items\": 19,\n    \"candidates\": 18,\n    \"discovery_lanes\": 6\n  }\n}\n"
 }
