@@ -34,9 +34,9 @@ class LiquidityTests(unittest.TestCase):
         from liquidity import signed_fee_headroom
         attempt=dict(compute_yield_policy=1,channel='c',state='REFUNDED',phase_at_epoch=200,
                      fee_check=dict(code='FEE_ESTIMATED',open_raw=str(UNIT),recovery_raw=str(12*UNIT//10)))
-        self.assertEqual(signed_fee_headroom([attempt,attempt],300),31*UNIT//10)
+        self.assertEqual(signed_fee_headroom([attempt,attempt],300),76*UNIT//10)
         self.assertEqual(signed_fee_headroom([{**attempt,'fee_check':{}}],300),0)
-        self.assertEqual(signed_fee_headroom([attempt],86600),75*UNIT//10)
+        self.assertEqual(signed_fee_headroom([attempt],86600),12*UNIT)
 
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate

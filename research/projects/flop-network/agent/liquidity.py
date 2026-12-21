@@ -11,8 +11,7 @@ RECOVERY_MIN=95*UNIT//100
 REFILL_TARGET=UNIT//2
 # Compute-priced Voucher: open once for more useful work, with a bounded
 # rolling Testnet fee-at-risk budget. These are preflight estimates, not chain caps.
-COMPUTE_VOUCHER_CAP=UNIT
-COMPUTE_VOUCHER_RECOVERY_FEE_CAP=14*UNIT//10
+COMPUTE_VOUCHER_CAP=35*UNIT//10
 COMPUTE_VOUCHER_DAILY_FEE_RISK=5*UNIT
 COMPUTE_VOUCHER_MAX_TOKENS=1024
 
@@ -45,7 +44,7 @@ def compute_fee_headroom(history, now):
 # Kept separate from prior force-open cap. Signed opens reserve the existing
 # exact per-attempt opening / recovery limits, with room for one consented
 # recovery after two historical force failures.
-SIGNED_DAILY_FEE_RISK=75*UNIT//10
+SIGNED_DAILY_FEE_RISK=12*UNIT
 
 def signed_fee_headroom(history, now):
     used=0

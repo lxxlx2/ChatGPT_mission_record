@@ -38,3 +38,10 @@ test('direct diagnostics preserve stage and recovery but never raw error fields'
  assert.equal(directDiagnostics({},Error('private')),undefined);
  assert.equal(directDiagnostics({getDirectSessionDiagnostics:()=>{throw Error('private')}},Error()),undefined);
 });
+
+test('signed offer rotation is classified as an unpaid route result',()=>{
+ const {classifySdkError}=require('./sdk_fee_guard.cjs');
+ assert.equal(classifySdkError(Error('SIGNED_OFFER_NOT_READY')),'SDK_SIGNED_OFFER_UNAVAILABLE');
+ assert.equal(classifySdkError(Error('no live signed offer matches the miner, model, escrow and duration')),'SDK_SIGNED_OFFER_UNAVAILABLE');
+ assert.equal(classifySdkError(Error('payment settlement failed')),'SDK_SETTLEMENT_ERROR');
+});

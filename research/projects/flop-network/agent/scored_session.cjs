@@ -29,7 +29,7 @@ const sdk=req('@flop-labs/sdk');
 const sdkDist=path.resolve(path.dirname(req.resolve('@flop-labs/sdk')),'..');
 const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com'];
 const bytes32=x=>{const s='0x'+String(x).replace(/^0x/,'');if(!HEX.test(s))throw Error('SIGNED_PROOF_FIELDS');return Buffer.from(s.slice(2),'hex')};
-async function selectOffer(api,j,ready){
+async function selectOffer(api,j,ready,{only=null,full=false}={}){
  if(sdkVersion()!=='0.17.2'||api.genesisHash.toHex()!==GENESIS||api.runtimeVersion.specVersion.toNumber()!==1014057)throw Error('SIGNED_OFFER_RUNTIME');
  const capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner);
  if(capacity?.fits!==true)throw Error(capacity?.fits===false?'SIGNED_MINER_CAPACITY_UNAVAILABLE':'SIGNED_MINER_CAPACITY_UNVERIFIED');
@@ -41,14 +41,17 @@ async function selectOffer(api,j,ready){
  await cryptoWaitReady();
  if(!admission.verifySessionInfoProof(proof,{challenge,genesisHash:bytes32(GENESIS),account:decodeAddress(j.miner),
    enclaveKey:enclave,modelIdentityHash:admission.modelIdentityHash(identity)}))throw Error('SIGNED_READINESS_UNVERIFIED');
- const queries=await Promise.allSettled(SIGNED_FEEDS.map(indexerUrl=>sdk.listDirectSessionOffers({api,indexerUrl,
+ const queries=await Promise.allSettled((only?[only]:SIGNED_FEEDS).map(indexerUrl=>sdk.listDirectSessionOffers({api,indexerUrl,
    miner:j.miner,modelHash,precision:w.precision,maxFlop:raw(j.budget_raw)})));
  for(const q of queries){
   if(q.status!=='fulfilled')continue;
-  const top=q.value.offers[0];
-  if(top&&hex(top.offer.enclaveKey)===hex(enclave)&&top.offer.capacityHint>0&&top.offer.expiry>q.value.finalizedBlock+12n)
-   return {indexer:q.value.indexerUrl,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
+  const top=q.value.offers.find(({offer:o})=>!o.forward&&hex(o.enclaveKey)===hex(enclave)
+   &&o.capacityHint>0&&o.expiry>q.value.finalizedBlock+12n&&o.minEscrow<=raw(j.budget_raw));
+  if(top){
+   const terms={indexer:q.value.indexerUrl,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
      expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision};
+   return full?{terms,offer:top}:terms;
+  }
  }
  throw Error('SIGNED_OFFER_NOT_READY');
 }
@@ -143,7 +146,7 @@ async function main(){
  }
  const connect=()=> (mode==='run'||maintenance)?sdk.connectFlopApi('wss://testnet.flop.network',undefined,{expectedGenesisHash:GENESIS}):ApiPromise.create({provider:new WsProvider('wss://testnet.flop.network'),noInitWarn:true});
  // Choose only before wallet operations; never replay a write.
- const healthMode=maintenance||['run','inspect','inspect-fresh','audit-opening','balance','balance-window','channels','wallet-fast-check','reconcile-unfunded','reconcile-unfunded-v2'].includes(mode);
+ const healthMode=maintenance||['run','inspect','inspect-fresh','audit-opening','balance','balance-window','channels','wallet-fast-check','peer-tape','reconcile-unfunded','reconcile-unfunded-v2'].includes(mode);
  let selected;
  if(healthMode){
   const min=(mode==='inspect-fresh'?reconcileReport:retryFence?retryMinimum:'0');
@@ -196,6 +199,50 @@ async function main(){
    if(health.code!=='RPC_FRESHNESS_READY')return;
   }
   if(healthMode)await requireFresh(s,selected.observation.height);
+  if(mode==='peer-tape'){
+   // Narrow finalized sample; no indexer trust and no signing. Peers are
+   // advisory and cannot add operators to the reviewed endpoint catalog.
+   const peers=new Map();
+   const reviewed=new Set(JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8')).map(x=>acct(x.miner)));
+   const minerAsset='0xc0c7530b3840cb2e29ac8714fda06d6c1f353bcc20e2dbb156693c772bb4ad14';
+   let settlements=0;
+   const heights=Array.from({length:12},(_,i)=>s.height-i);
+   const batches=await Promise.allSettled(heights.map(async height=>{
+    const hash=await api.rpc.chain.getBlockHash(height),at=await api.at(hash);
+    return at.query.system.events();
+   }));
+   const matches=[];
+   for(const batch of batches){
+    if(batch.status!=='fulfilled')continue;
+    const grouped=new Map();
+    for(const {phase,event} of batch.value){
+     if(!phase.isApplyExtrinsic)continue;
+     const idx=phase.asApplyExtrinsic.toNumber();
+     if(!grouped.has(idx))grouped.set(idx,[]);
+     grouped.get(idx).push(event);
+    }
+    for(const events of grouped.values()){
+     const settle=events.find(e=>e.section==='computeChannel'&&e.method==='Settled');
+     if(!settle||String(settle.data[4])!=='true'||raw(settle.data[1])<=0n||raw(settle.data[3])<=0n)continue;
+     const issued=events.find(e=>e.section==='assets'&&e.method==='Issued'&&String(e.data[0]).toLowerCase()===ASSET&&raw(e.data[2])>0n);
+     if(!issued)continue;
+     settlements++;
+     const minerIssued=events.find(e=>e.section==='assets'&&e.method==='Issued'&&String(e.data[0]).toLowerCase()===minerAsset&&reviewed.has(acct(e.data[1])));
+     if(minerIssued)matches.push([settle.data[0],acct(issued.data[1]),raw(issued.data[2]),acct(minerIssued.data[1])]);
+    }
+   }
+   for(let i=0;i<Math.min(72,matches.length);i+=18){
+    const batch=matches.slice(i,Math.min(i+18,72));
+    const cs=await s.at.query.computeChannel.channels.multi(batch.map(x=>x[0]));
+    cs.forEach((c,k)=>{
+     if(c.isNone||acct(c.unwrap().agent)!==batch[k][1]||batch[k][1]===acct(id.address)||acct(c.unwrap().miner)!==batch[k][3])return;
+     const miner=c.unwrap().miner.toString();
+     const item=peers.get(miner)||{miner,settlements:0,voucher_raw:0n};
+     item.settlements++;item.voucher_raw+=batch[k][2];peers.set(miner,item);
+    });
+   }
+   out({ok:true,height:s.height,settlements,peers:[...peers.values()]});return;
+  }
   async function sdkMultiplier(snapshot){
    if(!multiplierRuntime(liveSpec)||snapshot.spec!==liveSpec||!feeSdk(liveSpec,sdkVersion()))return {sdk_fee_gate:'UNVERIFIED'};
    const q=api.query.transactionPayment?.nextFeeMultiplier,fq=snapshot.at.query.transactionPayment?.nextFeeMultiplier;
@@ -881,11 +928,11 @@ async function main(){
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   const computeVoucherPolicy=liveSpec===1014057;
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
-  if(computeVoucherPolicy&&(raw(j.budget_raw)>1000000000000000000n||j.max_tokens!==1024||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
-  const terms=computeVoucherPolicy?j.signed_offer:null;
+  if(computeVoucherPolicy&&(raw(j.budget_raw)>3500000000000000000n||j.max_tokens!==1024||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  let terms=computeVoucherPolicy?j.signed_offer:null;
   if(computeVoucherPolicy&&(!terms||!SIGNED_FEEDS.includes(terms.indexer)||!/^0x[0-9a-f]{128}$/i.test(terms.signature)))throw Error('SIGNED_OFFER_REQUIRED');
   const computeFeeHeadroom=computeVoucherPolicy?raw(j.compute_fee_headroom_raw):0n;
-  if(computeVoucherPolicy&&(computeFeeHeadroom<=0n||computeFeeHeadroom>7500000000000000000n))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  if(computeVoucherPolicy&&(computeFeeHeadroom<=0n||computeFeeHeadroom>12000000000000000000n))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   const minimumRemaining=raw(j.minimum_remaining_raw);
   const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');
   const configuredFee=raw(j.fee_buffer_raw??'250000000000000000');
@@ -973,9 +1020,7 @@ async function main(){
      if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==s.nonce)throw Error('FEE_WALLET_EXPOSURE_CHANGED');
     }
     if(computeVoucherPolicy){
-     const openingLimit=j.compute_elevated_hold?100000000000000000n:1200000000000000000n;
-     const recoveryLimit=j.compute_elevated_hold?200000000000000000n:1400000000000000000n;
-     if(openFee>openingLimit||recovery>recoveryLimit||openFee+recovery>computeFeeHeadroom)throw Error('FEE_COMPUTE_VOUCHER_COST_HIGH');
+     if(openFee+recovery>computeFeeHeadroom)throw Error('FEE_COMPUTE_VOUCHER_COST_HIGH');
     }
     if(free<floor+raw(j.budget_raw)+requiredFee)throw Error('FEE_RESERVE_INSUFFICIENT');
     if(terms){
@@ -1001,7 +1046,7 @@ async function main(){
   j.before_runtime=liveSpec;j.before_height=s.height;j.before_free_raw=s.free;j.sdk_version=sdkVersion();save(j);
   let result;
   try{
-   result=await sdk.runDirectSession({api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
+   const options={api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:computeVoucherPolicy?j.max_tokens:128,maxFlop:raw(j.budget_raw),beforeOpen,
    ...(terms?{via:'offer',indexerUrl:terms.indexer}:{via:'force',maxDurationSeconds:1200}),
@@ -1012,11 +1057,25 @@ async function main(){
      // Preserve the signed output bytes, not a guessed decoding of the framed chat output.
      j.verified_output_base64=Buffer.from(receipt.output).toString('base64');
      j.verified_output_hash=hex(receipt.hOut);
-     j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}});
+     j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}};
+   let directRuntime;
+   if(terms){
+    // Refresh miner-signed terms only for this same verified endpoint, model,
+    // enclave and already authorized escrow. Lock the SDK to that exact offer,
+    // instead of comparing against a second independently picked offer.
+    directRuntime=await require(path.join(sdkDist,'compute-channel/direct-session-chain.js')).createDirectSessionRuntime(options);
+    directRuntime.offers=async identity=>{
+     if(hex(identity.modelHash)!==terms.model_hash||identity.precision!==terms.precision)throw Error('SIGNED_READINESS_CHANGED');
+     const fresh=await selectOffer(api,j,readyProof,{full:true});
+     terms=fresh.terms;j.signed_offer=terms;save(j);
+     return [fresh.offer];
+    };
+   }
+   result=await sdk.runDirectSession(options,directRuntime);
   }catch(e){
    // Only an explicit documented pre-broadcast hook rejection, with no
    // prepared channel, can return to the unsigned precommit.
-   if(feeReject&&j.state==='SDK_STARTED'&&!j.channel&&(!multiplierRuntime(liveSpec)||feeReject!=='FEE_HOOK_NOT_VERIFIED')){
+   if(feeReject&&['PRECOMMITTED','SDK_STARTED'].includes(j.state)&&!j.channel&&(!multiplierRuntime(liveSpec)||feeReject!=='FEE_HOOK_NOT_VERIFIED')){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }

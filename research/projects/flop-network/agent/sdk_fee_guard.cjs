@@ -8,6 +8,7 @@ function feeGate(best,finalized){
 }
 function classifySdkError(error){
  const m=String(error?.message||'').toLowerCase();
+ if(/^signed_offer_not_ready$|no live signed offer|signed offer.*(unavailable|expired)/.test(m))return 'SDK_SIGNED_OFFER_UNAVAILABLE';
  if(/fee multiplier|maxfeemultiplier/.test(m))return 'SDK_FEE_MULTIPLIER_REJECTED';
  if(/calibrat/.test(m))return 'SDK_CALIBRATION_REJECTED';
  if(/da[._ -](reconstruct|retrieve|submit|retention)|data availability|insufficient custody|toploc.*publication|evidence.*(publish|publication|unavailable)/.test(m))return 'SDK_DA_OR_EVIDENCE_ERROR';
