@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/160000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/170000-final.md (2026-12-21 17:00 ICT; xSOL net supply −4,651,037.368811 vs 13:00, treasury unchanged; no matched xONYC/eHYUSD rights; no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/140000-final.md (2026-12-21 14:00 ICT; 7 attempted, no matched Relay vault, Echo settlement or new Figure issuer IPO; no email, complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/180000-final.md (2026-12-21 18:00 ICT; 7 attempted, Titan Epoch 1 pending and no matched Relay, Echo, or Figure rights; no email, complete marker unchanged).
