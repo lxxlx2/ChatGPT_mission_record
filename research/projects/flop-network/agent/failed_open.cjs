@@ -8,7 +8,9 @@ const reason='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED';
 function eligible(j){
  const t=j?.signed_offer;
  return j?.state==='CHANNEL_PREPARED'&&j.sdk_error_phase==='CHANNEL_PREPARED'&&
-  j.sdk_error_code==='SDK_CAPACITY_REJECTED'&&j.before_runtime===1014057&&j.sdk_version==='0.17.2'&&
+  // A generic SDK error can conceal a finalized dispatch failure. It permits a
+  // read-only receipt search, never clearance without exact chain evidence.
+  ['SDK_CAPACITY_REJECTED','SDK_OR_RPC_ERROR'].includes(j.sdk_error_code)&&j.before_runtime===1014057&&j.sdk_version==='0.17.2'&&
   j.open_method===method&&j.fee_check?.code==='FEE_ESTIMATED'&&j.channel_scan_scope==='WALLET_RESERVATIONS'&&
   j.channel_scan_nonce===j.before_nonce&&digits(j.before_nonce)&&digits(j.before_free_raw)&&digits(j.before_voucher)&&
   digits(j.budget_raw)&&HEX.test(j.channel)&&Number.isSafeInteger(j.before_height)&&j.before_height>0&&

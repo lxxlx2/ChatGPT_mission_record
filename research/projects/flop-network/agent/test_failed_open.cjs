@@ -19,6 +19,15 @@ test('paid opening failure marks an absent channel, not a refund or closed chann
 test('isolates the exact nonce, finalized fee and absent voucher transfer',()=>{
  for(const v of [{fee_raw:'8'},{nonce_after:'66'},{reserved_raw:'1'},{voucher_raw:'42'},
    {height:911},{channel:hash('6')},{error:'Unknown'}])assert.equal(receipt(j,{...e,...v}),false);
- for(const v of [{nonce_fence:{}},{sdk_error_code:'SDK_OR_RPC_ERROR'},{reported_tx:hash('7')}])
+ for(const v of [{nonce_fence:{}},{sdk_error_code:'SDK_RETURNED'},{reported_tx:hash('7')}])
   assert.equal(eligible({...j,...v}),false);
+});
+
+test('opaque post-prepare SDK error can be reconciled only by the exact failed chain receipt',()=>{
+ const opaque={...j,sdk_error_code:'SDK_OR_RPC_ERROR'};
+ assert.equal(eligible(opaque),true);
+ assert.equal(receipt(opaque,e),true);
+ assert.equal(receipt(opaque,{...e,error:'Unknown'}),false);
+ assert.equal(receipt(opaque,{...e,fee_raw:'0'}),false);
+ assert.equal(eligible({...opaque,sdk_error_phase:'PRECOMMITTED'}),false);
 });
