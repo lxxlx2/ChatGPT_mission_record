@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-21/150000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-21/160000-final.md (2026-12-21 16:00 ICT; 8 attempted, no matched issuer rights; TurboFlow 50,000 USDT separate promo; Perena account/source gap; no email, complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/130000-final.md (2026-12-21 13:00 ICT; xSOL finalized net supply −2,227,827.193918 vs 09:00, treasury unchanged; no matched xONYC/eHYUSD claim or email; complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-21/170000-final.md (2026-12-21 17:00 ICT; xSOL net supply −4,651,037.368811 vs 13:00, treasury unchanged; no matched xONYC/eHYUSD rights; no email, complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-21/140000-final.md (2026-12-21 14:00 ICT; 7 attempted, no matched Relay vault, Echo settlement or new Figure issuer IPO; no email, complete marker unchanged).
