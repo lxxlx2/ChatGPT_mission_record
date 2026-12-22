@@ -29,3 +29,7 @@
 总体状态仍为 PARTIAL：概览、成交源和真实同槽持仓质量已有明确正例；还缺开盘完整分析、实际独立持有人来源和自然合格信号至收件的新版正例。无需让用户参与测试或重复发送历史邮件。
 
 精确下一版候选的两组真实隔离 Chrome 回归也通过（包括历史报告、双 CA 并发、列表缓存增量、筛选与页面错误0），未触发外部或生产 POST。
+
+### 19:32 ICT 下一版 Dashboard 实际发布
+
+用户单独选择「继续部署新版」。从 8e84bd394 切到 [937d5103398205982d10b4ea5a05a45a0bf3abee](https://github.com/lxxlx2/ChatGPT_mission_record/commit/937d5103398205982d10b4ea5a05a45a0bf3abee)。发布前23 DONE、2历史RUNNING、0活动锁；保留检查点和旧启动器。Scanner 持续 0d6718259 不重启。8766 LIVE，首页与 app.js 字节一致，实际确认/待核首屏各30/30唯一 row key，刷新支持正常。Scanner collection/model CURRENT，raw_pending=0，source_drift=false，email_delivery_status=LIVE。隔离 Chrome 直接使用已部署 8766 并回放3份真实旧报告：2份恢复带报价时点的金额、1份保持缺证，页面错误0、POST0、外部请求0。开盘必要槽批传输已发布但新的完整开盘真实全流程仍待验证；150次隔离预算的旧结果不能改称完成。
