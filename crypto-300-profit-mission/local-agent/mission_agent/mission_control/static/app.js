@@ -1424,7 +1424,7 @@ function clusterRememberReport(report) {
 }
 
 function clusterScopeLabel(scope) {
-  return {overview:'摘要',opening:'开盘与持仓',wallet:'钱包明细',full:'完整尽调'}[scope] || '完整尽调';
+  return {overview:'摘要',holders:'完整持仓',opening:'开盘与持仓',wallet:'钱包明细',full:'完整尽调'}[scope] || '完整尽调';
 }
 
 function clusterDetailStatus(message) {
@@ -1434,13 +1434,15 @@ function clusterDetailStatus(message) {
     status.hidden=!message;
   }
 }
-function clusterIsDetailScope(scope) { return scope==='full' || scope==='opening'; }
+function clusterIsDetailScope(scope) { return ['full','opening','holders'].includes(scope); }
 
 function clusterRefreshDetailActions() {
   const busy=clusterSubmitting || clusterJobOwnsForeground();
   $('cluster-full-query').disabled=busy;
   const opening=$('cluster-opening-query');
   if (opening) opening.disabled=busy;
+  const holders=$('cluster-holders-query');
+  if (holders) holders.disabled=busy;
   for (const button of $('cluster-result').querySelectorAll?.('[data-cluster-owner]') || []) {
     button.disabled=busy;
   }
@@ -1457,7 +1459,7 @@ function clusterCanResumeScan() {
 
 function clusterValidPending(j) {
   return !!j && /^[0-9a-f]{32}$/.test(j.id || '') && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.mint || '') &&
-    (!['opening','wallet'].includes(j.scope) || /^[0-9a-f]{32}$/.test(j.baseJobId || '')) &&
+    (!['opening','holders','wallet'].includes(j.scope) || /^[0-9a-f]{32}$/.test(j.baseJobId || '')) &&
     (j.scope!=='wallet' || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.owner || ''));
 }
 
@@ -3321,9 +3323,11 @@ function boundPriorOpening(report) {
   const saved=report.overview_opening;
   const sameOverview=saved?.base_job_id===report.base_job_id && saved?.mint===report.mint &&
     /^[0-9a-f]{64}$/.test(report.base_report_sha256 || '') && saved.base_report_sha256===report.base_report_sha256;
+  const sameAncestor=saved?.ancestor_overview_id===report.base_job_id && saved?.mint===report.mint &&
+    /^[0-9a-f]{64}$/.test(report.base_report_sha256 || '') && saved.ancestor_overview_sha256===report.base_report_sha256;
   return report.query_scope==='full' && /^[0-9a-f]{32}$/.test(report.base_job_id || '') &&
     /^[0-9a-f]{32}$/.test(saved?.ca_job_id || '') && (saved.mint==null || saved.mint===report.mint) &&
-    (saved.ca_job_id===report.base_job_id || sameOverview) ? saved : null;
+    (saved.ca_job_id===report.base_job_id || sameOverview || sameAncestor) ? saved : null;
 }
 
 function renderClusterOpening(report,price=clusterHolderUsdPrice(report)) {
@@ -3519,7 +3523,7 @@ function clusterTradePools(report) {
   const m=report?.market;
   if (!report || report.token_profile?.status!=='OK' || report.token_profile?.is_initialized!==true ||
       m?.chain!=='solana' || m.mint!==report.mint || !seriesAddress(report.mint) ||
-      !['overview','full','opening'].includes(report.query_scope) || !/^[a-f0-9]{32}$/.test(report.ca_job_id||'')) return [];
+      !['overview','full','opening','holders'].includes(report.query_scope) || !/^[a-f0-9]{32}$/.test(report.ca_job_id||'')) return [];
   const candidates=[m.main_pair,...(Array.isArray(m.pool_candidates)?m.pool_candidates:[])].filter(Boolean);
   const bound=new Map();
   for (const p of candidates) {
@@ -3798,9 +3802,11 @@ function renderClusterReport(report) {
   $('cluster-result').hidden = false;
   $('cluster-preview').hidden = true;
   $('cluster-wallet-panel').hidden = true;
-  $('cluster-full-query-controls').hidden=!['overview','opening'].includes(report.query_scope)
+  $('cluster-full-query-controls').hidden=!['overview','opening','holders'].includes(report.query_scope)
     || !/^[0-9a-f]{32}$/.test(report.ca_job_id || '');
-  $('cluster-opening-query').hidden=report.query_scope!=='overview';
+  $('cluster-holders-query').hidden=report.query_scope!=='overview';
+  $('cluster-opening-query').hidden=!['overview','holders'].includes(report.query_scope);
+  $('cluster-opening-query').textContent=report.query_scope==='holders'?'查开盘（复用持仓）':'查开盘与持仓';
   clusterDetailStatus('');
   const observation=$('cluster-report-observed');
   const resumedAt=report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB'
@@ -4130,7 +4136,8 @@ function clusterFinishJob() {
 function clusterReportTitle(report,historical=false) {
   const scope=clusterScopeLabel(report?.query_scope);
   const title=historical ? scope+'历史报告' : scope+'报告已生成';
-  return report?.query_scope==='full' && report.analysis_completeness?.status==='INCOMPLETE_EVIDENCE'
+  return ((report?.query_scope==='full' && report.analysis_completeness?.status==='INCOMPLETE_EVIDENCE') ||
+    (report?.query_scope==='holders' && report.holder_rankings?.status!=='COMPLETE_SNAPSHOT'))
     ? title+' · 数据有缺项' : title;
 }
 
@@ -4435,12 +4442,13 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
 
 function clusterStartDetail(scope) {
   const report=clusterVisibleReport;
-  const eligible=scope==='opening' ? report?.query_scope==='overview'
-    : ['overview','opening'].includes(report?.query_scope);
+  const eligible=scope==='holders' ? report?.query_scope==='overview' : scope==='opening' ? ['overview','holders'].includes(report?.query_scope)
+    : ['overview','opening','holders'].includes(report?.query_scope);
   if (eligible && report.mint===$('cluster-mint').value.trim()) {
     return clusterStartQuery({mint:report.mint,scope,baseJobId:report.ca_job_id});
   }
 }
+$('cluster-holders-query').addEventListener('click',()=>clusterStartDetail('holders'));
 $('cluster-opening-query').addEventListener('click',()=>clusterStartDetail('opening'));
 $('cluster-full-query').addEventListener('click',()=>clusterStartDetail('full'));
 

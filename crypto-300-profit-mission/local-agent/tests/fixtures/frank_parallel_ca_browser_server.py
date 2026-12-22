@@ -62,6 +62,13 @@ def main():
             report = {"schema_version": 2, "source": "SOLANA_FINALIZED_JSON_RPC", "mint": self.mint,
                       "observed_at": time.time(), "coverage": {}, "holders": [holder], "metrics": {},
                       "assessment": {}, "token_profile": profile, "limitations": [], "market": market, "decimals": 0}
+            if scope=="holders":
+                base=self.options["opening_base"]
+                assert base["query_scope"]=="overview" and base["mint"]==self.mint
+                report["holder_rankings"]={"requested":True,"status":"COMPLETE_SNAPSHOT","owners":[holder],
+                                             "metrics":{},"supply_raw":"10000"}
+            if scope=="opening" and self.options["opening_base"]["query_scope"]=="holders":
+                raise ValueError("fixture opening failure after complete holders")
             if scope == "wallet":
                 base = self.options["wallet_base"]
                 if base["mint"] != self.mint or self.options["focus_owner"] != owner:

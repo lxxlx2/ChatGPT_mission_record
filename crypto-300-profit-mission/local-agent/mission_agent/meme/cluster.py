@@ -810,15 +810,16 @@ class WalletClusterAnalyzer:
         query_scope="full",focus_owner=None,wallet_base=None,opening_base=None,read_launch_flow=False,
         source_end_holder_page_size=None,collect_wallet_pnl=False,wallet_pnl_version=3,
     ):
-        if query_scope not in ("full", "overview", "wallet", "opening"):
+        if query_scope not in ("full", "overview", "wallet", "opening", "holders"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
         if query_scope=="wallet":
             if not valid_pubkey(focus_owner) or not isinstance(wallet_base,dict) or wallet_base.get("mint")!=mint:
                 raise ValueError("WALLET_SCOPE_REQUIRES_BOUND_REPORT")
         elif focus_owner is not None or wallet_base is not None:
             raise ValueError("UNEXPECTED_WALLET_SCOPE_INPUT")
-        if query_scope=="opening":
-            if not isinstance(opening_base,dict) or opening_base.get("mint")!=mint or opening_base.get("query_scope")!="overview":
+        if query_scope in {"opening","holders"}:
+            parents={"overview","holders"} if query_scope=="opening" else {"overview"}
+            if not isinstance(opening_base,dict) or opening_base.get("mint")!=mint or opening_base.get("query_scope") not in parents:
                 raise ValueError("OPENING_SCOPE_REQUIRES_BOUND_OVERVIEW")
         elif opening_base is not None:
             raise ValueError("UNEXPECTED_OPENING_SCOPE_INPUT")
@@ -1711,7 +1712,7 @@ class WalletClusterAnalyzer:
                 expected_top_accounts=getattr(self,"_largest_account_snapshot",None),
                 largest_slot=self._snapshot_slots.get("largest_accounts"),owner_reader=self._rank_owner_accounts,
                 supply_recheck=lambda:self._supply_recheck(decimals),mint_authority_slot=authority_slot,
-                top10_roles_only=self.query_scope=="opening")
+                top10_roles_only=self.query_scope in {"opening","holders"})
             if self.audit_holder_binary:
                 self._progress("HOLDER_BINARY",scanned=0)
                 try:
@@ -2418,18 +2419,24 @@ class WalletClusterAnalyzer:
         # curve. Existing identity, market and narrative observations stay dated
         # to the bound overview. No owner history discovery is needed here.
         base=self.opening_base
-        (profile,launch,_,_,supply,decimals,holders,_,_,pool_roles,_)=self._bound_snapshot(base)
+        (profile,launch,_,_,supply,decimals,holders,bound_rankings,_,pool_roles,_)=self._bound_snapshot(base)
         from .launch_identity import PUMP_PROGRAM,pump_bonding_curve_address
         pump=launch.get("pump") or {}
         if (pump.get("status")=="VERIFIED_CHAIN_STATE" and pump.get("program")==PUMP_PROGRAM
                 and pump.get("bonding_curve")==pump_bonding_curve_address(self.mint)[0]):
             self._launch_roles={pump["bonding_curve"]:("PROTOCOL_VAULT","PUMP_BONDING_CURVE_PDA_VERIFIED")}
         self._progress("HOLDERS_READY",top_accounts_resolved=len(holders),supply_raw=str(supply),decimals=decimals)
-        holder_rankings=self._checked_holder_ranks(profile,supply,decimals)
+        # A holders child is independently published and SHA-bound to its
+        # overview. An opening child of that report is historical to that
+        # exact holder snapshot, not a request to enumerate it again.
+        reuse_ranks=base.get("query_scope")=="holders"
+        holder_rankings=bound_rankings if reuse_ranks else self._checked_holder_ranks(profile,supply,decimals)
         from .special_roles import apply_sufficient_top10
         apply_sufficient_top10(holder_rankings)
-        flow,quick_check=self._opening_overview(launch,holder_rankings,pool_roles,supply)
-        self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
+        holders_only=self.query_scope=="holders"
+        if not holders_only:
+            flow,quick_check=self._opening_overview(launch,holder_rankings,pool_roles,supply)
+            self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
         report=deepcopy(base)
         for row in report.get("holders") or []:
             if row["owner"] == MAYHEM_SOL_VAULT:
@@ -2439,19 +2446,32 @@ class WalletClusterAnalyzer:
         coverage=report["coverage"]
         gaps=set(coverage.get("gaps") or ())
         gaps.discard("HOLDER_ENUMERATION_ON_DEMAND")
-        gaps.discard("LAUNCH_FLOW_ON_DEMAND")
         if holder_rankings.get("status")!="COMPLETE_SNAPSHOT":
             gaps.add("HOLDER_ENUMERATION_INCOMPLETE")
-        if flow.get("status")!="OK":
-            gaps.add("LAUNCH_FLOW_INCOMPLETE")
-        coverage.update(scope="CA_OPENING_ONLY",snapshot_observed_at=base["observed_at"],gaps=sorted(gaps))
+        else:
+            gaps.discard("HOLDER_ENUMERATION_INCOMPLETE")
+        if not holders_only:
+            gaps.discard("LAUNCH_FLOW_ON_DEMAND")
+            if flow.get("status")!="OK":
+                gaps.add("LAUNCH_FLOW_INCOMPLETE")
+            else:
+                gaps.discard("LAUNCH_FLOW_INCOMPLETE")
+        coverage.update(scope="CA_HOLDERS_ONLY" if holders_only else "CA_OPENING_ONLY",
+                        snapshot_observed_at=coverage.get("snapshot_observed_at",base["observed_at"]),
+                        gaps=sorted(gaps))
         report["metrics"].update(holder_rankings.get("metrics") or {})
-        report.update(query_scope="opening",observed_at=time.time(),
-                      launch_flow=flow,quick_check=quick_check,holder_rankings=holder_rankings)
+        report.update(query_scope=self.query_scope,observed_at=time.time(),holder_rankings=holder_rankings)
+        if holders_only:
+            # Scope is precisely the holder source, no inherited launch result
+            # may masquerade as a newly requested opening observation.
+            report.pop("launch_flow",None)
+            report.pop("quick_check",None)
+        else:
+            report.update(launch_flow=flow,quick_check=quick_check)
         return report
 
     def analyze(self):
-        if self.query_scope=="opening":
+        if self.query_scope in {"opening","holders"}:
             return self._opening_report()
         if self.query_scope=="wallet":
             (token_profile,launch,market,narrative,supply,decimals,holders,holder_rankings,
@@ -3100,7 +3120,7 @@ def report_completeness(report:dict)->dict:
         ["Owner account metadata, dated role evidence registry and bounded multi-program pool identities"],
         "Verify pool/vault/CEX/treasury roles with dated program/account/transaction evidence.",
         ["holder_rankings.normalization_complete","holders","pool_holder_roles","special_address_roles"])
-    overview=report.get("query_scope") in {"overview","opening"}
+    overview=report.get("query_scope") in {"overview","opening","holders"}
     funding_scope=(report.get("coverage") or {}).get("funding_scope")
     scoped_funding=funding_scope in {"SELECTED_WALLET_ONLY", ACQUISITION_FUNDING_SCOPE}
     row("wallet_history","NOT_COLLECTED" if overview else "PARTIAL",
