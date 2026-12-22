@@ -100,7 +100,7 @@ async function checkRoute(j,acct,id){
    BigInt((candidate.floor_flop.split('.')[1]||'').padEnd(18,'0'));
   if(j.lowest_live_escrow===true){
    if(j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true||
-      raw(j.minimum_raw)<=0n||raw(j.budget_raw)!==raw(j.minimum_raw))throw Error('LIVE_MINIMUM_NOT_VERIFIED');
+      raw(j.minimum_raw)<=0n||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('LIVE_MINIMUM_NOT_VERIFIED');
   }else if(raw(j.budget_raw)<floor||raw(j.budget_raw)<raw(j.minimum_raw))throw Error('MINIMUM_ESCROW');
   if(raw(j.budget_raw)>3500000000000000000n&&(
     j.high_budget_verified!==true||j.quote_verified!==true||j.live_minimum!==true||j.live_terms!==true))throw Error('HIGH_BUDGET_NOT_VERIFIED');
@@ -240,8 +240,14 @@ async function main(){
     cs.forEach((c,k)=>{
      if(c.isNone||acct(c.unwrap().agent)!==batch[k][1]||batch[k][1]===acct(id.address)||acct(c.unwrap().miner)!==batch[k][3])return;
      const miner=c.unwrap().miner.toString();
-     const item=peers.get(miner)||{miner,settlements:0,voucher_raw:0n};
-     item.settlements++;item.voucher_raw+=batch[k][2];peers.set(miner,item);
+     const ch=c.unwrap();
+     const item=peers.get(miner)||{miner,settlements:0,voucher_raw:0n,successful_escrows:[]};
+     item.settlements++;item.voucher_raw+=batch[k][2];
+     // Finalized successful escrow is an advisory affordability signal for the
+     // exact same model and precision, not a new fixed scoring target.
+     if(HEX.test(ch.modelHash.toHex())&&Number.isSafeInteger(ch.precision.index)&&raw(ch.escrow)>0n)
+      item.successful_escrows.push({channel:batch[k][0].toString(),model_hash:ch.modelHash.toHex(),precision:ch.precision.index,escrow_raw:ch.escrow.toString(),voucher_raw:batch[k][2].toString()});
+     peers.set(miner,item);
     });
    }
    out({ok:true,height:s.height,settlements,peers:[...peers.values()]});return;
@@ -1106,6 +1112,30 @@ async function main(){
      terms=fresh.terms;j.signed_offer=terms;save(j);
      return [fresh.offer];
     };
+   }
+   // Keep only fixed method/outcome/HTTP code, not raw SDK errors, prompts,
+   // signatures, headers or session keys. The SDK may wrap the first failure
+   // in a later RPC recovery failure, so capture the first transport stage.
+   if(directRuntime){
+    const trace=j.sdk_transport_trace=[];
+    const mark=(method,outcome,error)=>{
+     const entry={method,outcome};
+     if(error){
+      const m=String(error?.message||'');
+      const code=Number(error?.status??error?.statusCode??m.match(/(?:HTTP\s+|→\s*)([45]\d{2})\b/)?.[1]);
+      if(Number.isInteger(code)&&code>=400&&code<=599)entry.http_status=code;
+      entry.failure=sdkFeeGuard.classifySdkError(error);
+     }
+     if(trace.length<16){trace.push(entry);try{save(j)}catch{ /* Diagnostics must not change execution. */ }}
+    };
+    const wrap=(obj,name,method)=>{
+     const fn=obj[name];if(typeof fn!=='function')return;
+     obj[name]=async function(...args){mark(method,'STARTED');try{const value=await fn.apply(this,args);mark(method,'RETURNED');return value;}
+      catch(error){mark(method,'FAILED',error);throw error}};
+    };
+    wrap(directRuntime,'info','INFO');wrap(directRuntime,'open','OPEN');
+    const make=directRuntime.transport;
+    directRuntime.transport=function(...args){const transport=make.apply(this,args);wrap(transport,'serveTurn','TURN');wrap(transport,'recordAck','ACK');return transport};
    }
    result=await sdk.runDirectSession(options,directRuntime);
   }catch(e){

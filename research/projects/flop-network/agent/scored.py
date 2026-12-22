@@ -521,6 +521,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     candidates=liquidity.choose(live,done+failed,time.time())
     if not candidates:
         return state('SCORED_ROUTE_QUARANTINE')
+    peers={}
     # Known busy routes should not outrank a free alternative merely because
     # one prior session settled. Keep history as the tie-breaker.
     if loader:
@@ -534,7 +535,6 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             and 0<=rank_now-float(j.get('phase_at_epoch',0))<86400}
         # Advisory input only: finalized paid peer sessions with actual Agent Voucher.
         # Exact offer identity, fees, wallet fence and chain capacity still gate any open.
-        peers={}
         if minimum_escrow_mode and live_call and not route_loader and time.monotonic()+30<poll_deadline:
             sampled=call('scored_session.cjs',['peer-tape',wallet],23)
             if sampled.get('ok') is True:
@@ -553,8 +553,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
             if minimum_escrow_mode:
                 return (not x.get('operator_ready',False),x.get('miner') in failed_ack_miners,
-                        x['miner'] not in peers,-peers.get(x['miner'],{}).get('settlements',0),
+                        x['miner'] not in peers,
+                        x.get('success_rate') is None,-(x.get('success_rate') or 0),
                         -int(peers.get(x['miner'],{}).get('voucher_raw',0)),
+                        -peers.get(x['miner'],{}).get('settlements',0),
                         not x.get('recovery_ready',False),settled[0],liquidity.verified_compute_rate(x,history,rank_now),
                         *observed,*load,*settled[1:],minimum)
             return (not x.get('operator_ready',False),*load,*observed,*settled,
@@ -618,6 +620,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         elif report:put(c,'miner_probe_status','NO_READY_PROOF')
         if not passed:return state('SCORED_SIGNED_OFFER_WAIT' if signed_mode else 'SCORED_NO_LIVE_ROUTE')
         route=passed[0]
+        if minimum_escrow_mode and signed_mode:
+            minimum=int(route['minimum_raw'])
+            available=liquidity.plan(free,spent,cadence,risk,minimum,limit=liquidity.COMPUTE_VOUCHER_CAP,fee_buffer=fee_buffer,floor=floor)
+            target=liquidity.peer_delivery_budget(minimum,available,peers.get(route['miner'],{}).get('successful_escrows'),route.get('signed_offer'))
+            if target>minimum:
+                route={**route,'budget_raw':str(target),'peer_delivery_budget_raw':str(target)}
     put(c,'scored_selected_miner',route['miner'])
     put(c,'scored_selected_endpoint',route['endpoint'])
     put(c,'scored_selected_minimum_raw',route['minimum_raw'])
@@ -658,7 +666,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         minimum=int(route['minimum_raw'])
         budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,floor=floor,fee_buffer=fee_buffer)
         if budget and minimum_escrow_mode:
-            budget=minimum
+            target=int(route.get('peer_delivery_budget_raw',minimum))
+            budget=target if minimum<=target<=budget else 0
         elif budget and bounded_escrow:
             budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
         if not budget:return state('SCORED_FEE_WINDOW_WAIT')

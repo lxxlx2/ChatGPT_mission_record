@@ -116,6 +116,22 @@ def verified_compute_rate(route, history, now):
     return -total_gn/total_s if total_s else 0
 
 
+
+def peer_delivery_budget(minimum, available, observations, offer):
+    """Lowest finalized successful same-model escrow above the current live minimum.
+    A peer receipt is not a guarantee; avoid inventing a higher target when none fits.
+    """
+    if not isinstance(offer,dict) or not isinstance(observations,list):return minimum
+    candidates=[]
+    for row in observations:
+        if not isinstance(row,dict) or row.get('model_hash')!=offer.get('model_hash') or row.get('precision')!=offer.get('precision'):continue
+        try:
+            value=int(row['escrow_raw']);voucher=int(row['voucher_raw'])
+        except (KeyError,ValueError,TypeError):continue
+        if voucher>0 and minimum<=value<=min(available,COMPUTE_VOUCHER_CAP):candidates.append(value)
+    return min(candidates) if candidates else minimum
+
+
 def consecutive_grants(timestamps_ms):
     """Relax reserve only after a verified cadence, not lifetime grant count."""
     if not timestamps_ms or any(type(t) is not int or t<=0 for t in timestamps_ms):return 1
