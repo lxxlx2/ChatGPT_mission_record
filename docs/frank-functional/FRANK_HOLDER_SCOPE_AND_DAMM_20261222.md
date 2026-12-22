@@ -27,3 +27,7 @@
 `deploy/frank-holder-and-damm-20261222`，固定 SHA `f4b5c553998cae6e5e75b1933efbd488be2269ce`，从当前生产Dashboard精确构建，不包含新版Scanner或旧无关任务。240专项Python、187 Node已通过。首次主线全量测试在默认沙箱有15个临时回环监听失败及4个旧用例未适应list-only row key；后者已修正为严格经济字段对比与独立列表键稳定性断言。重跑期间修改源导致inspect源定位漂移两个失败；独立不可变 holder-only候选全量通过。合并候选全量和Chrome结果追加于下。
 
 **合并固定候选最终结果：** 3795 Python通过（1个需浏览器的用例独立处理）、284 Node通过，隔离真实 Handler Chrome 及另一组 Chrome均通过，source_intact=true；统一离线 gate PASS，真实来源整体 PARTIAL（不等于上线或交易批准）。候选尚未部署。19:48另一次正常 Scanner 独立检查7条、新增2条，MATCHED无差异；累计独立参考384条，18信号、23 outbox、5 Gmail delivery未变。
+
+### 19:50 ICT 正式部署
+
+用户选择「直接部署并继续」。Dashboard 8766 从 `937d51033` 切至 [`f4b5c553998cae6e5e75b1933efbd488be2269ce`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/f4b5c553998cae6e5e75b1933efbd488be2269ce)。23 DONE、2历史RUNNING、0活动检查点，无数据/配置迁移。Scanner保持 `0d6718259`。实际8766 LIVE，首页与app.js按固定源码字节比对；确认/待核首屏各30唯一键与自动刷新正常，采集和模型CURRENT、raw_pending=0、source_drift=false、邮件LIVE。隔离 Chrome 使用真实8766回放新增的真实原件持仓报告（无生产POST），可见「查完整持仓」，持有人总数21,656，后续「查开盘（复用持仓）」，错误0、外部及POST0。DAMM新实源池验收仍待进行。

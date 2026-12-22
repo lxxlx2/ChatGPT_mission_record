@@ -4,7 +4,7 @@
 
 ### 2026-12-22 19:49 主线第一轮实现
 
-[独立持仓任务及DAMM v2原币储备](../../docs/frank-functional/FRANK_HOLDER_SCOPE_AND_DAMM_20261222.md) 两项已实现，真实保存4个响应生成独立21,708账户完整快照，后续开盘失败隔离Handler/Chrome验收不丢持仓；DAMM真实官方布局/PDA/共用authority与同槽锁仓绑定，未实测真实DAMM池。待发布候选 `f4b5c5539` 固定全量3795 Python、284 Node、两组Chrome通过。生产仍为937d51033/0d6718259。最新91确认/52美元有证/47待核，美元缺额32同秒无成交+5同秒冲突+2缺单币付款，待核38 Mint全部有排期。
+[独立持仓任务及DAMM v2原币储备](../../docs/frank-functional/FRANK_HOLDER_SCOPE_AND_DAMM_20261222.md) 两项已实现，真实保存4个响应生成独立21,708账户完整快照，后续开盘失败隔离Handler/Chrome验收不丢持仓；DAMM真实官方布局/PDA/共用authority与同槽锁仓绑定，未实测真实DAMM池。固定候选 `f4b5c5539` 全量3795 Python、284 Node、两组Chrome通过，用户19:49确认后已实际部署；8766 LIVE，Scanner仍0d6718259。实际Chrome的已保存21,656钱包原件可见，开盘复用提示正常；新DAMM真实池验收仍缺。最新91确认/52美元有证/47待核，美元缺额32同秒无成交+5同秒冲突+2缺单币付款，待核38 Mint全部有排期。
 
 ### 2026-12-22 主线需求逐项复查
 
