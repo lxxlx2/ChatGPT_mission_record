@@ -133,6 +133,9 @@ test('failed continuation POST retains the same pending job and never retries au
   assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
   assert.equal(JSON.parse(h.store.get('session:mission-meme-cluster-pending-v1')).id,jobId);
   assert.match(h.element('cluster-status').innerHTML,/不会自动重发/);
+  assert.equal(h.element('cluster-continuation').hidden,true);
+  await h.element('cluster-resume-scan').listeners.get('click')();
+  assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
 });
 
 test('expired or incompatible checkpoint cannot initiate source continuation',async()=>{
@@ -1811,10 +1814,14 @@ test('compact PumpSwap LP supply retains selected-pool and chain evidence checks
     response_sha256:pool.response_sha256, scope:'SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK',
     layout_reference_blob:'d907b16a91f035aeb3c3182bfa0972a91bf23a86',burn_attribution:'UNVERIFIED',lock_status:'UNVERIFIED',
     lp_mint:'9'.repeat(32),token_program:'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
-    pool_counter_raw:'901',mint_supply_raw:'300',counter_minus_mint_supply_raw:'601'};
+    pool_counter_raw:'901',mint_supply_raw:'300',counter_minus_mint_supply_raw:'601',decimals:0};
   pool.lp_supply_evidence=evidence;
   const render=()=>{h.context.renderClusterReport(r);return h.element('cluster-market').innerHTML;};
-  assert.match(render(),/LP 供应量.*300.*锁仓与销毁未核实/);
+  assert.match(render(),/LP 供应量.*300 枚.*锁仓与销毁未核实/);
+  pool.lp_supply_evidence={...evidence,pool_counter_raw:'1000000601',mint_supply_raw:'1000000000',decimals:6};
+  assert.match(render(),/LP 供应量.*1K 枚.*锁仓与销毁未核实/);
+  pool.lp_supply_evidence={...evidence,decimals:undefined};
+  assert.match(render(),/LP 供应量<\/span><strong>—<\/strong>.*精度未核实 · 原始数量 300/);
   for (const bad of [{pool_address:'WRONG'},{snapshot_slot:102},{response_sha256:'d'.repeat(64)},
     {lp_mint:r.mint},{counter_minus_mint_supply_raw:'602'},
     {lock_status:'LOCKED'},{mint_supply_raw:'<unsafe>'},{token_program:'WRONG'}]) {
@@ -2009,8 +2016,8 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   };
   c.renderClusterOpening(report);
   assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>35\.83%<\/dd><small>已读样本<\/small>/);
-  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>31 人<\/dd>/);
-  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>0 人<\/dd>/);
+  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>31 个地址<\/dd>/);
+  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>0 个地址<\/dd>/);
   assert.match(panel.innerHTML,/<dt>合约检查<\/dt><dd>未见活动权限<\/dd>/);
   c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',summary},
     coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}});
@@ -2020,8 +2027,8 @@ test('compact CA indicators distinguish a holder sample, verified opening counts
   const buyers=[{owner:'2'.repeat(32),sniper:true},{owner:'3'.repeat(32),sniper:false}];
   c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',
     create:{create_instruction_observed:true},buyers,unranked_cutoff_buyers:[buyers[0]]}});
-  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>2 人<\/dd><small>已核实样本<\/small>/);
-  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>1 人<\/dd><small>已核实样本<\/small>/);
+  assert.match(panel.innerHTML,/<dt>开盘买家<\/dt><dd>2 个地址<\/dd><small>已核实样本<\/small>/);
+  assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>1 个地址<\/dd><small>已核实样本<\/small>/);
   c.renderClusterOpening({...report, launch_flow:{status:'PARTIAL',
     create:{create_instruction_observed:true},buyers:buyers.slice(1)}});
   assert.match(panel.innerHTML,/<dt>狙击<\/dt><dd>无数据<\/dd>/);
@@ -2497,14 +2504,14 @@ test('a partial follow-up keeps the verified opening table and its observation t
   const report={...fixture,ca_job_id:jobId,query_scope:'full',base_job_id:parent,
     overview_opening:saved,launch_flow:{status:'PARTIAL',buyers:[]},decimals:0};
   h.context.renderClusterOpening(report);
-  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 人/);
-  assert.match(el.innerHTML,/狙击<\/dt><dd>8 人/);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 个地址/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>8 个地址/);
   assert.equal((el.innerHTML.match(/开盘快照/g)||[]).length,2);
   assert.match(h.element('cluster-launch-buyers').innerHTML,/12845/);
   const fresh={status:'PARTIAL',sniper_window:{status:'OK',verified_count:0},summary:{snipers:{count:0}}};
   h.context.renderClusterOpening({...report,launch_flow:fresh});
-  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 人/);
-  assert.match(el.innerHTML,/狙击<\/dt><dd>0 人/);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 个地址/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>0 个地址/);
   assert.equal((el.innerHTML.match(/开盘快照/g)||[]).length,1);
   for (const different of [{mint:'9'.repeat(32)},{ca_job_id:jobId}]) {
     h.context.renderClusterOpening({...report,overview_opening:{...saved,...different}});
@@ -2514,7 +2521,7 @@ test('a partial follow-up keeps the verified opening table and its observation t
   const old={...saved};
   delete old.mint;
   h.context.renderClusterOpening({...report,overview_opening:old});
-  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 人/);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 个地址/);
 });
 
 test('independent sniper evidence can exceed a legacy capped cohort, with a partial count labelled as a sample',()=>{
@@ -2526,10 +2533,10 @@ test('independent sniper evidence can exceed a legacy capped cohort, with a part
     overview_opening:{ca_job_id:parent,mint,observed_at:1784110325,launch_flow:legacy},
     launch_flow:{status:'PARTIAL',sniper_window:{status:'PARTIAL',verified_count:82}}};
   h.context.renderClusterOpening(report);
-  assert.match(el.innerHTML,/开盘买家<\/dt><dd>70 人/);
-  assert.match(el.innerHTML,/狙击<\/dt><dd>82 人<\/dd><small>已核实样本/);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>70 个地址/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>82 个地址<\/dd><small>已核实样本/);
   h.context.renderClusterOpening({...report,launch_flow:legacy,query_scope:'opening'});
-  assert.match(el.innerHTML,/狙击<\/dt><dd>69 人<\/dd><small>已核实样本/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>69 个地址<\/dd><small>已核实样本/);
 });
 
 test('full report from an overview admits its separately saved opening only with the verified parent digest',()=>{
@@ -2541,10 +2548,10 @@ test('full report from an overview admits its separately saved opening only with
   const full={...fixture,query_scope:'full',base_job_id:base,base_report_sha256:digest,overview_opening:saved,
     launch_flow:{version:2,status:'PARTIAL',summary:{first_buyers:{count:33}},sniper_window:{status:'PARTIAL',verified_count:4}}};
   h.context.renderClusterOpening(full);
-  assert.match(el.innerHTML,/开盘买家<\/dt><dd>33 人/);
-  assert.match(el.innerHTML,/狙击<\/dt><dd>11 人/);
+  assert.match(el.innerHTML,/开盘买家<\/dt><dd>33 个地址/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>11 个地址/);
   h.context.renderClusterOpening({...full,base_report_sha256:'9d'.repeat(32)});
-  assert.match(el.innerHTML,/狙击<\/dt><dd>4 人<\/dd><small>已核实样本/);
+  assert.match(el.innerHTML,/狙击<\/dt><dd>4 个地址<\/dd><small>已核实样本/);
 });
 
 test('new and historical full reports distinguish partial evidence from an unassessed old report',()=>{
@@ -2868,4 +2875,36 @@ test('Frank identifies the direct USD spot venue without inventing a bridge or a
     assert.match(html,unit ? /\$0\.000046/ : /\$1000\.0023/);
     assert.doesNotMatch(html,/交叉估算|null/);
   }
+});
+
+
+test('opening report with bound pool exposes on-demand trades just like full and overview',()=>{
+  const h=harness();
+  const report={...holderMarketReport('1'),query_scope:'opening',ca_job_id:jobId};
+  h.context.renderClusterReport(report);
+  assert.equal(h.element('cluster-series-panel').hidden,false);
+  assert.equal(h.element('cluster-series-panel').open,true);
+  assert.equal(h.requests.filter(x=>x.url.includes('/api/cluster-market-trades?')).length,0);
+  h.context.renderClusterReport({...report,query_scope:'wallet'});
+  assert.equal(h.element('cluster-series-panel').hidden,true);
+});
+
+
+test('resume receipt for A arriving after input switches to B is preserved without rendering A or polling in B',async()=>{
+  const receipt=deferred();
+  const h=harness({responseFor:async(url,options)=>{
+    if(options.method==='POST') return receipt.promise;
+    if(url.startsWith('/api/cluster-analysis?')) return {ok:true,json:async()=>({job_id:jobId,mint,status:'PAUSED',resume_available:true})};
+    return new Promise(()=>{});
+  }});
+  h.element('cluster-mint').value=mint;h.context.clusterSetJob(jobId,mint);await h.context.pollClusterJob(jobId);
+  const resume=h.element('cluster-resume-scan').listeners.get('click')();
+  const other='3'.repeat(32);h.element('cluster-mint').value=other;h.element('cluster-mint').listeners.get('input')();
+  receipt.resolve({ok:true,json:async()=>({job_id:jobId,mint,status:'QUEUED'})});
+  await resume;
+  assert.equal(h.element('cluster-mint').value,other);
+  assert.equal(h.element('cluster-continuation').hidden,true);
+  assert.equal(h.element('cluster-recovery').hidden,false);
+  assert.equal(h.requests.filter(x=>x.url.startsWith('/api/cluster-analysis?')).length,1);
+  assert.equal(JSON.parse(h.store.get('session:mission-meme-cluster-pending-v1')).id,jobId);
 });

@@ -2677,8 +2677,12 @@ function renderPumpLpSupply(report) {
     lp.token_program==='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' &&
     u64(lp.pool_counter_raw) && u64(lp.mint_supply_raw) &&
     (BigInt(lp.pool_counter_raw)-BigInt(lp.mint_supply_raw)).toString()===lp.counter_minus_mint_supply_raw;
-  return valid ? fact('LP 供应量',esc(formatMoney(lp.mint_supply_raw,{compact:true})),
-    '原始单位 · 锁仓与销毁未核实') : '';
+  if(!valid) return '';
+  const decimals=lp.decimals;
+  if(!Number.isInteger(decimals) || decimals<0 || decimals>255) return fact('LP 供应量','—',
+    '精度未核实 · 原始数量 '+esc(lp.mint_supply_raw)+' · 锁仓与销毁未核实');
+  return fact('LP 供应量',esc(formatMoney(frankD2Decimal(lp.mint_supply_raw,decimals),{compact:true,missing:'—'}))+' 枚',
+    '锁仓与销毁未核实');
 }
 
 function renderMeteoraPoolLock(report) {
@@ -3277,7 +3281,7 @@ function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,hol
         if (when) notes.push('开盘快照 '+when);
       }
     }
-    return metric(label,item.count===null ? null : item.count+' 人',notes.filter(Boolean).join(' · '));
+    return metric(label,item.count===null ? null : item.count+' 个地址',notes.filter(Boolean).join(' · '));
   };
   const cards=topCard+openingCard('开盘买家',buyers)+openingCard('狙击',snipers)+
     metric('合约检查',contract.headline,contract.note);
@@ -3515,7 +3519,7 @@ function clusterTradePools(report) {
   const m=report?.market;
   if (!report || report.token_profile?.status!=='OK' || report.token_profile?.is_initialized!==true ||
       m?.chain!=='solana' || m.mint!==report.mint || !seriesAddress(report.mint) ||
-      !['overview','full'].includes(report.query_scope) || !/^[a-f0-9]{32}$/.test(report.ca_job_id||'')) return [];
+      !['overview','full','opening'].includes(report.query_scope) || !/^[a-f0-9]{32}$/.test(report.ca_job_id||'')) return [];
   const candidates=[m.main_pair,...(Array.isArray(m.pool_candidates)?m.pool_candidates:[])].filter(Boolean);
   const bound=new Map();
   for (const p of candidates) {
@@ -4063,6 +4067,7 @@ function clusterShowRecovery(show) {
   select.hidden=!show || pending.length<2;
   $('cluster-recovery').hidden = !show;
   $('cluster-resume-get').hidden = !show || !pending.length;
+  if (show && !clusterActiveJob && pending.length) $('cluster-resume-get').textContent='继续读取原任务';
   if (!clusterCanResumeScan()) $('cluster-continuation').hidden=true;
 }
 
@@ -4478,9 +4483,19 @@ $('cluster-resume-scan').addEventListener('click',async()=>{
     if (!response.ok) throw new Error('CA_RESUME_REJECTED');
     if (job.job_id!==id || job.mint!==mint || !clusterQueryMatches(job,clusterActiveJob)) throw new Error('CLUSTER_JOB_IDENTITY_MISMATCH');
     clusterSetJob(id,mint,clusterActiveJob);
-    pollClusterJob(id,0);
+    if ($('cluster-mint').value.trim()===mint) pollClusterJob(id,0);
+    else {
+      clusterLeaveForeground();
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='开始查询';
+      $('cluster-resume-get').textContent='继续读取原任务';
+      clusterShowRecovery(true);
+    }
   } catch (_) {
     if (clusterPollVersion!==version || clusterActiveJob?.id!==id) return;
+    // An uncertain acknowledgment must be resolved by GET before any further POST.
+    clusterActiveJob.resumeAvailable=false;
+    clusterPersistPending();
     clusterStatus('error','未能确认原查询已继续','任务已保留，请重新读取状态；不会自动重发采集请求');
     clusterShowRecovery(true);
     $('cluster-submit').disabled=false;
