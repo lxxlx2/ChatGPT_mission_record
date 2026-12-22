@@ -149,7 +149,8 @@ def test_residual_projection_tracks_category_without_backfill_or_side_effects(tm
     assert read("pending") == []
     verified, = read("verified")
     assert verified["mint"] == MINT and verified["paid"] is verified["currency"] is None
-    assert read("verified", mint=MINT, timeline=True) == [dict(verified, direction="BUY")]
+    assert verified["list_row_key"] == pending["list_row_key"]
+    assert read("verified", mint=MINT, timeline=True) == [dict({k:v for k,v in verified.items() if k!="list_row_key"}, direction="BUY")]
     raw["meta"]["fee"] += 1
     original_file.write_bytes(gzip.compress(json.dumps(raw).encode()))
     assert read("verified") == []

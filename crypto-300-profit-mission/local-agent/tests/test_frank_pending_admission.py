@@ -88,6 +88,8 @@ def test_scope_pagination_and_no_price_side_effects(tmp_path):
     page = read_buys(path, cfg, **pending)
     assert len(page["rows"]) == 30 and page["scope"] == "pending"
     assert all(row["pending_reason"] and "usd_row_key" not in row for row in page["rows"])
+    assert page["list_refresh_supported"] is True
+    assert len({row["list_row_key"] for row in page["rows"]}) == 30
     cursor = page["next_cursor"]
     put(ledger, 55, mint=UNKNOWN)
     tail = read_buys(path, cfg, cursor=cursor, **pending)
@@ -131,7 +133,8 @@ def test_fresh_unindexed_route_discovered_once_without_trade_or_mail(tmp_path):
     assert worker().refresh()["requests"] == 1
     assert worker().refresh()["requests"] == 0
     read = dict(archive_root=tmp_path/"raw", days="all")
-    assert read_buys(path, None, as_of=clock[0], scope="pending", **read)["rows"][0]["mint"] == ROUTE_MINT
+    pending_row, = read_buys(path, None, as_of=clock[0], scope="pending", **read)["rows"]
+    assert pending_row["mint"] == ROUTE_MINT
     clock[0] += 4*3600
     assert worker().refresh()["requests"] == 1
     assert worker().refresh()["requests"] == 0
@@ -139,5 +142,6 @@ def test_fresh_unindexed_route_discovered_once_without_trade_or_mail(tmp_path):
     assert not read_buys(path, None, as_of=clock[0], scope="pending", **read)["rows"]
     buy, = read_buys(path, None, as_of=clock[0], **read)["rows"]
     assert buy["mint"] == ROUTE_MINT and buy["paid"] is None
+    assert pending_row["list_row_key"] == buy["list_row_key"]
     for table in ("positions", "trades", "signals", "outbox"):
         assert not ledger.db.execute(f"SELECT 1 FROM {table}").fetchone()

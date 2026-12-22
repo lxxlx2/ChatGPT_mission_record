@@ -1530,6 +1530,8 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
 }
 
 let frankBuyLoadId=0, frankBuyCursor=null, frankBuyQuery=null;
+let frankListTimer=null, frankListPages=0, frankListEnabled=false, frankListRunning=false, frankBuyManualLoading=false;
+const FRANK_LIST_REFRESH_MS=30000;
 let frankPending=false;
 const frankBuyFilters = new Map([[true, {days:'all', mint:''}]]);
 function switchFrankScope(pending) {
@@ -1647,12 +1649,13 @@ function frankBuyRow(item) {
   const label = String(item.name || '').trim() || (mint.length>13 ? mint.slice(0,6)+'…'+mint.slice(-5) : mint);
   const time = new Date(item.at*1000);
   const key = !frankPending && frankBuyKey(item);
+  const listKey=frankListKey(item);
   const values = frankPending ? `
     <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">兑换实付</span>${esc(frankPayment(item.paid,item.currency))}${frankRoutePayment(item)}</td>
     <td role="cell" class="buy-reason"><span class="buy-mobile-label" aria-hidden="true">待核原因</span>${esc(item.pending_reason || '分类待核')}</td>` : `
     <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">花费</span><span data-buy-usd>${buyUsdCell(item)}</span>${frankRoutePayment(item)}</td>
     <td role="cell" class="buy-value"><span class="buy-mobile-label" aria-hidden="true">买入价</span><span data-buy-usd>${buyUsdCell(item,true)}</span></td>`;
-  return `<tr role="row"${key?' data-frank-buy-key="'+key+'"':''}>
+  return `<tr role="row"${key?' data-frank-buy-key="'+key+'"':''}${listKey?' data-frank-list-key="'+listKey+'" data-frank-list-at="'+item.at+'"':''}>
     <th scope="row" role="rowheader" class="buy-token"><button type="button" class="buy-token-detail"
       data-frank-buy-detail="${esc(mint)}" data-frank-buy-label="${esc(label)}"
       aria-haspopup="dialog" aria-label="查看 ${esc(label)} 的买卖与付款">${esc(label)}</button></th>
@@ -1666,10 +1669,10 @@ function frankBuyRow(item) {
   </tr>`;
 }
 
-function frankBuyRequest(query) {
+function frankBuyRequest(query, refresh=true, signal) {
   const headers={'X-Frank-Research-Read':'1'};
-  if (!query.has('scope')) headers['X-Frank-USD-Refresh']='1';
-  return fetch('/api/frank-buys?' + query, {cache:'no-store',headers});
+  if (refresh && !query.has('scope')) headers['X-Frank-USD-Refresh']='1';
+  return fetch('/api/frank-buys?' + query, {cache:'no-store',headers, ...(signal?{signal}:{})});
 }
 
 function cancelFrankUsdPages() {
@@ -1696,6 +1699,7 @@ function scheduleFrankBuyUsd(page, retryAfter) {
 
 async function pollFrankBuyUsd(page) {
   if (!frankUsdPages.has(page) || page.running || document.hidden) return;
+  if (frankListRunning) { scheduleFrankBuyUsd(page,1); return; }
   page.running = true;
   let result;
   try {
@@ -1730,8 +1734,104 @@ async function pollFrankBuyUsd(page) {
   else frankUsdPages.delete(page);
 }
 
+function frankListKey(item) {
+  return item && typeof item.list_row_key==='string' && /^[0-9a-f]{64}$/.test(item.list_row_key) &&
+    Number.isSafeInteger(item.at) && item.at>0 ? item.list_row_key : null;
+}
+function frankListPageValid(result) {
+  return result?.list_refresh_supported===true && Number.isSafeInteger(result.as_of) && result.as_of>0 && frankScopeMatches(result) && result.status==='LOCAL_EVIDENCE_ONLY' &&
+    Array.isArray(result.rows) && result.rows.every(frankListKey) &&
+    new Set(result.rows.map(frankListKey)).size===result.rows.length;
+}
+function stopFrankListTimer() {
+  clearTimeout(frankListTimer); frankListTimer=null;
+}
+function armFrankListTimer() {
+  stopFrankListTimer();
+  if (!frankListEnabled || frankBuyManualLoading || frankListRunning || document.hidden || clusterCurrentView!=='buys') return;
+  frankListTimer=setTimeout(()=>void refreshFrankBuyList(),FRANK_LIST_REFRESH_MS);
+}
+function frankListStatus(result, count) {
+  const records=frankPending ? '待核买入记录' : '已核实的买入记录';
+  if(result.scanner_notice==='RAW_RETRY') return '正在补取交易原件，提醒暂缓。';
+  if(result.scanner_notice==='MODEL_BLOCKED') return '交易顺序或原件待核，提醒已暂停。';
+  return count ? '' : result.scanner_coverage==='CAUGHT_UP' ? '这段时间没有'+records+'。' :
+    result.scanner_coverage==='CATCHING_UP' || result.scanner_caught_up===false ? '采集尚未追平，暂无'+records+'。' :
+      '暂无'+records+'，采集进度待确认。';
+}
+
+function reconcileFrankBuyRows(items) {
+  const rows=$('frank-buy-rows');
+  const prior=[...rows.children];
+  const anchor=window.scrollY>0 ? prior.find(row=>row.getBoundingClientRect().bottom>0) : null;
+  const offset=anchor?.getBoundingClientRect().top;
+  const focused=document.activeElement;
+  const existing=new Map(prior.map(row=>[row.dataset.frankListKey,row]));
+  const fresh=document.createElement('tbody');
+  fresh.innerHTML=items.map(frankBuyRow).join('');
+  const wanted=new Set();
+  let next=rows.firstElementChild;
+  for (const candidate of [...fresh.children]) {
+    const key=candidate.dataset.frankListKey;
+    wanted.add(key);
+    let node=existing.get(key);
+    if (node) {
+      // Retain stable row nodes for scroll anchors, keyboard focus and pending USD cells.
+      if(node.innerHTML!==candidate.innerHTML) node.innerHTML=candidate.innerHTML;
+      node.dataset.frankListAt=candidate.dataset.frankListAt;
+      if(candidate.dataset.frankBuyKey) node.dataset.frankBuyKey=candidate.dataset.frankBuyKey;
+      else delete node.dataset.frankBuyKey;
+    } else node=candidate;
+    if(node!==next) rows.insertBefore(node,next);
+    next=node.nextElementSibling;
+  }
+  for(const row of prior) if(!wanted.has(row.dataset.frankListKey)) row.remove();
+  if(focused?.isConnected && focused!==document.activeElement) focused.focus?.({preventScroll:true});
+  if(anchor?.isConnected && Number.isFinite(offset)) window.scrollBy(0,anchor.getBoundingClientRect().top-offset);
+}
+
+async function refreshFrankBuyList() {
+  if(!frankListEnabled || frankBuyManualLoading || frankListRunning || document.hidden || clusterCurrentView!=='buys') return;
+  if($('frank-buy-detail')?.open || [...frankUsdPages].some(page=>page.running)) {armFrankListTimer();return;}
+  const version=frankBuyLoadId, base=new URLSearchParams(frankBuyQuery), rows=$('frank-buy-rows');
+  const old=[...rows.children], tail=old.at(-1), tailKey=tail?.dataset.frankListKey, tailAt=Number(tail?.dataset.frankListAt);
+  if(old.some(row=>!row.dataset.frankListKey)) { frankListEnabled=false; return; }
+  const active=()=>version===frankBuyLoadId && !document.hidden && clusterCurrentView==='buys';
+  const items=[], seen=new Set(), cursors=new Set();
+  let pages=0,cursor=null,first=null,oldest=Infinity;
+  frankListRunning=true;
+  try {
+    do {
+      const query=new URLSearchParams(base);
+      if(cursor) query.set('cursor',cursor);
+      const response=await frankBuyRequest(query,false,AbortSignal.timeout(12000));
+      if(!response.ok || !active()) return;
+      const result=await response.json();
+      if(!active() || !frankListPageValid(result)) return;
+      if(!first) first=result;
+      if(result.as_of!==first.as_of || result.rows.some(row=>seen.has(frankListKey(row)))) return;
+      for(const row of result.rows) {
+        if(row.at>oldest) return;
+        oldest=row.at; seen.add(frankListKey(row)); items.push(row);
+      }
+      pages++; cursor=result.next_cursor || null;
+      if(cursor && (cursors.has(cursor) || !result.rows.length)) return;
+      if(cursor) cursors.add(cursor);
+      // Re-read the complete visible range; add a page when new rows push the
+      // previous tail out, or its classification changes. Cursor binds one snapshot.
+    } while(cursor && (pages<Math.max(1,frankListPages) || (tailKey && !seen.has(tailKey) && oldest>=tailAt)));
+    if(!active() || !first) return;
+    reconcileFrankBuyRows(items);
+    frankListPages=pages; frankBuyCursor=cursor;
+    $('frank-buy-more').hidden=!cursor; $('frank-buy-table').hidden=!items.length;
+    $('frank-buy-status').textContent=frankListStatus(first,items.length);
+  } catch (_) { /* Keep the last complete snapshot; never display partial page failures. */ }
+  finally { frankListRunning=false; armFrankListTimer(); }
+}
+
 document.addEventListener('visibilitychange', () => {
   for (const page of frankUsdPages) armFrankUsdTimer(page);
+  armFrankListTimer();
 });
 
 async function loadFrankBuys(more=false) {
@@ -1739,9 +1839,11 @@ async function loadFrankBuys(more=false) {
   const table=$('frank-buy-table');
   if (more && !frankBuyCursor) return;
   const loadId=++frankBuyLoadId;
+  stopFrankListTimer();
   const oldCursor=frankBuyCursor;
   if (!more) {
     cancelFrankUsdPages();
+    frankListEnabled=false; frankListPages=0;
     frankBuyCursor=null;
     if (table) table.hidden=true;
     frankBuyQuery=new URLSearchParams({days:$('frank-buy-days').value});
@@ -1762,6 +1864,7 @@ async function loadFrankBuys(more=false) {
   if (more) query.set('cursor',oldCursor);
   button.hidden=true;
   status.textContent='正在加载…';
+  frankBuyManualLoading=true;
   try {
     const response=await frankBuyRequest(query);
     const result=await response.json();
@@ -1787,14 +1890,9 @@ async function loadFrankBuys(more=false) {
     frankBuyCursor=result.next_cursor;
     button.hidden=!frankBuyCursor;
     if (table) table.hidden=!rows.childElementCount;
-    const records=frankPending ? '待核买入记录' : '已核实的买入记录';
-    status.textContent=rows.childElementCount ? '' : result.scanner_coverage === 'CAUGHT_UP'
-      ? '这段时间没有'+records+'。'
-      : result.scanner_coverage === 'CATCHING_UP' || result.scanner_caught_up === false
-        ? '采集尚未追平，暂无'+records+'。'
-        : '暂无'+records+'，采集进度待确认。';
-    if (result.scanner_notice === 'RAW_RETRY') status.textContent='正在补取交易原件，提醒暂缓。';
-    if (result.scanner_notice === 'MODEL_BLOCKED') status.textContent='交易顺序或原件待核，提醒已暂停。';
+    frankListPages=more?frankListPages+1:1;
+    frankListEnabled=frankListPageValid(result);
+    status.textContent=frankListStatus(result,rows.childElementCount);
     if (!frankPending && result.usd_pending === true) {
       if (result.usd_refresh_cursor) query.set('cursor', result.usd_refresh_cursor);
       const page = {query, attempt: 0, running: false};
@@ -1805,6 +1903,8 @@ async function loadFrankBuys(more=false) {
     if (loadId!==frankBuyLoadId) return;
     button.hidden=!more;
     status.textContent='加载失败，请重试。';
+  } finally {
+    if(loadId===frankBuyLoadId) { frankBuyManualLoading=false;armFrankListTimer(); }
   }
 }
 
@@ -1917,6 +2017,7 @@ function setView(name) {
   if (scopeChanged) switchFrankScope(name==='pending');
   if (previousView==='buys' && view!=='buys') {
     frankBuyLoadId++;
+    frankBuyManualLoading=false; frankListEnabled=false; stopFrankListTimer();
     cancelFrankUsdPages();
   }
   if (view!=='cluster') {
