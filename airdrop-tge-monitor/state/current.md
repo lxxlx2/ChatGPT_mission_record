@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/040000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/090000-final.md (2026-12-22 09:00 ICT delayed execution after 09:30; 6 attempted, xONYC 1,670,208.432869 and no new eHYUSD compensation or matched personal rights; no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/060000-final.md (2026-12-22 06:00 ICT; 7 attempted, Relay Ethereum 138.174682636282051290 and Arbitrum 21.085074193738144805 shared WETH withdrawal liquidity, no new personal rights, no email, complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/100000-final.md (2026-12-22 10:00 ICT; 7 attempted, Relay Ethereum 138.175544076013804570 and Arbitrum 21.085161259460340907 shared WETH withdrawal liquidity, no new personal rights, no email, complete marker unchanged).
