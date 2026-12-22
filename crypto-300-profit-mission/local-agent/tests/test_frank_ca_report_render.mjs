@@ -2911,3 +2911,23 @@ test('resume receipt for A arriving after input switches to B is preserved witho
   assert.equal(h.requests.filter(x=>x.url.startsWith('/api/cluster-analysis?')).length,1);
   assert.equal(JSON.parse(h.store.get('session:mission-meme-cluster-pending-v1')).id,jobId);
 });
+
+test('resumed report values only a hash-bound quote inside its checkpoint interval',()=>{
+  const h=harness(), base=holderMarketReport('0.25'), start=base.observed_at,
+    at=start+0.77, finished=start+10;
+  const ref={schema_version:1,method:'GET',observed_at:String(at),received_at:String(at),
+    response_sha256:'a'.repeat(64),request_hash:'b'.repeat(64)};
+  const c={version:1,mode:'RESUMED_HISTORICAL_JOB',resume_count:1,source_epoch_started_at:start,last_source_read_at:start+1};
+  const report={...base,completed_at:finished,collection_checkpoint:c,market:{...base.market,observed_at:at,source_ref:ref}};
+  assert.equal(h.context.clusterHolderUsdPrice(report).observedAt,at);
+  h.context.renderClusterReport(report);
+  assert.match(h.element('cluster-holder-valuation-time').textContent,/非同槽持仓市值/);
+  for (const bad of [
+    {...report,collection_checkpoint:{...c,source_epoch_started_at:start-1}},
+    {...report,collection_checkpoint:{...c,last_source_read_at:start+0.5}},
+    {...report,completed_at:start+0.5},
+    {...report,market:{...report.market,source_ref:undefined}},
+    {...report,market:{...report.market,source_ref:{...ref,observed_at:String(start)}}},
+    {...report,market:{...report.market,source_ref:{...ref,response_sha256:'missing'}}}
+  ]) assert.equal(h.context.clusterHolderUsdPrice(bad),null);
+});

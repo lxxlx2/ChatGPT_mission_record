@@ -3683,18 +3683,39 @@ function clusterReportMarket(report) {
   return {market,mainPair,forwardPair,marketBound,reverse};
 }
 
+// A resumed CA report deliberately keeps its original start as observed_at.
+// Only the hash-bound market read within the saved checkpoint interval may
+// supply a later quote. That quote remains historical, not a same-slot mark.
+function clusterResumedQuoteBound(report,snapshot) {
+  const c=report.collection_checkpoint, ref=snapshot.source_ref;
+  const at=snapshot.observed_at, received=Number(ref?.received_at);
+  return c?.version===1 && c.mode==='RESUMED_HISTORICAL_JOB' &&
+    Number.isSafeInteger(c.resume_count) && c.resume_count>0 &&
+    c.source_epoch_started_at===report.observed_at &&
+    Number.isFinite(c.last_source_read_at) && Number.isFinite(report.completed_at) &&
+    report.observed_at<=at && at<=received && received<=c.last_source_read_at &&
+    c.last_source_read_at<=report.completed_at &&
+    ref?.schema_version===1 && ref.method==='GET' &&
+    typeof ref.observed_at==='string' && /^\d+(?:\.\d+)?$/.test(ref.observed_at) &&
+    Number(ref.observed_at)===at && typeof ref.received_at==='string' &&
+    /^\d+(?:\.\d+)?$/.test(ref.received_at) &&
+    /^[a-f0-9]{64}$/.test(ref.response_sha256 || '') &&
+    /^[a-f0-9]{64}$/.test(ref.request_hash || '');
+}
+
 function clusterHolderUsdPrice(report,binding=clusterReportMarket(report)) {
   const snapshot=binding.marketBound ? binding.market : binding.reverse;
   const observed=snapshot?.observed_at;
   if (!seriesAddress(report.mint) || !snapshot ||
       (binding.marketBound && snapshot.source!=='DEXSCREENER_API') ||
-      !Number.isFinite(observed) || observed<=0 || !Number.isFinite(report.observed_at) || observed>report.observed_at) return null;
+      !Number.isFinite(observed) || observed<=0 || !Number.isFinite(report.observed_at) ||
+      (observed>report.observed_at && !clusterResumedQuoteBound(report,snapshot))) return null;
   const price=snapshot.price_usd;
   if (typeof price!=='string' && typeof price!=='number') return null;
   const parts=/^(\d+)(?:\.(\d+))?(?:e([+-]?\d{1,3}))?$/i.exec(String(price));
   if (!parts || !Number.isFinite(Number(price)) || Number(price)<=0) return null;
   const [,whole,fraction='',exponent='0']=parts;
-  return {digits:BigInt(whole+fraction),exponent:Number(exponent)-fraction.length};
+  return {digits:BigInt(whole+fraction),exponent:Number(exponent)-fraction.length,observedAt:observed};
 }
 
 function clusterHolderAmount(raw,decimals,price) {
@@ -3788,6 +3809,8 @@ function renderClusterReport(report) {
   observation.hidden=!resumedAt;
   const binding=clusterReportMarket(report);
   const holderPrice=clusterHolderUsdPrice(report,binding);
+  const valuation=$('cluster-holder-valuation-time');
+  valuation.textContent=holderPrice?'按 '+clusterKnownTime(holderPrice.observedAt)+' 的市场报价换算；非同槽持仓市值。':'持币金额缺报价证据，币量仍按原报告展示。';
   prepareClusterTrades(report);
   renderClusterOpening(report,holderPrice);
   const holderTotal=$('cluster-holder-total');
