@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/000000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/010000-final.md (2026-12-23 01:00 ICT; 6 attempted; xONYC finalized supply 1,706,323.137977 and xSOL 316,801,034.259289; eHYUSD/pEHYUSD/treasury latest unchanged, Reflect V2 ordinary product not settlement, no new matched personal rights or email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/220000-final.md (2026-12-22 22:00 ICT; 7 attempted; N1 Dec15–21 Loop points reveal does not apply to confirmed zero-point user, Echo deal settlement unverified; no new matched personal rights or email, no complete advancement).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-23/020000-final.md (2026-12-23 02:00 ICT; 7 attempted, Figure Dec22 new 400-robot research facility and Dec21 third-party ETF filing not personal liquidity, no new matched rights or email; complete marker unchanged).
