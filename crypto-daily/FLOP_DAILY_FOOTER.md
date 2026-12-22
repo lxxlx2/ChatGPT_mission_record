@@ -12,3 +12,19 @@ Effective with the 2026-12-23 09:00 Asia/Bangkok official Crypto Daily Brief. Th
 Repository visibility is public. User requested a personal summary in private Gmail, not publication of personal balances or wallet data. Build the public 13-section body in existing Git; keep private footer in the current publisher context and the authorized private Gmail. Never put actual personal balances, counts, wallet identifiers, transaction IDs, or private footer body in public Git drafts/source manifests/audits. A marker without data may appear in pending public body. Before send ensure one marker at end of public body followed by one private footer, and all original complete report checks. On Gmail Sent readback compare the whole actual email with the exact in-memory full body (or actual prior verified Sent for archive-only recovery). The source of truth for private footer is the exact original private Gmail Sent, not Git.
 - Public canonical body is exactly the Gmail text preceding the single terminal marker, plus `〔FLOP 测试网个人状态｜仅邮件〕\n个人数据仅存于原 Gmail 正式邮件。` with the same trailing newline convention. Preserve leading YAML and existing report date and verified Sent ID. No private footer data in Git.
 - Compare all 13 public sections byte-for-byte, no normalization beyond single leading YAML removal and canonical authorized terminal footer substitution. Record `PUBLIC_BODY_EXACT + PRIVATE_FOOTER_SENT_READBACK_EXACT` rather than asserting raw full-body equality; only after real reads. For the prior seven actual authoritative Sent/Git pairs from Dec23 onward apply precisely the same terminal-marker substitution and require one marker, nonempty permitted footer, correct date/recipient/Sent and exact remaining public text; earlier reports keep original full-body equality. Do not alter historical already delivered editions. Never resend for an archive gap, do not suppress a genuine material public item, and no QA relaxation outside this one private footer.
+
+### Deterministic archive projection for Code Mode
+Use exact LF in newly authored emails; reject duplicate markers, empty private content, and any new canonical heading after the marker. This function takes only the actual Gmail readback or the checked in-memory intended email and returns the safe public body. Never print the private argument.
+
+```js
+function publicArchiveBody(body) {
+  const marker = "\n〔FLOP 测试网个人状态｜仅邮件〕\n";
+  const index = body.indexOf(marker);
+  if (index < 0 || body.indexOf(marker, index + marker.length) >= 0) throw Error("FLOP_FOOTER_MARKER");
+  const tail = body.slice(index + marker.length);
+  if (!tail.trim() || /(?:^|\n)(?:[一二三四五六七八九十]+、)/.test(tail)) throw Error("FLOP_FOOTER_NOT_TERMINAL");
+  return body.slice(0, index + marker.length) + "个人数据仅存于原 Gmail 正式邮件。" + (body.endsWith("\n") ? "\n" : "");
+}
+```
+
+Full email QA and readback use full intended versus full Sent, while Git comparison uses only `publicArchiveBody(actualSentBody)` versus actual canonical body (remove only the standard leading YAML envelope). Do not save full intended or full Sent in public files. For historical editions through Dec22 no marker or new projection is required; never silently change prior body verification.
