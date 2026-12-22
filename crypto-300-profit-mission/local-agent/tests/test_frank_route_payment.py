@@ -109,7 +109,10 @@ def test_split_route_archive_replay_preserves_pending_and_verified_without_usd_o
     assert row["route_payment"] == expected() and row["paid"] is None
     assert row["spent_usd"] is row["entry_price_usd"] is None
     assert "estimated_spent_usd" not in row and "estimated_entry_price_usd" not in row
-    assert len(row.pop("usd_row_key")) == 64
+    stable_key=row.pop("list_row_key")
+    assert len(stable_key)==64 and row.pop("usd_row_key")==stable_key
+    assert pending["list_row_key"]==stable_key
+    assert rows("verified")[0]["list_row_key"]==stable_key
     assert rows("verified", mint=MINT, timeline=True) == [dict(row, direction="BUY")]
     assert rows("verified", mint=HOP) == []
     tx["meta"]["fee"] += 1
