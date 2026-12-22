@@ -472,6 +472,7 @@
 
       <section id="cluster-status" class="cluster-status" role="status" hidden></section>
       <div id="cluster-recovery" class="cluster-recovery" hidden>
+        <select id="cluster-pending-select" aria-label="选择待恢复的查询任务" hidden></select>
         <button type="button" class="link-btn" id="cluster-resume-get">继续读取原任务</button>
       </div>
       <div id="cluster-continuation" class="cluster-recovery" hidden>
@@ -580,7 +581,7 @@
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js?v=20261213-buy-scope"></script>
+  <script src="/static/app.js?v=20261222-ca-scope"></script>
   <script src="/static/frank_research.js?v=source-contract-v1"></script>
   <script src="/static/frank_watch_metadata.js?v=watch-metadata-v2"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>
