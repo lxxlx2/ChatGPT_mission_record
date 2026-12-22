@@ -20,3 +20,5 @@
 ## 固定候选验证
 
 叙事单独候选 `587b16260e11a602b6f0f115ccacb13a5b0122aa` 两组隔离Chrome及固定全套3800 Python、285 Node通过（1个独立浏览器用例未纳入离线阶段）；源码未改动。下一版合并候选 `deploy/frank-narrative-wallet-20261222` / `5bde11beae86d602614e71e7fb87c6236a19ed4f` 从当前已实装精确基线构建，275专项Python、188 Node通过。合并最终离线/Chrome结果追加。真实来源、独立证明、自然送达仍部分验收，未授权生产发布。
+
+**合并最终固定候选** `5bde11beae86d602614e71e7fb87c6236a19ed4f`：3802 Python、285 Node通过，1个需浏览器用例另行处理，两个实际隔离Chrome组通过，source_intact=true。离线 gate PASS、整体PARTIAL。额外隔离Chrome回放真实本机3份钱包报告与6份链关联profile报告：2份已有coverage均显示闭户全集未证实、0份凭空升级认领、0页面错误、0外部/POST。未部署此候选。
