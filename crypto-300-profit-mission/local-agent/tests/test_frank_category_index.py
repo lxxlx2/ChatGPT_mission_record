@@ -140,7 +140,11 @@ def test_read_late_trade_legs_without_recreating_model_events(tmp_path, mints):
     assert len(rows) == mints.count(MINT) and len(pending) == mints.count(UNKNOWN)
     assert sorted(r["paid"] for r in rows + pending) == [str(12000 + i) for i in range(len(mints))]
     detail = read_buys(path, cfg, **opts, timeline=True, mint=MINT)["rows"]
-    assert detail == [dict(r, direction="BUY") for r in rows]
+    # List refresh identity is intentionally list-only, not economic evidence.
+    keys=[r["list_row_key"] for r in rows+pending]
+    assert len(set(keys))==len(keys) and all(len(k)==64 for k in keys)
+    assert detail == [dict({k:v for k,v in r.items() if k!="list_row_key"}, direction="BUY") for r in rows]
+    assert [r["list_row_key"] for r in read_buys(path,cfg,**opts)["rows"]]==[r["list_row_key"] for r in rows]
     assert all(ledger.db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] == 0
                for t in ("trades", "positions", "signals", "outbox"))
     # Local body alone cannot promote a buy if the bound instruction evidence disagrees.
