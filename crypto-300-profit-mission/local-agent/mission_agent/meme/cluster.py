@@ -2400,7 +2400,8 @@ class WalletClusterAnalyzer:
         self._progress("LAUNCH_FLOW",completed=0)
         flow=collect_launch_flow(self.mint,self.rpc,launch=launch,current_balances=balances,supply_raw=supply,
                                  excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",completed=parsed),
-                                 prefetch_page_transactions=self.query_scope!="opening")
+                                 prefetch_page_transactions=self.query_scope!="opening",
+                                 prefetch_slot_transactions=self.query_scope=="opening")
         summary=flow.get("summary") or {}
         adjusted=(holder_rankings.get("metrics") or {}).get("GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT")
         quick_check={

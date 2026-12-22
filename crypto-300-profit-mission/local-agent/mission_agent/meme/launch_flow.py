@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 import hashlib
+from itertools import groupby
 
 from ..frank.parser import WSOL
 from .cluster import CA_BLOCK_SIGNATURE_OPTIONS, RPCJobBudgetExceeded
@@ -607,7 +608,8 @@ def holding_status(bought_raw, current_raw):
 
 
 def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply_raw=None,
-                        excluded_owners=(), progress=None, prefetch_page_transactions=True):
+                        excluded_owners=(), progress=None, prefetch_page_transactions=True,
+                        prefetch_slot_transactions=False):
     """Read the verified curve's finalized history, then classify its opening.
 
     The source is read to an explicit empty page. The parse stops only once the
@@ -693,6 +695,21 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     multi_buyer_txs = 0
 
     def transactions():
+        if prefetch_slot_transactions:
+            # The scoped opening needs every transaction of a cutoff slot,
+            # but never a later slot. Schedule same-slot batches only after
+            # the previous slot has been processed, including page seams.
+            chronological=(row for page in reversed(pages) for row in reversed(page))
+            for slot, group in groupby(chronological,key=lambda r:r["slot"]):
+                if create is not None and cutoff is not None and slot > max(cutoff,create["slot"]+SNIPER_SLOTS):
+                    return
+                rows=list(group)
+                if getattr(rpc,"supports_transaction_batches",False):
+                    signatures=[r["signature"] for r in rows if r["err"] is None]
+                    if len(signatures)>1:
+                        rpc.prefetch_transactions(signatures,ttl=TX_TTL)
+                yield from rows
+            return
         for page in reversed(pages):
             if prefetch_page_transactions and getattr(rpc, "supports_transaction_batches", False):
                 signatures = [row["signature"] for row in reversed(page) if row["err"] is None]
