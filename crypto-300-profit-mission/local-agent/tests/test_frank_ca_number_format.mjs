@@ -39,8 +39,8 @@ test('市值 prefers sourced market cap and labels the valuation fallback',()=>{
   const {clusterMarketCap} = context;
   assert.equal(clusterMarketCap({market_cap_usd:'100640',fdv_usd:'1200000'}),'$100.64K');
   assert.equal(clusterMarketCap({fdv_usd:'1200000'},{market_cap_usd:'3456'}),'$3.46K');
-  assert.equal(clusterMarketCap({market_cap_usd:'0',fdv_usd:'1200000'}),'$1.2M（估算）');
-  assert.equal(clusterMarketCap({},{fdv_usd:'12345678'}),'$12.35M（估算）');
+  assert.equal(clusterMarketCap({market_cap_usd:'0',fdv_usd:'1200000'}),'—');
+  assert.equal(clusterMarketCap({},{fdv_usd:'12345678'}),'—');
   assert.equal(clusterMarketCap({market_cap_usd:'Infinity',fdv_usd:'-1'}),'—');
 });
 
@@ -55,5 +55,6 @@ test('prices, percentages, and token quantities preserve magnitude and source pr
   assert.equal(context.formatTokenQuantity('9007199254740993002333',6),'9007199254740993.0023');
   assert.equal(context.formatTokenQuantity('42800',9),'0.000043');
   assert.equal(context.formatTokenQuantity('0',9),'0');
+  assert.equal(context.formatTokenQuantity('1',19),'0.0000000000000000001');
   assert.equal(context.formatTokenQuantity(null,9),'未知');
 });
