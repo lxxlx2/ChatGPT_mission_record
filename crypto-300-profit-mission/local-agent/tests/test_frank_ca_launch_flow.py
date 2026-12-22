@@ -1014,3 +1014,31 @@ def test_sniper_end_only_uses_curve_slot_when_signature_head_was_anchored():
         assert rpc.queries[0].get("minContextSlot") == (None if legacy else start + 40)
         assert flow["sniper_window"]["status"] == ("PARTIAL" if legacy else "OK")
         assert flow["sniper_window"]["verified_count"] == 1
+
+
+def test_scoped_opening_can_batch_only_current_slot_without_reading_later_trades(monkeypatch):
+    monkeypatch.setattr(launch_flow, "MAX_BUYERS", 2)
+    txs=fixture([("create",100,"create",DEV,0),("a",101,"buy","A",2),
+                 ("b",101,"buy","B",4),("c",103,"buy","C",5),
+                 ("d",103,"buy","D",6),("later",104,"buy","E",7),
+                 ("later2",104,"buy","F",8)])
+
+    class BatchReplay(Replay):
+        supports_transaction_batches=True
+        def __init__(self,txs,pages):
+            super().__init__(txs,pages=pages)
+            self.plans=[]
+        def prefetch_transactions(self,signatures,*,ttl):
+            self.plans.append(tuple(signatures))
+
+    rows=Replay(txs).rows
+    # Both relevant same-slot pairs span signature-page boundaries.
+    pages=[rows[:3],rows[3:5],rows[5:],[]]
+    baseline=Replay(txs,pages=pages)
+    expected=collect_launch_flow(MINT,baseline,launch=LAUNCH,prefetch_page_transactions=False)
+    rpc=BatchReplay(txs,pages)
+    actual=collect_launch_flow(MINT,rpc,launch=LAUNCH,prefetch_page_transactions=False,prefetch_slot_transactions=True)
+    assert actual==expected
+    assert rpc.tx_reads==baseline.tx_reads
+    assert [set(p) for p in rpc.plans]==[{"a","b"},{"c","d"}]
+    assert not {"later","later2"} & set(rpc.tx_reads)

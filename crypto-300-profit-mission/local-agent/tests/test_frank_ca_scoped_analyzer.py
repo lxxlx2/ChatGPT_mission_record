@@ -145,6 +145,7 @@ def test_opening_scope_only_reads_bound_launch_and_mint_ranks(monkeypatch, rank_
     assert report["quick_check"]["snipers"]["count"] == 2
     assert collect.call_args.kwargs["launch"] == base["launch_identity"]
     assert collect.call_args.kwargs["prefetch_page_transactions"] is False
+    assert collect.call_args.kwargs["prefetch_slot_transactions"] is True
     assert (collect.call_args.kwargs["current_balances"] == {A: 25}) == (rank_status == "COMPLETE_SNAPSHOT")
     if rank_status == "COMPLETE_SNAPSHOT":
         policy = "GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"
