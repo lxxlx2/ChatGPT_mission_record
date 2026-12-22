@@ -6,7 +6,7 @@ const failedOpen=require('./failed_open.cjs');
 const HEX=/^0x[0-9a-f]{64}$/i;
 const digits=x=>typeof x==='string'&&/^\d+$/.test(x);
 function zeroExposure(o){
- return !!(o&&[1014049,1014057].includes(o.spec)&&o.liveSpec===o.spec&&digits(o.nonce)&&
+ return !!(o&&[1014049,1014057,1014058].includes(o.spec)&&o.liveSpec===o.spec&&digits(o.nonce)&&
   o.bestNonce===o.nonce&&o.poolNonce===o.nonce&&
   o.reserved==='0'&&o.bestReserved==='0'&&o.finalCount==='0'&&o.bestCount==='0');
 }
@@ -43,8 +43,13 @@ function checkKnown(inventory,observations){
   const o=map.get(cid);
   if(!o)return null;
   if(inventory.absent.includes(cid)){
-   if(o.exists!==false)return null;
+   if(o.exists!==false||o.pruned===true)return null;
   }else{
+   if(o.exists===false&&o.pruned===true){
+    // A runtime-qualified tombstone proves this known previously closed
+    // channel cannot be reopened; never infer pruning for expected absent IDs.
+    closed.push({channel_id:cid,state:{closed:null},pruned:true});continue;
+   }
    if(o.exists!==true||o.owned!==true||o.closed!==true)return null;
    closed.push({channel_id:cid,state:{closed:null}});
   }

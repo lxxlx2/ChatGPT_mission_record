@@ -32,7 +32,7 @@ def poll_window(sample,refresh,deadline,*,clock=time.monotonic,sleep=time.sleep)
 def sdk_multiplier_verdict(w):
     """Cross-check the configured SDK override; affordability remains a separate check."""
     if not isinstance(w,dict):return 'INVALID'
-    if w.get('runtime') not in (1014049,1014057):return 'READY' if w.get('runtime')==1014047 else 'INVALID'
+    if w.get('runtime') not in (1014049,1014057,1014058):return 'READY' if w.get('runtime')==1014047 else 'INVALID'
     fields=[w.get(k) for k in ('sdk_fee_multiplier_raw','sdk_fee_finalized_raw','sdk_fee_limit_raw')]
     if any(not isinstance(v,str) or not v.isascii() or not v.isdigit() for v in fields):return 'INVALID'
     best,final,limit=map(int,fields)

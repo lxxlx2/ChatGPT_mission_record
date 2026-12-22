@@ -53,8 +53,10 @@ def supported_refill_policy(chain, agent):
 
 
 def inference_cli():
-    candidate=IDENTITY.parent/'runtime-1014057-cli'/'node_modules'/'.bin'/'flop'
-    return str(candidate) if candidate.is_file() else shutil.which('flop')
+    for name in ('runtime-1014058-cli','runtime-1014057-cli'):
+        candidate=IDENTITY.parent/name/'node_modules'/'.bin'/'flop'
+        if candidate.is_file():return str(candidate)
+    return shutil.which('flop')
 
 
 def claim_cli():
@@ -393,13 +395,13 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
                  'network':'testnet','genesis':confirmed_genesis,'address':address,
                  'nonce':str(int(clock()*1000))}
     spec=conn.execute("SELECT value FROM kv WHERE key='scored_runtime_effective_spec'").fetchone()
-    current_runtime=spec is not None and spec[0]=='1014057'
+    current_runtime=spec is not None and spec[0] in ('1014057','1014058')
     cli=inference_cli() if current_runtime else claim_cli()
     if not cli:
         return {'status':'BLOCKED_CLI_NOT_INSTALLED'}
     try:
         version=cli_runner([cli,'--version'],capture_output=True,text=True,timeout=20,check=False)
-        versions={'0.12.2'} if current_runtime else REVIEWED_CLI_VERSIONS | {'0.12.1'}
+        versions=({'0.13.0'} if spec[0]=='1014058' else {'0.12.2','0.13.0'}) if current_runtime else REVIEWED_CLI_VERSIONS | {'0.12.1'}
         if version.returncode or version.stdout.strip() not in versions:
             return {'status':'BLOCKED_CLI_VERSION_REVIEW_REQUIRED'}
     except (OSError,subprocess.TimeoutExpired):

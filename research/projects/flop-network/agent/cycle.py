@@ -403,7 +403,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             put(c,'scored_runtime_source','PINNED_FINALIZED_RPC')
             put(c,'scored_runtime_finalized_spec',ev.get('spec_version','UNVERIFIED'))
             put(c,'scored_runtime_live_spec',ev.get('live_spec_version','UNVERIFIED'))
-            if (ev.get('spec_version') in (1014042,1014047,1014049,1014057)
+            if (ev.get('spec_version') in (1014042,1014047,1014049,1014057,1014058)
                     and ev.get('live_spec_version')==ev.get('spec_version')
                     and (raw_spec in ('UNVERIFIED','null','None','') or raw_spec==str(ev['spec_version']))):
                 put(c,'scored_runtime_effective_spec',ev['spec_version'])

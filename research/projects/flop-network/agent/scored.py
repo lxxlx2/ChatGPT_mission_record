@@ -132,7 +132,7 @@ def runtime_cli_allowed(spec,version):
     return version in {'1014042':('0.10.5','0.11.0'),
                        '1014047':('0.11.0','0.11.1'),
                        '1014049':('0.11.1',),
-                       '1014057':('0.12.2',)}.get(str(spec),())
+                       '1014057':('0.12.2','0.13.0'),'1014058':('0.13.0',)}.get(str(spec),())
 
 def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loader=None):
     """Reconcile first, then bounded serial research while preserving refill runway."""
@@ -287,9 +287,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # The read-only adapter matched the failed extrinsic, signed offer
             # and actual fee to this journal. The absent channel is not a refund.
             try:
-                valid=(effective=='1014057' and j['state']=='CHANNEL_PREPARED'
+                valid=(effective in ('1014057','1014058') and str(j.get('before_runtime'))==effective and j['state']=='CHANNEL_PREPARED'
                        and ev['reason']=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'
-                       and ev['error']=='MinerCapacityFullyReserved' and ev['runtime']==1014057
+                       and ev['error']=='MinerCapacityFullyReserved' and ev['runtime']==j['before_runtime']
                        and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
                        and ev['nonce_before']==j['before_nonce']
                        and int(ev['nonce_after'])==int(j['before_nonce'])+1
@@ -351,9 +351,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     # Apply the same reserve screen to the reviewed fee-aware runtimes.
     # Offline injected fixtures and the older runtime retain their contract.
-    recovery_mode=live_call and effective in ('1014047','1014049','1014057') and spent<liquidity.REFILL_TARGET
+    recovery_mode=live_call and effective in ('1014047','1014049','1014057','1014058') and spent<liquidity.REFILL_TARGET
     # On 1014057 larger idle escrow does not buy more Voucher for the same verified work.
-    minimum_escrow_mode=live_call and effective=='1014057'
+    minimum_escrow_mode=live_call and effective in ('1014057','1014058')
     bounded_escrow=recovery_mode or minimum_escrow_mode
     # This preliminary reserve check only tests whether any amount is
     # possible. The exact route minimum is validated again after discovery.
@@ -362,7 +362,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     signed_mode=minimum_escrow_mode
     fee_headroom=liquidity.signed_fee_headroom(done+failed,time.time()) if signed_mode else 0
     elevated_hold=False
-    fee_aware=live_call and effective in ('1014047','1014049','1014057')
+    fee_aware=live_call and effective in ('1014047','1014049','1014057','1014058')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
     # A brief finality pause can clear within the same tick. Reobserve only
     # this read-only entry gate, once, before any channel intent or signing.
@@ -424,7 +424,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     def wait_fee_window():
         # The reviewed wallet-scoped runtime has a fresh inventory check
         # immediately before funding. No speculative scan while fees block.
-        if effective in ('1014049','1014057'):return state('SCORED_FEE_WINDOW_WAIT')
+        if effective in ('1014049','1014057','1014058'):return state('SCORED_FEE_WINDOW_WAIT')
         # Keep the scan warm on the original scheduler, without an intent,
         # payment or extra job. Do not extend the adapter's 2h snapshot TTL.
         # Skip a costly recheck when a recent completed scan matches nonce.
@@ -494,7 +494,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # On the wallet-scoped runtime the initial advisory discovery is
             # sufficient while fees block. Preserve the mandatory fresh scan
             # after a READY sample; do not spend the polling window rescanning.
-            refresh=discover_live if loader and effective not in ('1014049','1014057') else None
+            refresh=discover_live if loader and effective not in ('1014049','1014057','1014058') else None
             result=fee_wait.poll_window(sample,refresh,poll_deadline)
             if result is None:return state('SCORED_FEE_WINDOW_WAIT')
             verdict,value=result

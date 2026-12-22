@@ -39,6 +39,15 @@ async function main(){
    if(!has(s.c.state,'closed'))return false;
    let lo=Number(s.c.openedAt),hi=s.height;
    if(!Number.isSafeInteger(lo)||lo<1||lo>hi)throw Error('BAD_OPEN_HEIGHT');
+   const latest=await api.at(await api.rpc.chain.getBlockHash(s.height));
+   if(latest.query.computeChannel.channelClosedAt){
+    const marker=await latest.query.computeChannel.channelClosedAt(cid);
+    if(marker.isSome){
+     const n=Number(marker.unwrap().toString());
+     if(!Number.isSafeInteger(n)||n<lo||n>hi)throw Error('BAD_CLOSE_HEIGHT');
+     lo=n;
+    }
+   }
    while(lo<hi){
     const mid=Math.floor((lo+hi)/2);
     const a=await api.at(await api.rpc.chain.getBlockHash(mid));
@@ -147,8 +156,8 @@ async function main(){
   const nonce=retry?original.nonce:finalNonce;
   const spec=api.runtimeVersion.specVersion.toNumber();
   const finalizedSpec=(await api.rpc.state.getRuntimeVersion(await api.rpc.chain.getBlockHash(latest.height))).specVersion.toNumber();
-  if(![1014042,1014047,1014049,1014057].includes(spec)||finalizedSpec!==spec)throw Error('RECOVERY_RUNTIME_REVIEW_REQUIRED');
-  if([1014047,1014049,1014057].includes(spec)){
+  if(![1014042,1014047,1014049,1014057,1014058].includes(spec)||finalizedSpec!==spec)throw Error('RECOVERY_RUNTIME_REVIEW_REQUIRED');
+  if([1014047,1014049,1014057,1014058].includes(spec)){
    const [info,best]=await Promise.all([tx.paymentInfo(identity.address,{nonce}),api.query.system.account(identity.address)]);
    const fee=raw(info.partialFee.toString());
    if(fee<=0n||best.nonce.toString()!==nonce||api.runtimeVersion.specVersion.toNumber()!==spec||raw(best.data.free.toString())<2n*fee)throw Error('RECOVERY_FEE_RESERVE_UNVERIFIED_OR_INSUFFICIENT');

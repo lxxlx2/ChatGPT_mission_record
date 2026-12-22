@@ -30,7 +30,8 @@ const sdkDist=path.resolve(path.dirname(req.resolve('@flop-labs/sdk')),'..');
 const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com'];
 const bytes32=x=>{const s='0x'+String(x).replace(/^0x/,'');if(!HEX.test(s))throw Error('SIGNED_PROOF_FIELDS');return Buffer.from(s.slice(2),'hex')};
 async function selectOffer(api,j,ready,{only=null,full=false}={}){
- if(sdkVersion()!=='0.17.2'||api.genesisHash.toHex()!==GENESIS||api.runtimeVersion.specVersion.toNumber()!==1014057)throw Error('SIGNED_OFFER_RUNTIME');
+ const spec=api.runtimeVersion.specVersion.toNumber();
+ if(![1014057,1014058].includes(spec)||!feeSdk(spec,sdkVersion())||api.genesisHash.toHex()!==GENESIS)throw Error('SIGNED_OFFER_RUNTIME');
  const capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner);
  if(capacity?.fits!==true)throw Error(capacity?.fits===false?'SIGNED_MINER_CAPACITY_UNAVAILABLE':'SIGNED_MINER_CAPACITY_UNVERIFIED');
  const {proof,challenge}=ready, w=proof.model_identity;
@@ -70,10 +71,10 @@ function sdkVersion(){
 }
 // Exact released pairs, not an open-ended range. Old journal reconciliation
 // remains restricted to its original 1014047 / SDK 0.15.0 proof.
-const reviewedSpec=spec=>[1014042,1014047,1014049,1014057].includes(spec);
-const feeAware=spec=>[1014047,1014049,1014057].includes(spec);
-const multiplierRuntime=spec=>spec===1014049||spec===1014057;
-const feeSdk=(spec,version)=>spec===1014057?version==='0.17.2':spec===1014049?version==='0.16.0':
+const reviewedSpec=spec=>[1014042,1014047,1014049,1014057,1014058].includes(spec);
+const feeAware=spec=>[1014047,1014049,1014057,1014058].includes(spec);
+const multiplierRuntime=spec=>[1014049,1014057,1014058].includes(spec);
+const feeSdk=(spec,version)=>spec===1014058?version==='0.18.0':spec===1014057?['0.17.2','0.18.0'].includes(version):spec===1014049?version==='0.16.0':
  spec===1014047&&['0.15.0','0.16.0'].includes(version);
 const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
@@ -129,7 +130,7 @@ async function main(){
    // Public anonymous proof only, no keystore, signer, channel or transaction.
    const offerApi=mode==='offer-probe'?(await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,
     preferred:process.env.FLOP_READ_RPC,observe:async a=>{
-     if(a.genesisHash.toHex()!==GENESIS||a.runtimeVersion.specVersion.toNumber()!==1014057)throw Error('RPC_NETWORK_OR_RUNTIME');
+     if(a.genesisHash.toHex()!==GENESIS||![1014057,1014058].includes(a.runtimeVersion.specVersion.toNumber())||!feeSdk(a.runtimeVersion.specVersion.toNumber(),sdkVersion()))throw Error('RPC_NETWORK_OR_RUNTIME');
      const head=await a.rpc.chain.getFinalizedHead(),at=await a.at(head);
      const height=(await a.rpc.chain.getHeader(head)).number.toNumber();
      return rpcFreshness.sample(a,{head:head.toHex(),height,at});
@@ -282,7 +283,15 @@ async function main(){
     if(entries.length!==ids.length)throw Error('WALLET_CHANNEL_QUERY_SCHEMA');
     for(let k=0;k<ids.length;k++){
      const e=entries[k],cid=ids[k];
-     if(!e.isSome){observations.push({id:cid,exists:false});continue}
+     if(!e.isSome){
+      // Runtime 1014058 metadata defines UsedChannelIds as an atomically
+      // written tombstone ONLY when a Closed row is compacted. The local
+      // inventory has already established this ID as a previously closed
+      // known wallet channel (or an expected never-opened ID).
+      const used=snapshot.spec===1014058&&snapshot.at.query.computeChannel.usedChannelIds
+       ? (await snapshot.at.query.computeChannel.usedChannelIds(cid)).isSome===true:false;
+      observations.push({id:cid,exists:false,pruned:used});continue;
+     }
      const ch=e.unwrap().toJSON();
      observations.push({id:cid,exists:true,owned:acct(ch.agent)===acct(id.address),closed:has(ch.state,'closed')});
     }
@@ -871,6 +880,16 @@ async function main(){
       zero_output:c.transcriptRef===null&&raw(c.lockedComputeConsumed)===0n,voucher_raw:s.voucher});return;
    }
    let lo=Number(c.openedAt),hi=s.height;
+   // 1014058 records the authored close height, which is a lower bound,
+   // not necessarily the inclusion height. Still verify the exact event block.
+   if(s.spec===1014058&&s.at.query.computeChannel.channelClosedAt){
+    const marker=await s.at.query.computeChannel.channelClosedAt(j.channel);
+    if(marker.isSome){
+     const n=Number(marker.unwrap().toString());
+     if(!Number.isSafeInteger(n)||n<lo||n>hi)throw Error('CLOSE_HEIGHT_UNVERIFIED');
+     lo=n;
+    }
+   }
    while(lo<hi){
     const mid=Math.floor((lo+hi)/2), a=await api.at(await api.rpc.chain.getBlockHash(mid)), v=await a.query.computeChannel.channels(j.channel);
     if(v.isSome&&has(v.unwrap().toJSON().state,'closed'))hi=mid;else lo=mid+1;
@@ -900,7 +919,7 @@ async function main(){
     if(issued!==escrow){
      const review=()=>out({ok:true,state:'VOUCHER_ACCOUNTING_REVIEW_REQUIRED',voucher_raw:s.voucher,channel:j.channel,block:lo,tx,observed_issued_raw:issued.toString(),escrow_raw:escrow.toString(),miner_paid_raw:paid.toString(),terminal_fee_agent_raw:terminalFee});
      const spec=(await api.rpc.state.getRuntimeVersion(bh)).specVersion.toNumber();
-     if(spec!==1014057||issued>escrow){review();return;}
+     if(![1014057,1014058].includes(spec)||issued>escrow){review();return;}
      // The reviewed runtime's compute-based voucher need not equal spend.
      // Prove both independently within the exact successful close extrinsic.
      const named=(section,method)=>ev.filter(x=>norm(x.event.section)===section&&norm(x.event.method)===method).map(x=>fields(x.event));
@@ -917,7 +936,7 @@ async function main(){
      const toValidator=matching(transfers,x=>fromEscrow(x)&&acct(x.to)===acct(f.feeaccount)&&raw(x.amount.toString())===validator);
      const returned=matching(transfers,x=>fromEscrow(x)&&acct(x.to)===acct(id.address));
      if(!validator||!audit||toMiner.length!==1||toValidator.length!==1||returned.length||paid+validator+audit+burned!==escrow||raw(z.aggregategn.toString())<=0n){review();return;}
-     accounting={settlement_accounting:'RUNTIME_1014057_INDEPENDENT_SPEND_AND_VOUCHER',settlement_runtime:spec,
+     accounting={settlement_accounting:'RUNTIME_'+spec+'_INDEPENDENT_SPEND_AND_VOUCHER',settlement_runtime:spec,
         aggregate_gn:z.aggregategn.toString(),validator_fee_raw:validator.toString(),audit_fee_raw:audit.toString(),burned_raw:burned.toString()};
     }
    }else{
@@ -926,7 +945,7 @@ async function main(){
    out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free,terminal_fee_agent_raw:terminalFee,...accounting});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
-  const computeVoucherPolicy=liveSpec===1014057;
+  const computeVoucherPolicy=[1014057,1014058].includes(liveSpec);
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
   if(computeVoucherPolicy&&(raw(j.budget_raw)>3500000000000000000n||j.max_tokens!==1024||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   let terms=computeVoucherPolicy?j.signed_offer:null;
@@ -980,7 +999,7 @@ async function main(){
   // Official beforeOpen(method,args) hook is called before funding. Quote
   // exact prospective open and both expiry recovery calls. Dummy channel IDs
   // are used only for paymentInfo. These are estimates, not hard fee caps.
-  let feeApproved=liveSpec===1014042, feeReject=null;
+  let feeApproved=liveSpec===1014042, feeReject=null, quotedChannel=null, quotedMethod=null;
   async function beforeOpen(method,args){
    if(!feeAware(liveSpec))return;
    try{
@@ -1033,7 +1052,10 @@ async function main(){
      const {channelIdV1}=require(path.join(sdkDist,'compute-channel/transcript.js'));
      const cid=hex(channelIdV1(bytes32(GENESIS),decodeAddress(id.address),decodeAddress(j.miner),BigInt(terms.nonce)));
      if(!HEX.test(cid)||j.channel||j.previous_channels.includes(cid))throw Error('FEE_SIGNED_CHANNEL_INVALID');
-     j.channel=cid;j.open_method=method;j.state='CHANNEL_PREPARED';
+     // SDK 0.18.0 requotes after beforeOpen and can fail before broadcasting.
+     // Persist the signed-offer intent only at its last pre-sign quote callback.
+     if(sdkVersion()==='0.18.0'){quotedChannel=cid;quotedMethod=method}
+     else{j.channel=cid;j.open_method=method;j.state='CHANNEL_PREPARED'}
     }
     feeApproved=true;save(j);
    }catch(e){
@@ -1049,6 +1071,15 @@ async function main(){
    const options={api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:computeVoucherPolicy?j.max_tokens:128,maxFlop:raw(j.budget_raw),beforeOpen,
+   ...(terms&&sdkVersion()==='0.18.0'?{onOpeningQuote:async quote=>{
+    try{
+     if(!feeApproved||!quotedChannel||j.channel||quote.method!==quotedMethod||
+        quote.escrow!==raw(j.budget_raw)||quote.free<quote.required||
+        quote.refundFeeCovered!==true||quote.fee<=0n||quote.refundFee<=0n||
+        quote.fee+quote.refundFee>computeFeeHeadroom)throw Error('FEE_FINAL_OPENING_QUOTE_NOT_APPROVED');
+     j.channel=quotedChannel;j.open_method=quotedMethod;j.state='CHANNEL_PREPARED';save(j);
+    }catch(e){feeReject='FEE_FINAL_OPENING_QUOTE_NOT_APPROVED';throw Error(feeReject)}
+   }}:{}),
    ...(terms?{via:'offer',indexerUrl:terms.indexer}:{via:'force',maxDurationSeconds:1200}),
     ...(multiplierRuntime(liveSpec)?{maxFeeMultiplierRaw:sdkFeeGuard.LIMIT}:{}),
    ...(!terms?{onPrepared:async intent=>{if(!feeApproved){feeReject='FEE_HOOK_NOT_VERIFIED';throw Error(feeReject)}const cid=hex(intent.channelId);if(!HEX.test(cid||'')||j.channel)throw Error('INTENT_NOT_UNIQUE');j.channel=cid;j.state='CHANNEL_PREPARED';save(j);out({phase:j.state,channel:cid})}}:{}),

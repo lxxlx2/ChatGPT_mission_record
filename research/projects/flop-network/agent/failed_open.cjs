@@ -10,7 +10,7 @@ function eligible(j){
  return j?.state==='CHANNEL_PREPARED'&&j.sdk_error_phase==='CHANNEL_PREPARED'&&
   // A generic SDK error can conceal a finalized dispatch failure. It permits a
   // read-only receipt search, never clearance without exact chain evidence.
-  ['SDK_CAPACITY_REJECTED','SDK_OR_RPC_ERROR'].includes(j.sdk_error_code)&&j.before_runtime===1014057&&j.sdk_version==='0.17.2'&&
+  ['SDK_CAPACITY_REJECTED','SDK_OR_RPC_ERROR'].includes(j.sdk_error_code)&&((j.before_runtime===1014057&&['0.17.2','0.18.0'].includes(j.sdk_version))||(j.before_runtime===1014058&&j.sdk_version==='0.18.0'))&&
   j.open_method===method&&j.fee_check?.code==='FEE_ESTIMATED'&&j.channel_scan_scope==='WALLET_RESERVATIONS'&&
   j.channel_scan_nonce===j.before_nonce&&digits(j.before_nonce)&&digits(j.before_free_raw)&&digits(j.before_voucher)&&
   digits(j.budget_raw)&&HEX.test(j.channel)&&Number.isSafeInteger(j.before_height)&&j.before_height>0&&
@@ -19,7 +19,7 @@ function eligible(j){
 }
 function receipt(j,e){
  return !!(eligible(j)&&e?.ok===true&&e.state==='PAID_OPEN_REJECTED'&&e.reason===reason&&
-  e.error==='MinerCapacityFullyReserved'&&e.runtime===1014057&&e.wallet===j.wallet&&e.genesis===j.genesis&&
+  e.error==='MinerCapacityFullyReserved'&&e.runtime===j.before_runtime&&e.wallet===j.wallet&&e.genesis===j.genesis&&
   e.channel===j.channel&&e.nonce_before===j.before_nonce&&digits(e.nonce_after)&&
   BigInt(e.nonce_after)===BigInt(j.before_nonce)+1n&&HEX.test(e.tx)&&HEX.test(e.block_hash)&&
   Number.isSafeInteger(e.block)&&e.block>j.before_height&&e.block<=j.before_height+128&&
@@ -28,7 +28,7 @@ function receipt(j,e){
   digits(e.free_raw)&&BigInt(j.before_free_raw)-BigInt(e.free_raw)===BigInt(e.fee_raw));
 }
 async function inspect({api,s,j,acct,walletExposure,zeroExposure}){
- if(!eligible(j)||s.spec!==1014057||s.voucher!==j.before_voucher||
+ if(!eligible(j)||s.spec!==j.before_runtime||s.voucher!==j.before_voucher||
     BigInt(s.nonce)!==BigInt(j.before_nonce)+1n||s.reserved!=='0')return null;
  const [exposure,bestChannel]=await Promise.all([walletExposure(s),api.query.computeChannel.channels(j.channel)]);
  if(!zeroExposure(exposure)||bestChannel.isSome)return null;
@@ -52,7 +52,7 @@ async function inspect({api,s,j,acct,walletExposure,zeroExposure}){
     p.nonce!==s.nonce||p.free!==s.free||p.reserved!=='0')return null;
  const [block,events,channel,ts,rv]=await Promise.all([api.rpc.chain.getBlock(p.h),p.a.query.system.events(),
   p.a.query.computeChannel.channels(j.channel),p.a.query.timestamp.now(),api.rpc.state.getRuntimeVersion(p.h)]);
- if(channel.isSome||rv.specVersion.toNumber()!==1014057)return null;
+ if(channel.isSome||rv.specVersion.toNumber()!==j.before_runtime)return null;
  const matches=Array.from(block.block.extrinsics.entries()).filter(([,x])=>x.isSigned&&acct(x.signer.toString())===acct(j.wallet)&&x.nonce.toString()===j.before_nonce);
  if(matches.length!==1)return null;
  const [ix,x]=matches[0],offer=x.method.args[0]?.toJSON();
