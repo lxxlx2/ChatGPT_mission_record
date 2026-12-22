@@ -1,5 +1,8 @@
 # Crypto Daily Automatic Runtime
 
+> **2026-12-22 最新用户授权（2026-12-23 起）:** 原 13 章不变，唯一 09:00 曼谷正式 Crypto Daily 邮件末尾包含一次个人 FLOP 测试网状态；原本地 08/20 例行邮件停止。遵循 [FLOP_DAILY_FOOTER.md](FLOP_DAILY_FOOTER.md) 的私密尾部、数据缺口及公开 Git 正文精确比对规则。仅此末尾个人附录是公开 Git 全正文相等门禁的窄例外；不得写入个人余额/明细、不得新增任务、邮件或降低其他 CR、去重与交付门禁。
+
+
 ## 2026-12-14 verified batch historical read (original gates unchanged)
 For the required prior seven calendar days, search the real authorized Sent editions first, resolve exactly one authoritative edition per date, then prefer the available Gmail batch_read_email with those seven real message IDs in one call. In Code Mode process the full returned bodies without printing them together; compare each separately with its actual canonical Git body after the existing exact leading YAML removal, validate date/ID/recipient/Sent, perform full semantic novelty review and persist individual receipts. Inspect every result; on partial batch or unavailable capability use actual individual read_email for missing IDs only. Never substitute snippets, cached IDs or counts for current authoritative full-body evidence. Dec14 interactive verification used two actual seven-message batch calls and fourteen actual Git reads, 14/14 exact bodies/metadata/Sent passed. Gmail full-body calls reduced from seven to one per report when this capability is available. This is an execution-efficiency change, not a relaxed gate or proof of scheduled runtime restoration. Retain existing full source, code/CI, delivery and silence gates. The Dec11 shared incident is in docs/MONITORING/2026-11-26_SHARED_SCHEDULED_EXECUTION_INCIDENT.md; do not repeatedly search for a separate Dec11 filename. Its historical audit text is not a substitute for current operational instructions.
 
