@@ -152,7 +152,7 @@ def render(kv,mail,rows,errors,live):
         print("计分策略：按可核实的矿工实时报价从低到高；续领仍按链上矿工实收独立核验")
     if kv.get("scored_recovery_mode")=="VERIFIED_COMPUTE_YIELD":
         if kv.get("scored_runtime_effective_spec")=="1014058":
-            print("计分策略：官方 LongSession 双轮真实分析，每轮最多 2048 输出 token；复用同一签名通道，预检不支持则回退单轮；续领按矿工实收")
+            print("计分策略：已验证单轮路径优先；原生多轮零输出失败待技术核验；续领按矿工实收" if kv.get("scored_long_route")=="NATIVE_ZERO_TURN_DIRECT_FALLBACK" else "计分策略：官方 LongSession 双轮真实分析，每轮最多 2048 输出 token；复用同一签名通道，预检不支持则回退单轮；续领按矿工实收")
             recent_long=next((x for x in reversed(rows) if x.get('long_workload')),None)
             if recent_long:
                 info=recent_long.get('long_session',{})

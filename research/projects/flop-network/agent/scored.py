@@ -187,6 +187,14 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         if j.get('state')=='VOUCHER_VERIFIED':done.append(j)
         elif j.get('state') in ('REFUNDED','PRECHECK_FAILED'):failed.append(j)
         else:active.append((p,j))
+    # A paid zero-turn native session is a route failure, not a fee window.
+    # Prefer the independently proven direct route on this exact SDK/runtime
+    # until a reviewed native fix or new evidence supersedes that result.
+    native_zero_turn=any(j.get('before_runtime')==1014058 and j.get('sdk_version')=='0.18.0'
+                         and j.get('long_workload') is True and j.get('long_session',{}).get('broadcast') is True
+                         and j.get('long_session',{}).get('turns')==0 for j in failed+ [x[1] for x in active])
+    long_route_enabled=effective=='1014058' and not native_zero_turn
+    put(c,'scored_long_route','NATIVE_ZERO_TURN_DIRECT_FALLBACK' if native_zero_turn else 'NATIVE_AVAILABLE')
     if len(active)>1:return state('SCORED_MULTIPLE_UNKNOWN')
     if active:
         p,j=active[0]
@@ -620,7 +628,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         elif report:put(c,'miner_probe_status','NO_READY_PROOF')
         if not passed:return state('SCORED_SIGNED_OFFER_WAIT' if signed_mode else 'SCORED_NO_LIVE_ROUTE')
         route=passed[0]
-        if effective=='1014058' and signed_mode:
+        if long_route_enabled and signed_mode:
             # Among the already verified batch, prefer an offer that permits
             # both genuine review stages; retain proven single-turn fallback.
             route=next((x for x in passed if isinstance(x.get('signed_offer',{}).get('max_turns'),int)
@@ -683,7 +691,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if minimum_escrow_mode:
         j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
         j['compute_yield_policy']=1
-        if effective=='1014058':j['long_workload']=True
+        if long_route_enabled:j['long_workload']=True
         j['compute_fee_headroom_raw']=str(fee_headroom)
         j['compute_elevated_hold']=False
     if scan_nonce is not None:
