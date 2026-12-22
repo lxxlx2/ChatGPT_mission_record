@@ -676,6 +676,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     if minimum_escrow_mode:
         j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
         j['compute_yield_policy']=1
+        if effective=='1014058':j['long_workload']=True
         j['compute_fee_headroom_raw']=str(fee_headroom)
         j['compute_elevated_hold']=False
     if scan_nonce is not None:

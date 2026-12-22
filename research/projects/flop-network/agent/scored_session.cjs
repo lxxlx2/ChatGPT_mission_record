@@ -29,7 +29,7 @@ const sdk=req('@flop-labs/sdk');
 const sdkDist=path.resolve(path.dirname(req.resolve('@flop-labs/sdk')),'..');
 const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com'];
 const bytes32=x=>{const s='0x'+String(x).replace(/^0x/,'');if(!HEX.test(s))throw Error('SIGNED_PROOF_FIELDS');return Buffer.from(s.slice(2),'hex')};
-async function selectOffer(api,j,ready,{only=null,full=false}={}){
+async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlocks=0n}={}){
  const spec=api.runtimeVersion.specVersion.toNumber();
  if(![1014057,1014058].includes(spec)||!feeSdk(spec,sdkVersion())||api.genesisHash.toHex()!==GENESIS)throw Error('SIGNED_OFFER_RUNTIME');
  const capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner);
@@ -47,7 +47,7 @@ async function selectOffer(api,j,ready,{only=null,full=false}={}){
  for(const q of queries){
   if(q.status!=='fulfilled')continue;
   const top=q.value.offers.find(({offer:o})=>!o.forward&&hex(o.enclaveKey)===hex(enclave)
-   &&o.capacityHint>0&&o.expiry>q.value.finalizedBlock+12n&&o.minEscrow<=raw(j.budget_raw));
+   &&o.capacityHint>0&&(minTurns===1||o.maxTurns>=minTurns)&&(minBlocks===0n||o.maxDuration>=minBlocks)&&o.expiry>q.value.finalizedBlock+12n&&o.minEscrow<=raw(j.budget_raw));
   if(top){
    const terms={indexer:q.value.indexerUrl,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
      expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision};
@@ -1100,6 +1100,29 @@ async function main(){
      j.verified_output_base64=Buffer.from(receipt.output).toString('base64');
      j.verified_output_hash=hex(receipt.hOut);
      j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}};
+   // Official LongSession 0.18.0 for two useful review stages, with the existing
+   // exact signed-offer fee gate and a strict one-channel limit. No fallback
+   // after a prepared/broadcast spend; original direct route remains available
+   // for unsupported miners or unsigned preflight failures.
+   if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'&&j.long_workload===true){
+    const originalTerms=terms;
+    try{
+     const w=readyProof.proof.model_identity;
+     const identity={requestedSlug:w.requested_slug,registryModel:w.registry_model,registryVersion:w.registry_version,
+      backendModelName:w.backend_model_name,modelHash:bytes32(w.model_hash),precision:w.precision,
+      measuredRoot:bytes32(w.measured_root),decodePolicyHash:bytes32(w.decode_policy_hash)};
+     const refreshOffer=async()=>{const fresh=await selectOffer(api,j,readyProof,{full:true,minTurns:2,minBlocks:120n});terms=fresh.terms;j.signed_offer=terms;save(j);return fresh};
+     const offer=await refreshOffer();
+     const r=await require('./long_session_workload.cjs').runLong({sdk,sdkDist,api,pair,j,filename,identity,offer,refreshOffer,beforeOpen,
+      preparedChannel:()=>quotedChannel,save,feeLimit:sdkFeeGuard.LIMIT,genesis:GENESIS,hex});
+     if(!r.fallback){
+      if(r.done&&j.channel){out({ok:true,state:j.state,channel:j.channel,turns:r.turns,long_session:true});return}
+      throw Error(r.code||'LONG_SESSION_RECONCILIATION_PENDING');
+     }
+     j.long_fallback=r.code;
+    }catch(e){if(j.channel||j.long_session?.prepared||j.long_session?.broadcast)throw e;j.long_fallback='LONG_PREFLIGHT_UNAVAILABLE'}
+    terms=originalTerms;j.signed_offer=terms;feeReject=null;feeApproved=false;quotedChannel=null;quotedMethod=null;delete j.fee_check;save(j);
+   }
    let directRuntime;
    if(terms){
     // Refresh miner-signed terms only for this same verified endpoint, model,

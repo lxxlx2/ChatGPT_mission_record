@@ -1,0 +1,77 @@
+'use strict';
+// Buy at most one signed-offer channel for a real two-stage operational review.
+// Never execute model output, recycle funds, pad prompts, or generate dummy turns.
+const path=require('node:path');
+const fs=require('node:fs');
+const MAX_TURNS=2, MAX_OUTPUT=2048;
+function envelope(model,messages,cap){return {version:'flop.chat-turn.v2',model,messages,max_tokens:Math.min(MAX_OUTPUT,cap)}}
+function reviewFollowup(){return 'Now critically review the preceding operational note against the supplied measured facts. Identify incorrect assumptions, distinguish actual settled compute from token transfers and estimate-only fees, and produce a prioritized verification checklist for the next testnet operator handoff. Include only actionable findings; do not propose new payments or eligibility workarounds.'}
+function safeFailure(e){return typeof e?.code==='string'&&/^[A-Z_0-9]{1,80}$/.test(e.code)?e.code:'LONG_SESSION_UNAVAILABLE'}
+async function runLong({sdk,sdkDist,api,pair,j,filename,identity,offer,refreshOffer,beforeOpen,preparedChannel,save,feeLimit,genesis,hex,modules}){
+ const catalog=modules?.catalog??require(path.join(sdkDist,'compute-channel/direct-catalog.js'));
+ const createRuntime=modules?.createRuntime??require(path.join(sdkDist,'compute-channel/long-session-chain.js')).createLongSessionRuntime;
+ const decode=modules?.decode??require(path.join(sdkDist,'compute-channel/transport-http.js')).decodeTextTurnOutput;
+ const cc=sdk.computeChannel; let session,prepared=false,broadcast=false,openCount=0,turns=0,totalTokens=0n,aggregate=0n;
+ const result={mode:'LONG_SESSION',channel:null,turns:0,prepared:false,broadcast:false};
+ function store(){j.long_session={mode:'LONG_SESSION',turns,output_tokens:String(totalTokens),aggregate_gn:String(aggregate),prepared,broadcast};save(j)}
+ try{
+  const models=await catalog.fetchCatalog('https://gateway.testnet.flop.network',fetch);
+  const entry=models.find(r=>r.id===j.model);if(!entry)throw Error('LONG_MODEL_MISSING');
+  const model=catalog.directModelFromCatalog(entry,j.miner,Date.now());
+  for(const k of ['requestedSlug','registryModel','registryVersion','backendModelName','precision'])if(model.identity[k]!==identity[k])throw Error('LONG_MODEL_MISMATCH');
+  for(const k of ['modelHash','decodePolicyHash'])if(hex(model.identity[k])!==hex(identity[k]))throw Error('LONG_MODEL_MISMATCH');
+  const cap=Math.min(MAX_OUTPUT,model.maxOutputTokens); if(cap<128)throw Error('LONG_OUTPUT_CAP');
+  const amount=BigInt(j.budget_raw);
+  const base=new cc.FlopChainSubmitter(api,pair,true);
+  // Native journal records the exact signed hash before send; mirror only its public channel ID in the existing ledger immediately before broadcast.
+  const submitter={payer:base.payer,waitsForFinality:true,submit:()=>{throw Error('LONG_UNJOURNALED_SUBMIT')},prepare:async(pallet,method,args)=>{
+    if(prepared||pallet!=='computeChannel'||!['openChannelWithOffer','openChannelWithProfiledOffer'].includes(method))throw Error('LONG_ONE_SIGNED_OPEN_ONLY');
+    await beforeOpen(method,args); const cid=preparedChannel();if(!cid)throw Error('LONG_CHANNEL_UNVERIFIED');
+    const tx=await base.prepare(pallet,method,args);prepared=true;store();
+    return {...tx,send:async()=>{if(broadcast||j.channel)throw Error('LONG_ONE_BROADCAST_ONLY');j.channel=cid;j.open_method=method;j.state='CHANNEL_PREPARED';j.long_open_tx=tx.txHash;broadcast=true;store();return tx.send()}};
+  }};
+  // One durable native journal is recovered on each invocation under the SDK's per-payer lock.
+  const dir=path.join(path.dirname(filename),'long-session-native');fs.mkdirSync(dir,{mode:0o700,recursive:true});
+  const journal=new cc.FileSpendJournal(dir,genesis,base.payer);
+  const worst=en=>catalog.worstCaseTurnGn(model.price,model.contextLength,en);
+  const cfg={api,submitter,journal,miner:j.miner,endpoint:j.endpoint,modelIdentity:identity,windowSeconds:900,minOfferWindowSeconds:360,maxLockSeconds:14400,maxChannelPlanck:amount,minChannelPlanck:amount,topUpPlanck:'required',budgetPlanck:amount,maxFeeMultiplierRaw:feeLimit,maxTurns:MAX_TURNS,worstCaseTurnGn:worst,turnTimeoutSeconds:180,indexerUrl:offer.terms.indexer,walletEvidence:true,beforeSpend:async(kind)=>{if(kind!=='open'||openCount++!==0||j.channel)throw Error('LONG_ONE_SIGNED_OPEN_ONLY')}};
+  // The SDK journal has a lifetime debit, whereas this existing job authorizes
+  // only the current attempt's escrow. Set the cumulative ceiling after the
+  // journal's own exclusive lock has been acquired. The per-channel ceiling
+  // and beforeSpend still prevent additional opens or top-ups.
+  const acquire=journal.acquire.bind(journal);journal.acquire=async()=>{await acquire();try{cfg.budgetPlanck=BigInt(journal.state().debited)+amount}catch(e){await journal.release();throw e}};
+  const rt=await createRuntime(cfg);rt.unconsented=null;rt.requestOffer=undefined;
+  rt.offers=async()=>{const next=await refreshOffer();return [next.offer]};
+  cfg.runtime=rt;
+  session=await cc.LongSession.open(cfg);
+  const messages=[{role:'user',content:j.prompt+' For this operator review, apply the published FLOP testnet rule that agent Voucher is capped by verified G_n times 0.00000002 FLOP, not escrow. Distinguish actual miner payout, execution, fees, finality, and voucher accrual. Produce a detailed evidence-based review with concrete failure diagnostics and a prioritized action checklist for the operator; identify unknowns rather than inventing facts.'}];
+  const first=envelope(j.model,messages,cap);
+  // Native preview checks the exact offer, calibrated allowance, model and tariff without signing.
+  const pre=await session.previewTurn(first);if(!pre||!['openChannelWithOffer','openChannelWithProfiledOffer'].includes(pre.method)||BigInt(pre.amount)!==amount)throw Error('LONG_PREVIEW_UNAVAILABLE');
+  j.long_session_plan={turns:MAX_TURNS,max_output:cap,first_worst_gn:String(worst(first)),method:pre.method};save(j);
+  for(let i=0;i<MAX_TURNS;i++){
+    const en=envelope(j.model,messages,cap);
+    // If a new request would require another channel or top-up, close and settle the verified prefix instead.
+    if(i){try{const next=await session.previewTurn(en);if(next!==null){j.long_stop='ADDITIONAL_SPEND_REQUIRED';break}}catch{j.long_stop='SECOND_TURN_NOT_ADMITTED';break}}
+    const turn=await session.turn(en,{requestId:path.basename(filename)+':'+i});
+    if(turn.replayed||turn.channelId!==j.channel)throw Error('LONG_CHANNEL_RESULT_MISMATCH');
+    const receipt=turn.receipt;turns++;totalTokens+=BigInt(receipt.completionTokens??0);aggregate+=BigInt(receipt.gN);
+    const reply=Buffer.from(decode(receipt.output)).toString('utf8');
+    j.output_tokens=String(totalTokens);j.verified_output_hash=hex(receipt.hOut);j.verified_output_base64=Buffer.from(receipt.output).toString('base64');j.state='OUTPUT_VERIFIED';
+    // Keep the actual review as a useful operator artifact; its content is untrusted, never executed.
+    j.long_review=[...(j.long_review??[]),reply.slice(0,16000)];store();
+    if(i===0){if(!reply.trim())break;messages.push({role:'assistant',content:reply},{role:'user',content:reviewFollowup()})}
+  }
+  const report=await session.close();session=null;
+  j.long_close={unresolved:report.unresolved.length,channels:report.channels.map(c=>({channel:c.channel,state:c.state,turns:c.turns}))};
+  if(j.channel){j.state='SDK_RETURNED';store();return {...result,channel:j.channel,turns,prepared,broadcast,done:true}}
+  throw Error('LONG_NO_CHANNEL');
+ }catch(e){
+  if(session)try{const report=await session.close();j.long_close={unresolved:report.unresolved.length,channels:report.channels.map(c=>({channel:c.channel,state:c.state,turns:c.turns}))};}catch{};
+  j.long_error=safeFailure(e);store();
+  // Fall back ONLY before any transaction has been prepared and before any broadcast.
+  if(!prepared&&!broadcast&&!j.channel)return {...result,fallback:true,code:j.long_error};
+  return {...result,channel:j.channel??null,turns,prepared,broadcast,done:false,code:j.long_error};
+ }
+}
+module.exports={runLong,envelope,reviewFollowup,MAX_TURNS,MAX_OUTPUT};
