@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/160000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/170000-final.md (2026-12-22 17:00 ICT; 6 attempted, Hylo xONYC finalized supply 1,674,971.140562 and xSOL 316,781,770.014423, no new eHYUSD compensation or matched personal rights; Theo stale reserve evidence, no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/140000-final.md (2026-12-22 14:00 ICT; 7 attempted, Reya 5,000 USDC confirmed allocation unresolved / refund unverified correction; Relay canonical wallet zero shares on two vaults, no new matched personal rights or automatic email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/180000-final.md (2026-12-22 18:00 ICT; 7 attempted, Relay canonical wallet two vault balances zero again, Dec21 USDG fee sponsorship not investor rights, Reya allocation still pending/refund unverified; no matched personal rights or email; complete marker unchanged).
