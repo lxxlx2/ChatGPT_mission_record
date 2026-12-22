@@ -1,5 +1,8 @@
 # Crypto Daily Unified Pipeline Specification
 
+> **2026-12-22 最新用户授权（2026-12-23 起）:** 原 13 章不变，唯一 09:00 曼谷正式 Crypto Daily 邮件末尾包含一次个人 FLOP 测试网状态；原本地 08/20 例行邮件停止。遵循 [FLOP_DAILY_FOOTER.md](FLOP_DAILY_FOOTER.md) 的私密尾部、数据缺口及公开 Git 正文精确比对规则。仅此末尾个人附录是公开 Git 全正文相等门禁的窄例外；不得写入个人余额/明细、不得新增任务、邮件或降低其他 CR、去重与交付门禁。
+
+
 Last updated: 2026-09-27
 Status: canonical
 Timezone: Asia/Bangkok
