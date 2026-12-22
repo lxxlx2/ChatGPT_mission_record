@@ -321,3 +321,20 @@ def test_market_snapshot_keeps_directly_quoted_prices_by_settlement_mint():
     assert groups[WSOL]["unrealized"] == sol(2)
     assert groups[USDC]["unrealized"]["value"] == "1"
     assert result["unrealized"] is None
+
+
+def test_mark_far_after_balance_does_not_create_unrealized_pnl():
+    for mark_time in (405,1000):
+        result=project(priced_events(),snapshot(),market(observed_at=mark_time))
+        assert result["avg_cost"]==sol(2)
+        assert result["realized"]==sol(2)
+        assert result["unrealized"] is None and result["mark_observed_at"] is None
+        assert all(row["unrealized"] is None for row in result["by_quote"])
+    boundary=project(priced_events(),snapshot(),market(observed_at=404))
+    assert boundary["mark_observed_at"]==404
+
+def test_mark_far_before_later_balance_does_not_create_unrealized_pnl():
+    result=project(priced_events(),snapshot(observed_at=1000),market(observed_at=104))
+    assert result["avg_cost"]==sol(2)
+    assert result["realized"]==sol(2)
+    assert result["unrealized"] is None and result["mark_observed_at"] is None

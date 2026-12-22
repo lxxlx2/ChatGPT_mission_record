@@ -1215,7 +1215,7 @@ test('wallet trade coverage distinguishes assessed zero from missing history, or
   };
   assert.doesNotMatch(render(undefined),/cluster-wallet-coverage|已识别 0 笔买卖/);
   assert.match(render({state:'COMPLETE',unclassified_target_movements:0,unavailable_transactions:0,incomplete_history:false}),
-    /class="cluster-wallet-coverage">已识别 0 笔买卖<\/p>/);
+    /class="cluster-wallet-coverage">已识别 0 笔买卖 · 仅已读本币账户，关闭账户全集未证实<\/p>/);
   assert.match(render({state:'PARTIAL',unclassified_target_movements:0,unavailable_transactions:0,incomplete_history:true}),
     /已识别 0 笔买卖 · 本次交易记录不完整/);
   const partial=render({state:'PARTIAL',unclassified_target_movements:0,unavailable_transactions:1,incomplete_history:false});
