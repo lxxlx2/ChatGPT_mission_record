@@ -146,15 +146,15 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.doesNotMatch(buyText,/仅展示|证据齐全|枚数|USDC|SOL\b|滑点|路由|来源信号/);
     assert.equal(await page.getByRole('row',{name:/无美元价格样例/}).locator('.buy-value').filter({hasText:/—/}).count(),2);
     const estimates=page.getByRole('row',{name:/同秒换算样例/}).locator('.buy-usd-estimate');
-    assert.deepEqual(await estimates.allTextContents(),['≈$0.49','≈$0.25']);
+    assert.deepEqual(await estimates.allTextContents(),['$0.49','$0.25']);
     assert.match(await estimates.first().getAttribute('title'),/并非美元实付/);
     const replenished=page.getByRole('row',{name:/补齐价格样例/});
     const twin=page.getByRole('row',{name:/同笔另一交易行/});
-    await waitText('#frank-buy-rows','≈$48.25');
+    await waitText('#frank-buy-rows','$48.25');
     assert.equal(new URL(page.url()).hash,'#buys');
-    assert.equal(await initialRow.evaluate(el=>el.isConnected && el.textContent.includes('≈$48.25')),true);
-    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.83']);
-    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.5','≈$19.3']);
+    assert.equal(await initialRow.evaluate(el=>el.isConnected && el.textContent.includes('$48.25')),true);
+    assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['$48.25','$4.83']);
+    assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['$96.5','$19.3']);
     assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
     // The presentation-only theme must be visible on the real rendered DOM.
     assert.equal(await page.locator('.buy-ledger').evaluate(el=>getComputedStyle(el).borderRadius),'16px');

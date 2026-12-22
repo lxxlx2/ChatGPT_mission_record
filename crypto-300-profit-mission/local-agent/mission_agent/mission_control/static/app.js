@@ -185,7 +185,7 @@ function frankQuote(x) {
     return `未确认（已识别资金腿：${observed}；${esc(explanation)}，不代表完整支付）${timestamp}`;
   }
   const conversion = x.latest_buy_quote_was_normalized && x.latest_buy_usdc_equivalent != null
-    ? `<span class="subvalue">≈ ${formatMoney(x.latest_buy_usdc_equivalent)} USDC（历史换算）</span>` : '';
+    ? `<span class="subvalue">${formatMoney(x.latest_buy_usdc_equivalent)} USDC（历史换算）</span>` : '';
   return `${observed}${conversion}${timestamp}`;
 }
 
@@ -1577,7 +1577,7 @@ function buyUsdCell(item, unitPrice=false) {
     : venues + '按成交同秒的支付币美元市价估算，并非美元实付';
   const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd);
   return estimate === '—' ? estimate :
-    `<span class="buy-usd-estimate" title="${esc(hint)}">≈${esc(estimate)}</span>`;
+    `<span class="buy-usd-estimate" title="${esc(hint)}">${esc(estimate)}</span>`;
 }
 
 function frankBuyKey(item) {
@@ -1979,8 +1979,8 @@ function clusterMarketCap(market, pair={}) {
   const positiveMoney=value=>formatMoney(value,{prefix:'$',missing:'',zero:false,compact:true});
   const marketCap=positiveMoney(market.market_cap_usd) || positiveMoney(pair.market_cap_usd);
   if (marketCap) return marketCap;
-  const estimate=positiveMoney(market.fdv_usd) || positiveMoney(pair.fdv_usd);
-  return estimate ? estimate+'（估算）' : '—';
+  // Fully diluted valuation is not circulating market capitalization.
+  return '—';
 }
 
 function pctText(value, missing='暂无') {
@@ -2244,7 +2244,7 @@ function renderClusterGroup(group, kind,report,balances,price) {
   const edgeTypes = [...new Set(evidence.map(e => clusterEdgeLabel[e.type] || e.type))];
   const wallets = (group.wallets || []).map(w =>
     '<div class="cluster-wallet">' + ownerCell(w) + '<span>' +
-    esc(clusterHolderAmount(group.wallet_balances_raw?.[w],report.decimals,price)) + '</span></div>'
+    esc(clusterHolderDisplay(group.wallet_balances_raw?.[w],report.decimals,price)) + '</span></div>'
   ).join('');
   return '<article class="cluster-card">' +
     '<div class="cluster-card-head"><div><span class="confidence ' + esc(String(confidence).toLowerCase()) + '">' +
@@ -3072,7 +3072,7 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
     ranks?.source_error==='RATE_LIMITED' ? '持有人样本 · 来源限流' : '持有人样本';
   body.innerHTML=holders.slice(offset,last).map((row,index)=>{
     if (accounts) return '<tr><td>'+esc(offset+index+1)+'</td><td>'+ownerCell(row.token_account)+
-      '</td><td>'+esc(clusterHolderAmount(row.raw,accounts.decimals,price))+'</td><td>—</td><td>—</td><td>—</td></tr>';
+      '</td><td>'+esc(clusterHolderAmount(row.raw,accounts.decimals,price))+'</td><td>—</td><td>—</td><td>—</td><td>'+esc(clusterHolderQuantity(row.raw,accounts.decimals))+'</td></tr>';
     const evidence=ranked || top ? byOwner.get(row.owner) : row;
     const acquisition=evidence?.first_acquisition && evidence.first_acquisition.status!=='NOT_SCANNED'
       ? acquisitionCell(evidence) : '—';
@@ -3085,8 +3085,8 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
         typeof row.supply_pct==='string' && /^\d+(?:\.\d+)?$/.test(row.supply_pct) ? holderShare(raw,supply) : null;
     return '<tr><td>'+esc(ranked || top ? offset+index+1 : row.rank ?? offset+index+1)+'</td><td>'+
       clusterHolderAddress(report,row.owner)+'</td><td>'+esc(amount)+'</td><td>'+(share===null ? '—' : clusterMetricValue(share))+'</td><td>'+
-      role+'</td><td>'+acquisition+'</td></tr>';
-  }).join('') || '<tr><td colspan="6" class="empty">'+
+      role+'</td><td>'+acquisition+'</td><td>'+esc(clusterHolderQuantity(row.raw,report.decimals))+'</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="empty">'+
     esc(holderLargestAccountsFailure(report) || '暂无持有人数据')+'</td></tr>';
   const pages=$('cluster-holder-pages');
   if (pages) {
@@ -3160,7 +3160,7 @@ function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,hol
       topHolders.rows.slice(0,2).map(row=>{
         const kind=topHolders.accountSample ? 'account' : topHolders.poolSample ? 'pool' : 'wallet';
         const name=row.poolLabel || short(topHolders.accountSample ? row.token_account : row.owner,5,4);
-        const amount=clusterHolderAmount(row.raw,topHolders.decimals,price);
+        const amount=clusterHolderDisplay(row.raw,topHolders.decimals,price);
         const share=topHolders.poolSample && !topHolders.quantityOnly ? ' · '+pctText(row.supply_pct) : '';
         return '<div data-cluster-'+kind+'-holding>'+esc(name+' '+amount+share)+'</div>';
       }).join('')+
@@ -3589,9 +3589,20 @@ function clusterHolderUsdPrice(report,binding=clusterReportMarket(report)) {
 function clusterHolderAmount(raw,decimals,price) {
   const balance=tokenU64(raw);
   if (balance===null || !Number.isInteger(decimals) || decimals<0 || decimals>255) return '—';
-  if (!price) return formatTokenQuantity(raw,decimals)+' 枚';
-  const amount=marketMoney((balance*price.digits)+'e'+(price.exponent-decimals));
-  return amount==='—' ? amount : '≈'+amount;
+  if (!price) return '—';
+  return marketMoney((balance*price.digits)+'e'+(price.exponent-decimals));
+}
+
+function clusterHolderQuantity(raw,decimals) {
+  if (tokenU64(raw)===null) return '—';
+  const quantity=formatTokenQuantity(raw,decimals);
+  return quantity==='未知' ? '—' : quantity+' 枚';
+}
+
+function clusterHolderDisplay(raw,decimals,price) {
+  const amount=clusterHolderAmount(raw,decimals,price);
+  const quantity=clusterHolderQuantity(raw,decimals);
+  return amount==='—' && quantity!=='—' ? '金额 — · 数量 '+quantity : amount;
 }
 
 function caDisplayIdentity(mint, metadata, market) {
@@ -3789,7 +3800,7 @@ function frankD2RefreshAge() {
 function frankD2Decimal(raw, decimals) {
   // Exact decimal arithmetic: never convert on-chain base units to JS Number.
   if (!/^\d+$/.test(String(raw)) || !Number.isInteger(decimals) ||
-      decimals < 0 || decimals > 18) return '未知';
+      decimals < 0 || decimals > 255) return '未知';
   let number = String(raw).replace(/^0+(?=\d)/, '');
   if (!decimals) return number;
   number = number.padStart(decimals + 1, '0');

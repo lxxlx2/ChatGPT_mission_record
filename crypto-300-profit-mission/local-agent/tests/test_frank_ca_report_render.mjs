@@ -109,6 +109,7 @@ test('source continuation POST is explicit same-job and double-click guarded',as
       status:++reads===1?'PAUSED':'RUNNING',resume_available:true})};
     return new Promise(()=>{});
   }});
+  h.element('cluster-mint').value=mint;
   h.context.clusterSetJob(jobId,mint);
   await h.context.pollClusterJob(jobId);
   const first=h.element('cluster-resume-scan').listeners.get('click')();
@@ -126,6 +127,7 @@ test('failed continuation POST retains the same pending job and never retries au
     if(url.startsWith('/api/cluster-analysis?')) return {ok:true,json:async()=>({job_id:jobId,mint,status:'PAUSED',resume_available:true})};
     return new Promise(()=>{});
   }});
+  h.element('cluster-mint').value=mint;
   h.context.clusterSetJob(jobId,mint); await h.context.pollClusterJob(jobId);
   await h.element('cluster-resume-scan').listeners.get('click')();
   assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
@@ -136,6 +138,7 @@ test('failed continuation POST retains the same pending job and never retries au
 test('expired or incompatible checkpoint cannot initiate source continuation',async()=>{
   const h=harness({responseFor:async url=>url.startsWith('/api/cluster-analysis?')
     ? {ok:true,json:async()=>({job_id:jobId,mint,status:'PAUSED',resume_available:false})} : new Promise(()=>{})});
+  h.element('cluster-mint').value=mint;
   h.context.clusterSetJob(jobId,mint); await h.context.pollClusterJob(jobId);
   assert.equal(h.element('cluster-continuation').hidden,true);
   await h.element('cluster-resume-scan').listeners.get('click')();
@@ -148,6 +151,7 @@ test('a continuation acknowledgment for another job cannot replace the pending i
     if(url.startsWith('/api/cluster-analysis?')) return {ok:true,json:async()=>({job_id:jobId,mint,status:'PAUSED',resume_available:true})};
     return new Promise(()=>{});
   }});
+  h.element('cluster-mint').value=mint;
   h.context.clusterSetJob(jobId,mint); await h.context.pollClusterJob(jobId);
   await h.element('cluster-resume-scan').listeners.get('click')();
   assert.equal(JSON.parse(h.store.get('session:mission-meme-cluster-pending-v1')).id,jobId);
@@ -481,6 +485,7 @@ test('editing CA while POST awaits receipt cannot mislabel its acknowledged job'
 test('editing the CA hides its old cards, preserves the job, and discards a late result',async()=>{
   const h=harness(), report=deferred();
   await finish(h,jobId,'FIRST_CA');
+  h.element('cluster-mint').value=mint;
   h.context.clusterSetJob(jobId,mint);
   h.setResponse(async url=>url.startsWith('/api/cluster-latest?')?report.promise:
     {ok:true,status:200,json:async()=>({job_id:jobId,mint,status:'DONE'})});
@@ -1302,12 +1307,12 @@ test('buy USD refresh stays active for both pages after loading older buys',asyn
   assert.equal((rows.innerHTML.match(/data-frank-buy-key=/g)||[]).length,2);
   assert.equal(timers.length,2);
   await timers.shift()();
-  assert.match(firstRow.cells[0].innerHTML,/≈\$55</);
-  assert.match(firstRow.cells[1].innerHTML,/≈\$5\.5</);
+  assert.match(firstRow.cells[0].innerHTML,/\$55</);
+  assert.match(firstRow.cells[1].innerHTML,/\$5\.5</);
   assert.equal(secondRow.cells[0].innerHTML,'');
   await timers.shift()();
-  assert.match(secondRow.cells[0].innerHTML,/≈\$28</);
-  assert.match(secondRow.cells[1].innerHTML,/≈\$1\.4</);
+  assert.match(secondRow.cells[0].innerHTML,/\$28</);
+  assert.match(secondRow.cells[1].innerHTML,/\$1\.4</);
   assert.deepEqual(queries,[
     '/api/frank-buys?days=7','/api/frank-buys?days=7&cursor=next',
     '/api/frank-buys?days=7&cursor=usd.first','/api/frank-buys?days=7&cursor=usd.second',
@@ -1373,8 +1378,8 @@ test('hidden buy pages keep their source deadline and resume once after becoming
   assert.equal(due.length,1);
   await due[0].callback();
   assert.equal(requests,2);
-  assert.match(rendered.cells[0].innerHTML,/≈\$55</);
-  assert.match(rendered.cells[1].innerHTML,/≈\$5\.5</);
+  assert.match(rendered.cells[0].innerHTML,/\$55</);
+  assert.match(rendered.cells[1].innerHTML,/\$5\.5</);
 });
 
 test('buy history distinguishes a known lag, missing progress, and a caught-up empty result',async()=>{
@@ -1464,7 +1469,7 @@ test('Frank USD same-second market conversions are visibly approximate and not e
     usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
   const rendered=h.context.frankBuyRow(row);
   assert.equal((rendered.match(/并非美元实付/g)||[]).length,2);
-  assert.ok(rendered.includes('≈$0.49') && rendered.includes('≈$0.25'));
+  assert.ok(rendered.includes('$0.49') && rendered.includes('$0.25'));
   assert.match(h.context.frankBuyRow({...row,spent_usd:'0.30'}),/data-buy-usd>\$0\.3<\/span>/);
   assert.doesNotMatch(h.context.frankBuyRow({...row,usd_estimate_basis:'UNKNOWN'}),/≈/);
   assert.doesNotMatch(h.context.frankBuyRow({...row,estimated_spent_usd:'<script>'}),/<script>/);
@@ -1615,7 +1620,7 @@ test('a priced reverse fallback selects the matching trade pool without loading 
   assert.equal(select.value,alternatePool);
   assert.ok(select.innerHTML.includes(tradePool) && select.innerHTML.includes(alternatePool));
   assert.match(h.element('cluster-summary').innerHTML,/\$0\.007/);
-  assert.match(h.element('cluster-holders').innerHTML,/<td>≈\$7<\/td>/);
+  assert.match(h.element('cluster-holders').innerHTML,/<td>\$7<\/td>/);
   assert.ok(!h.requests.some(({url})=>url.includes('/api/cluster-market-')));
   h.setResponse(async()=>tradesResponse([],{pool:alternatePool}));
   h.element('cluster-series-panel').open=true;
@@ -2183,11 +2188,11 @@ test('vault-only historical and rate-limited samples expose positive rows separa
     h.context.renderClusterReport(report);
     return panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
   };
-  assert.match(render(base),/<dt>前十持仓（含金库）<\/dt>.*data-cluster-pool-holding>Mayhem 金库 ≈\$1\.42K · 52\.85%.*Pump 曲线金库 ≈\$1\.27K · 47\.15%.*<small>已读样本<\/small>/);
+  assert.match(render(base),/<dt>前十持仓（含金库）<\/dt>.*data-cluster-pool-holding>Mayhem 金库 \$1\.42K · 52\.85%.*Pump 曲线金库 \$1\.27K · 47\.15%.*<small>已读样本<\/small>/);
   const current={...base,query_scope:'full',holders:[
     {...vault,role:'PUMP_MAYHEM_VAULT',role_source:'PUMP_MAYHEM_SOL_VAULT_PDA'},curve,
   ],holder_rankings:{status:'UNAVAILABLE',source_error:'RATE_LIMITED'}};
-  assert.match(render(current),/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 ≈\$1\.42K · 52\.85%.*Pump 曲线金库 ≈\$1\.27K · 47\.15%.*<small>已读样本 · 全量限流<\/small>.*data-cluster-top-holders/);
+  assert.match(render(current),/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 \$1\.42K · 52\.85%.*Pump 曲线金库 \$1\.27K · 47\.15%.*<small>已读样本 · 全量限流<\/small>.*data-cluster-top-holders/);
   assert.doesNotMatch(panel.innerHTML,/<dt>前十持仓<\/dt>|100%/);
   render(base);
   await h.element('cluster-result').listeners.get('click')({
@@ -2196,12 +2201,12 @@ test('vault-only historical and rate-limited samples expose positive rows separa
   assert.equal(h.element('cluster-holder-panel').open,true);
   assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（含金库）');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,2);
-  assert.match(body.innerHTML,/≈\$1\.42K.*52\.85%.*Mayhem 金库/);
-  assert.match(body.innerHTML,/≈\$1\.27K.*47\.15%.*Pump 曲线金库/);
+  assert.match(body.innerHTML,/\$1\.42K.*52\.85%.*Mayhem 金库/);
+  assert.match(body.innerHTML,/\$1\.27K.*47\.15%.*Pump 曲线金库/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,3);
   const amounts=render({...current,supply_raw:'0',coverage:{gaps:['SUPPLY_UNAVAILABLE']}});
-  assert.match(amounts,/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 ≈\$1\.42K.*Pump 曲线金库 ≈\$1\.27K.*供应量未核实/);
+  assert.match(amounts,/<dt>前十持仓（含金库）<\/dt>.*Mayhem 金库 \$1\.42K.*Pump 曲线金库 \$1\.27K.*供应量未核实/);
   assert.doesNotMatch(amounts,/%/);
   assert.match(render({...current,coverage:{gaps:['TOP_ACCOUNT_CONTEXT_CONFLICT']}}),/<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
   for (const holders of [[],[{...vault,raw:'0'}],[vault,{...curve,raw:null}],[vault,{...curve,owner:'unknown'}],
@@ -2230,13 +2235,13 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
     target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
   });
   const card=render(base);
-  assert.match(card,/<dt>前十持仓（钱包样本）<\/dt>.*data-cluster-wallet-holding>77777…777C ≈\$2\.25K.*77777…777B ≈\$24\.75.*供应量未核实/);
+  assert.match(card,/<dt>前十持仓（钱包样本）<\/dt>.*data-cluster-wallet-holding>77777…777C \$2\.25K.*77777…777B \$24\.75.*供应量未核实/);
   assert.doesNotMatch(card,/%|data-cluster-account-holding/);
   await clickTop();
   assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（钱包样本）');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
   assert.match(body.innerHTML,new RegExp('data-cluster-owner="'+wallets[11].owner+'"'));
-  assert.match(body.innerHTML,/<td>≈\$2\.25K<\/td><td>—<\/td>/);
+  assert.match(body.innerHTML,/<td>\$2\.25K<\/td><td>—<\/td>/);
   assert.doesNotMatch(body.innerHTML,/%|Mayhem 金库/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,14);
@@ -2250,7 +2255,7 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
   };
   const onlySample={owner:'4'.repeat(32),raw:'2000000',role:'ORDINARY'};
   const full={...base,query_scope:'full',holders:[onlySample],holder_rankings:ranks};
-  assert.match(render(full),/77777…777C ≈\$2\.25K/);
+  assert.match(render(full),/77777…777C \$2\.25K/);
   await clickTop();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
   h.element('cluster-holder-all').listeners.get('click')();
@@ -2258,7 +2263,7 @@ test('verified wallets remain ranked by quantity without showing stale supply sh
   assert.ok(body.innerHTML.includes(wallets[0].owner));
   assert.ok(!body.innerHTML.includes(onlySample.owner));
   assert.doesNotMatch(body.innerHTML,/%/);
-  assert.match(render({...full,holder_rankings:{...ranks,total_raw:'1'}}),/44444…4444 ≈\$4\.5/);
+  assert.match(render({...full,holder_rankings:{...ranks,total_raw:'1'}}),/44444…4444 \$4\.5/);
   assert.match(render({...base,coverage:{gaps:['SUPPLY_UNAVAILABLE','TOP_ACCOUNT_CONTEXT_CONFLICT']}}),
     /<dd>无数据<\/dd><small>持仓数据冲突<\/small>/);
   assert.match(render({...base,holders:[]}),/<dd>无数据<\/dd>/);
@@ -2273,14 +2278,14 @@ test('missing owner data still exposes the saved largest token accounts and esti
     coverage:{gaps:['SUPPLY_UNAVAILABLE']},largest_account_sample:sample};
   h.context.renderClusterReport(base);
   let card=panel.innerHTML.split('<dt>开盘买家</dt>',1)[0];
-  assert.match(card,/<dt>前十持仓（代币账户）<\/dt>.*data-cluster-account-holding>77777…7771 ≈\$1\.23K.*查看持仓明细/);
+  assert.match(card,/<dt>前十持仓（代币账户）<\/dt>.*data-cluster-account-holding>77777…7771 \$1\.23K.*查看持仓明细/);
   assert.doesNotMatch(card,/%|100%/);
   await h.element('cluster-result').listeners.get('click')({
     target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
   });
   assert.equal(h.element('cluster-holder-title').textContent,'前十持仓（代币账户）');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,10);
-  assert.match(body.innerHTML,/≈\$1\.23K/);
+  assert.match(body.innerHTML,/\$1\.23K/);
   assert.doesNotMatch(body.innerHTML,/data-cluster-owner|%/);
   h.element('cluster-holder-all').listeners.get('click')();
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,22);
@@ -2324,7 +2329,7 @@ test('wallet and raw token-account samples stay accessible independently when th
   assert.equal(h.element('cluster-holder-title').textContent,'代币账户样本');
   assert.equal(h.element('cluster-holder-basis').textContent,'已读样本');
   assert.equal((body.innerHTML.match(/<tr>/g)||[]).length,25);
-  assert.match(body.innerHTML,/<td>≈\$4K<\/td><td>—<\/td>/);
+  assert.match(body.innerHTML,/<td>\$4K<\/td><td>—<\/td>/);
   assert.doesNotMatch(body.innerHTML,/data-cluster-owner/);
   h.element('cluster-holder-next').listeners.get('click')();
   assert.ok(body.innerHTML.includes(accounts.at(-1).token_account));
@@ -2363,11 +2368,11 @@ test('holder valuation multiplies exact raw units before formatting, and require
     return body.innerHTML;
   };
   const exact=render(base);
-  assert.match(exact,/<td>≈\$1K<\/td><td>0\.049%<\/td>/);
-  assert.match(exact,/<td>≈\$1\.01K<\/td><td>0\.049%<\/td>/);
+  assert.match(exact,/<td>\$1K<\/td><td>0\.049%<\/td>/);
+  assert.match(exact,/<td>\$1\.01K<\/td><td>0\.049%<\/td>/);
   assert.match(render({...base,market:{...base.market,price_usd:'0.001'},decimals:9,holders:[
     {...base.holders[0],raw:'18446744073709551615'},
-  ]}),/<td>≈\$18\.45M<\/td>/);
+  ]}),/<td>\$18\.45M<\/td>/);
   for (const patch of [
     {price_usd:'0'},{price_usd:'-1'},{price_usd:'Infinity'},{price_usd:true},
     {observed_at:0},{observed_at:null},{observed_at:fixture.observed_at+1},
@@ -2375,14 +2380,16 @@ test('holder valuation multiplies exact raw units before formatting, and require
     {main_pair:{...base.market.main_pair,base_address:tradePeer}},
   ]) {
     const missing=render({...base,market:{...base.market,...patch}});
-    assert.match(missing,/<td>9007199254740992 枚<\/td><td>0\.049%<\/td>/);
-    assert.doesNotMatch(missing,/≈\$/);
+    assert.match(missing,/<td>—<\/td><td>0\.049%<\/td>/);
+    assert.match(missing,/<td>9007199254740992 枚<\/td><\/tr>/);
+    assert.doesNotMatch(missing,/\$\d|≈/);
   }
   for (const decimals of [undefined,-1,256,'0']) {
     assert.match(render({...base,decimals}),/<td>—<\/td><td>0\.049%<\/td>/);
   }
   const template=readFileSync(new URL('../mission_agent/mission_control/static/index.html',import.meta.url),'utf8');
   assert.match(template,/<th>持币金额<\/th><th>占比<\/th>/);
+  assert.match(template,/<th>持币数量<\/th>/);
 });
 
 test('saved positive holder balances whose stored share is zero retain small percentages',()=>{
@@ -2601,7 +2608,7 @@ test('partial wallet balance survives missing supply and is separate from the in
   for (const supply_raw of [null, '50000']) {
     const sample=h.context.clusterTopHolders({...report,supply_raw});
     const card=h.context.renderClusterOpeningSummary({},null,null,{},sample,'','','');
-    assert.match(card,/data-cluster-wallet-holding>44444…4444 15 枚/);
+    assert.match(card,/data-cluster-wallet-holding>44444…4444 金额 — · 数量 15 枚/);
     assert.doesNotMatch(card,/55555…5555|66666…6666|3%/);
   }
   const conflict={...report,holders:[...report.holders,{owner,token_account:first,raw:'1301'}]};
@@ -2623,7 +2630,7 @@ test('group shares are re-derived from the same sample without exposing atomic u
   };
   const valid=render(101);
   assert.equal(valid.match(/<b>35%<\/b>/g)?.length,3);
-  assert.match(valid,/≈\$4.*≈\$3/);
+  assert.match(valid,/\$4.*\$3/);
   assert.doesNotMatch(valid,/ raw|99%/);
   for (const html of [render(102),render(null),render(101,{supply_raw:null}),
     render(101,{holders:[...report.holders,{owner:'9'.repeat(32),token_account:'A'.repeat(32),raw:'651'}]}),
@@ -2631,7 +2638,7 @@ test('group shares are re-derived from the same sample without exposing atomic u
       snapshot_slots:{supply:101,account_batches:[101]}}})]) {
     assert.equal(html.match(/<b>—<\/b>/g)?.length,3);
     assert.doesNotMatch(html,/%| raw/);
-    assert.match(html,/≈\$4/);
+    assert.match(html,/\$4/);
   }
   assert.match(render(101,{market:null}),/2 枚.*1\.5 枚/);
   assert.match(render(101,{supply_raw:'760000000'}),/0\.000046%/);
@@ -2690,8 +2697,8 @@ test('Frank cross conversion names the bridge and leaves unknown routes empty', 
   const item = {currency:'USDC', estimated_spent_usd:'1000.002333',
     estimated_entry_price_usd:'0.000042839', usd_estimate_bridge:'ETH',
     usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND'};
-  assert.match(context.buyUsdCell(item),/同秒.*ETH.*交叉估算.*≈\$1000\.0023</);
-  assert.match(context.buyUsdCell(item,true),/≈\$0\.000043</);
+  assert.match(context.buyUsdCell(item),/同秒.*ETH.*交叉估算.*\$1000\.0023</);
+  assert.match(context.buyUsdCell(item,true),/\$0\.000043</);
   assert.equal(context.buyUsdCell({...item,usd_estimate_bridge:'unknown'}),'—');
   assert.equal(context.buyUsdCell({...item,currency:'SOL'}),'—');
   assert.equal(context.buyUsdCell({...item,spent_usd:'99.52'}),'$99.52');
@@ -2807,8 +2814,8 @@ test('Frank reports three separate same-second market pairs as a conversion, nev
     usd_estimate_venues:['Binance','Binance','Kraken']};
   const cell=context.buyUsdCell(row);
   assert.match(cell,/同秒.*三.*USDT → SOL/);
-  assert.match(cell,/≈\$3\.00021/);
-  assert.match(context.buyUsdCell(row,true),/≈\$0\.0000012/);
+  assert.match(cell,/\$3\.00021/);
+  assert.match(context.buyUsdCell(row,true),/\$0\.0000012/);
   assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → X'}),'—');
 });
 
@@ -2820,9 +2827,9 @@ test('additional spot markets show the same-second estimate on amount and price'
       estimated_entry_price_usd:'0.00004877',usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',
       usd_estimate_bridge:asset,usd_estimate_venues:[source,'Coinbase']};
     const cell=context.buyUsdCell(row);
-    assert.match(cell,/≈\$1000\.0023/);
+    assert.match(cell,/\$1000\.0023/);
     assert.ok(cell.includes(source+' × Coinbase') && cell.includes(asset+' 交叉估算'));
-    assert.match(context.buyUsdCell(row,true),/≈\$0\.000049/);
+    assert.match(context.buyUsdCell(row,true),/\$0\.000049/);
     assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → '+asset}),'—');
   }
 });
@@ -2833,7 +2840,7 @@ test('USDT can be the last independent leg without implying a direct USDC trade'
     usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:'DOGE → USDT',
     usd_estimate_venues:['Binance','Binance','Kraken']};
   assert.match(context.buyUsdCell(r),/同秒的三笔市场报价经 DOGE → USDT 交叉估算/);
-  assert.match(context.buyUsdCell(r,true),/≈\$0\.0012/);
+  assert.match(context.buyUsdCell(r,true),/\$0\.0012/);
   assert.equal(context.buyUsdCell({...r,usd_estimate_bridge:'ETH → DOGE'}),'—');
 });
 
@@ -2842,11 +2849,11 @@ test('independent spot conversions display in both USD fields only with the corr
   for (const asset of ['ZEC','SUI','NEAR','PEPE','LINK','BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO','XRP','LTC']) {
     const row={currency:'USDC',paid:'1',estimated_spent_usd:'1000.002333',estimated_entry_price_usd:'0.00004877',
       usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:asset,usd_estimate_venues:['Binance','Coinbase']};
-    assert.match(context.buyUsdCell(row),/≈\$1000\.0023/);
+    assert.match(context.buyUsdCell(row),/\$1000\.0023/);
     row.usd_estimate_bridge='USDT → '+asset;
     assert.equal(context.buyUsdCell(row),'—');
     row.usd_estimate_venues=['Binance','Binance','Kraken'];
-    assert.match(context.buyUsdCell(row,true),/≈\$0\.000049/);
+    assert.match(context.buyUsdCell(row,true),/\$0\.000049/);
     assert.ok(context.buyUsdCell(row).includes('三笔市场报价经 USDT → '+asset));
   }
 });
@@ -2858,7 +2865,7 @@ test('Frank identifies the direct USD spot venue without inventing a bridge or a
   for (const unit of [false,true]) {
     const html=context.buyUsdCell(item,unit);
     assert.match(html,/Binance · 按成交同秒的支付币美元市价估算，并非美元实付/);
-    assert.match(html,unit ? /≈\$0\.000046/ : /≈\$1000\.0023/);
+    assert.match(html,unit ? /\$0\.000046/ : /\$1000\.0023/);
     assert.doesNotMatch(html,/交叉估算|null/);
   }
 });

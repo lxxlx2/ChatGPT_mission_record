@@ -1438,3 +1438,5 @@ body:not(:has(#buys-view.active)):not(:has(#cluster-view.active)) :is(.panel,.st
 
 #cluster-pending-select { max-width:100%; min-height:36px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--frank-control-radius,8px); color:var(--ink); background:var(--panel); font:inherit; }
 #cluster-pending-select[hidden] { display:none; }
+
+#cluster-holders td:last-child { font-variant-numeric:tabular-nums; white-space:nowrap; }
