@@ -2958,3 +2958,23 @@ test('DAMM v2 displays shared-authority raw reserves and same-batch lock indepen
   assert.equal(h.context.renderPoolReserveSnapshot({...report,pool_vaults:{...reserve,shared_vault_authority:false}},pair,'TEST'),'');
   assert.equal(h.context.renderMeteoraPoolLock({...report,pool_vaults:{...reserve,pool_lock_evidence:{...lock,response_sha256:'b'.repeat(64)}}}),'');
 });
+
+test('linked profile exact statement is not promoted to independent official recognition',()=>{
+  const h=harness(),report=storyReport(),post='https://x.com/issuer/status/12345',profile='https://x.com/issuer';
+  const sh='a'.repeat(64),mh='b'.repeat(64);
+  report.narrative.origin={version:1,creator_metadata:{uri:'https://project.example.org/metadata',
+    description:'A project',links:{twitter:profile},response_sha256:mh},
+    posts:[{id:'12345',url:post,author:'issuer',author_id:'10',text:'Our official CA: '+mint,
+      response_sha256:sh,exact_ca_mentioned:true,relation:'LINKED_BY_CREATOR_DESCRIPTION'}],
+    recognition:{mint,status:'LINKED_PROFILE_EXACT_CA_STATEMENT',
+      basis:'CHAIN_LINKED_PROFILE_AUTHOR_EXPLICIT_EXACT_MINT_STATEMENT_NOT_INDEPENDENT_OFFICIAL_IDENTITY',
+      profile_url:profile,source_url:post,author:'issuer',author_id:'10',post_response_sha256:sh,metadata_response_sha256:mh}};
+  h.context.renderClusterReport(report);
+  assert.match(h.element('cluster-story').innerHTML,/关联账号明确声明（独立官方身份未核实）/);
+  assert.match(h.element('cluster-story').innerHTML,/声明原帖/);
+  assert.doesNotMatch(h.element('cluster-story').innerHTML,/CA 认领<\/strong> <span>已核实/);
+  report.narrative.origin.recognition.profile_url='https://x.com/someoneelse';
+  h.context.renderClusterReport(report);
+  assert.match(h.element('cluster-story').innerHTML,/CA 认领<\/strong> <span>未核实/);
+  assert.doesNotMatch(h.element('cluster-story').innerHTML,/声明原帖/);
+});

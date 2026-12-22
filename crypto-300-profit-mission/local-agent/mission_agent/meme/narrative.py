@@ -7,7 +7,7 @@ import json
 from html.parser import HTMLParser
 import re
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit, parse_qsl
 from .cluster import RPCJobBudgetExceeded
 from .holder_ranks import valid_pubkey
 from .public_html import canonical_url,read_public_html,read_public_json,MAX_HTML_BYTES
@@ -29,19 +29,12 @@ ACTORS = (('ELON_MUSK', r'\belon\s+musk\b|(?<!\w)@elonmusk\b'),
           ('VITALIK_BUTERIN', r'\bvitalik\s+buterin\b|(?<!\w)@vitalikbuterin\b'))
 
 
-def story_fields(text, links):
+def story_fields(text, links, source_url=None):
     """Describe source content; a name or post link never verifies interaction."""
     themes=[label for label,pattern in THEMES if re.search(pattern,text,re.I)]
     actors=[label for label,pattern in ACTORS if re.search(pattern,text,re.I)]
     if actors:themes.append('人物／事件关联说法')
-    posts=[]
-    for value in links:
-        try:url=canonical_url(value)
-        except ValueError:continue
-        parsed=urlsplit(url)
-        if parsed.hostname not in {'x.com','www.x.com','twitter.com','www.twitter.com'}:continue
-        if re.fullmatch(r'/[A-Za-z0-9_]{1,30}/status/[0-9]+/?',parsed.path) is None:continue
-        if url not in posts:posts.append(url)
+    posts=linked_post_urls(text,links,source_url=source_url)
     return {'version':1,'themes':themes,'actors_mentioned':actors,
             'interaction_status':'UNVERIFIED','post_links':posts,
             'post_links_scope':'PRESENT_IN_READ_PAGE; NOT_FOLLOWED_OR_AUTHOR_VERIFIED'}
@@ -130,7 +123,7 @@ def extract_page_claim(raw,url,mint,observed_at):
             dt=datetime.fromisoformat(candidate.replace('Z','+00:00'))
             if dt.tzinfo is not None:published=dt.astimezone(timezone.utc).isoformat()
         except (ValueError,OverflowError):pass
-    story=story_fields(combined,parser.links)
+    story=story_fields(combined,parser.links,source_url=url)
     normalized={'title':' '.join(title.split()),'description':' '.join(description.split()),
                 'author':' '.join(str(parser.meta.get('author') or '').split()),'published_at_claim':published,
                 'text':' '.join(text.split()),'post_links':story['post_links']}
@@ -265,10 +258,67 @@ def metadata_image_url(image, metadata_url, *, preferred_gateway=None):
 def _short(value,n):return ' '.join(str(value or '').split())[:n]
 
 
+_X_HOSTS={'x.com','www.x.com','twitter.com','www.twitter.com'}
+
+
+def _normalize_post_url(value,source_url=None):
+    """Extract a public post ID without leaking share/tracking query values.
+
+    Same-origin relative status paths are meaningful only on an already read
+    X/Twitter page. Absolute lookalike hosts, secrets, arbitrary query params,
+    encoded paths and redirects are never followed.
+    """
+    if not isinstance(value,str) or len(value)>512:
+        return None
+    try:
+        if value.startswith('/') and not value.startswith('//'):
+            base=urlsplit(source_url or '')
+            if base.scheme!='https' or base.netloc.lower() not in _X_HOSTS:
+                return None
+            value=f'https://{base.netloc}'+value
+        parsed=urlsplit(value)
+        if parsed.scheme!='https' or parsed.netloc.lower() not in _X_HOSTS or parsed.fragment:
+            return None
+        if parsed.query:
+            params=parse_qsl(parsed.query,keep_blank_values=True,strict_parsing=True,max_num_fields=2)
+            if len({k for k,_ in params})!=len(params) or not all(
+                    (k=='s' and re.fullmatch(r'[0-9]{1,3}',v)) or
+                    (k=='t' and re.fullmatch(r'[A-Za-z0-9_-]{1,80}',v)) for k,v in params):
+                return None
+        url=canonical_url(urlunsplit(('https',parsed.netloc.lower(),parsed.path,'','')))
+        return url if STATUS_RE.fullmatch(url) else None
+    except (ValueError,TypeError):
+        return None
+
+
+def linked_post_urls(text,links=(),*,source_url=None):
+    # A plain-text HTTPS mention is a lead, not proof of interaction. Keep
+    # observable page anchors first to preserve stable evidence ordering.
+    candidates=list(links)
+    if isinstance(text,str):
+        candidates.extend(match.rstrip('.,;!?') for match in re.findall(r"""https://[^\s<>"'()]+""",text))
+    unique={}
+    for value in candidates:
+        normalized=_normalize_post_url(value,source_url)
+        if normalized:
+            unique.setdefault(normalized,None)
+    return list(unique)
+
+
 def _post_ref(url):
-    try:match=STATUS_RE.fullmatch(canonical_url(url))
-    except ValueError:return None
+    normalized=_normalize_post_url(url)
+    match=STATUS_RE.fullmatch(normalized) if normalized else None
     return (match[1].lower(),match[2]) if match else None
+
+
+def _profile_ref(url):
+    try:
+        parsed=urlsplit(canonical_url(url))
+        if parsed.netloc not in _X_HOSTS:return None
+        handle=parsed.path.strip('/')
+        return handle.lower() if HANDLE_RE.fullmatch(handle) else None
+    except ValueError:
+        return None
 
 
 def _post_url(ref):
@@ -374,6 +424,7 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
 
     queue=deque()
     creator_post=None
+    creator_profile=None
     page_links=market.get('narrative_post_links') if isinstance(market,dict) else None
     if isinstance(meta,dict):
         # Reuse the URI already bound to this Mint and the existing image
@@ -384,7 +435,7 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
         links={}
         for key in ('twitter','website','telegram','createdOn'):
             if key not in meta:continue
-            try:links[key]=canonical_url(meta[key])
+            try:links[key]=(_normalize_post_url(meta[key]) if key=='twitter' else None) or canonical_url(meta[key])
             except ValueError:out['unresolved_links'].append({'kind':'CREATOR_METADATA_'+key.upper(),'reason':'URL_NOT_ALLOWED'})
         out['creator_metadata']={'uri':meta_read['url'],'source':metadata.get('source'),
             'name':_short(meta.get('name'),64),'symbol':_short(meta.get('symbol'),32),'description':_short(meta.get('description'),400),
@@ -398,8 +449,12 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
                 queue.append((creator_post,'LINKED_BY_CREATOR_METADATA',None))
                 out['ca_link_status']='CREATOR_METADATA_LINKS_POST'
             else:
+                creator_profile=_profile_ref(links['twitter'])
                 out['unresolved_links'].append({'kind':'CREATOR_METADATA_TWITTER','url':links['twitter'],
                                                 'reason':'PROFILE_OR_NON_POST_LINK'})
+        for url in linked_post_urls(meta.get('description','')):
+            ref=_post_ref(url)
+            if ref:queue.append((ref,'LINKED_BY_CREATOR_DESCRIPTION',None))
         already_read=market.get('narrative_read_urls') if isinstance(market,dict) else None
         visited=set(already_read) if isinstance(already_read,list) else set()
         for field,kind,evidence_key in (
@@ -478,6 +533,19 @@ def collect_origin(mint,metadata,market,*,fetch_json=read_public_json,fetch_html
         out['recognition'].update(status='EXACT_CA_CLAIM_VERIFIED',basis='CHAIN_LINKED_POST_AUTHOR_EXPLICIT_EXACT_MINT_CLAIM',
             source_url=issuer['url'],author=issuer['author'],author_id=issuer['author_id'],
             post_response_sha256=issuer['response_sha256'],metadata_response_sha256=creator['response_sha256'])
+    elif creator and creator_profile and creator['response_sha256']:
+        profile_posts=[post for post in out['posts'] if post['author'].lower()==creator_profile
+                       and post['relation'] in {'LINKED_BY_MARKET_SOCIAL','LINKED_BY_READ_PAGE','LINKED_BY_CREATOR_DESCRIPTION'}
+                       and post['author_id'] and _explicit_claim(responses[post['id']][1],mint)]
+        if profile_posts:
+            post=profile_posts[0]
+            out['recognition'].update(status='LINKED_PROFILE_EXACT_CA_STATEMENT',
+                basis='CHAIN_LINKED_PROFILE_AUTHOR_EXPLICIT_EXACT_MINT_STATEMENT_NOT_INDEPENDENT_OFFICIAL_IDENTITY',
+                profile_url=creator['links']['twitter'],source_url=post['url'],author=post['author'],
+                author_id=post['author_id'],post_response_sha256=post['response_sha256'],
+                metadata_response_sha256=creator['response_sha256'])
+        else:
+            out['recognition'].update(status='LINK_ONLY',basis='CHAIN_METADATA_URI_EXTERNAL_LINK_ONLY')
     elif creator and creator['links']:
         out['recognition'].update(status='LINK_ONLY',basis='CHAIN_METADATA_URI_EXTERNAL_LINK_ONLY')
     elif out['posts'] or creator or (isinstance(market,dict) and market.get('narrative_claims_read')):
