@@ -3586,12 +3586,18 @@ function renderClusterTrades() {
   }).join('');
   const first=clusterKnownTime(section.coverage?.earliest), last=clusterKnownTime(section.coverage?.latest);
   const window=first && last ? first+' 至 '+last : '';
-  const scope=section.coverage?.scope==='FIRST_PAGE_LAST_24H_ONLY' && Number.isSafeInteger(section.coverage.provider_rows) ?
-    '本池近 24 小时 · 来源返回 '+section.coverage.provider_rows+' 笔'+
-      (section.coverage.has_more ? ' · 仅显示来源首批' : '') : '';
-  const coverage=[scope,section.status==='STALE'?'上次更新 '+clusterKnownTime(section.observed_at):'',window].filter(Boolean).join('　');
+  const c=section.coverage;
+  const scope=['FIRST_PAGE_LAST_24H_ONLY','OVERLAPPING_OBSERVED_24H_PAGES'].includes(c?.scope) && Number.isSafeInteger(c.provider_rows) ?
+    '本池近 24 小时 · 来源返回 '+c.provider_rows+' 笔'+
+      (c.scope==='OVERLAPPING_OBSERVED_24H_PAGES' ? ' · 保留先前重叠观测 '+c.retained_rows+' 笔' :
+        c.has_more ? ' · 仅显示来源首批' : '')+' · 不代表全量'+
+      ' · 通过范围校验 '+section.rows.length+' 笔' : '';
+  const counts=[['超出时间窗',c?.expired_rows],['晚于观测时间',c?.future_rows],
+    ['无效或冲突',c?.unusable_rows],['跨次记录冲突',c?.cross_snapshot_conflicts],['重复',c?.duplicate_rows]]
+    .filter(([,n])=>Number.isSafeInteger(n)&&n>0).map(([label,n])=>label+' '+n+' 笔').join(' · ');
+  const coverage=[scope,counts,section.status==='STALE'?'上次更新 '+clusterKnownTime(section.observed_at):'',window].filter(Boolean).join('　');
   $('cluster-series-trades').innerHTML=(coverage?'<p>'+esc(coverage)+'</p>':'')+
-    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>成交额</th><th>单价</th><th>发起地址</th><th>证据</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>当前范围没有可展示的成交。</p>');
+    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>成交额</th><th>单价</th><th>发起地址</th><th>证据</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>本次来源未提供可展示的成交，不代表该时段没有成交。</p>');
 }
 
 async function loadClusterTrades(refresh=false) {

@@ -396,3 +396,73 @@ def test_token_avatar_is_bound_to_verified_mint_and_source_without_extra_reads()
                     "http://cdn.dexscreener.com/cms/images/targetToken",
                     "https://cdn.dexscreener.com@other.example/cms/images/targetToken"):
         assert token_image_url(invalid) is None
+
+
+def test_recent_trades_window_is_exact_and_public_continuation_not_full_coverage():
+    def when(index, at):
+        return event(index,change={"block_timestamp":datetime.fromtimestamp(at,timezone.utc).isoformat()})
+    payload={"data":[when(1,AS_OF-86401),when(2,AS_OF-86400),when(3,AS_OF),
+                     when(4,AS_OF+1),when(2,AS_OF-86400)],
+             "meta":{"next_cursor":"opaque-provider-cursor"}}
+    client=CAMarketSeries(open_url=lambda *_args,**_kw:io.BytesIO(json.dumps(payload).encode()),
+                          clock=lambda:AS_OF,monotonic=lambda:0)
+    result=client.read_trades(MINT,POOL,PEER)["trades"]
+    assert result["status"]=="OK"
+    assert [r["at"] for r in result["rows"]]==[AS_OF,AS_OF-86400]
+    c=result["coverage"]
+    assert (c["expired_rows"],c["future_rows"],c["duplicate_rows"],c["unusable_rows"])==(1,1,1,0)
+    assert (c["window_start"],c["window_end"])==(AS_OF-86400,AS_OF)
+    assert c["has_more"] is True and c["full_coverage_verified"] is False
+
+
+def test_outside_window_cannot_make_conflicting_id_or_future_only_page_valid():
+    from mission_agent.meme.ca_market_series import _parse_trades
+    import pytest
+    old=event(1,change={"block_timestamp":datetime.fromtimestamp(AS_OF-86401,timezone.utc).isoformat()})
+    future=event(2,change={"block_timestamp":datetime.fromtimestamp(AS_OF+1,timezone.utc).isoformat()})
+    for bad in [[old,event(1)],[future],[old,event(2,pool=OTHER)]]:
+        with pytest.raises(ValueError,match="NO_VERIFIABLE_TRADE_ROWS"):
+            _parse_trades({"data":bad},MINT,PEER,POOL,AS_OF)
+    rows,coverage=_parse_trades({"data":[old]},MINT,PEER,POOL,AS_OF)
+    assert not rows and coverage["expired_rows"]==1 and not coverage["full_coverage_verified"]
+
+
+def test_overlapping_refresh_retains_older_verified_trade_rows_not_gaps():
+    now=[AS_OF]
+    def when(index,at):
+        return event(index,change={"block_timestamp":datetime.fromtimestamp(at,timezone.utc).isoformat()})
+    old=when(1,AS_OF-86400)
+    retained=when(2,AS_OF-70)
+    shared=when(3,AS_OF-10)
+    payload=[{"data":[shared,retained,old]}]
+    requests=[]
+    def source(req,timeout):
+        requests.append(req.full_url)
+        return io.BytesIO(json.dumps(payload[0]).encode())
+    client=CAMarketSeries(open_url=source,clock=lambda:now[0],monotonic=lambda:now[0])
+    first=client.read_trades(MINT,POOL,PEER)["trades"]
+    assert len(first["rows"])==3
+    now[0]+=65
+    payload[0]={"data":[when(4,AS_OF+60),shared]}
+    updated=client.read_trades(MINT,POOL,PEER)["trades"]
+    assert [r["id"] for r in updated["rows"]]==["solana_event_4","solana_event_3","solana_event_2"]
+    assert updated["coverage"]["scope"]=="OVERLAPPING_OBSERVED_24H_PAGES"
+    assert updated["coverage"]["retained_rows"]==1 and not updated["coverage"]["full_coverage_verified"]
+    assert len(requests)==2
+    now[0]+=65
+    payload[0]={"data":[when(5,AS_OF+125)]}
+    no_overlap=client.read_trades(MINT,POOL,PEER)["trades"]
+    assert len(no_overlap["rows"])==1 and no_overlap["coverage"]["scope"]=="FIRST_PAGE_LAST_24H_ONLY"
+
+
+def test_cross_snapshot_conflict_cannot_be_retained_as_verified():
+    now=[AS_OF]
+    data=[[event(1),event(2)]]
+    client=CAMarketSeries(open_url=lambda *a,**k:io.BytesIO(json.dumps({"data":data[0]}).encode()),
+                          clock=lambda:now[0],monotonic=lambda:now[0])
+    client.read_trades(MINT,POOL,PEER)
+    now[0]+=61
+    data[0]=[event(1,change={"to_token_amount":"100"}),event(2),event(3)]
+    later=client.read_trades(MINT,POOL,PEER)["trades"]
+    assert {r["id"] for r in later["rows"]}=={"solana_event_2","solana_event_3"}
+    assert later["coverage"]["cross_snapshot_conflicts"]==1
