@@ -1132,7 +1132,30 @@ async function main(){
     directRuntime=await require(path.join(sdkDist,'compute-channel/direct-session-chain.js')).createDirectSessionRuntime(options);
     directRuntime.offers=async identity=>{
      if(hex(identity.modelHash)!==terms.model_hash||identity.precision!==terms.precision)throw Error('SIGNED_READINESS_CHANGED');
-     const fresh=await selectOffer(api,j,readyProof,{full:true});
+     let fresh;
+     try{
+      fresh=await selectOffer(api,j,readyProof,{full:true});
+      j.signed_offer_refresh_source='SIGNING_RPC';
+     }catch(e){
+      if(e?.message!=='SIGNED_OFFER_NOT_READY')throw e;
+      // The independent public probe can verify signed offers while the
+      // signing connection's listing returns empty. Check once against a
+      // separate, fresh, same-genesis finalized view; never sign there.
+      const read=await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,HttpProvider,
+       preferred:rpcFreshness.HTTPS,observe:async a=>{
+        if(a.genesisHash.toHex()!==GENESIS||a.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('RPC_NETWORK_OR_RUNTIME');
+        const head=await a.rpc.chain.getFinalizedHead(),at=await a.at(head);
+        const height=(await a.rpc.chain.getHeader(head)).number.toNumber();
+        return rpcFreshness.sample(a,{head:head.toHex(),height,at},s.height);
+       }});
+      try{
+       fresh=await selectOffer(read.api,j,readyProof,{full:true});
+       j.signed_offer_refresh_source='INDEPENDENT_FINALIZED_READ_RPC';
+      }finally{await read.api.disconnect()}
+     }
+     // The original signing API must still independently verify freshness,
+     // unused offer nonce, expiry, capacity, exact opening args and fees
+     // in beforeOpen, before the official SDK signs anything.
      terms=fresh.terms;j.signed_offer=terms;save(j);
      return [fresh.offer];
     };
