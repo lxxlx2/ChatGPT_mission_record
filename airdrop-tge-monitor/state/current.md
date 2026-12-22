@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/200000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/210000-final.md (2026-12-22 21:00 ICT; 6 attempted; xONYC finalized supply 1,694,880.145689 and xSOL 316,753,034.980807; eHYUSD/pEHYUSD and treasury latest signature unchanged; no finalized new personal recovery terms, no email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/180000-final.md (2026-12-22 18:00 ICT; 7 attempted, Relay canonical wallet two vault balances zero again, Dec21 USDG fee sponsorship not investor rights, Reya allocation still pending/refund unverified; no matched personal rights or email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/220000-final.md (2026-12-22 22:00 ICT; 7 attempted; N1 Dec15–21 Loop points reveal does not apply to confirmed zero-point user, Echo deal settlement unverified; no new matched personal rights or email, no complete advancement).
