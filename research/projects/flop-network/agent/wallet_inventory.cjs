@@ -39,7 +39,7 @@ function collect(rows,wallet,genesis,{spec,height}={}){
    if(j.state==='PRECHECK_FAILED'){
     const prepared={...j,state:'CHANNEL_PREPARED'};
     if(!(j.reason==='PREPARED_NONCE_RETIRED_NO_OPEN'&&retired(prepared,j.reconciliation))&&
-       !(j.reason===failedOpen.reason&&failedOpen.receipt(prepared,j.reconciliation)))return null;
+       !(j.reason===j.reconciliation?.reason&&failedOpen.receipt(prepared,j.reconciliation)))return null;
     absent.add(j.channel);
    }else {expectedClosed.add(j.channel);if(spec===1014058&&terminalProof(j,height))proved.add(j.channel)}
   }else if(j.state!=='PRECHECK_FAILED')return null;

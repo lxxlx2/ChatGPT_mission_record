@@ -65,7 +65,7 @@ def signed_fee_risk_used(history, now):
     used=0
     for j in history:
         if j.get('compute_yield_policy')!=1 or not j.get('channel'):continue
-        if j.get('state')=='PRECHECK_FAILED' and j.get('reason')=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED':
+        if j.get('state')=='PRECHECK_FAILED' and j.get('reason') in ('SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED','SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED'):
             try:
                 if 0<=now-float(j['phase_at_epoch'])<86400:
                     fee=int(j['reconciliation']['fee_raw'])
@@ -107,7 +107,7 @@ def proven_retry_routes(history, now, runtime, sdk):
             if j.get('before_runtime')==runtime and j.get('sdk_version')==sdk:
                 good[key]=max(good.get(key,0),stamp)
         elif j.get('state') in ('REFUNDED','VOUCHER_VERIFIED') or (
-                j.get('state')=='PRECHECK_FAILED' and j.get('reason')=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'):
+                j.get('state')=='PRECHECK_FAILED' and j.get('reason') in ('SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED','SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED')):
             bad[key[0]]=max(bad.get(key[0],0),stamp)
     return {k for k,t in good.items() if t>bad.get(k[0],0)}
 
@@ -272,7 +272,7 @@ def peer_retry_credit(history, now, runtime, sdk):
             if j.get('before_runtime')==runtime and j.get('sdk_version')==sdk:
                 last_good=max(last_good,stamp)
         elif j.get('state') in ('REFUNDED','VOUCHER_VERIFIED') or (
-                j.get('state')=='PRECHECK_FAILED' and j.get('reason')=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'):
+                j.get('state')=='PRECHECK_FAILED' and j.get('reason') in ('SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED','SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED')):
             last_bad=max(last_bad,stamp)
     return last_good>last_bad
 

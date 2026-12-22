@@ -292,8 +292,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # and actual fee to this journal. The absent channel is not a refund.
             try:
                 valid=(effective in ('1014057','1014058') and str(j.get('before_runtime'))==effective and j['state']=='CHANNEL_PREPARED'
-                       and ev['reason']=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'
-                       and ev['error']=='MinerCapacityFullyReserved' and ev['runtime']==j['before_runtime']
+                       and (ev['reason'],ev['error']) in (('SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED','MinerCapacityFullyReserved'),
+                           ('SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED','OfferNonceUsed'))
+                        and ev['runtime']==j['before_runtime']
                        and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
                        and ev['nonce_before']==j['before_nonce']
                        and int(ev['nonce_after'])==int(j['before_nonce'])+1

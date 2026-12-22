@@ -1119,8 +1119,12 @@ async function main(){
         quote.escrow!==raw(j.budget_raw)||quote.free<quote.required||
         quote.refundFeeCovered!==true||quote.fee<=0n||quote.refundFee<=0n||
         quote.fee+quote.refundFee>computeFeeHeadroom)throw Error('FEE_FINAL_OPENING_QUOTE_NOT_APPROVED');
+     // Finalized offer discovery can lag the best block. Recheck the exact signed nonce at
+     // the SDK's last pre-sign quote hook; a competing agent can still race after this read.
+     const bestUsed=await api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce));
+     if(bestUsed.isSome!==false)throw Error('FEE_SIGNED_OFFER_EXPIRED_OR_USED');
      j.channel=quotedChannel;j.open_method=quotedMethod;j.state='CHANNEL_PREPARED';save(j);
-    }catch(e){feeReject='FEE_FINAL_OPENING_QUOTE_NOT_APPROVED';throw Error(feeReject)}
+    }catch(e){feeReject=e.message==='FEE_SIGNED_OFFER_EXPIRED_OR_USED'?e.message:'FEE_FINAL_OPENING_QUOTE_NOT_APPROVED';throw Error(feeReject)}
    }}:{}),
    ...(terms?{via:'offer',indexerUrl:terms.indexer}:{via:'force',maxDurationSeconds:1200}),
     ...(multiplierRuntime(liveSpec)?{maxFeeMultiplierRaw:sdkFeeGuard.LIMIT}:{}),

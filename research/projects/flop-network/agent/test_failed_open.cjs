@@ -31,3 +31,10 @@ test('opaque post-prepare SDK error can be reconciled only by the exact failed c
  assert.equal(receipt(opaque,{...e,fee_raw:'0'}),false);
  assert.equal(eligible({...opaque,sdk_error_phase:'PRECOMMITTED'}),false);
 });
+
+test('OfferNonceUsed is exact paid rejection, never a refund; mismatched reason fails',()=>{
+ const n={...j,before_runtime:1014058,sdk_version:'0.18.0',sdk_error_code:'SDK_OR_RPC_ERROR'};
+ const r={...e,runtime:1014058,reason:'SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED',error:'OfferNonceUsed'};
+ assert.equal(receipt(n,r),true);assert.equal(receipt(n,{...r,reason}),false);
+ assert.deepEqual(collect([{...n,state:'PRECHECK_FAILED',reason:r.reason,reconciliation:r}],n.wallet,n.genesis),{ids:[hash('e'),hash('a')],absent:[hash('a')]});
+});

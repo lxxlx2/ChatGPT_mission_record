@@ -4,6 +4,8 @@ const SIG=/^0x[0-9a-f]{128}$/i;
 const digits=x=>typeof x==='string'&&/^\d+$/.test(x);
 const method='openChannelWithProfiledOffer';
 const reason='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED';
+const nonceReason='SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED';
+const reasonFor=error=>error==='MinerCapacityFullyReserved'?reason:error==='OfferNonceUsed'?nonceReason:null;
 
 function eligible(j){
  const t=j?.signed_offer;
@@ -18,8 +20,8 @@ function eligible(j){
   digits(t?.nonce)&&HEX.test(t?.model_hash)&&SIG.test(t?.signature);
 }
 function receipt(j,e){
- return !!(eligible(j)&&e?.ok===true&&e.state==='PAID_OPEN_REJECTED'&&e.reason===reason&&
-  e.error==='MinerCapacityFullyReserved'&&e.runtime===j.before_runtime&&e.wallet===j.wallet&&e.genesis===j.genesis&&
+ return !!(eligible(j)&&e?.ok===true&&e.state==='PAID_OPEN_REJECTED'&&reasonFor(e.error)!==null&&e.reason===reasonFor(e.error)&&
+  e.runtime===j.before_runtime&&e.wallet===j.wallet&&e.genesis===j.genesis&&
   e.channel===j.channel&&e.nonce_before===j.before_nonce&&digits(e.nonce_after)&&
   BigInt(e.nonce_after)===BigInt(j.before_nonce)+1n&&HEX.test(e.tx)&&HEX.test(e.block_hash)&&
   Number.isSafeInteger(e.block)&&e.block>j.before_height&&e.block<=j.before_height+128&&
@@ -67,11 +69,11 @@ async function inspect({api,s,j,acct,walletExposure,zeroExposure}){
  if(failure.length!==1||fees.length!==1||ours.some(e=>e.section==='computeChannel'||kind(e,'system','ExtrinsicSuccess'))||
     !failure[0].data[0].isModule||acct(fees[0].data[0].toString())!==acct(j.wallet))return null;
  const err=p.a.registry.findMetaError(failure[0].data[0].asModule);
- if(err.section!=='computeChannel'||err.name!=='MinerCapacityFullyReserved')return null;
- const result={ok:true,state:'PAID_OPEN_REJECTED',reason,error:err.name,runtime:s.spec,wallet:j.wallet,genesis:j.genesis,
+ if(err.section!=='computeChannel'||!reasonFor(err.name))return null;
+ const result={ok:true,state:'PAID_OPEN_REJECTED',reason:reasonFor(err.name),error:err.name,runtime:s.spec,wallet:j.wallet,genesis:j.genesis,
   channel:j.channel,nonce_before:j.before_nonce,nonce_after:s.nonce,tx:x.hash.toHex(),block_hash:p.h.toHex(),
   block:hi,height:s.height,block_time_ms:Number(ts.toString()),voucher_raw:s.voucher,reserved_raw:s.reserved,
   free_raw:s.free,fee_raw:fees[0].data[1].toString()};
  return receipt(j,result)?result:null;
 }
-module.exports={eligible,receipt,inspect,reason};
+module.exports={eligible,receipt,inspect,reason,nonceReason,reasonFor};
