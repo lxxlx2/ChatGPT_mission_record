@@ -101,15 +101,20 @@ class RuntimeTests(unittest.TestCase):
         result=mail.pump(self.conn,p)
         self.assertEqual(result['first-mail-setup-test'],'PERMANENT_ERROR')
         self.assertEqual(mail.mail_status(self.conn)['sent_verified'],0)
-    def test_no_summary_outside_bangkok_slots(self):
-        from zoneinfo import ZoneInfo
-        frozen=datetime(2026,11,24,14,4,tzinfo=ZoneInfo('Asia/Bangkok'))
-        with patch.object(runtime,'now_bkk',return_value=frozen):
-            self.assertFalse(runtime.queue_summary(self.conn))
-        frozen=datetime(2026,11,24,20,4,tzinfo=ZoneInfo('Asia/Bangkok'))
-        with patch.object(runtime,'now_bkk',return_value=frozen):
-            self.assertTrue(runtime.queue_summary(self.conn))
-            self.assertFalse(runtime.queue_summary(self.conn))
+    def test_no_standalone_summary_at_any_bangkok_slot(self):
+        for h in (0,8,9,14,20,23):
+            with patch.object(runtime,'now_bkk',return_value=datetime(2026,12,23,h,4,tzinfo=runtime.BKK)):
+                self.assertFalse(runtime.queue_summary(self.conn))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM flop_mail WHERE mail_key LIKE 'summary-%'").fetchone()[0],0)
+    def test_legacy_pending_summary_not_sent_but_event_is(self):
+        mail.enqueue(self.conn,'summary-2026-12-23-08','[FLOP] 旧例行报告','legacy')
+        mail.enqueue(self.conn,'event-real-001','[FLOP] 真实事件','evidence')
+        fake=FakeProvider()
+        result=mail.pump(self.conn,fake)
+        self.assertNotIn('summary-2026-12-23-08',result)
+        self.assertEqual(result['event-real-001'],'SENT_VERIFIED')
+        self.assertEqual(fake.count,1)
+        self.assertEqual(self.conn.execute("SELECT status FROM flop_mail WHERE mail_key='summary-2026-12-23-08'").fetchone()[0],'PENDING')
     def test_planned_network_never_ready(self):
         self.assertEqual(runtime.official_testnet_state(lambda url:'Network: testnet (planned)')['status'],'PLANNED')
         self.assertFalse(runtime.official_testnet_state(lambda url:'Testnet is coming soon')['ready'])
@@ -153,25 +158,6 @@ class RuntimeTests(unittest.TestCase):
         self.conn.commit()
         result=runtime.do_direct_first(self.conn,{'total_test_flop_budget':'1','max_flop':'0.01'})
         self.assertEqual(result['state'],'BLOCKED_PRIOR_ATTEMPT_RECONCILE')
-    def test_email_never_reports_dollars(self):
-        with patch.object(runtime,'now_bkk',return_value=datetime(2026,11,24,8,1,tzinfo=runtime.BKK)):
-            runtime.queue_summary(self.conn)
-        msg=self.conn.execute('SELECT body FROM flop_mail WHERE mail_key=?',('summary-2026-11-24-08',)).fetchone()[0]
-        self.assertIn('未确认',msg)
-        self.assertIn('已独立核验',msg)
-
-
-    def test_summary_after_wake_catches_previous_bangkok_slot(self):
-        mail.enqueue(self.conn,'first-mail-setup-test','[FLOP] 邮件通道首次验收','mock')
-        self.conn.execute("UPDATE flop_mail SET created_at='2026-11-23T18:00:00+00:00' WHERE mail_key='first-mail-setup-test'")
-        self.conn.commit()
-        with patch.object(runtime,'now_bkk',return_value=datetime(2026,11,24,7,10,tzinfo=runtime.BKK)):
-            self.assertFalse(runtime.queue_summary(self.conn))
-        with patch.object(runtime,'now_bkk',return_value=datetime(2026,11,24,9,12,tzinfo=runtime.BKK)):
-            self.assertTrue(runtime.queue_summary(self.conn))
-            self.assertFalse(runtime.queue_summary(self.conn))
-
-
     def test_existing_tick_reports_dashboard_failure_by_mail(self):
         data=Path(self.temp.name)
         bind=data/'dashboard-bind.json'

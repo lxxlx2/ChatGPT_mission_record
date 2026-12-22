@@ -964,7 +964,7 @@ async function main(){
   runStage='BALANCE_NONCE';
   const computeVoucherPolicy=[1014057,1014058].includes(liveSpec);
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
-  if(computeVoucherPolicy&&(raw(j.budget_raw)>3500000000000000000n||j.max_tokens!==1024||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  if(computeVoucherPolicy&&(raw(j.budget_raw)>3500000000000000000n||!(j.max_tokens===1024||(liveSpec===1014058&&j.max_tokens===2048))||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   let terms=computeVoucherPolicy?j.signed_offer:null;
   if(computeVoucherPolicy&&(!terms||!SIGNED_FEEDS.includes(terms.indexer)||!/^0x[0-9a-f]{128}$/i.test(terms.signature)))throw Error('SIGNED_OFFER_REQUIRED');
   const computeFeeHeadroom=computeVoucherPolicy?raw(j.compute_fee_headroom_raw):0n;

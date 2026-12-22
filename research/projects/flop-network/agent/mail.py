@@ -133,6 +133,7 @@ def _pump_locked(conn, provider=None, *, max_items=12):
         provider = provider_from_local()
     rows = conn.execute("""SELECT * FROM flop_mail WHERE status IN
         ('PENDING','CREDENTIAL_BLOCKED','SENDING','SENT_UNVERIFIED','RETRYABLE')
+        AND mail_key NOT LIKE 'summary-%'
         ORDER BY created_at LIMIT ?""", (max_items,)).fetchall()
     counters = {}
     for row in rows:

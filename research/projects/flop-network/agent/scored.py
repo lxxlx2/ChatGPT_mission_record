@@ -38,7 +38,7 @@ def research_prompt(c,task,free,spent,grants,failures):
     claim=get(c,'faucet_claim_status','UNVERIFIED')
     if claim not in ('CHAIN_FINALIZED','SAME_NONCE_RECONCILIATION_PENDING','REFUSED_NO_AUTO_RETRY','CLI_FINALIZED_REPORTED','OUTCOME_UNKNOWN_PRECOMMITTED','NOT_ATTEMPTED_OR_NOT_RECORDED'):claim='UNVERIFIED'
     data=dict(finalized_free_raw=str(free),verified_scored_spent_raw=str(spent),verified_grants=grants,observed_failed_attempts=failures,claim_status=claim)
-    return TASKS[task%len(TASKS)]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note: distinguish observed facts from unknowns, propose one concrete read-only diagnostic or reproducible test, and state the expected evidence. Do not invent data, suggest bypassing eligibility, or request additional payment.'
+    return TASKS[task%len(TASKS)]+' Current Testnet operational measurements: '+json.dumps(data,sort_keys=True)+'. Return a practical engineering note with a quantitative check of the supplied figures, an explanation of the actual inference voucher tariff (0.00000002 FLOP per verified G_n) versus fees and miner payout, concrete read-only diagnostics with expected evidence, and a prioritized handoff checklist. Distinguish observed facts from unknowns; avoid filler. Do not invent data, suggest bypassing eligibility, or request additional payment.'
 def child(script,args,timeout):
     cli=faucet.inference_cli();node=shutil.which('node')
     if not cli or not node:raise ValueError('CLI_MISSING')
@@ -187,14 +187,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         if j.get('state')=='VOUCHER_VERIFIED':done.append(j)
         elif j.get('state') in ('REFUNDED','PRECHECK_FAILED'):failed.append(j)
         else:active.append((p,j))
-    # A paid zero-turn native session is a route failure, not a fee window.
-    # Prefer the independently proven direct route on this exact SDK/runtime
-    # until a reviewed native fix or new evidence supersedes that result.
-    native_zero_turn=any(j.get('before_runtime')==1014058 and j.get('sdk_version')=='0.18.0'
-                         and j.get('long_workload') is True and j.get('long_session',{}).get('broadcast') is True
-                         and j.get('long_session',{}).get('turns')==0 for j in failed+ [x[1] for x in active])
-    long_route_enabled=effective=='1014058' and not native_zero_turn
-    put(c,'scored_long_route','NATIVE_ZERO_TURN_DIRECT_FALLBACK' if native_zero_turn else 'NATIVE_AVAILABLE')
+    # Native multi-turn admission is route-specific, not a permanent global
+    # ban triggered by a single miner. It still requires local paid success,
+    # live signed terms and no prior paid native zero-turn for that exact route.
+    put(c,'scored_long_route','PROVEN_ROUTE_MULTITURN_WHEN_ALLOWED' if effective=='1014058' else 'DIRECT_ONLY')
     if len(active)>1:return state('SCORED_MULTIPLE_UNKNOWN')
     if active:
         p,j=active[0]
@@ -644,13 +640,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         elif report:put(c,'miner_probe_status','NO_READY_PROOF')
         if not passed:return state('SCORED_SIGNED_OFFER_WAIT' if signed_mode else 'SCORED_NO_LIVE_ROUTE')
         route=passed[0]
-        if long_route_enabled and signed_mode and not (minimum_escrow_mode and fee_headroom<fee_buffer//2 and proven):
-            # Among the already verified batch, prefer an offer that permits
-            # both genuine review stages; retain proven single-turn fallback.
-            route=next((x for x in passed if isinstance(x.get('signed_offer',{}).get('max_turns'),int)
-                        and x['signed_offer']['max_turns']>=2
-                        and str(x['signed_offer'].get('max_duration','')).isdigit()
-                        and int(x['signed_offer']['max_duration'])>=120),route)
+        if signed_mode:
+            route=next((x for x in passed if liquidity.use_native_review(x,proven,failed,int(effective))),route)
         if minimum_escrow_mode and signed_mode:
             minimum=int(route['minimum_raw'])
             available=liquidity.plan(free,spent,cadence,risk,minimum,limit=liquidity.COMPUTE_VOUCHER_CAP,fee_buffer=fee_buffer,floor=floor)
@@ -705,9 +696,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         route={**route,'budget_raw':str(budget)}
     j=dict(route,wallet=wallet,genesis=GENESIS,grant_key=grant_key,state='PRECOMMITTED',created=time.time(),minimum_remaining_raw=str(floor+fee_buffer),reserve_floor_raw=str(floor),fee_buffer_raw=str(fee_buffer),prompt=research_prompt(c,len(successes),free,spent,len(grants),len(failed)),before_voucher=balance['voucher_raw'],previous_channels=[x['channel_id'] for x in channels['channels']])
     if minimum_escrow_mode:
-        j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
+        j['max_tokens']=liquidity.direct_output_cap(route,proven,int(effective))
         j['compute_yield_policy']=1
-        if long_route_enabled:j['long_workload']=True
+        if liquidity.use_native_review(route,proven,failed,int(effective)):j['long_workload']=True
         route_headroom=liquidity.route_fee_headroom(route,fee_headroom,proven,fee_buffer)
         if route_headroom<=0:return state('SCORED_FEE_WINDOW_WAIT')
         j['compute_fee_headroom_raw']=str(route_headroom)

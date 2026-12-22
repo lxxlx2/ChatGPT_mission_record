@@ -559,83 +559,12 @@ def mark_first_success_from_independent_verifier(conn, evidence):
             '当前状态：首测通过。长期自动消费仍需完成动态额度及归属验收。')
     return True
 
-def digest_slot(now_local=None):
-    d=now_local or now_bkk()
-    # At 08:00 and 20:00 Bangkok. Missed mails catch up at next tick once.
-    hour=8 if 8<=d.hour<20 else 20 if d.hour>=20 else -1
-    effective_date=d.date() if hour!=-1 else d.date()-timedelta(days=1)
-    if hour==-1: hour=20
-    return effective_date.isoformat(),hour
-
 def queue_summary(conn):
-    local_now=now_bkk()
-    today,hour=digest_slot(local_now)
-    slot=f'{today}-{hour:02d}'
-    slot_at=datetime.fromisoformat(today+'T'+f'{hour:02d}:00:00').replace(tzinfo=BKK)
-    setup=conn.execute("SELECT created_at FROM flop_mail WHERE mail_key='first-mail-setup-test'").fetchone()
-    # After an actual install, catch up a missed 08/20 slot as soon as Mac
-    # resumes; never send a stale slot predating the initial mail test.
-    if setup:
-        when=datetime.fromisoformat(setup[0])
-        if when.tzinfo is None or slot_at<=when.astimezone(BKK):
-            return False
-    elif local_now.hour not in (8,20):
-        # Offline unit harness without actual verified mail setup.
-        return False
-    key='summary-'+slot
-    if conn.execute('SELECT 1 FROM flop_mail WHERE mail_key=?',(key,)).fetchone():
-        return False
-    rows=conn.execute('SELECT phase,COUNT(*) FROM session_attempts GROUP BY phase').fetchall()
-    states=dict(rows)
-    amounts=conn.execute("""SELECT final_spent_flop FROM session_attempts
-             WHERE chain_verified=1 AND final_spent_flop IS NOT NULL""").fetchall()
-    spent=sum((Decimal(row[0]) for row in amounts),Decimal(0))
-    latest=get(conn,'last_verified_session_utc','无')
-    mode=get(conn,'execution_mode','WAIT_FOR_TESTNET')
-    net=get(conn,'network_status','UNVERIFIED')
-    block=get(conn,'current_error') or '无'
-    body=('\n'.join([
-        '采样时区：Asia/Bangkok',
-        '网络：'+net,
-        '执行状态：'+mode,
-        '官方文档 / CLI：'+get(conn,'official_document_status','未核实')+' / '+get(conn,'profile_status','未核实'),
-        'RPC 连通 / 最终高度：'+get(conn,'rpc_reachable','未核实')+' / '+get(conn,'finalized_height','未核实'),
-        'Faucet 连通 / 就绪：'+get(conn,'faucet_reachable','未核实')+' / '+get(conn,'faucet_ready','未核实'),
-        '网络阻塞：'+get(conn,'network_blocker','未核实'),
-        '已独立核验的 Testnet 推理消费：'+str(spent)+' FLOP',
-        '已核验有效结算次数：'+str(sum(int(x['chain_verified']) for x in conn.execute('SELECT chain_verified FROM session_attempts'))),
-        '尚未核验/可能已支付的会话：'+str(sum(v for k,v in states.items() if k not in ('DIRECT_CHAIN_VERIFIED',))),
-        '最后一次成功：'+latest,
-        '钱包地址：'+get(conn,'wallet_address','未核实'),
-        '钱包可用余额（Test FLOP）：'+get(conn,'wallet_free_flop','未核实'),
-        '钱包资金状态：'+get(conn,'wallet_funding_state','未核实'),
-        '正式计分状态：'+get(conn,'cycle_scoring',get(conn,'scoring_status','未核实')),
-        '链上 Agent Voucher 余额（原始单位）：'+get(conn,'scored_voucher_raw','未核实'),
-        '计分会话状态：'+get(conn,'scored_status','未核实'),
-        '独立业务感知：'+get(conn,'scored_health','未核实')+' / '+get(conn,'scored_health_detail',''),
-        '业务核验时间（UTC）：'+get(conn,'scored_health_checked_utc','未核实'),
-        '独立链上 Voucher 原始单位：'+get(conn,'scored_health_voucher_raw','未核实'),
-        '自动循环：'+get(conn,'cycle_status','未核实'),
-        '矿工/报价发现：'+get(conn,'discovery_status','未核实')+' / '+get(conn,'offer_count','未核实')+' / 合格 '+get(conn,'eligible_offer_count','未核实'),
-        '链上核验阻塞：'+get(conn,'cycle_verify_reason','未记录'),
-        '下一次领取最早时间（UTC Unix秒）：'+get(conn,'next_claim_eligible_after_utc_epoch','未确认'),
-        '钱包锁定余额（Test FLOP）：'+get(conn,'wallet_reserved_flop','未核实'),
-        '钱包余额采样时间：'+get(conn,'wallet_balance_at','未核实'),
-        '首次领取状态：'+get(conn,'faucet_claim_status','未记录'),
-        '领取请求时间：'+get(conn,'faucet_claim_at','未记录'),
-        '领取交易哈希：'+get(conn,'faucet_claim_tx','未确认'),
-        '领取错误/原因：'+get(conn,'faucet_claim_reason','未记录'),
-        '下次同 nonce 查询最早时间（Unix UTC 秒）：'+get(conn,'faucet_claim_retry_at','未记录'),
-        'Faucet 当前余额 / 每日剩额度：'+get(conn,'faucet_pool_flop','未核实')+' / '+get(conn,'faucet_daily_remaining_flop','未核实')+' Test FLOP',
-        '官方待处理申请 / 单次额度：'+get(conn,'faucet_pending_grants','未核实')+' / '+get(conn,'faucet_grant_flop','未核实'),
-        '官方额度采样时间：'+get(conn,'faucet_limits_asof','未核实'),
-        '领取到账需独立核验 finalized 交易；余额及 CLI 回执不等于空投积分。',
-        '当前异常：'+block,
-        'FLOP 空投分配与 USD 收益：未确认',
-        'Gmail SENT 必须独立回读才能视为送达。'
-    ]))
-    enqueue(conn,key,'[FLOP] 每12小时运行与有效消费报告｜'+slot,body)
-    return True
+    """Routine status is delivered only in the 09:00 Crypto Daily Brief.
+    Retain previously sent/queued records as historical evidence, and do not
+    enqueue 08:00/20:00 mail or catch up missed legacy slots.
+    """
+    return False
 
 def check_dashboard_health_from_tick(conn, *, opener=urlopen):
     """Independent tick detects a failed dashboard even when its own watchdog died."""

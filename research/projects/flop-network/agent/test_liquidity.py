@@ -73,6 +73,22 @@ class LiquidityTests(unittest.TestCase):
                          'reason':'SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'}],300,1014058,'0.18.0'),set())
         self.assertEqual(proven_retry_routes([proof,{**proof,'evidence':{**proof['evidence'],'issued_raw':'0'}}],300,1014058,'0.18.0'),set())
 
+    def test_native_review_admission_is_route_specific_and_proven(self):
+        from liquidity import use_native_review,direct_output_cap
+        r=dict(miner='m',endpoint='e',model='x',signed_offer={'max_turns':2,'max_duration':'500'})
+        proven={('m','e','x')}
+        self.assertTrue(use_native_review(r,proven,[],1014058))
+        self.assertFalse(use_native_review(r,set(),[],1014058))
+        self.assertFalse(use_native_review(r,proven,[],1014057))
+        self.assertFalse(use_native_review({**r,'signed_offer':{'max_turns':1,'max_duration':'500'}},proven,[],1014058))
+        bad={**r,'before_runtime':1014058,'sdk_version':'0.18.0','long_workload':True,
+             'long_session':{'broadcast':True,'turns':0}}
+        self.assertFalse(use_native_review(r,proven,[bad],1014058))
+        self.assertTrue(use_native_review(r,proven,[{**bad,'miner':'other'}],1014058))
+        self.assertEqual(direct_output_cap(r,proven,1014058),2048)
+        self.assertEqual(direct_output_cap(r,set(),1014058),1024)
+        self.assertEqual(direct_output_cap(r,proven,1014057),1024)
+
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate
         route=dict(miner='m',endpoint='e',model='x')

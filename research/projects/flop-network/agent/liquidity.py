@@ -120,6 +120,29 @@ def route_fee_headroom(route, normal, proven, fee_buffer):
     key=tuple(route.get(k) for k in ('miner','endpoint','model'))
     return max(normal,min(SIGNED_DAILY_FEE_RISK,fee_buffer//2)) if key in proven else normal
 
+def use_native_review(route, proven, history, runtime):
+    """Try useful multi-turn work only on a recently productive exact route
+    which has not shown a paid native zero-turn failure on this SDK/runtime.
+    A single miner failure must not permanently disable every other route.
+    """
+    key=tuple(route.get(k) for k in ('miner','endpoint','model'))
+    if runtime!=1014058 or key not in proven:return False
+    offer=route.get('signed_offer') or {}
+    if (type(offer.get('max_turns')) is not int or offer['max_turns']<2
+            or not str(offer.get('max_duration','')).isdigit() or int(offer['max_duration'])<120):return False
+    for j in history:
+        if (tuple(j.get(k) for k in ('miner','endpoint','model'))==key
+                and j.get('before_runtime')==runtime and j.get('sdk_version')=='0.18.0'
+                and j.get('long_workload') is True and j.get('long_session',{}).get('broadcast') is True
+                and j.get('long_session',{}).get('turns')==0):
+            return False
+    return True
+
+
+def direct_output_cap(route, proven, runtime):
+    key=tuple(route.get(k) for k in ('miner','endpoint','model'))
+    return 2048 if runtime==1014058 and key in proven else COMPUTE_VOUCHER_MAX_TOKENS
+
 
 def ack_recovery_context(history, now):
     """Allow one alternate-route attempt after an exact paid ACK expiry."""

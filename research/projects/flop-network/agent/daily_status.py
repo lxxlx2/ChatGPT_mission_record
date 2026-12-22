@@ -152,7 +152,7 @@ def render(kv,mail,rows,errors,live):
         print("计分策略：按可核实的矿工实时报价从低到高；续领仍按链上矿工实收独立核验")
     if kv.get("scored_recovery_mode")=="VERIFIED_COMPUTE_YIELD":
         if kv.get("scored_runtime_effective_spec")=="1014058":
-            print("计分策略：已验证单轮路径优先；原生多轮零输出失败待技术核验；续领按矿工实收" if kv.get("scored_long_route")=="NATIVE_ZERO_TURN_DIRECT_FALLBACK" else "计分策略：官方 LongSession 双轮真实分析，每轮最多 2048 输出 token；复用同一签名通道，预检不支持则回退单轮；续领按矿工实收")
+            print("计分策略：已验证单轮路径优先；原生多轮零输出失败待技术核验；续领按矿工实收" if kv.get("scored_long_route")=="NATIVE_ZERO_TURN_DIRECT_FALLBACK" else "计分策略：仅近期已成功结算、签名报价支持且未发生该路径零轮付费失败时使用官方 LongSession 双轮；否则单轮，已验证路径输出上限2048；续领按矿工实收")
             recent_long=next((x for x in reversed(rows) if x.get('long_workload')),None)
             if recent_long:
                 info=recent_long.get('long_session',{})
@@ -224,6 +224,74 @@ def render(kv,mail,rows,errors,live):
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))
     print("最近任务："+local_time(kv.get("last_scheduler_tick_utc"))+"；最近邮件："+("已确认送达" if mail=="SENT_VERIFIED" else mail))
     if not live:print("提示：当前积分未能实时核实。")
+def digest_snapshot(kv, rows, errors, live, asof):
+    """Minimal redacted status for the existing Crypto Daily publisher.
+    Window is local verified-observation time (not inferred chain block time).
+    Amounts are exact integer raw strings; unknown evidence stays null.
+    """
+    import grant_accounting
+    def raw(v):
+        return str(v) if isinstance(v,(str,int)) and str(v).isascii() and str(v).isdigit() else None
+    def safe_code(v):
+        return v if isinstance(v,str) and len(v)<=100 and all(ch.isascii() and (ch.isalnum() or ch in '_-') for ch in v) else None
+    active=sum(x.get('state') not in TERMINAL for x in rows)
+    cutoff=asof.timestamp()-86400
+    verified=[];seen=set();invalid=False
+    for x in rows:
+        if x.get('state')!='VOUCHER_VERIFIED':continue
+        e=x.get('evidence') or {}
+        try:
+            stamp=float(x['phase_at_epoch'])
+            if not cutoff<stamp<=asof.timestamp():continue
+            if (e.get('ok') is not True or e.get('state')!='VOUCHER_VERIFIED'
+                    or e.get('channel')!=x.get('channel') or not x.get('channel')
+                    or not isinstance(e.get('tx'),str) or not e['tx'].startswith('0x') or len(e['tx'])!=66
+                    or not isinstance(e.get('block'),int) or e['block']<=0
+                    or e['tx'] in seen or x.get('genesis')!=grant_accounting.GENESIS
+                    or x.get('wallet')!=kv.get('wallet_address')
+                    or any(raw(e.get(k)) is None for k in ('issued_raw','spent_raw','miner_paid_raw'))
+                    or int(e['issued_raw'])<=0 or int(e['spent_raw'])<=0):
+                invalid=True;continue
+            seen.add(e['tx']);verified.append(e)
+        except (KeyError,ValueError,TypeError):invalid=True
+    grant=grant_accounting.report(kv,rows) if not errors else None
+    chain=live if isinstance(live,dict) and live.get('ok') is True and type(live.get('height')) is int and raw(live.get('voucher_raw')) is not None and raw(live.get('free_raw')) is not None else None
+    last= max(verified,key=lambda e:e['block'],default=None)
+    complete=not errors and not invalid
+    return {
+        'schema':'FLOP_DAILY_DIGEST_V1','asof_utc':asof.astimezone(timezone.utc).isoformat(),
+        'balance_source':'FINALIZED_RPC' if chain else 'LOCAL_LAST_KNOWN',
+        'finalized_height':chain['height'] if chain else None,
+        'voucher_raw':raw(chain['voucher_raw']) if chain else raw(kv.get('scored_voucher_raw')),
+        'free_raw':raw(chain['free_raw']) if chain else None,
+        'local_last_known_free_flop':None if chain else kv.get('wallet_last_known_free_flop'),
+        'last_balance_at':kv.get('wallet_last_known_at') if not chain else asof.isoformat(),
+        'window':'last_24h_local_finalized_observation','window_complete':complete,
+        'settlements_24h':len(verified) if complete else None,
+        'voucher_increase_24h_raw':str(sum(int(e['issued_raw']) for e in verified)) if complete else None,
+        'settled_spent_24h_raw':str(sum(int(e['spent_raw']) for e in verified)) if complete else None,
+        'miner_paid_24h_raw':str(sum(int(e['miner_paid_raw']) for e in verified)) if complete else None,
+        'known_sessions':sum(x.get('state')=='VOUCHER_VERIFIED' for x in rows) if not errors else None,
+        'active_sessions':active if not errors else None,
+        'last_settlement_block':last['block'] if last else None,
+        'last_settlement_voucher_raw':raw(last['issued_raw']) if last else None,
+        'last_grant_raw':raw(grant['grant_raw']) if grant else None,
+        'last_grant_timestamp_ms':raw(grant['grant_timestamp_ms']) if grant else None,
+        'last_grant_block':grant['grant_height'] if grant else None,
+        'grant_miner_paid_raw':raw(grant['miner_paid_raw']) if grant else None,
+        'refill_due_epoch':raw(kv.get('faucet_refill_due_epoch')),
+        'refill_eligible':kv.get('faucet_refill_eligible') if kv.get('faucet_refill_eligible') in ('true','false') else None,
+        'faucet_gate':safe_code(kv.get('faucet_gate_detail')),
+        'signing_held':kv.get('faucet_signing_held') if kv.get('faucet_signing_held') in ('true','false') else None,
+        'rolling_cap_flop':raw(kv.get('faucet_rolling_cap_flop')),
+        'faucet_limits_asof':kv.get('faucet_limits_asof'),
+        'last_tick_utc':kv.get('last_scheduler_tick_utc'),
+        'cycle_status':safe_code(kv.get('cycle_status')),
+        'runtime':raw(kv.get('scored_runtime_effective_spec')),
+        'long_route':safe_code(kv.get('scored_long_route')),
+        'receipt_errors':errors
+    }
+
 def main():
     if sys.argv[1:]==["--self-test"]:
         assert amount("950000000000000000")=="0.95"
@@ -232,6 +300,13 @@ def main():
         assert amount(None)=="未核实"
         assert local_time("2026-11-30T18:17:21+00:00")=="12-01 01:17:21"
         print("STATUS_SELF_TEST_PASS")
+        return
+    if sys.argv[1:]==['--digest-json']:
+        live=chain_balance()
+        try:kv,_=read_state();rows,errors=read_sessions()
+        except (OSError,sqlite3.Error,ValueError,TypeError):
+            print(json.dumps({'schema':'FLOP_DAILY_DIGEST_V1','error':'LOCAL_STATE_UNAVAILABLE'}));return
+        print(json.dumps(digest_snapshot(kv,rows,errors,live,datetime.now(timezone.utc)),ensure_ascii=False))
         return
     # Read the local scheduler snapshot after the potentially slow RPC request
     # rather than displaying a pre-query cycle state beside a newer balance.
