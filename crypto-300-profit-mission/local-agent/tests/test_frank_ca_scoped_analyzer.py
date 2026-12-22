@@ -822,3 +822,85 @@ def test_overview_uses_existing_accounts_to_distinguish_pool_from_wallet(monkeyp
     assert (roles[pool_owner]=="AMM_POOL")== (binds_sample=="valid")
     assert roles[key(703)]=="ORDINARY"
     assert view.rpc.methods==["getTokenSupply","getTokenLargestAccounts","getMultipleAccounts","getMultipleAccounts"]
+
+
+def test_holders_scope_returns_independent_rank_and_opening_reuses_it(monkeypatch):
+    from mission_agent.meme import launch_flow
+    overview,_=analyzer(monkeypatch,query_scope="overview")
+    base=overview.analyze()
+    holder_scope,rpc=analyzer(monkeypatch,query_scope="holders",opening_base=base)
+    rank={"requested":True,"status":"COMPLETE_SNAPSHOT","supply_raw":"1000",
+          "owners":[{"owner":A,"raw":"150","role":"ORDINARY"},{"owner":B,"raw":"850","role":"ORDINARY"}],
+          "metrics":{"GLOBAL_OWNER_TOP10_PCT":"100.0000"}}
+    holder_scope._holder_ranks=Mock(return_value=deepcopy(rank))
+    never=Mock(side_effect=AssertionError("holder-only must not read opening"))
+    monkeypatch.setattr(launch_flow,"collect_launch_flow",never)
+    result=holder_scope.analyze()
+    assert result["query_scope"]=="holders"
+    assert result["coverage"]["scope"]=="CA_HOLDERS_ONLY"
+    assert "LAUNCH_FLOW_ON_DEMAND" in result["coverage"]["gaps"]
+    assert "HOLDER_ENUMERATION_ON_DEMAND" not in result["coverage"]["gaps"]
+    assert result["holder_rankings"]["status"]=="COMPLETE_SNAPSHOT"
+    assert "launch_flow" not in result and "quick_check" not in result
+    assert rpc.requests==[] and rpc.history==[]
+    never.assert_not_called()
+    opening,_=analyzer(monkeypatch,query_scope="opening",opening_base=result)
+    opening._holder_ranks=Mock(side_effect=AssertionError("opening from holders repeats enumeration"))
+    flow={"status":"OK","summary":{"first_buyers":{"count":7}}}
+    collect=Mock(return_value=flow)
+    monkeypatch.setattr(launch_flow,"collect_launch_flow",collect)
+    second=opening.analyze()
+    assert second["holder_rankings"]==result["holder_rankings"]
+    assert second["coverage"]["snapshot_observed_at"]==base["observed_at"]
+    assert second["launch_flow"]==flow
+    assert collect.call_args.kwargs["current_balances"]=={A:150,B:850}
+    opening._holder_ranks.assert_not_called()
+
+
+def test_holders_job_survives_failed_opening_and_is_reused_from_bound_overview(tmp_path,monkeypatch):
+    from mission_agent.mission_control import server
+    from mission_agent.meme.cluster import RPCJobBudgetExceeded
+    seen=[]
+    class FixtureAnalyzer:
+        def __init__(self,mint,**kwargs):
+            self.mint,self.kw=mint,kwargs
+        def analyze(self):
+            scope=self.kw["query_scope"]
+            seen.append(scope)
+            if scope=="opening":
+                assert self.kw["opening_base"]["query_scope"]=="holders"
+                raise RPCJobBudgetExceeded("RPC_JOB_WIRE_BUDGET_EXHAUSTED")
+            return {"schema_version":2,"source":"SOLANA_FINALIZED_JSON_RPC","mint":self.mint,
+                    "observed_at":200,"coverage":{},"holders":[],"metrics":{},"assessment":{},
+                    "token_profile":{},"limitations":[],
+                    "holder_rankings":{"status":"COMPLETE_SNAPSHOT"} if scope=="holders" else {}}
+    monkeypatch.delenv("MISSION_EVIDENCE_EXPORT_ENABLED",raising=False)
+    monkeypatch.setattr(server,"WalletClusterAnalyzer",FixtureAnalyzer)
+    m=server.ClusterJobManager(tmp_path,parallel_ca_scopes=True)
+    try:
+        overview=m.submit(MINT,scope="overview")["job_id"]
+        m.jobs[overview]["future"].result(timeout=5)
+        with pytest.raises(ValueError):
+            m.submit(B,scope="holders",base_job_id=overview)
+        holder=m.submit(MINT,scope="holders",base_job_id=overview)["job_id"]
+        m.jobs[holder]["future"].result(timeout=5)
+        assert m.get(holder)["status"]=="DONE"
+        assert m.latest(MINT)["ca_job_id"]==holder
+        assert m.latest(MINT,overview)["ca_job_id"]==overview
+        restored=m.submit(MINT,scope="holders",base_job_id=overview)
+        assert restored["job_id"]==holder and restored["status"]=="DONE"
+        opening=m.submit(MINT,scope="opening",base_job_id=holder)["job_id"]
+        m.jobs[opening]["future"].result(timeout=5)
+        assert m.get(opening)["status"]=="ERROR"
+        assert m.latest(MINT)["ca_job_id"]==holder
+        assert m.latest(MINT,holder)["holder_rankings"]["status"]=="COMPLETE_SNAPSHOT"
+        assert seen==["overview","holders","opening"]
+        assert "holders" in m._scope_executors
+    finally:
+        m.shutdown()
+    restored=server.ClusterJobManager(tmp_path,parallel_ca_scopes=True)
+    try:
+        assert restored.latest(MINT)["ca_job_id"]==holder
+        assert restored.submit(MINT,scope="holders",base_job_id=overview)["job_id"]==holder
+    finally:
+        restored.shutdown()

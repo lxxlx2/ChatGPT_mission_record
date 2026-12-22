@@ -229,7 +229,7 @@ class ClusterJobManager:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meme-cluster")
         self._scope_executors = {
             scope: ThreadPoolExecutor(max_workers=1, thread_name_prefix="meme-ca-" + scope)
-            for scope in ("overview", "wallet", "opening")
+            for scope in ("overview", "wallet", "opening", "holders")
         } if parallel_ca_scopes else {}
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
@@ -353,21 +353,39 @@ class ClusterJobManager:
             raise CheckpointError("CA_BASE_REPORT_CHANGED")
         return saved[0]
 
-    def _opening_for_overview(self, overview, digest):
-        overview_id = overview["ca_job_id"]
-        if overview.get("query_scope") != "overview" or not self._valid_job_id(overview_id):
+    def _scoped_child(self,parent,digest,scope):
+        parent_id=parent.get("ca_job_id")
+        if not self._valid_job_id(parent_id) or scope not in {"holders","opening"}:
+            return None
+        allowed={"overview"} if scope=="holders" else {"overview","holders"}
+        if parent.get("query_scope") not in allowed:
             return None
         try:
-            pointer = self.report_root / overview["mint"] / f"opening-{overview_id}.txt"
-            opening_id = pointer.read_text()
-        except (OSError, UnicodeError):
+            pointer=self.report_root/parent["mint"]/f"{scope}-{parent_id}.txt"
+            child_id=pointer.read_text()
+        except (OSError,UnicodeError):
             return None
-        if not self._valid_job_id(opening_id):
+        if not self._valid_job_id(child_id):
             return None
-        opening = self._saved_job_report(opening_id)
-        if (opening and opening["mint"] == overview["mint"] and opening.get("query_scope") == "opening"
-                and opening.get("base_job_id") == overview_id and opening.get("base_report_sha256") == digest):
-            return opening
+        saved=self._saved_job_report_with_digest(child_id)
+        if saved is None:
+            return None
+        child,child_digest=saved
+        if (child["mint"]==parent["mint"] and child.get("query_scope")==scope
+                and child.get("base_job_id")==parent_id and child.get("base_report_sha256")==digest):
+            return child,child_digest
+        return None
+
+    def _opening_for_overview(self, overview, digest):
+        direct=self._scoped_child(overview,digest,"opening")
+        if direct:
+            return direct[0]
+        if overview.get("query_scope")=="overview":
+            holders=self._scoped_child(overview,digest,"holders")
+            if holders:
+                child=self._scoped_child(*holders,"opening")
+                if child:
+                    return child[0]
         return None
 
     def submit(self, mint: str, preset: str = "standard", *, scope=None, owner=None, base_job_id=None) -> dict:
@@ -376,19 +394,25 @@ class ClusterJobManager:
             raise ValueError("INVALID_CLUSTER_PRESET")
         query = {} if scope is None else {"query_scope": scope}
         scope = "full" if scope is None else scope
-        if scope not in ("full", "overview", "wallet", "opening") or (scope != "full" and preset != "standard"):
+        if scope not in ("full", "overview", "wallet", "opening", "holders") or (scope != "full" and preset != "standard"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
-        if scope in {"wallet", "opening"} or base_job_id is not None:
+        if scope in {"wallet", "opening", "holders"} or base_job_id is not None:
             if scope == "overview" or (scope != "wallet" and owner is not None):
                 raise ValueError("INVALID_CA_BASE_SCOPE")
             saved = self._saved_job_report_with_digest(base_job_id)
-            allowed = {"overview", "full", "opening"} if scope == "wallet" else {"overview", "opening"}
-            if scope == "opening":
-                allowed = {"overview"}
+            allowed = {"overview", "full", "opening", "holders"} if scope == "wallet" else {"overview", "opening", "holders"}
+            if scope=="holders":
+                allowed={"overview"}
+            elif scope=="opening":
+                allowed={"overview","holders"}
             if saved is None or saved[0]["mint"] != mint or saved[0].get("query_scope", "full") not in allowed:
                 raise ValueError("INVALID_CA_WALLET_BASE" if scope == "wallet" else "INVALID_CA_OVERVIEW_BASE")
             base, base_sha = saved
             query.update(query_scope=scope, base_job_id=base_job_id, base_report_sha256=base_sha)
+            if scope=="holders":
+                existing=self._scoped_child(base,base_sha,"holders")
+                if existing and (existing[0].get("holder_rankings") or {}).get("status")=="COMPLETE_SNAPSHOT":
+                    return self._restored_job(existing[0])
             if scope == "wallet":
                 owner = self.validate_mint(owner)
                 ranked = (base.get("holder_rankings") or {}).get("owners") or []
@@ -768,7 +792,7 @@ class ClusterJobManager:
                 narrative_client=source_client("narrative_client", opts.get("collect_narrative")),
                 collect_narrative=opts.get("collect_narrative",False),
                 read_pool_vaults=opts.get("read_pool_vaults",False),
-                audit_holder_binary=scope != "opening" and opts.get("audit_holder_binary",False),
+                audit_holder_binary=scope not in {"opening","holders"} and opts.get("audit_holder_binary",False),
                 read_launch_identity=opts.get("read_launch_identity",False),
                 progress_callback=lambda stage,details:self._set_progress(job_id,stage,details),
                 **({"query_scope": scope, "focus_owner": query.get("focus_owner"),
@@ -776,7 +800,7 @@ class ClusterJobManager:
                     "collect_wallet_pnl": query.get("wallet_pnl_version") in {1, 2, 3},
                     "wallet_pnl_version": query.get("wallet_pnl_version", 1),
                     "read_launch_flow": scope == "full",
-                    **({"opening_base": base_report} if scope == "opening" else {})}
+                    **({"opening_base": base_report} if scope in {"opening","holders"} else {})}
                    if query else {}),
             ).analyze()
             if query:
@@ -794,6 +818,12 @@ class ClusterJobManager:
                     if opening is child:
                         snapshot.update(base_job_id=child["base_job_id"],
                                         base_report_sha256=child["base_report_sha256"])
+                        if child["base_job_id"]!=query["base_job_id"]:
+                            # The child was reached through a verified holder
+                            # report from this exact overview, not via a global
+                            # latest pointer for the Mint.
+                            snapshot.update(ancestor_overview_id=query["base_job_id"],
+                                            ancestor_overview_sha256=query["base_report_sha256"])
                     report["overview_opening"] = snapshot
             if checkpoint is not None:
                 checkpoint.check_binding(self._checkpoint_binding(preset, query), wire_budget)
@@ -841,8 +871,8 @@ class ClusterJobManager:
                                json.dumps(marker, sort_keys=True))
             if scope == "overview":
                 _atomic_write_text(out / "latest-overview-job.txt", job_id)
-            elif scope == "opening":
-                _atomic_write_text(out / f"opening-{report['base_job_id']}.txt", job_id)
+            elif scope in {"opening","holders"}:
+                _atomic_write_text(out / f"{scope}-{report['base_job_id']}.txt", job_id)
             elif scope == "wallet":
                 pointer = out / f"wallet-{report['base_job_id']}-{report['focus_owner']}.txt"
                 _atomic_write_text(pointer, job_id)
@@ -1108,7 +1138,7 @@ class ClusterJobManager:
     def _market_pool_peer(self, mint, job_id, pool):
         report = self.latest(mint, job_id=job_id)
         if (not report or report.get("ca_job_id") != job_id or report.get("mint") != mint
-                or report.get("query_scope") not in {"overview","full","opening"}):
+                or report.get("query_scope") not in {"overview","full","opening","holders"}):
             return None
         return report_pool(mint,report.get("token_profile") or {},report.get("market") or {},pool)
 
@@ -1148,7 +1178,9 @@ class ClusterJobManager:
                 overview_id = path.with_name("latest-overview-job.txt").read_text()
                 base = self._saved_job_report_with_digest(overview_id)
                 if base and base[0]["mint"] == mint and base[0].get("query_scope") == "overview":
-                    return self._opening_for_overview(base[0], base[1]) or base[0]
+                    opening=self._opening_for_overview(base[0],base[1])
+                    holders=self._scoped_child(base[0],base[1],"holders")
+                    return opening or (holders[0] if holders else base[0])
             except OSError:
                 pass
             return None

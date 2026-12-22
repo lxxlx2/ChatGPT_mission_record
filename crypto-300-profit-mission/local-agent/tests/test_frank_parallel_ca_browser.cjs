@@ -216,6 +216,26 @@ async function run() {
     assert.deepEqual(denied,[]);
     assert.deepEqual(pages,[]);
     await edited.close();
+    // A real isolated Handler stores the holders result separately. A later
+    // failed opening must preserve the exact holder report and never resubmit.
+    const scoped=await pageFor(mint_b);
+    const sourceOverview=await submit(scoped,scoped.locator('#cluster-submit'),{mint:mint_b,query_scope:'overview'});
+    await scoped.locator('#cluster-holders-query').waitFor({state:'visible'});
+    const holding=await submit(scoped,scoped.locator('#cluster-holders-query'),
+      {mint:mint_b,query_scope:'holders',base_job_id:sourceOverview.job_id});
+    await scoped.locator('#cluster-opening-query').getByText('查开盘（复用持仓）',{exact:true}).waitFor();
+    assert.equal((await read(jobPath(holding.job_id))).status,'DONE');
+    assert.equal((await read('/api/cluster-latest?mint='+mint_b)).ca_job_id,holding.job_id);
+    const unopened=await submit(scoped,scoped.locator('#cluster-opening-query'),
+      {mint:mint_b,query_scope:'opening',base_job_id:holding.job_id});
+    await scoped.locator('#cluster-status').getByText(/分析任务失败|查询已暂停|查询暂不能继续/).waitFor();
+    assert.equal((await read(jobPath(unopened.job_id))).status,'ERROR');
+    assert.equal((await read('/api/cluster-latest?mint='+mint_b)).ca_job_id,holding.job_id);
+    assert(await scoped.locator('#cluster-holder-panel').isVisible());
+    assert.equal(requests.filter(x=>x.method==='POST').length,9);
+    assert.deepEqual(denied,[]);assert.deepEqual(pages,[]);
+    await scoped.close();
+    console.log('PASS: independently committed holder report remains readable after opening fails');
     console.log('PASS: scoped GET recovery after history navigation, disabled storage and pending submit edits');
     console.log('PASS: Chrome isolated overview and wallet while full is running; source-refresh throttle and scoped report readback');
   } finally {
