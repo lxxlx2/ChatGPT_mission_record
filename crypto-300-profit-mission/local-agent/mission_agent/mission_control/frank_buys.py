@@ -611,11 +611,14 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             if len(items) == 30:
                 next_cursor = _encode([2, binding, cutoff, rowmax, sigmax, last["block_time"], last["trade_id"]])
                 break
-            if usd_source is not None and not timeline:
-                # The same signature and Mint can yield multiple rows across wallets.
-                # Bind refreshes to the ledger row without publishing its wallet.
+            if not timeline and not history_projection:
+                # A stable opaque row key is shared by both scope projections,
+                # including cache-only reads and same-signature multi-wallet legs.
+                # The source and ledger identity are not exposed as raw values.
                 key = (source, row["trade_id"], tuple(identity[field] for field in _TRADE_IDENTITY))
-                item["usd_row_key"] = hashlib.sha256(repr(key).encode()).hexdigest()
+                item["list_row_key"] = hashlib.sha256(repr(key).encode()).hexdigest()
+                if usd_source is not None:
+                    item["usd_row_key"] = item["list_row_key"]
             visible_ids.append(row["trade_id"])
             items.append((item, identity))
             last = row
@@ -628,4 +631,5 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
     rows = [item if item.get("direction") == "SELL" else
             {**item, **_buy_usd(item, identity, observations, captures)} for item, identity in items]
     return {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor,
-            **({"scope": "pending"} if pending else {}), **refresh_info}
+            **({"scope": "pending"} if pending else {}),
+            **({"list_refresh_supported": True} if not timeline and not history_projection else {}), **refresh_info}

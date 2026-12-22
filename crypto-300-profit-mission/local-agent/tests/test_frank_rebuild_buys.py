@@ -82,7 +82,9 @@ def test_read_verified_wallet_facts_only(tmp_path):
     before = hashlib.sha256(db.read_bytes()).hexdigest()
     result = read_buys(db,cfg,as_of=AS_OF)
     assert result["status"] == "LOCAL_EVIDENCE_ONLY"
-    assert result["rows"] == [{"mint": MINT, "name": "样例 Meme", "signature": good,
+    assert result["list_refresh_supported"] is True
+    assert len(result["rows"][0]["list_row_key"]) == 64
+    assert [{k:v for k,v in row.items() if k!="list_row_key"} for row in result["rows"]] == [{"mint": MINT, "name": "样例 Meme", "signature": good,
                                "slot": 12, "at": AS_OF-1, "quantity": "1", "paid": "0.5", "currency": "USDC",
                                "spent_usd": None, "entry_price_usd": None}]
     assert hashlib.sha256(db.read_bytes()).hexdigest() == before
@@ -159,7 +161,8 @@ def test_dashboard_replays_only_bound_legacy_buy_evidence(tmp_path, case):
     indexed_body = ledger.db.execute("SELECT body FROM signatures").fetchone()[0]
     result = DashboardState(prod, control).frank_buys()
     if case == "bound_legacy":
-        assert result["rows"] == [{"mint": MINT, "name": "样例 Meme", "signature": signature,
+        assert len(result["rows"][0]["list_row_key"]) == 64
+        assert [{k:v for k,v in row.items() if k!="list_row_key"} for row in result["rows"]] == [{"mint": MINT, "name": "样例 Meme", "signature": signature,
                                    "slot": 12, "at": now-1, "quantity": "1",
                                    "paid": "0.5", "currency": "USDC", "spent_usd": None, "entry_price_usd": None}]
     else:
@@ -624,10 +627,13 @@ def test_usd_cooldown_schedules_both_wallet_rows_without_losing_their_identity(t
     assert all("wallet" not in row for row in first["rows"])
     row_keys = {row["paid"]: row["usd_row_key"] for row in first["rows"]}
     assert len(set(row_keys.values())) == 2
+    assert {row["paid"]:row["list_row_key"] for row in first["rows"]} == row_keys
 
     replies[key] = {"status": "OBSERVED_SECOND_CONVERSION", "usd_per_quote_unit": "0.98"}
     priced = read()
     assert {row["paid"]: row["usd_row_key"] for row in priced["rows"]} == row_keys
+    cached=read_buys(db,cfg,as_of=AS_OF)
+    assert {row["paid"]:row["list_row_key"] for row in cached["rows"]} == row_keys
     assert {row["paid"]: row["estimated_entry_price_usd"] for row in priced["rows"]} == {
         "0.5": "0.49", "1": "0.245",
     }
