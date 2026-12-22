@@ -22,3 +22,9 @@
 叙事单独候选 `587b16260e11a602b6f0f115ccacb13a5b0122aa` 两组隔离Chrome及固定全套3800 Python、285 Node通过（1个独立浏览器用例未纳入离线阶段）；源码未改动。下一版合并候选 `deploy/frank-narrative-wallet-20261222` / `5bde11beae86d602614e71e7fb87c6236a19ed4f` 从当前已实装精确基线构建，275专项Python、188 Node通过。合并最终离线/Chrome结果追加。真实来源、独立证明、自然送达仍部分验收，未授权生产发布。
 
 **合并最终固定候选** `5bde11beae86d602614e71e7fb87c6236a19ed4f`：3802 Python、285 Node通过，1个需浏览器用例另行处理，两个实际隔离Chrome组通过，source_intact=true。离线 gate PASS、整体PARTIAL。额外隔离Chrome回放真实本机3份钱包报告与6份链关联profile报告：2份已有coverage均显示闭户全集未证实、0份凭空升级认领、0页面错误、0外部/POST。未部署此候选。
+
+### 19:59 ICT 用户批准发布及历史Owner/Mint指定槽试读
+
+正式 Dashboard 从 `f4b5c5539` 切换至 [`5bde11beae86d602614e71e7fb87c6236a19ed4f`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/5bde11beae86d602614e71e7fb87c6236a19ed4f)，23 DONE、2无活动锁历史RUNNING，0活跃；原记录和旧启动器保留。实际8766 LIVE，首页和app.js与固定源码一致；两类买入列表各30唯一键、刷新正常，Scanner保持 `0d6718259`、采集与模型CURRENT、raw_pending=0、source_drift=false、邮件LIVE。
+
+一次已授权的只读历史接口试读 **成功**：按确认买入记录与已归档原交易确定此前未尽调Mint、Frank Owner及真实槽483939047，一次 `getTokenAccountsByOwnerAtSlot`（官方40CU/请求）0.977秒，响应指定槽一致、最终pageKey=null，1个账户、原始总余额272,069,478,479。原始交易中目标Owner和Mint的1个对应正余额账户与实际返回地址/余额1/1匹配，新增0账户。响应原始字节SHA-256 `0a1f2527ce6e1ae7ec76eba27097f06d13329e716a676a17c0ae428765fe`，保存权限受限独立证据。交易后余额不必等同于槽终态；本样本恰好一致，不能推出任意历史槽或终身全集。未发送第二次请求、未扫描全钱包、未下单、未发邮件、未导入生产记录。
