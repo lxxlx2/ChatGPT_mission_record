@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-22/070000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/040000-final.md (2026-12-22 04:00 ICT; 8 attempted, Perena USD* finalized supply down 49,637.766031 net vs midnight, no matching new personal rights, no email, complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/050000-final.md (2026-12-22 05:00 ICT; Hylo xONYC reopening verified and public token burn, Reflect announced Tranches V2, no matched personal allocation or eHYUSD compensation; no email, complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/090000-final.md (2026-12-22 09:00 ICT delayed execution after 09:30; 6 attempted, xONYC 1,670,208.432869 and no new eHYUSD compensation or matched personal rights; no email, complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/060000-final.md (2026-12-22 06:00 ICT; 7 attempted, Relay Ethereum 138.174682636282051290 and Arbitrum 21.085074193738144805 shared WETH withdrawal liquidity, no new personal rights, no email, complete marker unchanged).
