@@ -29,7 +29,7 @@ const sdk=req('@flop-labs/sdk');
 const sdkDist=path.resolve(path.dirname(req.resolve('@flop-labs/sdk')),'..');
 const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com'];
 const bytes32=x=>{const s='0x'+String(x).replace(/^0x/,'');if(!HEX.test(s))throw Error('SIGNED_PROOF_FIELDS');return Buffer.from(s.slice(2),'hex')};
-async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlocks=0n}={}){
+async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlocks=0n,preferLong=false}={}){
  const spec=api.runtimeVersion.specVersion.toNumber();
  if(![1014057,1014058].includes(spec)||!feeSdk(spec,sdkVersion())||api.genesisHash.toHex()!==GENESIS)throw Error('SIGNED_OFFER_RUNTIME');
  const capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner);
@@ -46,11 +46,12 @@ async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlock
    miner:j.miner,modelHash,precision:w.precision,maxFlop:raw(j.budget_raw)})));
  for(const q of queries){
   if(q.status!=='fulfilled')continue;
-  const top=q.value.offers.find(({offer:o})=>!o.forward&&hex(o.enclaveKey)===hex(enclave)
+  const eligible=q.value.offers.filter(({offer:o})=>!o.forward&&hex(o.enclaveKey)===hex(enclave)
    &&o.capacityHint>0&&(minTurns===1||o.maxTurns>=minTurns)&&(minBlocks===0n||o.maxDuration>=minBlocks)&&o.expiry>q.value.finalizedBlock+12n&&o.minEscrow<=raw(j.budget_raw));
+   const top=(preferLong?eligible.find(({offer:o})=>o.maxTurns>=2&&o.maxDuration>=120n):null)||eligible[0];
   if(top){
    const terms={indexer:q.value.indexerUrl,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
-     expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision};
+     expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision,max_turns:top.offer.maxTurns,max_duration:String(top.offer.maxDuration)};
    return full?{terms,offer:top}:terms;
   }
  }
@@ -137,7 +138,7 @@ async function main(){
     }})).api:null;
    try{
     const results=await Promise.all(candidates.map(async j=>{
-     try{const proof=await checkRoute(j,acct,id);const offer=offerApi?await selectOffer(offerApi,j,proof):null;
+     try{const proof=await checkRoute(j,acct,id);const offer=offerApi?await selectOffer(offerApi,j,proof,{preferLong:offerApi.runtimeVersion.specVersion.toNumber()===1014058}):null;
       return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:true,...(offer?{signed_offer:offer}:{})}}
      catch(e){return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'PROBE_UNAVAILABLE'}}
     }));

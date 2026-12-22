@@ -620,6 +620,13 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         elif report:put(c,'miner_probe_status','NO_READY_PROOF')
         if not passed:return state('SCORED_SIGNED_OFFER_WAIT' if signed_mode else 'SCORED_NO_LIVE_ROUTE')
         route=passed[0]
+        if effective=='1014058' and signed_mode:
+            # Among the already verified batch, prefer an offer that permits
+            # both genuine review stages; retain proven single-turn fallback.
+            route=next((x for x in passed if isinstance(x.get('signed_offer',{}).get('max_turns'),int)
+                        and x['signed_offer']['max_turns']>=2
+                        and str(x['signed_offer'].get('max_duration','')).isdigit()
+                        and int(x['signed_offer']['max_duration'])>=120),route)
         if minimum_escrow_mode and signed_mode:
             minimum=int(route['minimum_raw'])
             available=liquidity.plan(free,spent,cadence,risk,minimum,limit=liquidity.COMPUTE_VOUCHER_CAP,fee_buffer=fee_buffer,floor=floor)
