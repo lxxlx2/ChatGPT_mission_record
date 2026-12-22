@@ -545,3 +545,60 @@ def test_meteora_lock_fails_closed_on_invalid_scope_layout_or_identity(case):
     out=collect(rpc)
     assert len(rpc.requests)==1
     assert 'pool_lock_evidence' not in out and out['status']=='INCOMPLETE_EVIDENCE'
+
+
+def _damm_bound_rpc(*,flip=False):
+    from mission_agent.meme.pool_vaults import METEORA_DAMM_V2,METEORA_DAMM_V2_AUTHORITY
+    from mission_agent.meme.holder_ranks import find_program_address,b58decode32
+    rpc=RPC();raw=_damm_v2_raw(locked=17,flip=flip)
+    a,b=(QUOTE,MINT) if flip else (MINT,QUOTE)
+    va,vb=[find_program_address([b'token_vault',b58decode32(m),b58decode32(POOL)],METEORA_DAMM_V2)[0] for m in (a,b)]
+    raw[232:264]=b58decode32(va);raw[264:296]=b58decode32(vb)
+    rpc.discovery=account(METEORA_DAMM_V2,raw)
+    later=bytearray(raw);later[552:568]=(23).to_bytes(16,'little')
+    v=[]
+    for m in (a,b):
+        t=vault(1000 if m==MINT else 2000,100 if m==MINT else 200)
+        t[32:64]=b58decode32(METEORA_DAMM_V2_AUTHORITY)
+        v.append(account(P,t))
+    rpc.values=[account(METEORA_DAMM_V2,later),*v,account(P,mint()),account(P,mint())]
+    return rpc,va,vb
+
+
+@pytest.mark.parametrize('flip',[False,True])
+def test_damm_v2_actual_pda_and_shared_authority_bind_raw_vaults_not_full_owner(flip):
+    from mission_agent.meme.pool_holder_roles import selected_pool_vault_binding
+    rpc,va,vb=_damm_bound_rpc(flip=flip)
+    result=collect(rpc)
+    assert result['status']=='VAULT_BALANCE_SNAPSHOT' and result['shared_vault_authority'] is True
+    assert result['target']['raw']=='100' and result['quote']['raw']=='200'
+    assert result['target']['vault']==(vb if flip else va)
+    assert result['raw_vault_quote_per_target']=='2'
+    assert result['effective_reserves']['status']=='NOT_COMPUTED'
+    assert result['pool_lock_evidence']['permanent_lock_liquidity_raw']=='23'
+    assert result['pool_lock_evidence']['snapshot_slot']==result['snapshot_slot']==101
+    assert result['pool_lock_evidence']['response_sha256']==result['response_sha256']
+    assert selected_pool_vault_binding(MINT,result) is None  # shared authority is not exclusive pool owner
+    assert len(rpc.requests)==2
+
+
+@pytest.mark.parametrize('case',['wrong_token_authority','changed_vault','rpc_failure'])
+def test_damm_v2_bad_vault_binding_preserves_only_verified_lock(case):
+    from mission_agent.meme.cluster import RPCError
+    rpc,_,_=_damm_bound_rpc()
+    if case=='wrong_token_authority':
+        change_data(rpc.values[1],lambda b:b.__setitem__(slice(32,64),k(3000)))
+    elif case=='changed_vault':
+        change_data(rpc.values[0],lambda b:b.__setitem__(slice(232,264),k(4000)))
+    else:
+        original=rpc.call
+        def unavailable(method,params,ttl=0):
+            if method=='getMultipleAccounts':raise RPCError('UNAVAILABLE')
+            return original(method,params,ttl)
+        rpc.call=unavailable
+    result=collect(rpc)
+    assert result['status']=='INCOMPLETE_EVIDENCE' and 'target' not in result
+    assert result['reason']=='VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2'
+    assert result['pool_lock_evidence']['permanent_lock_liquidity_raw']=='17'
+    assert result['pool_lock_evidence']['snapshot_slot']==100
+    assert result.get('vault_binding_reason')

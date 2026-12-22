@@ -2690,20 +2690,21 @@ function renderPumpLpSupply(report) {
 function renderMeteoraPoolLock(report) {
   const r=report.pool_vaults, m=report.market, pair=m?.main_pair, e=r?.pool_lock_evidence;
   const program='cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG';
+  const rawVaults=r?.status==='VAULT_BALANCE_SNAPSHOT' && r?.shared_vault_authority===true;
   if (!e || r.protocol!=='METEORA_DAMM_V2' || r.pool_program!==program ||
-      r.status!=='INCOMPLETE_EVIDENCE' || r.reason!=='VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2') return '';
+      (!rawVaults && (r.status!=='INCOMPLETE_EVIDENCE' || r.reason!=='VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2'))) return '';
   const u128=value=>typeof value==='string' && /^(0|[1-9][0-9]{0,38})$/.test(value) && BigInt(value)<(1n<<128n);
   if (e.version!==1 || e.status!=='PERMANENT_LOCK_AGGREGATE_OBSERVED' ||
       e.scope!=='NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS' ||
       e.pool_program!==program || e.commitment!=='finalized' ||
       e.layout_reference_blob!=='2a9ab1d5f48a485c946d786a5ea9d324d94752eb' || ![0,1].includes(e.layout_version) ||
-      !clusterNarrativeDigest(e.response_sha256) || m?.status!=='OK' || m?.source!=='DEXSCREENER_API' ||
+      !clusterNarrativeDigest(e.response_sha256) || (rawVaults && e.response_sha256!==r.response_sha256) || m?.status!=='OK' || m?.source!=='DEXSCREENER_API' ||
       r.mint!==report.mint || m.mint!==report.mint || pair?.base_address!==report.mint ||
       r.pool_address!==pair?.pair_address || e.pool_address!==r.pool_address ||
       e.target_mint!==report.mint || e.quote_mint!==pair?.quote_address ||
       ![e.pool_address,e.target_mint,e.quote_mint].every(seriesAddress) ||
       new Set([e.pool_address,e.target_mint,e.quote_mint]).size!==3 ||
-      !Number.isSafeInteger(e.snapshot_slot) || e.snapshot_slot<=0 || e.snapshot_slot!==r.discovery_slot ||
+      !Number.isSafeInteger(e.snapshot_slot) || e.snapshot_slot<=0 || e.snapshot_slot!==(rawVaults?r.snapshot_slot:r.discovery_slot) ||
       !u128(e.liquidity_raw) || !u128(e.permanent_lock_liquidity_raw) ||
       BigInt(e.permanent_lock_liquidity_raw)>BigInt(e.liquidity_raw)) return '';
   return fact('永久锁仓',esc(formatMoney(e.permanent_lock_liquidity_raw,{compact:true})),
@@ -2717,6 +2718,7 @@ const poolReservePrograms={
   RAYDIUM_CLMM:'CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK',
   ORCA_WHIRLPOOL:'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc',
   METEORA_DLMM:'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo',
+  METEORA_DAMM_V2:'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
 };
 const solanaTokenPrograms=new Set([
   'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
@@ -2741,8 +2743,10 @@ function renderPoolReserveSnapshot(report,pair,tokenSymbol) {
       !clusterNarrativeDigest(pool.response_sha256)) return '';
   const addresses=[pool.pool_address,target.mint,quote.mint,target.vault,quote.vault];
   if (!addresses.every(seriesAddress) || new Set(addresses).size!==addresses.length ||
-      (['RAYDIUM_CPMM','RAYDIUM_AMM_V4'].includes(pool.protocol)
-        ? addresses.includes(authority) : authority!==pool.pool_address) ||
+      (pool.protocol==='METEORA_DAMM_V2' ?
+        authority!=='HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC' || pool.shared_vault_authority!==true :
+        ['RAYDIUM_CPMM','RAYDIUM_AMM_V4'].includes(pool.protocol)
+          ? addresses.includes(authority) : authority!==pool.pool_address) ||
       (report.token_profile?.program_id && target.token_program!==report.token_profile.program_id) ||
       target.decimals!==report.decimals) return '';
   const rawAmounts=[target,quote].map(side=>

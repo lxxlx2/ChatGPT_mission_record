@@ -15,6 +15,7 @@ from .holder_ranks import ALPHABET, PROGRAMS, TOKEN_2022_PROGRAM, b58decode32, f
 PROGRAM='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA'
 METEORA_DAMM_V2='cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG'
 METEORA_DAMM_V2_IDL='2a9ab1d5f48a485c946d786a5ea9d324d94752eb'
+METEORA_DAMM_V2_AUTHORITY='HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC'
 POOL_DISCRIMINATOR=bytes([241,154,109,4,17,177,109,188])
 MAX_RPC_BYTES=256*1024
 MAX_ACCOUNT_BYTES=16*1024
@@ -261,6 +262,27 @@ def _meteora_permanent_lock(response, mint, quote, pool, slot):
             'liquidity_raw': str(liquidity), 'permanent_lock_liquidity_raw': str(permanent)}
 
 
+def _damm_v2_vault_identity(response,mint,quote,pool,slot):
+    """Official v0.2.5 Pool fields and initialize_pool vault PDA seeds.
+
+    The authority is shared program-wide. Never promote that owner to a
+    selected pool's entire holder balance, or infer effective reserves.
+    """
+    lock=_meteora_permanent_lock(response,mint,quote,pool,slot)
+    raw=_data(response.get('value'),METEORA_DAMM_V2)
+    a,b=_key(raw[168:200]),_key(raw[200:232])
+    av,bv=_key(raw[232:264]),_key(raw[264:296])
+    if len({pool,a,b,av,bv,METEORA_DAMM_V2_AUTHORITY})!=6:
+        raise PoolSourceError('POOL_ADDRESSES_INVALID')
+    expected=[find_program_address([b'token_vault',b58decode32(m),b58decode32(pool)],METEORA_DAMM_V2)[0] for m in (a,b)]
+    if [av,bv]!=expected:
+        raise PoolSourceError('METEORA_VAULT_PDA_UNVERIFIED')
+    return {'base_mint':a,'quote_mint':b,'base_vault':av,'quote_vault':bv,
+            'authority':METEORA_DAMM_V2_AUTHORITY,'program':METEORA_DAMM_V2,
+            'protocol':'METEORA_DAMM_V2','reference_blob':METEORA_DAMM_V2_IDL,
+            'parameters':{},'lock':lock}
+
+
 def collect_pool_vault_snapshot(mint,market,rpc):
     out={'version':1,'status':'NOT_REQUESTED','source':'SOLANA_FINALIZED_RAW_ACCOUNTS','price_usd':'UNVERIFIED','liquidity_usd':'UNVERIFIED','executable_quote':'NOT_COMPUTED','indexer_snapshot_parity':'UNVERIFIED','flags':[]}
     pair=market.get('main_pair') if isinstance(market,dict) else None
@@ -271,26 +293,40 @@ def collect_pool_vault_snapshot(mint,market,rpc):
         first=rpc.call('getAccountInfo',[pool_address,{'encoding':'base64','commitment':'finalized'}],ttl=30)
         discovery_slot=_slot(first);out['discovery_slot']=discovery_slot
         value=first.get('value')
-        if isinstance(value,dict) and value.get('owner')==METEORA_DAMM_V2:
-            lock=_meteora_permanent_lock(first,mint,pair['quote_address'],pool_address,discovery_slot)
-            return {**out,'reason':'VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2','pool_program':METEORA_DAMM_V2,
-                    'protocol':'METEORA_DAMM_V2','pool_lock_evidence':lock}
+        damm=isinstance(value,dict) and value.get('owner')==METEORA_DAMM_V2
         from .pool_programs import decode_pool
-        discovery=decode_pool(value,pool_address)
+        if damm:
+            lock=_meteora_permanent_lock(first,mint,pair['quote_address'],pool_address,discovery_slot)
+            out.update(reason='VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2',pool_program=METEORA_DAMM_V2,
+                       protocol='METEORA_DAMM_V2',pool_lock_evidence=lock)
+            try:
+                discovery=_damm_v2_vault_identity(first,mint,pair['quote_address'],pool_address,discovery_slot)
+            except PoolSourceError as exc:
+                return {**out,'vault_binding_reason':str(exc)}
+        else:
+            discovery=decode_pool(value,pool_address)
         ids={k:discovery[k] for k in ('base_mint','quote_mint','base_vault','quote_vault')}
         if {ids['base_mint'],ids['quote_mint']}!={mint,pair['quote_address']}:raise PoolSourceError('POOL_PAIR_MISMATCH')
         addresses=[pool_address,ids['base_vault'],ids['quote_vault'],ids['base_mint'],ids['quote_mint']]
         if len(set(addresses))!=5:raise PoolSourceError('POOL_ADDRESSES_INVALID')
         lp_address=_pump_lp_address(pool_address,discovery,addresses) if discovery['program']==PROGRAM else None
         request_addresses=addresses+[lp_address] if lp_address else addresses
-        response=rpc.call('getMultipleAccounts',[request_addresses,{'encoding':'base64','commitment':'finalized','minContextSlot':discovery_slot}],ttl=30)
+        try:
+            response=rpc.call('getMultipleAccounts',[request_addresses,{'encoding':'base64','commitment':'finalized','minContextSlot':discovery_slot}],ttl=30)
+        except Exception as exc:
+            from .cluster import RPCError,RPCJobBudgetExceeded
+            if not damm or isinstance(exc,RPCJobBudgetExceeded) or not isinstance(exc,RPCError):
+                raise
+            return {**out,'vault_binding_reason':'RPC_UNAVAILABLE'}
         received_at=time.time()
         slot=_slot(response)
         if slot<discovery_slot:raise PoolSourceError('SNAPSHOT_BEFORE_DISCOVERY')
         values=response.get('value')
         if not isinstance(values,list) or len(values) not in ({5,6} if lp_address else {5}):
             raise PoolSourceError('BATCH_INCOMPLETE')
-        decoded=decode_pool(values[0],pool_address)
+        decoded=(_damm_v2_vault_identity({'context':{'slot':slot},'value':values[0]},mint,
+                                         pair['quote_address'],pool_address,slot)
+                 if damm else decode_pool(values[0],pool_address))
         batch_ids={k:decoded[k] for k in ids};params=decoded['parameters']
         if batch_ids!=ids or any(decoded[k]!=discovery[k] for k in ('authority','program','protocol')):raise PoolSourceError('POOL_CHANGED_SINCE_DISCOVERY')
         flags=set()
@@ -307,10 +343,20 @@ def collect_pool_vault_snapshot(mint,market,rpc):
                    effective_reserves=_derive_reserves(base,quote,params,mint,flags) if decoded['program']==PROGRAM else {'version':1,'status':'NOT_COMPUTED','reason':'PROTOCOL_RESERVE_MODEL_NOT_IMPLEMENTED','effective_quote_per_target':'UNRESOLVED'},
                    response_sha256=wire_hash,
                    scope='RAW_VAULT_BALANCES_AND_DOCUMENTED_RESERVE_MODEL_NOT_MARKET_PRICE')
+        if damm:
+            # Preserve aggregate lock at the revalidated pool slot, while raw
+            # vault balances are not an effective-price or position-LP proof.
+            out['pool_lock_evidence']={**decoded['lock'],'response_sha256':wire_hash}
+            out['shared_vault_authority']=True
+            out.pop('reason',None)
         if decoded['program']==PROGRAM:
             out['lp_supply_evidence']=_pump_lp_supply(decoded,lp_address,values[5] if len(values)==6 else None,
                                                       pool_address,slot,wire_hash)
     except (ValueError,TypeError,KeyError,OverflowError) as exc:
-        out['reason']=str(exc) if isinstance(exc,PoolSourceError) else 'ACCOUNT_RESPONSE_INVALID'
+        reason=str(exc) if isinstance(exc,PoolSourceError) else 'ACCOUNT_RESPONSE_INVALID'
+        if out.get('protocol')=='METEORA_DAMM_V2' and 'pool_lock_evidence' in out:
+            out['vault_binding_reason']=reason
+        else:
+            out['reason']=reason
         if out['reason']=='UNSUPPORTED_POOL_PROGRAM':out['status']='UNSUPPORTED'
     return out

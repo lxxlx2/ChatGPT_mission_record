@@ -2931,3 +2931,30 @@ test('resumed report values only a hash-bound quote inside its checkpoint interv
     {...report,market:{...report.market,source_ref:{...ref,response_sha256:'missing'}}}
   ]) assert.equal(h.context.clusterHolderUsdPrice(bad),null);
 });
+
+test('DAMM v2 displays shared-authority raw reserves and same-batch lock independently',()=>{
+  const h=harness(), pool='4'.repeat(32), quote='3'.repeat(32),
+    authority='HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC',
+    token='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+    program='cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG';
+  const pair={pair_address:pool,base_address:mint,quote_address:quote};
+  const lock={version:1,status:'PERMANENT_LOCK_AGGREGATE_OBSERVED',
+    scope:'NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS',
+    commitment:'finalized',pool_address:pool,pool_program:program,target_mint:mint,
+    quote_mint:quote,snapshot_slot:102,response_sha256:'a'.repeat(64),
+    layout_reference_blob:'2a9ab1d5f48a485c946d786a5ea9d324d94752eb',layout_version:1,
+    liquidity_raw:'100',permanent_lock_liquidity_raw:'23'};
+  const reserve={version:1,status:'VAULT_BALANCE_SNAPSHOT',source:'SOLANA_FINALIZED_RAW_ACCOUNTS',
+    scope:'RAW_VAULT_BALANCES_AND_DOCUMENTED_RESERVE_MODEL_NOT_MARKET_PRICE',commitment:'finalized',
+    protocol:'METEORA_DAMM_V2',pool_program:program,mint,pool_address:pool,
+    shared_vault_authority:true,vault_authority:authority,discovery_slot:101,snapshot_slot:102,response_sha256:'a'.repeat(64),
+    target:{mint,authority,vault:'5'.repeat(32),token_program:token,raw:'1000000',decimals:6},
+    quote:{mint:quote,authority,vault:'6'.repeat(32),token_program:token,raw:'2000000',decimals:6},
+    pool_lock_evidence:lock};
+  const report={...fixture,decimals:6,token_profile:{status:'OK',is_initialized:true,program_id:token},
+    market:{status:'OK',source:'DEXSCREENER_API',mint,chain:'solana',main_pair:pair},pool_vaults:reserve};
+  assert.match(h.context.renderPoolReserveSnapshot(report,pair,'TEST'),/链上储备.*槽位 102/);
+  assert.match(h.context.renderMeteoraPoolLock(report),/永久锁仓.*23/);
+  assert.equal(h.context.renderPoolReserveSnapshot({...report,pool_vaults:{...reserve,shared_vault_authority:false}},pair,'TEST'),'');
+  assert.equal(h.context.renderMeteoraPoolLock({...report,pool_vaults:{...reserve,pool_lock_evidence:{...lock,response_sha256:'b'.repeat(64)}}}),'');
+});
