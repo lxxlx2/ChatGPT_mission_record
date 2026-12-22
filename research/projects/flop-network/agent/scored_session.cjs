@@ -14,6 +14,7 @@ const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
 const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
 const maintenance=retryFence||['retire-prepared','retire-prepared-check'].includes(mode);
 let maintenanceStage='CONNECT';
+let runStage='CONNECT';
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const GENESIS='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const ASSET='0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee';
@@ -168,6 +169,7 @@ async function main(){
  const api=selected?selected.api:await connect();
  try{
   if(maintenance)maintenanceStage='IDENTITY';
+  if(mode==='run')runStage='IDENTITY';
   const liveSpec=api.runtimeVersion.specVersion.toNumber();
   if(api.genesisHash.toHex()!==GENESIS||!reviewedSpec(liveSpec))throw Error('NETWORK_OR_RUNTIME');
   if(mode==='run'&&feeAware(liveSpec)&&!feeSdk(liveSpec,sdkVersion()))throw Error('SDK_VERSION_REQUIRED');
@@ -185,6 +187,7 @@ async function main(){
    return {at,head:head.toHex(),spec,height,nonce:a.nonce.toString(),free:a.data.free.toString(),reserved:a.data.reserved.toString(),voucher:v.isSome?v.unwrap().balance.toString():'0'};
   }
   if(maintenance)maintenanceStage='FINALIZED_SNAPSHOT';
+  if(mode==='run')runStage='FINALIZED_SNAPSHOT';
   let s=await snap();
   async function freshness(snapshot,minHeight=0){
    try{return await rpcFreshness.sample(api,snapshot,minHeight)}
@@ -512,6 +515,7 @@ async function main(){
    out(b);return;
   }
   if(maintenance)maintenanceStage='JOURNAL';
+  if(mode==='run')runStage='JOURNAL';
   const j=JSON.parse(fs.readFileSync(filename,'utf8'));
   if(j.wallet!==id.address||j.genesis!==GENESIS)throw Error('JOURNAL_IDENTITY');
   async function absentPreparedEvidence(){
@@ -957,6 +961,7 @@ async function main(){
    out({ok:true,state:type==='settled'?'VOUCHER_VERIFIED':'REFUNDED',terminal_event:t.event.method,tx,block:lo,channel:j.channel,voucher_raw:s.voucher,issued_raw:issued.toString(),miner_paid_raw:paid.toString(),refunded_raw:type==='settled'?'0':raw(c.escrow).toString(),spent_raw:type==='settled'?raw(c.escrow).toString():'0',free_raw:s.free,terminal_fee_agent_raw:terminalFee,...accounting});return;
   }
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
+  runStage='BALANCE_NONCE';
   const computeVoucherPolicy=[1014057,1014058].includes(liveSpec);
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
   if(computeVoucherPolicy&&(raw(j.budget_raw)>3500000000000000000n||j.max_tokens!==1024||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
@@ -972,6 +977,7 @@ async function main(){
   if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
   if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   if(j.previous_channels.some(cid=>!HEX.test(cid))||new Set(j.previous_channels).size!==j.previous_channels.length)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+  runStage='WALLET_INVENTORY';
   if(j.channel_scan_scope==='WALLET_RESERVATIONS'){
    // fastInventory verifies ownership, closure, exact known IDs, absent
    // retired IDs, and fresh wallet exposure. Do not repeat per-ID RPCs.
@@ -985,7 +991,9 @@ async function main(){
    }
   }
   if(raw(j.budget_raw)>3500000000000000000n&&j.live_probe_verified!==true)throw Error('HIGH_BUDGET_NO_PROBE');
+  runStage='ROUTE_PROOF';
   const readyProof=await checkRoute(j,acct,id);
+  runStage='OFFER_IDENTITY';
   if(terms){
    const admission=require(path.join(sdkDist,'miner-admission.js'));
    const {proof,challenge}=readyProof,w=proof.model_identity;
@@ -997,12 +1005,14 @@ async function main(){
      !admission.verifySessionInfoProof(proof,{challenge,genesisHash:bytes32(GENESIS),account:decodeAddress(j.miner),
        enclaveKey:bytes32(terms.enclave),modelIdentityHash:admission.modelIdentityHash(identity)}))throw Error('SIGNED_READINESS_CHANGED');
   }
+  runStage='FRESHNESS_FEE';
   await requireFresh(await snap(),s.height);
   if(multiplierRuntime(liveSpec)){
    const gate=await sdkMultiplier(await snap());
    if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
   }
   // SDK performs its own calibration, finalized channel and receipt verification.
+  runStage='SIGNER_LOAD';
   await cryptoWaitReady();
   for(const n of ['agent-key.json','agent-password'])if(fs.statSync(path.join(d,n)).mode&0o077)throw Error('KEY_PERMISSIONS');
   const pair=new Keyring({type:'sr25519'}).addFromJson(JSON.parse(fs.readFileSync(path.join(d,'agent-key.json'),'utf8')));
@@ -1079,6 +1089,7 @@ async function main(){
   if(!terms)j.state='SDK_STARTED';j.before_nonce=s.nonce;j.before_voucher=s.voucher;
   j.before_runtime=liveSpec;j.before_height=s.height;j.before_free_raw=s.free;j.sdk_version=sdkVersion();save(j);
   let result;
+  runStage='SDK_SESSION';
   try{
    const options={api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
@@ -1205,7 +1216,8 @@ async function main(){
 }
 main().then(()=>process.exit(0)).catch(e=>{
  if(Array.isArray(e.rpc_reports))rpcReports=e.rpc_reports;
-  const result={ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'SDK_OR_RPC_ERROR'};
+  const result={ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:(mode==='run'?sdkFeeGuard.classifySdkError(e):'SDK_OR_RPC_ERROR')};
+ if(mode==='run'){result.run_stage=runStage;result.error_type=['Error','TypeError','RangeError','RpcError','SyntaxError','TimeoutError','AbortError'].includes(e.name)?e.name:'OTHER';}
  if(maintenance){
   result.stage=maintenanceStage;
   result.error_type=['Error','TypeError','RangeError','RpcError','SyntaxError'].includes(e.name)?e.name:'OTHER';

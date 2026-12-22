@@ -550,6 +550,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                        and isinstance(x.get('miner'),str) and str(x.get('voucher_raw','')).isdigit()
                        and isinstance(x.get('settlements'),int)}
                 put(c,'scored_peer_tape',json.dumps({k:sampled.get(k) for k in ('height','settlements','peers')},sort_keys=True))
+        # Unpaid failures need not be permanent exclusions. Prefer an equally
+        # live alternative before repeating a route failing multiple prechecks.
+        recent_prechecks={j.get('miner') for j in failed if j.get('state')=='PRECHECK_FAILED' and not j.get('channel')
+                          and not str(j.get('reason','')).startswith(('RPC_','FEE_'))
+                          and 0<=rank_now-float(j.get('phase_at_epoch',0))<900}
         def rank(x):
             q=miner_routes.quality_key(x)
             settled=liquidity.settlement_rank(x,history,rank_now)
@@ -561,6 +566,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
             if minimum_escrow_mode:
                 return (not x.get('operator_ready',False),x.get('miner') in failed_ack_miners,
+                        x.get('miner') in recent_prechecks,
+                        settled[0] != 0,
                         x['miner'] not in peers,
                         x.get('success_rate') is None,-(x.get('success_rate') or 0),
                         -int(peers.get(x['miner'],{}).get('voucher_raw',0)),
@@ -712,6 +719,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     # precommit means SDK was never called. Later stages stay unknown.
     if current['state']=='PRECOMMITTED' and result.get('ok') is not True:
         current.update(state='PRECHECK_FAILED',phase_at_epoch=time.time(),reason=result.get('code','PRECHECK_UNAVAILABLE'))
+        if result.get('run_stage') in ('CONNECT','IDENTITY','FINALIZED_SNAPSHOT','JOURNAL','BALANCE_NONCE','WALLET_INVENTORY','ROUTE_PROOF','OFFER_IDENTITY','FRESHNESS_FEE','SIGNER_LOAD','SDK_SESSION'):
+            current['run_stage']=result['run_stage']
+            put(c,'scored_last_precheck_stage',result['run_stage'])
         tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(current));os.chmod(tmp,0o600);os.replace(tmp,p)
         if rpc_wait(result):return state('SCORED_RPC_UNHEALTHY')
         if str(current.get('reason','')).startswith('FEE_'):
