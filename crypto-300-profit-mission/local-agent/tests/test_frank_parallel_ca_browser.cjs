@@ -72,7 +72,7 @@ async function run() {
     assert.deepEqual(await read('/__fixture/counts'),{chart:0,trades:0});
     assert.equal(await first.locator('#cluster-series-load').innerText(),'读取成交');
     await first.locator('#cluster-series-load').click();
-    await first.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
+    await first.locator('#cluster-series-trades').getByText(/当前范围没有可展示的成交.*不代表该时段没有成交/).waitFor();
     const full=await submit(first,first.locator('#cluster-full-query'),
       {mint:mint_a,query_scope:'full',base_job_id:overviewA.job_id});
     await first.locator('#cluster-detail-status').getByText(/正在提交完整尽调|完整尽调进行中/).waitFor();
@@ -87,7 +87,7 @@ async function run() {
     assert.deepEqual(await read('/__fixture/counts'),{chart:0,trades:1});
     assert.equal(await second.locator('#cluster-series-load').innerText(),'读取成交');
     await second.locator('#cluster-series-load').click();
-    await second.locator('#cluster-series-trades').getByText('当前范围没有可展示的成交').waitFor();
+    await second.locator('#cluster-series-trades').getByText(/当前范围没有可展示的成交.*不代表该时段没有成交/).waitFor();
     const countsBefore=await read('/__fixture/counts');
     assert.deepEqual(countsBefore,{chart:0,trades:2});
     await read('/__fixture/throttle');
