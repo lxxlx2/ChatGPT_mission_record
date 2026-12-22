@@ -2568,8 +2568,11 @@ test('recent trades identify source-window and provider count even after local f
   h.element('cluster-series-side').value='SELL';
   vm.runInContext("clusterTrades={trades:{status:'OK',rows:[],coverage:{scope:'FIRST_PAGE_LAST_24H_ONLY',provider_rows:300,has_more:true}}};renderClusterTrades()",h.context);
   assert.match(h.element('cluster-series-trades').innerHTML,/本池近 24 小时 · 来源返回 300 笔 · 仅显示来源首批/);
-  vm.runInContext("clusterTrades.trades.coverage={scope:'FIRST_PAGE_LAST_24H_ONLY',provider_rows:8,has_more:false};renderClusterTrades()",h.context);
+  vm.runInContext("clusterTrades.trades.coverage={scope:'FIRST_PAGE_LAST_24H_ONLY',provider_rows:8,has_more:false,expired_rows:2,future_rows:1,unusable_rows:3,duplicate_rows:1};renderClusterTrades()",h.context);
   assert.doesNotMatch(h.element('cluster-series-trades').innerHTML,/首批/);
+  assert.match(h.element('cluster-series-trades').innerHTML,/不代表全量/);
+  assert.match(h.element('cluster-series-trades').innerHTML,/超出时间窗 2 笔 · 晚于观测时间 1 笔 · 无效或冲突 3 笔 · 重复 1 笔/);
+  assert.match(h.element('cluster-series-trades').innerHTML,/不代表该时段没有成交/);
 });
 
 test('wallet shows native FIFO figures side by side and keeps saved single-quote details readable',()=>{

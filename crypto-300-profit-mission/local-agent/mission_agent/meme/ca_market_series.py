@@ -18,6 +18,8 @@ SOURCE = "GECKOTERMINAL_PUBLIC_API"
 PERIODS = {"5m": ("minute", 5), "1h": ("hour", 1), "1d": ("day", 1)}
 MAX_POINTS = 120
 MAX_TRADES = 300
+TRADE_WINDOW_SECONDS = 24 * 60 * 60
+MAX_OBSERVED_TRADES = 1200
 
 
 def report_pool(mint, profile, market, pool):
@@ -77,7 +79,7 @@ def _parse_chart(payload, mint, peer, now, before=None):
     return [kept[at] for at in sorted(kept)]
 
 
-def _trade_time(text, now):
+def _trade_time(text):
     if not isinstance(text,str) or not 1<=len(text)<=50:
         return None
     try:
@@ -85,14 +87,14 @@ def _trade_time(text, now):
         at=int(value.timestamp()) if value.tzinfo else 0
     except (ValueError,OverflowError,OSError):
         return None
-    return at if 0 < at <= now+60 else None
+    return at if at > 0 else None
 
 
 def _parse_trades(payload,mint,peer,pool,now):
     rows=payload.get("data") if isinstance(payload,dict) else None
     if not isinstance(rows,list) or len(rows)>MAX_TRADES:
         raise ValueError()
-    kept, conflicts, skipped = {},set(),0
+    kept, conflicts, skipped, duplicates = {},set(),0,0
     for row in rows:
         item=row.get("attributes") if isinstance(row,dict) and row.get("type")=="trade" else None
         key=row.get("id") if isinstance(row,dict) else None
@@ -100,7 +102,7 @@ def _parse_trades(payload,mint,peer,pool,now):
             skipped+=1
             continue
         left,right=item.get("from_token_address"),item.get("to_token_address")
-        at=_trade_time(item.get("block_timestamp"),now)
+        at=_trade_time(item.get("block_timestamp"))
         sig=item.get("tx_hash")
         if ((left,right) not in ((mint,peer),(peer,mint)) or at is None or not _base58_size(sig,64)
                 or item.get("pool_address",pool)!=pool):
@@ -119,16 +121,73 @@ def _parse_trades(payload,mint,peer,pool,now):
                 "quantity":quantity,"price_usd":price if price and Decimal(price)>0 else None,
                 "usd_amount":amount if amount and Decimal(amount)>0 else None,
                 "wallet":wallet if valid_pubkey(wallet) else None}
-        if key in kept and kept[key]!=record:
-            conflicts.add(key)
+        if key in kept:
+            if kept[key]!=record:
+                conflicts.add(key)
+            else:
+                duplicates+=1
         kept[key]=record
-    items=sorted((v for k,v in kept.items() if k not in conflicts),key=lambda r:(r["at"],r["id"]),reverse=True)
-    if rows and not items:
+    # Validate identity before filtering: a conflicting ID cannot become valid
+    # by hiding its other version outside the requested time window.
+    valid=[v for k,v in kept.items() if k not in conflicts]
+    floor=now-TRADE_WINDOW_SECONDS
+    expired=sum(v["at"]<floor for v in valid)
+    future=sum(v["at"]>now for v in valid)
+    items=sorted((v for v in valid if floor<=v["at"]<=now),
+                 key=lambda r:(r["at"],r["id"]),reverse=True)
+    if rows and not items and (skipped or conflicts or future):
         raise ValueError("NO_VERIFIABLE_TRADE_ROWS")
+    links,meta=payload.get("links"),payload.get("meta")
+    has_more=(len(rows)>=MAX_TRADES or
+              (isinstance(links,dict) and bool(links.get("next"))) or
+              (isinstance(meta,dict) and bool(meta.get("next_cursor"))))
     return items,{"provider_rows":len(rows),"unusable_rows":skipped+len(conflicts),
+                  "duplicate_rows":duplicates,"expired_rows":expired,"future_rows":future,
+                  "window_start":floor,"window_end":now,
                   "earliest":items[-1]["at"] if items else None,"latest":items[0]["at"] if items else None,
-                  "scope":"FIRST_PAGE_LAST_24H_ONLY","has_more":len(rows)>=MAX_TRADES or bool(payload.get("links",{}).get("next"))
-                  if isinstance(payload.get("links",{}),dict) else len(rows)>=MAX_TRADES}
+                  "scope":"FIRST_PAGE_LAST_24H_ONLY","has_more":has_more,
+                  "full_coverage_verified":False}
+
+
+def _overlap_trades(rows,coverage,cached,observed):
+    """Retain verified same-pool observations only across overlapping pages.
+
+    Never fill a gap from an unrelated page, accept contradictory IDs, or
+    claim the provider's entire history. No additional requests are made.
+    """
+    if not cached or not rows or coverage["unusable_rows"]:
+        return rows,coverage
+    prior=cached[1]
+    if prior.get("coverage",{}).get("cross_snapshot_conflicts"):
+        return rows,coverage
+    last=prior.get("observed_at")
+    if type(last) is not int or not 0<=observed-last<=1800:
+        return rows,coverage
+    old={r["id"]:r for r in prior["rows"] if coverage["window_start"]<=r["at"]<=last}
+    current={r["id"]:r for r in rows}
+    shared=old.keys() & current.keys()
+    if not shared:
+        return rows,coverage
+    conflicts={k for k in shared if old[k]!=current[k]}
+    if conflicts:
+        safe=[r for r in rows if r["id"] not in conflicts]
+        if not safe:
+            raise ValueError("CROSS_SNAPSHOT_TRADE_CONFLICT")
+        return safe,{**coverage,"cross_snapshot_conflicts":len(conflicts),
+                     "earliest":safe[-1]["at"],"latest":safe[0]["at"]}
+    # A changed provider page may contain a hole. Keep previously observed
+    # older rows only, not records that disappeared inside the new page.
+    extras=[r for k,r in old.items() if k not in current and r["at"]<rows[-1]["at"]]
+    if not extras:
+        return rows,coverage
+    merged=sorted(rows+extras,key=lambda r:(r["at"],r["id"]),reverse=True)
+    retained=merged[:MAX_OBSERVED_TRADES]
+    return retained,{**coverage,"scope":"OVERLAPPING_OBSERVED_24H_PAGES",
+                      "retained_rows":len(retained)-len(rows),
+                      "earliest":retained[-1]["at"],"latest":retained[0]["at"],
+                      "has_more":coverage["has_more"] or prior.get("coverage",{}).get("has_more",False)
+                                 or len(merged)>MAX_OBSERVED_TRADES}
+
 
 
 class _InFlightRead:
@@ -202,6 +261,7 @@ class CAMarketSeries:
                             "next_before": rows[0][0] if rows else None}
             else:
                 rows,coverage = _parse_trades(data,mint,peer,pool,observed)
+                rows,coverage = _overlap_trades(rows,coverage,cached,observed)
             result = {"status": "OK", "rows": rows, "coverage": coverage, "observed_at": observed}
         except urllib.error.HTTPError as error:
             if error.code == 429:
