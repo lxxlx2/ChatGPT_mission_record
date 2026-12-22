@@ -275,3 +275,13 @@ def test_damaged_summary_does_not_destroy_durable_anchor_or_stop_next_poll(ledge
     assert second.tick(10001)['status']=='RETRY_PENDING'
     result=cycle(second,first['next_retry_at'])
     assert result['through_slot']==4 and result['issues']=={'missing_both':2}
+
+
+def test_same_slot_out_of_order_across_page_boundary_cannot_advance(ledger):
+    local(ledger.db,row(3,2))
+    result=cycle(create(ledger,Source([row(2)], [row(3,2),row(1)])))
+    assert result['status']=='RETRY_PENDING' and result['through_slot']==2
+    assert ledger.db.execute("SELECT count(*) FROM frank_reference").fetchone()[0]==0
+    corrected=cycle(create(ledger,Source([row(3,2)], [row(2),row(1)])),result['next_retry_at'])
+    assert corrected['status']=='MATCHED'
+    assert corrected['reference']==2
