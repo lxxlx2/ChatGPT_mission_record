@@ -21,6 +21,13 @@ function nativeMinimumBlocks(blockMs){
  const ms=BigInt(blockMs);if(ms<=0n)throw Error("BLOCK_TIME_UNVERIFIED");return (360000n+ms-1n)/ms;
 }
 function chooseSignedCandidate(candidates,preferLong,minBlocks=120n){
- return (preferLong?candidates.find(({top:{offer:o}})=>o.maxTurns>=2&&o.maxDuration>=minBlocks):null)||candidates[0];
+ const cheapest=candidates[0];
+ if(!preferLong||!cheapest)return cheapest;
+ // A long channel should buy several actual review stages rather than
+ // expensive idle escrow. Compare signed minimum per planned useful turn;
+ // a bigger min is reasonable only if its multi-turn economics fit.
+ return candidates.find(({top:{offer:o}})=>o.maxTurns>=2&&o.maxDuration>=minBlocks&&
+   (typeof o.minEscrow!=='bigint'||typeof cheapest.top.offer.minEscrow!=='bigint'||
+    o.minEscrow<=cheapest.top.offer.minEscrow*BigInt(Math.min(o.maxTurns,3))))||cheapest;
 }
 module.exports={peerEvent,chooseSignedCandidate,nativeMinimumBlocks};

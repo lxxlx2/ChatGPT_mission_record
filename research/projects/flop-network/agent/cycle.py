@@ -442,7 +442,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
     if scored_mode:
         ready=ready and get(c,'faucet_indexer_ready')=='true' and get(c,'faucet_signing_held')=='false'
         from scored import run_scored
-        from liquidity import claim_priority
+        from liquidity import claim_priority, busy_refill_yield
         def verified_eligibility(grant_key,record):
             if not record or record.get('address')!=wallet or record.get('genesis')!=GENESIS:
                 return False
@@ -519,6 +519,18 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
                 'CRITICAL_GATE_OR_BACKOFF'))
         put(c,'faucet_gate_detail',detail)
         priority=claim_priority(grant,ready,eligible,clock())
+        if priority and pending_refill and get(c,'scored_runtime_effective_spec')=='1014058':
+            try:
+                free=decimal(get(c,'wallet_free_flop','UNVERIFIED'))*UNIT
+                w=json.loads(get(c,'scored_fee_window_report','{}'))
+                fee=int(w['fee_lower_bound_raw'])
+                fresh=datetime.fromisoformat(w['observed_at'].replace('Z','+00:00'))
+                if (w.get('runtime')==1014058 and fresh.tzinfo is not None and 0<=clock()-fresh.timestamp()<=1800
+                        and free==free.to_integral_value()
+                        and busy_refill_yield(grant,clock(),get(c,'faucet_busy_compute_yielded_attempt'),int(free),fee)):
+                    put(c,'faucet_busy_compute_yielded_attempt',grant['last_attempt_epoch'])
+                    priority=False
+            except (ValueError,TypeError,KeyError,AttributeError):pass
         result=run_scored(c,wallet,allow_new=not priority,faucet_ready=aggregate_ready)
         if result is not None:return status(c,result)
         # Preserve the retry deadline without changing the status or sending

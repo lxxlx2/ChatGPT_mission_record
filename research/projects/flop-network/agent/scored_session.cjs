@@ -57,11 +57,12 @@ async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlock
  // multi-turn signed quote on the other approved indexer.
  let nativeBlocks=null;
  try{nativeBlocks=nativeMinimumBlocks(api.consts.babe.expectedBlockTime.toString())}catch{}
+ candidates.sort((a,b)=>a.top.offer.minEscrow<b.top.offer.minEscrow?-1:a.top.offer.minEscrow>b.top.offer.minEscrow?1:0);
  const chosen=chooseSignedCandidate(candidates,preferLong&&nativeBlocks!==null,nativeBlocks??120n);
  if(chosen){
    const {top,indexer}=chosen;
    const terms={indexer,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
-     expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision,max_turns:top.offer.maxTurns,max_duration:String(top.offer.maxDuration),native_window_ready:nativeBlocks!==null&&top.offer.maxTurns>=2&&top.offer.maxDuration>=nativeBlocks};
+     expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision,max_turns:top.offer.maxTurns,max_duration:String(top.offer.maxDuration),minimum_escrow_raw:String(top.offer.minEscrow),native_window_ready:nativeBlocks!==null&&top.offer.maxTurns>=2&&top.offer.maxDuration>=nativeBlocks};
    return full?{terms,offer:top}:terms;
  }
  throw Error('SIGNED_OFFER_NOT_READY');
@@ -147,7 +148,7 @@ async function main(){
     }})).api:null;
    try{
     const results=await Promise.all(candidates.map(async j=>{
-     try{const proof=await checkRoute(j,acct,id);const offer=offerApi?await selectOffer(offerApi,j,proof,{preferLong:offerApi.runtimeVersion.specVersion.toNumber()===1014058}):null;
+     try{const proof=await checkRoute(j,acct,id);const offer=offerApi?await selectOffer(offerApi,j,proof,{preferLong:offerApi.runtimeVersion.specVersion.toNumber()===1014058&&j.prefer_long===true}):null;
       return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:true,...(offer?{signed_offer:offer}:{})}}
      catch(e){return {miner:j.miner,endpoint:j.endpoint,model:j.model,ok:false,code:/^[A-Z_]+$/.test(e.message)?e.message:'PROBE_UNAVAILABLE'}}
     }));
@@ -294,24 +295,31 @@ async function main(){
    const rows=fs.readdirSync(folder).filter(x=>/^attempt-.*\.json$/.test(x))
     .filter(x=>!ignoreFile||path.resolve(folder,x)!==path.resolve(ignoreFile))
     .map(x=>JSON.parse(fs.readFileSync(path.join(folder,x),'utf8')));
-   const inventory=walletInventory.collect(rows,id.address,GENESIS);
+   const inventory=walletInventory.collect(rows,id.address,GENESIS,{spec:snapshot.spec,height:snapshot.height});
    if(!inventory)return {ok:false,code:'WALLET_JOURNAL_UNVERIFIED',...exposure};
-   const observations=[];
-   for(let i=0;i<inventory.ids.length;i+=24){
-    const ids=inventory.ids.slice(i,i+24);
+   // Independently finalized terminal receipts are immutable closed-channel
+   // evidence on this reviewed runtime. Verify only unresolved historical
+   // references/absent intents; always re-read the live wallet reservation
+   // counters and nonce fence before any new payment.
+   const proved=new Set(inventory.proved||[]);
+   const observations=[...proved].map(id=>({id,priorTerminal:true}));
+   const remaining=inventory.ids.filter(id=>!proved.has(id));
+   for(let i=0;i<remaining.length;i+=24){
+    const ids=remaining.slice(i,i+24);
     const entries=await snapshot.at.query.computeChannel.channels.multi(ids);
     if(entries.length!==ids.length)throw Error('WALLET_CHANNEL_QUERY_SCHEMA');
+    const missing=ids.filter((_,k)=>!entries[k].isSome);
+    const marks=new Map();
+    if(missing.length&&snapshot.spec===1014058){
+     const tombstone=snapshot.at.query.computeChannel.usedChannelIds;
+     if(typeof tombstone?.multi!=='function')throw Error('WALLET_TOMBSTONE_QUERY_SCHEMA');
+     const result=await tombstone.multi(missing);
+     if(result.length!==missing.length)throw Error('WALLET_TOMBSTONE_QUERY_SCHEMA');
+     missing.forEach((id,k)=>marks.set(id,result[k].isSome===true));
+    }
     for(let k=0;k<ids.length;k++){
      const e=entries[k],cid=ids[k];
-     if(!e.isSome){
-      // Runtime 1014058 metadata defines UsedChannelIds as an atomically
-      // written tombstone ONLY when a Closed row is compacted. The local
-      // inventory has already established this ID as a previously closed
-      // known wallet channel (or an expected never-opened ID).
-      const used=snapshot.spec===1014058&&snapshot.at.query.computeChannel.usedChannelIds
-       ? (await snapshot.at.query.computeChannel.usedChannelIds(cid)).isSome===true:false;
-      observations.push({id:cid,exists:false,pruned:used});continue;
-     }
+     if(!e.isSome){observations.push({id:cid,exists:false,pruned:marks.get(cid)===true});continue;}
      const ch=e.unwrap().toJSON();
      observations.push({id:cid,exists:true,owned:acct(ch.agent)===acct(id.address),closed:has(ch.state,'closed')});
     }
@@ -971,19 +979,22 @@ async function main(){
   if(mode!=='run'||j.state!=='PRECOMMITTED'||j.channel)throw Error('RUN_STATE');
   runStage='BALANCE_NONCE';
   const computeVoucherPolicy=[1014057,1014058].includes(liveSpec);
+  const adaptivePolicy=liveSpec===1014058&&j.adaptive_fee_policy===true;
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
-  if(computeVoucherPolicy&&(raw(j.budget_raw)>3500000000000000000n||!(j.max_tokens===1024||(liveSpec===1014058&&j.max_tokens===2048))||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  if(computeVoucherPolicy&&((!adaptivePolicy&&raw(j.budget_raw)>3500000000000000000n)||!(j.max_tokens===1024||(liveSpec===1014058&&j.max_tokens===2048))||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   let terms=computeVoucherPolicy?j.signed_offer:null;
   if(computeVoucherPolicy&&(!terms||!SIGNED_FEEDS.includes(terms.indexer)||!/^0x[0-9a-f]{128}$/i.test(terms.signature)))throw Error('SIGNED_OFFER_REQUIRED');
   const computeFeeHeadroom=computeVoucherPolicy?raw(j.compute_fee_headroom_raw):0n;
-  if(computeVoucherPolicy&&(computeFeeHeadroom<=0n||computeFeeHeadroom>12000000000000000000n))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
+  if(computeVoucherPolicy&&(computeFeeHeadroom<=0n||(!adaptivePolicy&&computeFeeHeadroom>12000000000000000000n)))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   const minimumRemaining=raw(j.minimum_remaining_raw);
   const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');
   const configuredFee=raw(j.fee_buffer_raw??'250000000000000000');
   if(configuredFloor<500000000000000000n||configuredFee<50000000000000000n||minimumRemaining<configuredFloor+configuredFee||raw(j.budget_raw)<=0n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
+  if(adaptivePolicy&&(computeFeeHeadroom>(raw(s.free)-configuredFloor-raw(j.budget_raw))/2n||
+    !terms||raw(j.budget_raw)!==(raw(j.minimum_raw)>raw(terms.minimum_escrow_raw)?raw(j.minimum_raw):raw(terms.minimum_escrow_raw))))throw Error('ADAPTIVE_MINIMUM_OR_FEE_CAPACITY');
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
   if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
-  if(!Array.isArray(j.previous_channels)||j.previous_channels.length>1000)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
+  if(!Array.isArray(j.previous_channels)||(j.previous_channels.length>1000&&!(liveSpec===1014058&&j.channel_scan_scope==='WALLET_RESERVATIONS')))throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   if(j.previous_channels.some(cid=>!HEX.test(cid))||new Set(j.previous_channels).size!==j.previous_channels.length)throw Error('EXTERNAL_CHANNEL_NOT_FINALIZED_CLOSED');
   runStage='WALLET_INVENTORY';
   if(j.channel_scan_scope==='WALLET_RESERVATIONS'){

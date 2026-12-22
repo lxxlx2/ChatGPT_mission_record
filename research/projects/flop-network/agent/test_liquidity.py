@@ -110,6 +110,22 @@ class LiquidityTests(unittest.TestCase):
         self.assertFalse(peer_retry_credit([j,{**j,'state':'REFUNDED','phase_at_epoch':250}],300,1014058,'0.18.0'))
         self.assertTrue(peer_retry_credit([j,{**j,'state':'PRECHECK_FAILED','channel':None,'phase_at_epoch':250}],300,1014058,'0.18.0'))
         self.assertFalse(peer_retry_credit([j],300,1014057,'0.18.0'))
+    def test_actual_wallet_affordability_replaces_fixed_daily_fee_cap(self):
+        from liquidity import exact_fee_capacity,busy_refill_yield,exact_signed_minimum
+        self.assertEqual(exact_fee_capacity(71*UNIT,UNIT,5*UNIT),65*UNIT//2)
+        self.assertEqual(exact_signed_minimum(UNIT,2*UNIT,60*UNIT),2*UNIT)
+        self.assertEqual(exact_signed_minimum(4*UNIT,5*UNIT,60*UNIT),5*UNIT)
+        self.assertEqual(exact_signed_minimum(UNIT,None,60*UNIT),0)
+        self.assertEqual(exact_signed_minimum(UNIT,61*UNIT,60*UNIT),0)
+        self.assertEqual(exact_fee_capacity(UNIT,UNIT,UNIT),0)
+        j={'status':'SAME_NONCE_RECONCILIATION_PENDING','reason':'faucet_busy','return_code':1,
+           'last_attempt_epoch':1000,'retry_at':1300,'last_response_fields':{'status':503,'code':'FAUCET_REFUSED','reason':'faucet_busy','retryable':True}}
+        self.assertTrue(busy_refill_yield(j,1300,'',71*UNIT,5*UNIT))
+        self.assertFalse(busy_refill_yield(j,1300,'1000',71*UNIT,5*UNIT))
+        self.assertFalse(busy_refill_yield(j,1299,'',71*UNIT,5*UNIT))
+        self.assertFalse(busy_refill_yield(j,1300,'',5*UNIT,5*UNIT))
+        self.assertFalse(busy_refill_yield({**j,'tx_hash':'known'},1300,'',71*UNIT,5*UNIT))
+        self.assertFalse(busy_refill_yield({**j,'receipt_status':'ASYNC_PENDING'},1300,'',71*UNIT,5*UNIT))
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate
         route=dict(miner='m',endpoint='e',model='x')

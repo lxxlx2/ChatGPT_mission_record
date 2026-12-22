@@ -29,3 +29,11 @@ test('SDK minimum offer window is based on the actual runtime block period',()=>
  const b={top:{offer:{maxTurns:2,maxDuration:720n}}};
  assert.equal(chooseSignedCandidate([a,b],true,nativeMinimumBlocks(1500n)),b);
 });
+test('unreasonably expensive long quote does not displace cheap short quote',()=>{
+ const {chooseSignedCandidate}=require('./peer_tape.cjs');
+ const a={top:{offer:{maxTurns:1,maxDuration:720n,minEscrow:1n}}};
+ const b={top:{offer:{maxTurns:1024,maxDuration:720n,minEscrow:4n}}};
+ const c={top:{offer:{maxTurns:3,maxDuration:720n,minEscrow:3n}}};
+ assert.equal(chooseSignedCandidate([a,b],true,240n),a);
+ assert.equal(chooseSignedCandidate([a,c],true,240n),c);
+});

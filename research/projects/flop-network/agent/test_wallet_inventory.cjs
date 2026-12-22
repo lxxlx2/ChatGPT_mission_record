@@ -35,3 +35,24 @@ test('verified retired intent is absent not a fake closed channel',()=>{
  assert.equal(checkKnown(inv,[...obs.slice(0,2),{id:H,exists:true,owned:true,closed:true}]),null);
  assert.equal(collect([j,{...row,reconciliation:{...row.reconciliation,finalized:false}}],'w',H),null);
 });
+
+test('reviewed runtime reuses exact terminal receipts but still checks unresolved historical IDs',()=>{
+ const {terminalProof}=require('./wallet_inventory.cjs');
+ const e={ok:true,state:'VOUCHER_VERIFIED',channel:C,tx:H,block:10,terminal_event:'Settled',
+          issued_raw:'1',spent_raw:'5',miner_paid_raw:'4'};
+ const row={...j,budget_raw:'5',evidence:e};
+ assert.equal(terminalProof(row,10),true);
+ assert.equal(terminalProof(row,9),false);
+ assert.equal(terminalProof({...row,evidence:{...e,tx:'bad'}},10),false);
+ const inv=collect([row],'w',H,{spec:1014058,height:20});
+ assert.deepEqual(inv.proved,[C]);
+ assert.equal(checkKnown(inv,[{id:C,priorTerminal:true},{id:D,exists:true,owned:true,closed:true}]).length,2);
+ assert.equal(checkKnown(inv,[{id:C,priorTerminal:true},{id:D,priorTerminal:true}]),null);
+ assert.equal(collect([row],'w',H,{spec:1014057,height:20}).proved,undefined);
+});
+test('reviewed wallet scoped path does not stop at arbitrary 1000 historical IDs',()=>{
+ const ids=Array.from({length:1001},(_,i)=>'0x'+i.toString(16).padStart(64,'0'));
+ const row={...j,previous_channels:ids};
+ assert.equal(collect([row],'w',H),null);
+ assert.equal(collect([row],'w',H,{spec:1014058,height:20}).ids.length,1002);
+});

@@ -364,12 +364,14 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     entry_minimum=1 if minimum_escrow_mode else liquidity.RECOVERY_MIN
     put(c,'scored_recovery_mode','VERIFIED_COMPUTE_YIELD' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
     signed_mode=minimum_escrow_mode
+    adaptive_mode=signed_mode and effective=='1014058'
     fee_risk_used=liquidity.signed_fee_risk_used(done+failed,time.time()) if signed_mode else None
     fee_headroom=max(0,liquidity.SIGNED_DAILY_FEE_RISK-fee_risk_used) if fee_risk_used is not None else 0
-    proven=liquidity.proven_retry_routes(done+failed,time.time(),int(effective),'0.18.0') if signed_mode and effective=='1014058' and fee_risk_used is not None else set()
+    proven=liquidity.proven_retry_routes(done+failed,time.time(),int(effective),'0.18.0') if signed_mode and effective=='1014058' and (adaptive_mode or fee_risk_used is not None) else set()
     put(c,'scored_proven_retry_count',len(proven))
-    peer_credit=bool(signed_mode and effective=='1014058' and fee_risk_used is not None and liquidity.peer_retry_credit(done+failed,time.time(),int(effective),'0.18.0'))
+    peer_credit=bool(signed_mode and effective=='1014058' and (adaptive_mode or fee_risk_used is not None) and liquidity.peer_retry_credit(done+failed,time.time(),int(effective),'0.18.0'))
     qualified_routes=set(proven)
+    adaptive_evidence=set()
     put(c,'scored_peer_retry_mode','NOT_USED')
     elevated_hold=False
     fee_aware=live_call and effective in ('1014047','1014049','1014057','1014058')
@@ -477,12 +479,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             buffer=liquidity.estimated_fee_buffer(fee,prior,int(effective))
             report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
                     'fee_lower_bound_raw':str(buffer),
-                    **({'compute_fee_headroom_raw':str(fee_headroom),'compute_elevated_hold':elevated_hold,'compute_open_mode':'SIGNED_OFFER_ONLY','proven_retry_routes':len(proven),'compute_daily_fee_risk_raw':str(liquidity.SIGNED_DAILY_FEE_RISK)} if minimum_escrow_mode else {}),
+                    **({'compute_fee_headroom_raw':str(liquidity.exact_fee_capacity(available,effective_floor,0) if adaptive_mode else fee_headroom),'compute_elevated_hold':elevated_hold,'compute_open_mode':'SIGNED_OFFER_ONLY','proven_retry_routes':len(proven),'compute_daily_fee_risk_raw':None if adaptive_mode else str(liquidity.SIGNED_DAILY_FEE_RISK),'historical_failed_fee_estimate_raw':str(fee_risk_used) if fee_risk_used is not None else None,'adaptive_fee_policy':adaptive_mode} if minimum_escrow_mode else {}),
                     'minimum_budget_raw':None if minimum_escrow_mode else str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
-            if minimum_escrow_mode and fee>=fee_headroom and not (proven or peer_credit):
+            if minimum_escrow_mode and not adaptive_mode and fee>=fee_headroom and not (proven or peer_credit):
                 return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
@@ -552,7 +554,20 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                        and isinstance(x.get('miner'),str) and str(x.get('voucher_raw','')).isdigit()
                        and isinstance(x.get('settlements'),int)}
                 put(c,'scored_peer_tape',json.dumps({k:sampled.get(k) for k in ('height','settlements','peers')},sort_keys=True))
-        if minimum_escrow_mode and fee_headroom<fee_buffer//2:
+        if adaptive_mode:
+            # Verified productive and current independently observed peer routes
+            # are permitted by actual wallet affordability, not a global daily cap.
+            evidenced=[x for x in candidates if tuple(x.get(k) for k in ('miner','endpoint','model')) in proven or
+                        liquidity.peer_retry_candidate(x,peers.get(x['miner'],{}).get('successful_escrows'),policy['quarantine'])]
+            if evidenced:
+                adaptive_evidence={tuple(x.get(k) for k in ('miner','endpoint','model')) for x in evidenced}
+                if not peer_credit:candidates=evidenced
+                put(c,'scored_peer_retry_mode','ADAPTIVE_EXACT_MODEL_EVIDENCE')
+            elif not peer_credit and failed_ack_miners:
+                # No live positive evidence: don't blindly repeat expensive failed opens.
+                candidates=[x for x in candidates if x.get('miner') not in failed_ack_miners and not liquidity.peer_model_rank(x,peers.get(x['miner'],{}).get('successful_escrows'))[0]]
+                if not candidates:return state('SCORED_SIGNED_OFFER_WAIT')
+        elif minimum_escrow_mode and fee_headroom<fee_buffer//2:
             local=[x for x in candidates if tuple(x.get(k) for k in ('miner','endpoint','model')) in proven]
             if local:
                 candidates=local
@@ -585,7 +600,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 # Known local positive work and current live health beat generic
                 # popularity. Exact model peer results distinguish compute
                 # potential; 24h failed-open ratios are advisory tie breakers.
-                return (not x.get('operator_ready',False),x.get('miner') in failed_ack_miners,
+                return (not x.get('operator_ready',False),
+                        adaptive_mode and bool(adaptive_evidence) and tuple(x.get(k) for k in ('miner','endpoint','model')) not in adaptive_evidence,
+                        x.get('miner') in failed_ack_miners,
                         x.get('miner') in recent_prechecks,
                         settled[0]!=0, not x.get('recovery_ready',False),
                         *observed,*load,
@@ -600,18 +617,18 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     affordable=[]
     excluded_by_fee=False
     for candidate in candidates:
-        limit=liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if candidate.get('live_terms') is True else liquidity.CAP)
+        limit=None if adaptive_mode else liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if candidate.get('live_terms') is True else liquidity.CAP)
         minimum=candidate['minimum_raw']
         budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,fee_buffer=fee_buffer,floor=floor)
         if budget and minimum_escrow_mode:
-            budget=minimum
+            if not adaptive_mode:budget=minimum
         elif budget and bounded_escrow:
             budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
             if not budget:excluded_by_fee=True
         if budget:
             affordable.append({**candidate,'minimum_raw':str(minimum),'budget_raw':str(budget)})
     if not affordable:
-        if minimum_escrow_mode and all(x['minimum_raw']>liquidity.COMPUTE_VOUCHER_CAP for x in candidates):
+        if minimum_escrow_mode and not adaptive_mode and all(x['minimum_raw']>liquidity.COMPUTE_VOUCHER_CAP for x in candidates):
             return state('SCORED_NO_AFFORDABLE_LIVE_ROUTE')
         if bounded_escrow and excluded_by_fee:return wait_fee_window()
         put(c,'scored_status','SCORED_NO_AFFORDABLE_LIVE_ROUTE' if loader else 'SCORED_RESERVE_HOLD')
@@ -634,7 +651,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         for offset in range(0,len(pending),6):
             if offset and time.monotonic()+20>poll_deadline:break
             batch=pending[offset:offset+6]
-            req=[{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms','lowest_live_escrow') if k in x} for x in batch]
+            req=[{**{k:x[k] for k in ('miner','endpoint','model','minimum_raw','budget_raw','high_budget_verified','quote_verified','live_minimum','live_terms','lowest_live_escrow') if k in x},'prefer_long':tuple(x.get(k) for k in ('miner','endpoint','model')) in proven} for x in batch]
             probed=call('scored_session.cjs',['offer-probe' if signed_mode else 'probe',json.dumps(req,separators=(',',':'))],75 if signed_mode else 60)
             if probed.get('ok') is not True or not isinstance(probed.get('results'),list):
                 put(c,'miner_probe_status','PROBE_UNAVAILABLE')
@@ -645,7 +662,15 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 r=result_map.get((x['miner'],x['endpoint'],x['model']),{})
                 ok=r.get('ok') is True
                 report.append(dict(endpoint=x['endpoint'],ok=ok,code=str(r.get('code',''))[:80]))
-                if ok:passed.append({**x,'live_probe_verified':True,**({'signed_offer':r['signed_offer']} if signed_mode else {})})
+                if ok:
+                    if adaptive_mode:
+                        # Never fund the full probe allowance. Only the larger
+                        # of first-party live minimum and verified signed minimum.
+                        terms=r.get('signed_offer') or {}
+                        target=liquidity.exact_signed_minimum(x['minimum_raw'],terms.get('minimum_escrow_raw'),x['budget_raw'])
+                        if not target:continue
+                        passed.append({**x,'budget_raw':str(target),'signed_minimum_budget_raw':str(target),'live_probe_verified':True,'signed_offer':terms})
+                    else:passed.append({**x,'live_probe_verified':True,**({'signed_offer':r['signed_offer']} if signed_mode else {})})
                 elif r.get('ok') is False and not signed_mode:cool[x['endpoint']]=time.time()+300
             if passed:break
         put(c,'miner_probe_cooldown',json.dumps(cool))
@@ -656,7 +681,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         route=passed[0]
         if signed_mode:
             route=next((x for x in passed if liquidity.use_native_review(x,proven,failed,int(effective))),route)
-        if minimum_escrow_mode and signed_mode:
+        if minimum_escrow_mode and signed_mode and not adaptive_mode:
             minimum=int(route['minimum_raw'])
             available=liquidity.plan(free,spent,cadence,risk,minimum,limit=liquidity.COMPUTE_VOUCHER_CAP,fee_buffer=fee_buffer,floor=floor)
             target=liquidity.peer_delivery_budget(minimum,available,peers.get(route['miner'],{}).get('successful_escrows'),route.get('signed_offer'))
@@ -698,11 +723,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         balance,recovery_fee,floor,fee_buffer=value
         free=int(balance['free_raw'])
         put(c,'scored_reserve_raw',floor)
-        limit=liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if route.get('live_terms') is True else liquidity.CAP)
+        limit=None if adaptive_mode else liquidity.COMPUTE_VOUCHER_CAP if minimum_escrow_mode else (None if route.get('live_terms') is True else liquidity.CAP)
         minimum=int(route['minimum_raw'])
         budget=liquidity.plan(free,spent,cadence,risk,minimum,limit=limit,floor=floor,fee_buffer=fee_buffer)
         if budget and minimum_escrow_mode:
-            target=int(route.get('peer_delivery_budget_raw',minimum))
+            target=int(route.get('signed_minimum_budget_raw',minimum) if adaptive_mode else route.get('peer_delivery_budget_raw',minimum))
             budget=target if minimum<=target<=budget else 0
         elif budget and bounded_escrow:
             budget=liquidity.recovery_budget(free,spent,cadence,risk,minimum,recovery_fee,limit=limit,floor=floor,fee_buffer=fee_buffer)
@@ -713,11 +738,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         j['max_tokens']=liquidity.direct_output_cap(route,proven,int(effective))
         j['compute_yield_policy']=1
         if liquidity.use_native_review(route,proven,failed,int(effective)):j['long_workload']=True
-        route_headroom=liquidity.route_fee_headroom(route,fee_headroom,qualified_routes,fee_buffer)
+        route_headroom=(liquidity.exact_fee_capacity(free,floor,int(route['budget_raw'])) if adaptive_mode else liquidity.route_fee_headroom(route,fee_headroom,qualified_routes,fee_buffer))
+        j['adaptive_fee_policy']=adaptive_mode
         if route_headroom<=0:return state('SCORED_FEE_WINDOW_WAIT')
         j['compute_fee_headroom_raw']=str(route_headroom)
-        j['compute_fee_proven_retry']=route_headroom>fee_headroom
-        j['compute_fee_peer_retry']=route_headroom>fee_headroom and tuple(route.get(k) for k in ('miner','endpoint','model')) not in proven
+        j['compute_fee_proven_retry']=not adaptive_mode and route_headroom>fee_headroom
+        j['compute_fee_peer_retry']=not adaptive_mode and route_headroom>fee_headroom and tuple(route.get(k) for k in ('miner','endpoint','model')) not in proven
         j['compute_elevated_hold']=False
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce

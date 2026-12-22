@@ -144,6 +144,47 @@ def direct_output_cap(route, proven, runtime):
     return 2048 if runtime==1014058 and key in proven else COMPUTE_VOUCHER_MAX_TOKENS
 
 
+def exact_fee_capacity(free, floor, escrow):
+    """One real payment's opening + possible recovery has to fit the actual
+    free balance with the existing double fee reserve; no arbitrary daily cap.
+    """
+    if any(type(x) is not int or x<0 for x in (free,floor,escrow)):return 0
+    return max(0,(free-floor-escrow)//2)
+
+
+def exact_signed_minimum(operator_minimum, signed_minimum, available):
+    """The unsigned query may inspect every affordable quote; the paid escrow
+    uses only the actual minimum satisfying both first-party sources.
+    """
+    try:
+        values=(operator_minimum,signed_minimum,available)
+        if any(type(x) not in (int,str) or not str(x).isascii() or not str(x).isdigit() for x in values):return 0
+        v=[int(x) for x in values]
+        if any(x<0 for x in v) or v[0]<=0:return 0
+        target=max(v[0],v[1])
+        return target if target<=v[2] else 0
+    except (TypeError,ValueError):return 0
+
+
+def busy_refill_yield(grant, now, previous_yield, free_raw, fee_buffer):
+    """A definitively refused, due rollover may give one ordinary tick to
+    productive compute when the wallet already has an affordable runway.
+    Never defer an ambiguous submission, receipt, initial grant, or low funds.
+    """
+    if not isinstance(grant,dict) or grant.get('status')!='SAME_NONCE_RECONCILIATION_PENDING' or grant.get('tx_hash') or grant.get('receipt_status'):return False
+    response=grant.get('last_response_fields') or {}
+    if (grant.get('return_code')!=1 or grant.get('reason')!='faucet_busy'
+            or response.get('status') not in (503,'503') or response.get('code')!='FAUCET_REFUSED'
+            or response.get('reason')!='faucet_busy' or response.get('outcome') in ('unknown','accepted','included','finalized')
+            or any(response.get(k) for k in ('tx_hash','txHash','transactionHash'))):return False
+    try:
+        last=int(grant['last_attempt_epoch']);due=int(grant['retry_at'])
+    except (KeyError,TypeError,ValueError):return False
+    return (last>0 and now>=due and str(last)!=str(previous_yield)
+            and type(free_raw) is int and type(fee_buffer) is int and fee_buffer>=FEE
+            and free_raw>=UNIT+fee_buffer+UNIT)
+
+
 def ack_recovery_context(history, now):
     """Allow one alternate-route attempt after an exact paid ACK expiry."""
     refunds=[]

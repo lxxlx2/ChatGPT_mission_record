@@ -152,7 +152,7 @@ def render(kv,mail,rows,errors,live):
         print("计分策略：按可核实的矿工实时报价从低到高；续领仍按链上矿工实收独立核验")
     if kv.get("scored_recovery_mode")=="VERIFIED_COMPUTE_YIELD":
         if kv.get("scored_runtime_effective_spec")=="1014058":
-            print("计分策略：已验证单轮路径优先；原生多轮零输出失败待技术核验；续领按矿工实收" if kv.get("scored_long_route")=="NATIVE_ZERO_TURN_DIRECT_FALLBACK" else "计分策略：仅近期已成功结算、签名报价支持且未发生该路径零轮付费失败时使用官方 LongSession 双轮；否则单轮，已验证路径输出上限2048；续领按矿工实收")
+            print("计分策略：已验证单轮路径优先；原生多轮零输出失败待技术核验；续领按矿工实收" if kv.get("scored_long_route")=="NATIVE_ZERO_TURN_DIRECT_FALLBACK" else "计分策略：仅近期已成功结算、签名报价支持且未发生该路径零轮付费失败时使用官方 LongSession 最多三轮；否则单轮，已验证路径输出上限2048；续领按矿工实收")
             recent_long=next((x for x in reversed(rows) if x.get('long_workload')),None)
             if recent_long:
                 info=recent_long.get('long_session',{})
@@ -164,7 +164,9 @@ def render(kv,mail,rows,errors,live):
         try:
             w=json.loads(kv.get("scored_fee_window_report","{}"))
             print("手续费窗口："+str(w.get("code","未核实"))+"；退款估价 "+amount(w.get("recovery_raw"))+" FLOP；手续费预留下界 "+amount(w.get("fee_lower_bound_raw"))+" FLOP（不含开通费）；采样 "+local_time(w.get("observed_at")))
-            if w.get('compute_fee_headroom_raw') is not None:
+            if w.get('adaptive_fee_policy') is True:
+                print('费用策略：按实际可用余额、真实最低签名报价和本次费用预留决定；历史失败费估算仅统计 '+amount(w.get('historical_failed_fee_estimate_raw'))+' FLOP')
+            elif w.get('compute_fee_headroom_raw') is not None:
                 print("测试网失败手续费预算：滚动 24 小时剩余 "+amount(w['compute_fee_headroom_raw'])+" / "+amount(w.get("compute_daily_fee_risk_raw","5000000000000000000"))+" FLOP（失败及未证实结算按开通和可能退款估价；已拿分结算不扣失败额度）；较高手续费暂停："+("是" if w.get('compute_elevated_hold') else "否"))
             if w.get('runtime') in (1014049,1014057,1014058):
                 print('SDK手续费倍率：实时 '+amount(w.get('sdk_fee_multiplier_raw'))+'x；最终 '+amount(w.get('sdk_fee_finalized_raw'))+'x；上限 '+amount(w.get('sdk_fee_limit_raw'))+'x；门禁 '+str(w.get('sdk_fee_gate','UNVERIFIED')))

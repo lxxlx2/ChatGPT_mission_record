@@ -1,12 +1,13 @@
 'use strict';
-// Buy at most one signed-offer channel for a real two-stage operational review.
+// Buy at most one signed-offer channel for a real three-stage operational review.
 // Never execute model output, recycle funds, pad prompts, or generate dummy turns.
 const path=require('node:path');
 const fs=require('node:fs');
 const {classifySdkError}=require('./sdk_fee_guard.cjs');
-const MAX_TURNS=2, MAX_OUTPUT=2048;
+const MAX_TURNS=3, MAX_OUTPUT=2048;
 function envelope(model,messages,cap){return {version:'flop.chat-turn.v2',model,messages,max_tokens:Math.min(MAX_OUTPUT,cap)}}
 function reviewFollowup(){return 'Now critically review the preceding operational note against the supplied measured facts. Identify incorrect assumptions, distinguish actual settled compute from token transfers and estimate-only fees, and produce a prioritized verification checklist for the next testnet operator handoff. Include only actionable findings; do not propose new payments or eligibility workarounds.'}
+function finalReview(){return 'Synthesize the original evidence and the critical review into a concise engineering action plan. For each proposed change give the minimal reproducible regression scenario, the acceptance evidence, and a rollback or stop condition. Resolve any contradictions and omit redundant analysis. Do not execute actions or suggest eligibility workarounds.'}
 function safeFailure(e){
  const code=typeof e?.code==='string'&&/^[A-Z_0-9]{1,80}$/.test(e.code)?e.code:null;
  if(code)return code;
@@ -73,7 +74,7 @@ async function runLong({sdk,sdkDist,api,pair,j,filename,identity,offer,refreshOf
     j.output_tokens=String(totalTokens);j.verified_output_hash=hex(receipt.hOut);j.verified_output_base64=Buffer.from(receipt.output).toString('base64');j.state='OUTPUT_VERIFIED';
     // Keep the actual review as a useful operator artifact; its content is untrusted, never executed.
     j.long_review=[...(j.long_review??[]),reply.slice(0,16000)];store();
-    if(i===0){if(!reply.trim())break;messages.push({role:'assistant',content:reply},{role:'user',content:reviewFollowup()})}
+    if(i+1<MAX_TURNS){if(!reply.trim())break;messages.push({role:'assistant',content:reply},{role:'user',content:i===0?reviewFollowup():finalReview()})}
   }
   phase='CLOSE';const report=await session.close();session=null;
   j.long_close={unresolved:report.unresolved.length,channels:report.channels.map(c=>({channel:c.channel,state:c.state,turns:c.turns}))};
