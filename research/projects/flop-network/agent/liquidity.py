@@ -128,7 +128,7 @@ def use_native_review(route, proven, history, runtime):
     key=tuple(route.get(k) for k in ('miner','endpoint','model'))
     if runtime!=1014058 or key not in proven:return False
     offer=route.get('signed_offer') or {}
-    if (type(offer.get('max_turns')) is not int or offer['max_turns']<2
+    if (offer.get('native_window_ready') is not True or type(offer.get('max_turns')) is not int or offer['max_turns']<2
             or not str(offer.get('max_duration','')).isdigit() or int(offer['max_duration'])<120):return False
     for j in history:
         if (tuple(j.get(k) for k in ('miner','endpoint','model'))==key
@@ -191,6 +191,59 @@ def verified_compute_rate(route, history, now):
             total_gn+=gn;total_s+=duration
     return -total_gn/total_s if total_s else 0
 
+
+
+def peer_model_rank(route, observations):
+    """Known finalized sample for the exact registered model/precision only.
+    Rank median observed work rather than a miner's aggregate (which rewards
+    frequency and unrelated models). It is advisory, not a forecast.
+    """
+    h=route.get('catalog_model_hash');precision=route.get('catalog_precision')
+    if not isinstance(h,str) or type(precision) is not int or not isinstance(observations,list):return (True,0,0)
+    values={}
+    for row in observations:
+        if not isinstance(row,dict) or row.get('model_hash')!=h or row.get('precision')!=precision:continue
+        try:
+            channel=row['channel'];v=int(row['voucher_raw'])
+            if not isinstance(channel,str) or len(channel)!=66 or not channel.startswith('0x') or v<=0:continue
+        except (KeyError,TypeError,ValueError):continue
+        if channel in values and values[channel]!=v:return (True,0,0)
+        values[channel]=v
+    if not values:return (True,0,0)
+    ordered=sorted(values.values());n=len(ordered)
+    # twice median, exact integer sorting even with an even sample count
+    score=ordered[n//2]+ordered[(n-1)//2]
+    return (False,-score,-n)
+
+
+def peer_retry_credit(history, now, runtime, sdk):
+    """One evidence-backed exploratory attempt after a real productive
+    settlement, not a reset of the global failure budget. Any subsequent
+    paid nonproductive outcome revokes the credit until new positive work.
+    """
+    last_good=last_bad=0
+    for j in history:
+        if j.get('compute_yield_policy')!=1 or not j.get('channel'):continue
+        try:stamp=float(j['phase_at_epoch'])
+        except (KeyError,TypeError,ValueError):continue
+        if not 0<=now-stamp<86400:continue
+        if positive_settlement(j):
+            if j.get('before_runtime')==runtime and j.get('sdk_version')==sdk:
+                last_good=max(last_good,stamp)
+        elif j.get('state') in ('REFUNDED','VOUCHER_VERIFIED') or (
+                j.get('state')=='PRECHECK_FAILED' and j.get('reason')=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'):
+            last_bad=max(last_bad,stamp)
+    return last_good>last_bad
+
+
+def peer_retry_candidate(route, observations, failed_miners):
+    """Two distinct same-model positive finalized peer receipts, live
+    operator readiness and no recent paid failure for this miner.
+    Actual signed offer, capacity and exact wallet checks remain required.
+    """
+    rank=peer_model_rank(route,observations)
+    return (route.get('operator_ready') is True and route.get('live_terms') is True
+            and route.get('miner') not in failed_miners and not rank[0] and -rank[2]>=2)
 
 
 def peer_delivery_budget(minimum, available, observations, offer):

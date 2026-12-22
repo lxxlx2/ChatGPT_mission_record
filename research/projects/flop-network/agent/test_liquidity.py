@@ -75,7 +75,7 @@ class LiquidityTests(unittest.TestCase):
 
     def test_native_review_admission_is_route_specific_and_proven(self):
         from liquidity import use_native_review,direct_output_cap
-        r=dict(miner='m',endpoint='e',model='x',signed_offer={'max_turns':2,'max_duration':'500'})
+        r=dict(miner='m',endpoint='e',model='x',signed_offer={'max_turns':2,'max_duration':'500','native_window_ready':True})
         proven={('m','e','x')}
         self.assertTrue(use_native_review(r,proven,[],1014058))
         self.assertFalse(use_native_review(r,set(),[],1014058))
@@ -89,6 +89,27 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(direct_output_cap(r,set(),1014058),1024)
         self.assertEqual(direct_output_cap(r,proven,1014057),1024)
 
+    def test_peer_retry_is_one_credit_and_exact_model_evidence(self):
+        from liquidity import peer_model_rank,peer_retry_candidate,peer_retry_credit
+        model='0x'+'a'*64
+        route={'miner':'m','catalog_model_hash':model,'catalog_precision':2,'operator_ready':True,'live_terms':True}
+        def r(n,amount,**kw):
+            return {'channel':'0x'+str(n)*64,'model_hash':model,'precision':2,'voucher_raw':str(amount),**kw}
+        rows=[r(1,100),r(2,300),{**r(3,900),'model_hash':'0x'+'b'*64}]
+        self.assertEqual(peer_model_rank(route,rows),(False,-400,-2))
+        self.assertTrue(peer_retry_candidate(route,rows,set()))
+        self.assertFalse(peer_retry_candidate(route,rows,{'m'}))
+        self.assertFalse(peer_retry_candidate({**route,'catalog_precision':1},rows,set()))
+        self.assertFalse(peer_retry_candidate(route,[rows[0],rows[0]],set()))
+        self.assertFalse(peer_retry_candidate({**route,'operator_ready':False},rows,set()))
+        j=dict(compute_yield_policy=1,channel='c',state='VOUCHER_VERIFIED',phase_at_epoch=200,
+               before_runtime=1014058,sdk_version='0.18.0',
+               evidence=dict(ok=True,state='VOUCHER_VERIFIED',terminal_event='Settled',channel='c',
+                             tx='0x'+'a'*64,block=123,issued_raw='1',miner_paid_raw='1'))
+        self.assertTrue(peer_retry_credit([j],300,1014058,'0.18.0'))
+        self.assertFalse(peer_retry_credit([j,{**j,'state':'REFUNDED','phase_at_epoch':250}],300,1014058,'0.18.0'))
+        self.assertTrue(peer_retry_credit([j,{**j,'state':'PRECHECK_FAILED','channel':None,'phase_at_epoch':250}],300,1014058,'0.18.0'))
+        self.assertFalse(peer_retry_credit([j],300,1014057,'0.18.0'))
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate
         route=dict(miner='m',endpoint='e',model='x')

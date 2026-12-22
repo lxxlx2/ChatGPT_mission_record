@@ -368,6 +368,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     fee_headroom=max(0,liquidity.SIGNED_DAILY_FEE_RISK-fee_risk_used) if fee_risk_used is not None else 0
     proven=liquidity.proven_retry_routes(done+failed,time.time(),int(effective),'0.18.0') if signed_mode and effective=='1014058' and fee_risk_used is not None else set()
     put(c,'scored_proven_retry_count',len(proven))
+    peer_credit=bool(signed_mode and effective=='1014058' and fee_risk_used is not None and liquidity.peer_retry_credit(done+failed,time.time(),int(effective),'0.18.0'))
+    qualified_routes=set(proven)
+    put(c,'scored_peer_retry_mode','NOT_USED')
     elevated_hold=False
     fee_aware=live_call and effective in ('1014047','1014049','1014057','1014058')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
@@ -479,7 +482,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
-            if minimum_escrow_mode and fee>=fee_headroom and not proven:
+            if minimum_escrow_mode and fee>=fee_headroom and not (proven or peer_credit):
                 return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
@@ -526,12 +529,6 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
-    if minimum_escrow_mode and fee_headroom<fee_buffer//2 and proven:
-        # When the current fee estimate exceeds exploration headroom, do not
-        # waste a preflight on an unknown miner. Only exact productive routes
-        # can use the evidence-earned allowance.
-        candidates=[x for x in candidates if tuple(x.get(k) for k in ('miner','endpoint','model')) in proven]
-        if not candidates:return wait_fee_window()
     if not candidates:
         return state('SCORED_ROUTE_QUARANTINE')
     peers={}
@@ -555,6 +552,20 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                        and isinstance(x.get('miner'),str) and str(x.get('voucher_raw','')).isdigit()
                        and isinstance(x.get('settlements'),int)}
                 put(c,'scored_peer_tape',json.dumps({k:sampled.get(k) for k in ('height','settlements','peers')},sort_keys=True))
+        if minimum_escrow_mode and fee_headroom<fee_buffer//2:
+            local=[x for x in candidates if tuple(x.get(k) for k in ('miner','endpoint','model')) in proven]
+            if local:
+                candidates=local
+            elif peer_credit:
+                # A prior locally productive attempt earned one chance on a
+                # live peer-proven alternative, only if local productive routes
+                # are unavailable. Failed paid outcomes consume that credit.
+                candidates=[x for x in candidates if liquidity.peer_retry_candidate(
+                    x,peers.get(x['miner'],{}).get('successful_escrows'),failed_ack_miners)]
+                qualified_routes.update(tuple(x.get(k) for k in ('miner','endpoint','model')) for x in candidates)
+                if candidates:put(c,'scored_peer_retry_mode','EXACT_MODEL_RECENT_FINALIZED_PEERS')
+            else:candidates=[]
+            if not candidates:return wait_fee_window()
         # Unpaid failures need not be permanent exclusions. Prefer an equally
         # live alternative before repeating a route failing multiple prechecks.
         recent_prechecks={j.get('miner') for j in failed if j.get('state')=='PRECHECK_FAILED' and not j.get('channel')
@@ -570,15 +581,18 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                   x.get('free_slots') is None,-(x.get('free_slots') or 0))
             minimum=max(liquidity.RECOVERY_MIN,x['minimum_raw']) if bounded_escrow and not minimum_escrow_mode else x['minimum_raw']
             if minimum_escrow_mode:
+                failure_ratio=x.get('offer_failure_ratio')
+                # Known local positive work and current live health beat generic
+                # popularity. Exact model peer results distinguish compute
+                # potential; 24h failed-open ratios are advisory tie breakers.
                 return (not x.get('operator_ready',False),x.get('miner') in failed_ack_miners,
                         x.get('miner') in recent_prechecks,
-                        settled[0] != 0,
-                        x['miner'] not in peers,
-                        x.get('success_rate') is None,-(x.get('success_rate') or 0),
-                        -int(peers.get(x['miner'],{}).get('voucher_raw',0)),
-                        -peers.get(x['miner'],{}).get('settlements',0),
-                        not x.get('recovery_ready',False),settled[0],liquidity.verified_compute_rate(x,history,rank_now),
-                        *observed,*load,*settled[1:],minimum)
+                        settled[0]!=0, not x.get('recovery_ready',False),
+                        *observed,*load,
+                        failure_ratio is None,failure_ratio if failure_ratio is not None else 1,
+                        liquidity.verified_compute_rate(x,history,rank_now),
+                        *liquidity.peer_model_rank(x,peers.get(x['miner'],{}).get('successful_escrows')),
+                        x.get('success_rate') is None,-(x.get('success_rate') or 0),*settled[1:],minimum)
             return (not x.get('operator_ready',False),*load,*observed,*settled,
                     *liquidity.observed_route_rank(x,history,rank_now),
                     x.get('miner') not in verified_miners,*q[5:8],not x.get('live_terms',False),minimum)
@@ -699,10 +713,11 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         j['max_tokens']=liquidity.direct_output_cap(route,proven,int(effective))
         j['compute_yield_policy']=1
         if liquidity.use_native_review(route,proven,failed,int(effective)):j['long_workload']=True
-        route_headroom=liquidity.route_fee_headroom(route,fee_headroom,proven,fee_buffer)
+        route_headroom=liquidity.route_fee_headroom(route,fee_headroom,qualified_routes,fee_buffer)
         if route_headroom<=0:return state('SCORED_FEE_WINDOW_WAIT')
         j['compute_fee_headroom_raw']=str(route_headroom)
         j['compute_fee_proven_retry']=route_headroom>fee_headroom
+        j['compute_fee_peer_retry']=route_headroom>fee_headroom and tuple(route.get(k) for k in ('miner','endpoint','model')) not in proven
         j['compute_elevated_hold']=False
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce

@@ -2,6 +2,14 @@ import unittest
 from miner_routes import CATALOG,GATEWAY,FEEDS,discover,quotes,timestamp,DIRECT_REVIEW_TTL
 from liquidity import UNIT
 class MinerRoutesTests(unittest.TestCase):
+    def test_exact_catalog_identity_and_offer_failed_rate(self):
+        from miner_routes import model_identities,failure_fraction
+        model={'id':'m','x-flop':{'model_hash':'0x'+'a'*64,'precision':2}}
+        self.assertEqual(model_identities({'data':[model]}),{'m':('0x'+'a'*64,2)})
+        self.assertEqual(model_identities({'data':[model,{**model,'x-flop':{'model_hash':'0x'+'b'*64,'precision':2}}]}),{})
+        self.assertEqual(failure_fraction([{'opened24h':100,'offerFailed24h':19}]),(.19,100,19))
+        for row in ({'opened24h':1,'offerFailed24h':1},{'opened24h':10,'offerFailed24h':11},{'opened24h':'10','offerFailed24h':1},{}):
+            self.assertEqual(failure_fraction([row]),(None,None,None))
     def test_official_empty_catalog_distinguished_from_unknown(self):
         doc={'object':'list','data':[],'total_count':0,'links':{'next':None}}
         self.assertEqual(quotes(doc,1000),set())

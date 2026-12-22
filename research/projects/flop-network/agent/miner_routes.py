@@ -103,6 +103,33 @@ def quotes(doc,now):
     # Distinguish a truly empty listing from an unsupported address schema.
     return found if recognized and (not quote_count or address_count) else None
 
+def model_identities(doc):
+    """Advisory identity from the same official catalog; conflicts stay unknown."""
+    values={};conflicts=set()
+    for r in doc.get('data',[])[:200] if isinstance(doc,dict) and isinstance(doc.get('data'),list) else []:
+        if not isinstance(r,dict) or not isinstance(r.get('id'),str):continue
+        x=r.get('x-flop')
+        if not isinstance(x,dict):continue
+        h,precision=x.get('model_hash'),x.get('precision')
+        if not isinstance(h,str) or not re.fullmatch(r'0x[0-9a-fA-F]{64}',h) or type(precision) is not int or not 0<=precision<=255:continue
+        slug=r['id'].lower();pair=(h.lower(),precision)
+        if slug in values and values[slug]!=pair:conflicts.add(slug)
+        values[slug]=pair
+    return {k:v for k,v in values.items() if k not in conflicts}
+
+
+def failure_fraction(rows):
+    """Public tracking feed's actual rolling failed offer opens / all opens.
+    Advisory only; missing, contradictory or tiny samples cannot veto a miner.
+    """
+    out=[]
+    for row in rows:
+        opened,failed=row.get('opened24h'),row.get('offerFailed24h')
+        if type(opened) is int and type(failed) is int and opened>=5 and 0<=failed<=opened:
+            out.append((failed/opened,opened,failed))
+    return max(out,default=(None,None,None),key=lambda x:x[0])
+
+
 def rows(doc):
     # Explicit containers only. Never execute links, commands or arbitrary keys.
     if isinstance(doc,list):return [x for x in doc[:2000] if isinstance(x,dict)]
@@ -169,6 +196,7 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
     docs={k:v for k,v,_ in results}
     errors={k:err for k,_,err in results if err is not None}
     supply=quotes(docs['gateway'],now)
+    identities=model_identities(docs['gateway'])
     directory={k:rows(docs[k]) for k in FEEDS}
     # The Mac-observed /api/miners schema adds explicit readiness and terms.
     # Use it for exact reviewed pairs only; a missing or stale feed never vetoes /live.
@@ -275,7 +303,11 @@ def discover(*,fetch=fetch_json,now=None,wallet=None):
         operator_minima=[minimum(r) for r in primary_operator
                          if isinstance(r.get('model'),str) and r['model'].lower()==model]
         operator_minimum=(max(operator_minima) if operator_minima and None not in operator_minima else None)
+        model_hash,precision=identities.get(model,(None,None))
+        failure_ratio,opened24h,offer_failed24h=failure_fraction(track)
         output.append(dict(miner=a,endpoint=e,model=model,minimum_raw=floor,
+                           catalog_model_hash=model_hash,catalog_precision=precision,
+                           offer_failure_ratio=failure_ratio,opened24h=opened24h,offer_failed24h=offer_failed24h,
                            operator_minimum_raw=operator_minimum,
                            direct_terms=direct,live_minimum=bool(observed),quote_verified=quote_present,
                            high_budget_verified=high_budget_verified,

@@ -10,6 +10,7 @@ const sdkFeeGuard=require('./sdk_fee_guard.cjs');
 const rpcFreshness=require('./rpc_freshness.cjs');
 const openingFee=require('./opening_fee.cjs');
 const failedOpen=require('./failed_open.cjs');
+const {peerEvent,chooseSignedCandidate,nativeMinimumBlocks}=require('./peer_tape.cjs');
 const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
 const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
 const maintenance=retryFence||['retire-prepared','retire-prepared-check'].includes(mode);
@@ -45,16 +46,23 @@ async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlock
    enclaveKey:enclave,modelIdentityHash:admission.modelIdentityHash(identity)}))throw Error('SIGNED_READINESS_UNVERIFIED');
  const queries=await Promise.allSettled((only?[only]:SIGNED_FEEDS).map(indexerUrl=>sdk.listDirectSessionOffers({api,indexerUrl,
    miner:j.miner,modelHash,precision:w.precision,maxFlop:raw(j.budget_raw)})));
+ const candidates=[];
  for(const q of queries){
   if(q.status!=='fulfilled')continue;
   const eligible=q.value.offers.filter(({offer:o})=>!o.forward&&hex(o.enclaveKey)===hex(enclave)
    &&o.capacityHint>0&&(minTurns===1||o.maxTurns>=minTurns)&&(minBlocks===0n||o.maxDuration>=minBlocks)&&o.expiry>q.value.finalizedBlock+12n&&o.minEscrow<=raw(j.budget_raw));
-   const top=(preferLong?eligible.find(({offer:o})=>o.maxTurns>=2&&o.maxDuration>=120n):null)||eligible[0];
-  if(top){
-   const terms={indexer:q.value.indexerUrl,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
-     expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision,max_turns:top.offer.maxTurns,max_duration:String(top.offer.maxDuration)};
+  for(const top of eligible)candidates.push({top,indexer:q.value.indexerUrl});
+ }
+ // A valid one-turn quote on the first indexer must not hide a fitting
+ // multi-turn signed quote on the other approved indexer.
+ let nativeBlocks=null;
+ try{nativeBlocks=nativeMinimumBlocks(api.consts.babe.expectedBlockTime.toString())}catch{}
+ const chosen=chooseSignedCandidate(candidates,preferLong&&nativeBlocks!==null,nativeBlocks??120n);
+ if(chosen){
+   const {top,indexer}=chosen;
+   const terms={indexer,signature:hex(top.minerSignature),nonce:String(top.offer.nonce),
+     expiry:String(top.offer.expiry),enclave:hex(enclave),model_hash:hex(modelHash),precision:w.precision,max_turns:top.offer.maxTurns,max_duration:String(top.offer.maxDuration),native_window_ready:nativeBlocks!==null&&top.offer.maxTurns>=2&&top.offer.maxDuration>=nativeBlocks};
    return full?{terms,offer:top}:terms;
-  }
  }
  throw Error('SIGNED_OFFER_NOT_READY');
 }
@@ -229,20 +237,20 @@ async function main(){
      grouped.get(idx).push(event);
     }
     for(const events of grouped.values()){
-     const settle=events.find(e=>e.section==='computeChannel'&&e.method==='Settled');
-     if(!settle||String(settle.data[4])!=='true'||raw(settle.data[1])<=0n||raw(settle.data[3])<=0n)continue;
-     const issued=events.find(e=>e.section==='assets'&&e.method==='Issued'&&String(e.data[0]).toLowerCase()===ASSET&&raw(e.data[2])>0n);
-     if(!issued)continue;
+     const receipt=peerEvent(events,{agentAsset:ASSET,minerAsset,raw,acct,reviewed});
+     if(!receipt)continue;
      settlements++;
-     const minerIssued=events.find(e=>e.section==='assets'&&e.method==='Issued'&&String(e.data[0]).toLowerCase()===minerAsset&&reviewed.has(acct(e.data[1])));
-     if(minerIssued)matches.push([settle.data[0],acct(issued.data[1]),raw(issued.data[2]),acct(minerIssued.data[1])]);
+     if(receipt.match)matches.push(receipt.match);
     }
    }
+   const seenChannels=new Set();
    for(let i=0;i<Math.min(72,matches.length);i+=18){
     const batch=matches.slice(i,Math.min(i+18,72));
     const cs=await s.at.query.computeChannel.channels.multi(batch.map(x=>x[0]));
     cs.forEach((c,k)=>{
-     if(c.isNone||acct(c.unwrap().agent)!==batch[k][1]||batch[k][1]===acct(id.address)||acct(c.unwrap().miner)!==batch[k][3])return;
+     const cid=batch[k][0].toString();
+     if(seenChannels.has(cid)||c.isNone||acct(c.unwrap().agent)!==batch[k][1]||batch[k][1]===acct(id.address)||acct(c.unwrap().miner)!==batch[k][3])return;
+     seenChannels.add(cid);
      const miner=c.unwrap().miner.toString();
      const ch=c.unwrap();
      const item=peers.get(miner)||{miner,settlements:0,voucher_raw:0n,successful_escrows:[]};
@@ -1123,7 +1131,7 @@ async function main(){
      const identity={requestedSlug:w.requested_slug,registryModel:w.registry_model,registryVersion:w.registry_version,
       backendModelName:w.backend_model_name,modelHash:bytes32(w.model_hash),precision:w.precision,
       measuredRoot:bytes32(w.measured_root),decodePolicyHash:bytes32(w.decode_policy_hash)};
-     const refreshOffer=async()=>{const fresh=await selectOffer(api,j,readyProof,{full:true,minTurns:2,minBlocks:120n});terms=fresh.terms;j.signed_offer=terms;save(j);return fresh};
+     const refreshOffer=async()=>{const fresh=await selectOffer(api,j,readyProof,{full:true,minTurns:2,minBlocks:nativeMinimumBlocks(api.consts.babe.expectedBlockTime.toString())});terms=fresh.terms;j.signed_offer=terms;save(j);return fresh};
      const offer=await refreshOffer();
      const r=await require('./long_session_workload.cjs').runLong({sdk,sdkDist,api,pair,j,filename,identity,offer,refreshOffer,beforeOpen,
       preparedChannel:()=>quotedChannel,save,feeLimit:sdkFeeGuard.LIMIT,genesis:GENESIS,hex});
