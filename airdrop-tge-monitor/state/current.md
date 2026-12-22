@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-22/110000-final.md (2026-12-22 11:00 ICT; 7 attempted, RCM remains offering open, no matched holder rights or email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/040000-final.md (2026-12-22 04:00 ICT; 8 attempted, Perena USD* finalized supply down 49,637.766031 net vs midnight, no matching new personal rights, no email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/120000-final.md (2026-12-22 12:00 ICT; 8 attempted, Perena finalized USD* supply 7,234,994.180949 up 2,202.986561 net vs 04:00; no new matched personal rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/090000-final.md (2026-12-22 09:00 ICT delayed execution after 09:30; 6 attempted, xONYC 1,670,208.432869 and no new eHYUSD compensation or matched personal rights; no email, complete marker unchanged).
 
