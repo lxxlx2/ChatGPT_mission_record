@@ -146,3 +146,25 @@ def test_independent_check_reports_slot_relation_and_differences():
     near=collect_independent_balance_check(MINT,[acct],Parsed(5,{acct:'60'}),Parsed(6,{acct:'61'}),clock=lambda:0)
     assert near['status']=='NEAR_TIME_DIFFERENCES' and near['rows'][1]['difference_raw']=='1'
     assert collect_independent_balance_check(MINT,[acct],Parsed(5,{}),None)['status']=='NOT_REQUESTED'
+
+
+@pytest.mark.parametrize('author,text,expected',[
+    ('issuer','Our official CA: '+MINT,'LINKED_PROFILE_EXACT_CA_STATEMENT'),
+    ('other','Our official CA: '+MINT,'LINK_ONLY'),
+    ('issuer','Someone else mentioned '+MINT,'LINK_ONLY'),
+])
+def test_chain_linked_profile_statement_is_distinct_from_confirmed_official_post(author,text,expected):
+    metadata={'status':'VERIFIED_CHAIN_STATE','mint':MINT,'uri':'https://project.example/meta.json'}
+    ref=f'https://x.com/{author}/status/12345'
+    calls=[]
+    def fetch(url):
+        calls.append(url)
+        body={'twitter':'https://x.com/issuer','description':'Source '+ref+'?s=20'} if url==metadata['uri'] else {'tweet':tweet(author,'12345',100,text)}
+        return {'status':'OK','json':body,'response_sha256':'a'*64}
+    out=collect_origin(MINT,metadata,{'narrative_post_links':[ref]},fetch_json=fetch,clock=lambda:2)
+    assert len(calls)==2 and all('?s=' not in url for url in calls)
+    assert out['posts'][0]['relation']=='LINKED_BY_CREATOR_DESCRIPTION'
+    assert out['recognition']['status']==expected
+    if expected=='LINKED_PROFILE_EXACT_CA_STATEMENT':
+        assert out['recognition']['profile_url']=='https://x.com/issuer'
+        assert out['recognition']['author_id']=='10'

@@ -2503,7 +2503,7 @@ function clusterNarrativeHeadline(report, offerLocalTranslation) {
   const metadata=typeof creator?.description==='string' && clusterNarrativeDigest(creator.response_sha256)
     ? creator.description.trim() : '';
   const postSources=posts.filter(post=>[
-    'LINKED_BY_CREATOR_METADATA','LINKED_BY_MARKET_SOCIAL','LINKED_BY_READ_PAGE',
+    'LINKED_BY_CREATOR_METADATA','LINKED_BY_CREATOR_DESCRIPTION','LINKED_BY_MARKET_SOCIAL','LINKED_BY_READ_PAGE',
   ].includes(post.relation));
   const primaryPost=postSources.find(post=>post.relation==='LINKED_BY_CREATOR_METADATA');
   const hasChinese=value=>typeof value==='string' && (value.match(/\p{Script=Han}/gu)||[]).length>=4 &&
@@ -2551,6 +2551,22 @@ function clusterNarrativeHeadline(report, offerLocalTranslation) {
     claimPost.author===claim.author && typeof claim.author_id==='string' && claim.author_id!=='' &&
     claimPost.author_id===claim.author_id && claimPost.response_sha256===claim.post_response_sha256 &&
     clusterNarrativeDigest(claim.metadata_response_sha256) && claim.metadata_response_sha256===creator?.response_sha256;
+  let profileHandle=null;
+  try {
+    const link=new URL(creator?.links?.twitter);
+    if (link.protocol==='https:' && !link.username && !link.password && !link.port && !link.search && !link.hash &&
+        ['x.com','www.x.com','twitter.com','www.twitter.com'].includes(link.hostname) &&
+        /^\/[A-Za-z0-9_]{1,30}\/?$/.test(link.pathname) &&
+        claim?.profile_url===creator.links.twitter) profileHandle=link.pathname.split('/')[1].toLowerCase();
+  } catch (_) { /* metadata does not bind an eligible profile */ }
+  const associated=claim?.status==='LINKED_PROFILE_EXACT_CA_STATEMENT' &&
+    claim.basis==='CHAIN_LINKED_PROFILE_AUTHOR_EXPLICIT_EXACT_MINT_STATEMENT_NOT_INDEPENDENT_OFFICIAL_IDENTITY' &&
+    profileHandle && claimPost?.author?.toLowerCase()===profileHandle &&
+    ['LINKED_BY_CREATOR_DESCRIPTION','LINKED_BY_MARKET_SOCIAL','LINKED_BY_READ_PAGE'].includes(claimPost.relation) &&
+    claimPost.exact_ca_mentioned===true && claimPost.author===claim.author &&
+    typeof claim.author_id==='string' && claim.author_id!=='' && claimPost.author_id===claim.author_id &&
+    claimPost.response_sha256===claim.post_response_sha256 && clusterNarrativeDigest(claim.metadata_response_sha256) &&
+    claim.metadata_response_sha256===creator?.response_sha256;
   const published=clusterKnownTime(source?.at);
   const translatable=!chinese && typeof offerLocalTranslation==='function' && source?.text;
   if (translatable) offerLocalTranslation(source.text);
@@ -2563,8 +2579,9 @@ function clusterNarrativeHeadline(report, offerLocalTranslation) {
       (published ? ' <span>'+esc(published)+'</span>' : '')+'</div>' : '')+
     interaction;
   return (story ? '<div>'+story+'</div>' : '')+
-    '<p class="cluster-story-claim"><strong>CA 认领</strong> <span>'+(confirmed ? '已核实' : '未核实')+'</span>'+
-    (confirmed ? ' '+clusterSourceLink(clusterPublicEvidenceUrl(claim.source_url),'认领原帖') : '')+'</p>';
+    '<p class="cluster-story-claim"><strong>CA 认领</strong> <span>'+(confirmed ? '已核实' :
+      associated ? '关联账号明确声明（独立官方身份未核实）' : '未核实')+'</span>'+
+    (confirmed || associated ? ' '+clusterSourceLink(clusterPublicEvidenceUrl(claim.source_url),confirmed?'认领原帖':'声明原帖') : '')+'</p>';
 }
 
 function writeClusterStoryTranslation(headline, translated) {

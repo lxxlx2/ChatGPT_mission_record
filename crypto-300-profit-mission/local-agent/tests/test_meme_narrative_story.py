@@ -218,3 +218,21 @@ def test_story_collection_preserves_supplied_roots_and_defers_post_graph_to_orig
     assert POST not in calls
     assert len(report['evidence']) == 3 and report['recursive_crawl'] is False
     assert all(row['requested'] is True for row in report['attempts'])
+
+
+def test_plaintext_and_safe_share_links_preserve_actual_post_without_tracking():
+    second='https://twitter.com/artist/status/1234567890123456790'
+    raw=page(body='<p>Read the linked original post '+second+'?s=20&amp;t=abc123.</p>'
+                  '<a href="'+POST+'?s=46">Share</a>'
+                  '<a href="'+POST+'?key=SECRET">untrusted query</a>'
+                  '<script>https://x.com/hidden/status/1234567890123456799</script>')
+    claim=extract_page_claim(raw,URL,MINT,100)
+    assert claim['story']['post_links']==[POST,second]
+    assert 'SECRET' not in str(claim)
+    assert claim['official_recognition']=='UNVERIFIED'
+
+
+def test_same_origin_relative_status_link_only_from_x_source():
+    raw=page(body='<p>A public post contains a link to an earlier post.</p><a href="/artist/status/1234567890123456790">Earlier</a>')
+    assert extract_page_claim(raw,URL,MINT,100)['story']['post_links']==[]
+    assert extract_page_claim(raw,POST,MINT,100)['story']['post_links']==['https://x.com/artist/status/1234567890123456790']
