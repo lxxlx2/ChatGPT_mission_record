@@ -160,7 +160,8 @@ async function main(){
   };
   selected=(mode==='run'||maintenance)
    ? await rpcFreshness.selectHealthy({connect,close:async a=>{await a.disconnect()},wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),observe})
-   : await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,preferred:process.env.FLOP_READ_RPC});
+   : await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,preferred:process.env.FLOP_READ_RPC,
+       allowStaleTerminal:mode==='inspect'});
   rpcReports=selected.reports;
  }
  const api=selected?selected.api:await connect();
@@ -199,7 +200,8 @@ async function main(){
    out({ok:health.code==='RPC_FRESHNESS_READY',mode:'READ_ONLY_RPC_HEALTH',...health});
    if(health.code!=='RPC_FRESHNESS_READY')return;
   }
-  if(healthMode)await requireFresh(s,selected.observation.height);
+  const terminalOnly=mode==='inspect'&&selected?.observation.code==='RPC_FINALITY_STALE';
+  if(healthMode&&!terminalOnly)await requireFresh(s,selected.observation.height);
   if(mode==='peer-tape'){
    // Narrow finalized sample; no indexer trust and no signing. Peers are
    // advisory and cannot add operators to the reviewed endpoint catalog.
@@ -856,6 +858,9 @@ async function main(){
     out({ok:true,state:'UNKNOWN_NO_CHANNEL',voucher_raw:s.voucher});return;
    }
    const e=await s.at.query.computeChannel.channels(j.channel);
+   // With stale finality we may archive immutable historical settlement or
+   // refund only; never authorize opening, timeout, nonce or absence work.
+   if(terminalOnly&&(!e.isSome||!has(e.unwrap().toJSON().state,'closed')))throw Error('RPC_FINALITY_STALE');
    if(!e.isSome){
     if(j.nonce_fence){const ev=await inspectFence();if(ev){out(ev);return}}
     if(failedOpen.eligible(j)){

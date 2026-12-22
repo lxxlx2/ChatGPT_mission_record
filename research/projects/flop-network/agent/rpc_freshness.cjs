@@ -56,7 +56,7 @@ async function connectReadOnly(ApiPromise,WsProvider,HttpProvider,url,timeout=60
  catch(e){try{await provider.disconnect()}catch{}throw e}
  finally{clearTimeout(timer)}
 }
-async function selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,preferred=OFFICIAL}){
+async function selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,preferred=OFFICIAL,allowStaleTerminal=false}){
  // Same official genesis, finality and freshness checks on an independent HTTP
  // transport. Never use this read-only provider to sign or replay a payment.
  const base=preferred===PUBLICNODE?[PUBLICNODE,OFFICIAL]:preferred===HTTPS&&HttpProvider?[HTTPS,OFFICIAL,PUBLICNODE]:[OFFICIAL,PUBLICNODE];
@@ -70,7 +70,10 @@ async function selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,prefer
     timer=setTimeout(()=>reject(Error('RPC_OBSERVE_TIMEOUT')),6000);
    })]);
    reports.push({...observation,endpoint,elapsed_ms:Date.now()-started});
-   if(observation.code==='RPC_FRESHNESS_READY'){
+   if(observation.code==='RPC_FRESHNESS_READY'||
+      (allowStaleTerminal&&observation.code==='RPC_FINALITY_STALE')){
+    // A caller inspecting an already finalized closing event may use a
+    // stale finalized head. Its caller must forbid all nonterminal outcomes.
     selected=true;return {api,reports,observation};
    }
   }catch(e){
