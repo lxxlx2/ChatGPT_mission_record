@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/120000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/130000-final.md (2026-12-22 13:00 ICT; 6 attempted, Hylo xONYC finalized supply 1,670,221.441443, no new eHYUSD recovery or matched personal rights; no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/100000-final.md (2026-12-22 10:00 ICT; 7 attempted, Relay Ethereum 138.175544076013804570 and Arbitrum 21.085161259460340907 shared WETH withdrawal liquidity, no new personal rights, no email, complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/140000-final.md (2026-12-22 14:00 ICT; 7 attempted, Reya 5,000 USDC confirmed allocation unresolved / refund unverified correction; Relay canonical wallet zero shares on two vaults, no new matched personal rights or automatic email; complete marker unchanged).
