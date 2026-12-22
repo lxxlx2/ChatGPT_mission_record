@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-22/190000-final.md (2026-12-22 19:00 ICT; 7 attempted, 5 dated issuer bodies plus host and undated-product receipts, 0 full matched rights, old RCM offer unchanged, no new qualifying event or email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/160000-final.md (2026-12-22 16:00 ICT; 8 attempted, Block Stranding finalized balance unchanged, Perena USD* supply 7,197,772.531959 net down 37,221.648990 vs 12:00, no new matched personal rights or email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/200000-final.md (2026-12-22 20:00 ICT; 8 attempted, Block Stranding finalized balance unchanged, Perena USD* supply 7,197,705.854552 net down 66.677407 vs 16:00, Makina Season3 current terms corroborated, no matched personal rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/170000-final.md (2026-12-22 17:00 ICT; 6 attempted, Hylo xONYC finalized supply 1,674,971.140562 and xSOL 316,781,770.014423, no new eHYUSD compensation or matched personal rights; Theo stale reserve evidence, no email, complete marker unchanged).
 
