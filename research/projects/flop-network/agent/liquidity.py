@@ -41,9 +41,10 @@ def compute_fee_headroom(history, now):
     return max(0,COMPUTE_VOUCHER_DAILY_FEE_RISK-used),recent_paid_refund
 
 
-# Kept separate from prior force-open cap. Signed opens reserve the existing
-# exact per-attempt opening / recovery limits, with room for one consented
-# recovery after two historical force failures.
+# Limit repeated paid failures, not successful metered compute. Reserve the
+# next opening plus possible recovery against this rolling failure budget.
+# A finalized positive settlement is useful work, not a failed attempt; the
+# independently verified available balance and reserve still bound payment.
 SIGNED_DAILY_FEE_RISK=12*UNIT
 
 def signed_fee_headroom(history, now):
@@ -61,6 +62,14 @@ def signed_fee_headroom(history, now):
         if j.get('state') not in ('REFUNDED','VOUCHER_VERIFIED'):continue
         try:
             if not 0<=now-float(j['phase_at_epoch'])<86400:continue
+            e=j.get('evidence') or {}
+            if (j['state']=='VOUCHER_VERIFIED' and e.get('ok') is True
+                    and e.get('state')=='VOUCHER_VERIFIED' and e.get('terminal_event')=='Settled'
+                    and e.get('channel')==j['channel'] and isinstance(e.get('tx'),str)
+                    and e['tx'].startswith('0x') and len(e['tx'])==66
+                    and isinstance(e.get('block'),int) and e['block']>0
+                    and int(e.get('issued_raw',0))>0 and int(e.get('miner_paid_raw',0))>0):
+                continue
             a,b=(int(j['fee_check'][k]) for k in ('open_raw','recovery_raw'))
             if j['fee_check']['code']!='FEE_ESTIMATED' or min(a,b)<=0:return 0
         except (KeyError,TypeError,ValueError):return 0

@@ -38,6 +38,18 @@ class LiquidityTests(unittest.TestCase):
         self.assertEqual(signed_fee_headroom([{**attempt,'fee_check':{}}],300),0)
         self.assertEqual(signed_fee_headroom([attempt],86600),12*UNIT)
 
+    def test_signed_budget_reserves_failed_cost_not_verified_positive_work(self):
+        from liquidity import signed_fee_headroom
+        base=dict(compute_yield_policy=1,channel='c',state='VOUCHER_VERIFIED',phase_at_epoch=200,
+                  fee_check=dict(code='FEE_ESTIMATED',open_raw=str(UNIT),recovery_raw=str(12*UNIT//10)))
+        evidence=dict(ok=True,state='VOUCHER_VERIFIED',terminal_event='Settled',channel='c',
+                      tx='0x'+'a'*64,block=123,issued_raw='1',miner_paid_raw='1')
+        success={**base,'evidence':evidence}
+        self.assertEqual(signed_fee_headroom([success],300),12*UNIT)
+        for k,v in [('issued_raw','0'),('miner_paid_raw','0'),('channel','different'),('block',0),('tx','bad')]:
+            self.assertEqual(signed_fee_headroom([{**base,'evidence':{**evidence,k:v}}],300),98*UNIT//10)
+        self.assertEqual(signed_fee_headroom([{**base,'state':'REFUNDED','evidence':evidence}],300),98*UNIT//10)
+
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate
         route=dict(miner='m',endpoint='e',model='x')

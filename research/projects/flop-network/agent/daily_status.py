@@ -165,7 +165,7 @@ def render(kv,mail,rows,errors,live):
             w=json.loads(kv.get("scored_fee_window_report","{}"))
             print("手续费窗口："+str(w.get("code","未核实"))+"；退款估价 "+amount(w.get("recovery_raw"))+" FLOP；手续费预留下界 "+amount(w.get("fee_lower_bound_raw"))+" FLOP（不含开通费）；采样 "+local_time(w.get("observed_at")))
             if w.get('compute_fee_headroom_raw') is not None:
-                print("测试网手续费风险预算：滚动 24 小时剩余 "+amount(w['compute_fee_headroom_raw'])+" / "+amount(w.get("compute_daily_fee_risk_raw","5000000000000000000"))+" FLOP（按开通及可能退款估价记账）；较高手续费暂停："+("是" if w.get('compute_elevated_hold') else "否"))
+                print("测试网失败手续费预算：滚动 24 小时剩余 "+amount(w['compute_fee_headroom_raw'])+" / "+amount(w.get("compute_daily_fee_risk_raw","5000000000000000000"))+" FLOP（失败及未证实结算按开通和可能退款估价；已拿分结算不扣失败额度）；较高手续费暂停："+("是" if w.get('compute_elevated_hold') else "否"))
             if w.get('runtime') in (1014049,1014057,1014058):
                 print('SDK手续费倍率：实时 '+amount(w.get('sdk_fee_multiplier_raw'))+'x；最终 '+amount(w.get('sdk_fee_finalized_raw'))+'x；上限 '+amount(w.get('sdk_fee_limit_raw'))+'x；门禁 '+str(w.get('sdk_fee_gate','UNVERIFIED')))
         except (ValueError,TypeError,AttributeError):pass
