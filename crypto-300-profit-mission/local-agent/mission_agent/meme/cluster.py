@@ -29,7 +29,7 @@ from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
 from .token_avatar import report_token_avatar
 from .pump_mayhem import MAYHEM_BUY, MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
-from .wallet_pnl import project_wallet_pnl, wallet_quote_pair
+from .wallet_pnl import project_wallet_pnl, wallet_quote_pair, MAX_MARK_SKEW_SECONDS
 from .wallet_pnl_evidence import owned_accounts, wallet_movement
 from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
@@ -1068,10 +1068,10 @@ class WalletClusterAnalyzer:
             nonlocal refreshed_market, refresh_attempted
             pair = wallet_quote_pair(market, self.mint, quote_mint)
             observed = market.get("observed_at")
-            anchor = self._wallet_balance.get("observed_at") or 0
+            anchor = (self._wallet_balance or {}).get("observed_at") or 0
             if (market.get("status") == "OK" and pair.get("quote_address") == quote_mint
                     and _positive_number(pair.get("price_native")) and type(observed) in (int, float)
-                    and latest_trade <= observed and 0 <= anchor - observed <= 300):
+                    and latest_trade <= observed and 0 <= anchor - observed <= MAX_MARK_SKEW_SECONDS):
                 return market
             if self.market_client is not None and not refresh_attempted:
                 refresh_attempted = True
@@ -1087,6 +1087,10 @@ class WalletClusterAnalyzer:
                                  history_complete=complete, balance=self._wallet_balance, market=price)
         pnl["coverage"] = {
             "state": "COMPLETE" if complete else "PARTIAL",
+            "scope": "OBSERVED_MINT_ACCOUNT_WINDOWS_AND_CANONICAL_ATA",
+            "lifetime_wallet_history_complete": False,
+            "closed_noncanonical_account_set": "NOT_ENUMERATED",
+            "reference_mark_max_skew_seconds": MAX_MARK_SKEW_SECONDS,
             "unclassified_target_movements": unclassified,
             "unavailable_transactions": len(unreadable),
             "incomplete_history": incomplete_history,

@@ -2123,9 +2123,9 @@ function acquisitionCell(h) {
   if (a.status==='NOT_SCANNED') return '—';
   if (a.history_scope==='EARLIEST_OBSERVED_SLOT_INTRA_SLOT_ORDER_UNVERIFIED') return '<span class="unresolved">同一 slot 内有多笔候选，首买顺序未确认</span>';
   if (a.status==='NOT_APPLICABLE_PROTOCOL_POOL') return '<div class="holder-evidence"><b>已核实协议池／金库</b><small>协议账户的余额流转不作为个人首次买入</small></div>';
-  if (a.status==='NO_MARKET_BUY_IN_COMPLETE_ACCOUNT_HISTORY') return '<div class="holder-evidence"><b>非市场买入取得</b><small>当前代币账户全部历史已读完，未见市场买入（转入/空投等）</small></div>';
+  if (a.status==='NO_MARKET_BUY_IN_COMPLETE_ACCOUNT_HISTORY') return '<div class="holder-evidence"><b>非市场买入取得</b><small>当前已读代币账户未见市场买入（关闭账户全集未证实）</small></div>';
   if (a.status!=='CONFIRMED_BOUNDED' && a.status!=='CONFIRMED_ACCOUNT_COMPLETE') return '<span class="unresolved">未确认</span>';
-  const scope=a.status==='CONFIRMED_ACCOUNT_COMPLETE' ? '<b>首次买入（账户历史已读完）</b>' : '<b>扫描范围内最早买入</b>';
+  const scope=a.status==='CONFIRMED_ACCOUNT_COMPLETE' ? '<b>已读账户最早买入</b>' : '<b>扫描范围内最早买入</b>';
   const pay=a.quote_quantity != null
     ? formatMoney(a.quote_quantity) + ' ' + quoteAssetLabel(a.quote_asset)
     : '支付额未解析';
@@ -3435,6 +3435,7 @@ function renderClusterWalletPnl(pnl,decimals) {
     if (Number.isSafeInteger(unavailable) && unavailable>0) coverageText.push(unavailable+' 笔交易原件未取得');
     if (coverage.incomplete_history===true || coverageText.length===1) coverageText.push('本次交易记录不完整');
   }
+  if (assessed) coverageText.push('仅已读本币账户，关闭账户全集未证实');
   const rows=transactions.reverse().map(row=>{
     const quote=row.quote;
     const payment=clusterWalletPnlAmount(clusterWalletDecimal(quote?.raw,quote?.decimals),quote?.mint,quote?.denomination);

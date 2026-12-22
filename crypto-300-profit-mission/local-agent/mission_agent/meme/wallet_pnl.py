@@ -14,6 +14,7 @@ from .holder_ranks import valid_pubkey
 
 MAX_RAW = 2**64 - 1
 JOINT_ORDER_ALTERNATIVES = 2048
+MAX_MARK_SKEW_SECONDS = 300
 BASIS = "GROSS_FIFO_EXCLUDING_NETWORK_FEES"
 
 
@@ -118,6 +119,12 @@ def _mark(market, mint, quote_mint, balance, events):
     if (market.get("status") != "OK" or market.get("source") != "DEXSCREENER_API"
             or market.get("chain") != "solana" or market.get("mint") != mint
             or not pair or not _observed_at(observed)):
+        return None
+    anchor=balance.get("observed_at") if isinstance(balance,dict) else None
+    # A quote refreshed after a long account-history scan cannot mark an old
+    # balance as if it were a contemporaneous position, including when every
+    # historical trade itself was before the quote.
+    if not _observed_at(anchor) or abs(observed-anchor)>MAX_MARK_SKEW_SECONDS:
         return None
     # When a trade lacks time, a market read at or after the balance observation
     # still follows that trade because the finalized balance slot covers it.

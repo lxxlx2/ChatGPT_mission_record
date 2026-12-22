@@ -589,6 +589,10 @@ def test_wallet_pnl_reads_exact_mint_accounts_and_reconciles_two_sided_swaps(mon
     assert [row["side"] for row in result["transactions"]] == (["BUY"] if gap else ["BUY", "SELL"])
     assert result["coverage"] == {
         "state": "PARTIAL" if gap else "COMPLETE",
+        "scope": "OBSERVED_MINT_ACCOUNT_WINDOWS_AND_CANONICAL_ATA",
+        "lifetime_wallet_history_complete": False,
+        "closed_noncanonical_account_set": "NOT_ENUMERATED",
+        "reference_mark_max_skew_seconds": 300,
         "incomplete_history": False,
         "unclassified_target_movements": int(gap == "unclassified"),
         "unavailable_transactions": int(gap == "unavailable"),
