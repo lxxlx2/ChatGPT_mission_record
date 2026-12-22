@@ -36,6 +36,7 @@ function makeHarness(results = [], saved = null, opts = {}) {
   };
   const context = {
     $:elements,
+    esc:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]),
     sessionStorage: {
       getItem:k=>storage.get(k)??null,
       setItem:(k,v)=>storage.set(k,v),
@@ -77,6 +78,7 @@ function makeHarness(results = [], saved = null, opts = {}) {
   vm.createContext(context);
   vm.runInContext(opts.realCache ? source.replace('function clusterShowRecovery(',()=>loader+'\nfunction clusterShowRecovery(') : source,context);
   if (opts.submit) vm.runInContext(submitSource,context);
+  if (opts.resumeScan) vm.runInContext(app.slice(app.indexOf("$('cluster-resume-scan').addEventListener"),app.indexOf('async function clusterReadSavedReport(')),context);
   return {context,nodes,elements,listeners,delays,calls,statuses,storage,rendered,
     async next() {
       const task=delays.find(x=>!x.cancelled&&!x.used);
@@ -252,7 +254,7 @@ test('P2-2: DONE report GET fails and manual recovery retries only report GET',a
   assert.equal(h.rendered.length,1);
 });
 
-test('P2-3: failed new POST B cannot resurrect previous pending job A after refresh',async()=>{
+test('P2-3: failed new POST B preserves A for explicit recovery, without automatic GET after refresh',async()=>{
   const h=makeHarness([],null,{submit:true,postFailure:true});
   h.context.clusterSetJob(id,mint);
   h.elements('cluster-mint').value=mintB;
@@ -261,7 +263,8 @@ test('P2-3: failed new POST B cannot resurrect previous pending job A after refr
   assert.equal(h.storage.has('mission-meme-cluster-pending-v1'),false);
   assert.match(h.statuses.at(-1).join(' '),/未确认查询是否开始/);
   assert.equal(h.elements('cluster-recovery').hidden,false);
-  assert.equal(h.elements('cluster-resume-get').hidden,true);
+  assert.equal(h.elements('cluster-resume-get').hidden,false);
+  assert.ok(h.storage.get('mission-meme-cluster-parked-v1').includes(id));
   assert.equal(h.elements('cluster-mint').value,mintB);
   h.context.clusterRestorePending();
   assert.equal(h.calls.length,1);
@@ -338,3 +341,35 @@ test('completed A recovers its durable report after same-Mint B became latest',a
   assert.ok(h.calls.every(path=>!path.startsWith('POST:')));
 });
 
+
+
+test('paused A cannot POST from a different historical report, including same mint',async()=>{
+  for(const otherMint of [mintB,mint]) {
+    const h=makeHarness([{job_id:id,mint,status:'PAUSED',resume_available:true},
+      {mint:otherMint,ca_job_id:idB,observed_at:1792708806}],null,{resumeScan:true});
+    h.elements('cluster-mint').value=mint;h.context.clusterSetJob(id,mint);
+    await h.context.pollClusterJob(id);
+    assert.equal(h.elements('cluster-continuation').hidden,false);
+    h.elements('cluster-mint').value=otherMint;
+    await h.listeners['cluster-read-cached']();
+    assert.equal(h.elements('cluster-continuation').hidden,true);
+    assert.equal(h.elements('cluster-full-query').disabled,false);
+    await h.listeners['cluster-resume-scan']();
+    assert.equal(h.calls.filter(p=>p.startsWith('POST:')).length,0);
+  }
+});
+
+test('parked A remains addressable after successful B completes; returning to A starts GET only',async()=>{
+  const h=makeHarness([{job_id:idB,mint:mintB,status:'DONE'}, {job_id:id,mint,status:'PAUSED',resume_available:true}],null,{resumeScan:true});
+  h.elements('cluster-mint').value=mint;h.context.clusterSetJob(id,mint);
+  h.elements('cluster-mint').value=mintB;h.context.clusterSetJob(idB,mintB);
+  assert.ok(h.storage.get('mission-meme-cluster-parked-v1').includes(id));
+  await h.context.pollClusterJob(idB);
+  assert.equal(h.elements('cluster-recovery').hidden,false);
+  h.listeners['cluster-resume-get']();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.elements('cluster-mint').value,mint);
+  assert.equal(h.elements('cluster-continuation').hidden,false);
+  assert.ok(h.calls.every(p=>!p.startsWith('POST:')));
+  assert.equal(h.calls.at(-1),'/api/cluster-analysis?job_id='+id);
+});

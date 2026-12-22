@@ -1342,10 +1342,13 @@ const clusterEdgeLabel = {
 };
 
 const CLUSTER_PENDING_KEY = 'mission-meme-cluster-pending-v1';
+const CLUSTER_PARKED_KEY = 'mission-meme-cluster-parked-v1';
 const CLUSTER_GET_MAX_RETRIES = 3;
 const CLUSTER_REPORTS_KEY = 'mission-meme-cluster-reports-v1';
 let clusterPollTimer = null;
 let clusterActiveJob = null;
+let clusterForegroundJobId = null;
+const clusterParkedJobs = new Map();
 let clusterPollVersion = 0;
 let clusterReportLoadError = 'GET';
 let clusterLastReportJobVerified = false;
@@ -1434,13 +1437,43 @@ function clusterDetailStatus(message) {
 function clusterIsDetailScope(scope) { return scope==='full' || scope==='opening'; }
 
 function clusterRefreshDetailActions() {
-  const busy=clusterSubmitting || !!clusterActiveJob;
+  const busy=clusterSubmitting || clusterJobOwnsForeground();
   $('cluster-full-query').disabled=busy;
   const opening=$('cluster-opening-query');
   if (opening) opening.disabled=busy;
   for (const button of $('cluster-result').querySelectorAll?.('[data-cluster-owner]') || []) {
     button.disabled=busy;
   }
+}
+
+function clusterJobOwnsForeground() {
+  return !!clusterActiveJob && clusterForegroundJobId===clusterActiveJob.id &&
+    $('cluster-mint').value.trim()===clusterActiveJob.mint;
+}
+
+function clusterCanResumeScan() {
+  return clusterJobOwnsForeground() && clusterActiveJob.status==='PAUSED' && clusterActiveJob.resumeAvailable===true;
+}
+
+function clusterValidPending(j) {
+  return !!j && /^[0-9a-f]{32}$/.test(j.id || '') && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.mint || '') &&
+    (!['opening','wallet'].includes(j.scope) || /^[0-9a-f]{32}$/.test(j.baseJobId || '')) &&
+    (j.scope!=='wallet' || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.owner || ''));
+}
+
+function clusterPersistPending() {
+  try {
+    if (clusterActiveJob) sessionStorage.setItem(CLUSTER_PENDING_KEY,JSON.stringify(clusterActiveJob));
+    else sessionStorage.removeItem(CLUSTER_PENDING_KEY);
+    if (clusterParkedJobs.size) sessionStorage.setItem(CLUSTER_PARKED_KEY,JSON.stringify([...clusterParkedJobs.values()]));
+    else sessionStorage.removeItem(CLUSTER_PARKED_KEY);
+  } catch (_) { /* Browsing still works without session storage. */ }
+}
+
+function clusterLeaveForeground() {
+  clusterForegroundJobId=null;
+  $('cluster-continuation').hidden=true;
+  clusterRefreshDetailActions();
 }
 
 function clusterQueryMatches(payload, request) {
@@ -3910,34 +3943,42 @@ $('watch-search').addEventListener('input', () => renderFrankWatchlist(walletWat
 
 
 function clusterShowRecovery(show) {
+  const pending=[...(clusterActiveJob?[clusterActiveJob]:[]),...clusterParkedJobs.values()];
+  const select=$('cluster-pending-select');
+  const chosen=select.value;
+  select.innerHTML=pending.map(j=>'<option value="'+esc(j.id)+'">'+esc(j.mint.slice(0,7)+'…'+j.mint.slice(-5)+' · '+clusterScopeLabel(j.scope)+' · '+j.id.slice(0,8))+'</option>').join('');
+  select.value=show && pending.some(j=>j.id===chosen)?chosen:(pending[0]?.id||'');
+  select.hidden=!show || pending.length<2;
   $('cluster-recovery').hidden = !show;
-  // A failed POST without an acknowledged job can show existing cache,
-  // but must never offer a no-op "resume original task" button.
-  $('cluster-resume-get').hidden = !show || !clusterActiveJob;
+  $('cluster-resume-get').hidden = !show || !pending.length;
+  if (!clusterCanResumeScan()) $('cluster-continuation').hidden=true;
 }
 
 function clusterSetJob(jobId,mint,{scope,owner,baseJobId}={}) {
   clusterClearNarrativeSupplement();
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
+  if (clusterActiveJob && clusterActiveJob.id!==jobId) clusterParkedJobs.set(clusterActiveJob.id,clusterActiveJob);
+  clusterParkedJobs.delete(jobId);
   clusterActiveJob = {id:jobId,mint};
   if (scope==='overview' || clusterIsDetailScope(scope)) clusterActiveJob.scope=scope;
   if (clusterIsDetailScope(scope) && baseJobId) clusterActiveJob.baseJobId=baseJobId;
   if (scope==='wallet') Object.assign(clusterActiveJob,{scope,owner,baseJobId});
+  clusterForegroundJobId=jobId;
   clusterRefreshDetailActions();
   $('cluster-continuation').hidden=true;
-  try { sessionStorage.setItem(CLUSTER_PENDING_KEY,JSON.stringify(clusterActiveJob)); } catch (_) {}
+  clusterPersistPending();
   clusterShowRecovery(false);
 }
 
 function clusterFinishJob() {
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
+  if(clusterActiveJob) clusterParkedJobs.delete(clusterActiveJob.id);
   clusterActiveJob = null;
-  clusterRefreshDetailActions();
-  $('cluster-continuation').hidden=true;
-  try { sessionStorage.removeItem(CLUSTER_PENDING_KEY); } catch (_) {}
-  clusterShowRecovery(false);
+  clusterLeaveForeground();
+  clusterPersistPending();
+  clusterShowRecovery(clusterParkedJobs.size>0);
 }
 
 function clusterReportTitle(report,historical=false) {
@@ -3969,7 +4010,8 @@ async function pollClusterJob(jobId, failures=0) {
       if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询已暂停');
       clusterActiveJob.status='PAUSED';
       clusterActiveJob.resumeAvailable=job.resume_available===true;
-      $('cluster-continuation').hidden=!clusterActiveJob.resumeAvailable;
+      $('cluster-continuation').hidden=!clusterCanResumeScan();
+      clusterPersistPending();
       $('cluster-resume-scan').disabled=false;
       $('cluster-submit').disabled=false;
       $('cluster-submit').textContent='开始新的分析';
@@ -3983,6 +4025,7 @@ async function pollClusterJob(jobId, failures=0) {
       // Retain the exact identity until a matching report GET succeeds.
       // A failure must not force the user to submit another expensive POST.
       clusterActiveJob.status='DONE';
+      clusterPersistPending();
       const mint=clusterActiveJob.mint;
       $('cluster-submit').disabled=true;
       clusterShowRecovery(true);
@@ -4053,6 +4096,7 @@ async function pollClusterJob(jobId, failures=0) {
 async function clusterLoadHistoricalCache() {
   if (clusterSubmitting) return;
   const mint=$('cluster-mint').value.trim() || clusterActiveJob?.mint;
+  clusterLeaveForeground();
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint || '')) {
     clusterHideReport();
     $('cluster-preview').hidden=true;
@@ -4091,19 +4135,24 @@ async function clusterLoadHistoricalCache() {
     // Editing the input invalidates this report, but the paused job must stay
     // reachable even when the response is discarded above.
     if (clusterPollVersion===version && (clusterActiveJob?.id||null)===jobId) {
-      clusterShowRecovery(!!clusterActiveJob);
+      clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
     }
   }
 }
 
 $('cluster-resume-get').addEventListener('click',()=>{
+  if (clusterSubmitting) return;
+  const selected=clusterParkedJobs.get($('cluster-pending-select').value);
+  if (selected) clusterSetJob(selected.id,selected.mint,selected);
   if (!clusterActiveJob) return;
+  clusterForegroundJobId=clusterActiveJob.id;
   clusterClearNarrativeSupplement();
   clusterPollVersion += 1;
   clearTimeout(clusterPollTimer);
   const version=clusterPollVersion, id=clusterActiveJob.id, mint=clusterActiveJob.mint;
-  if (clusterVisibleReport && clusterVisibleReport.mint!==mint) clusterHideReport();
+  if (clusterVisibleReport && (clusterVisibleReport.mint!==mint || clusterVisibleReport.ca_job_id!==id)) clusterHideReport();
   $('cluster-mint').value=mint;
+  clusterRefreshDetailActions();
   clusterShowRecovery(false);
   $('cluster-submit').disabled=true;
   if (clusterActiveJob.status==='DONE') {
@@ -4137,7 +4186,9 @@ function clusterHandleMintChange() {
   } else {
     clusterClearNarrativeSupplement();
   }
+  if (clusterSubmitting) return;
   if (!clusterActiveJob || clusterActiveJob.mint===mint) return;
+  clusterLeaveForeground();
   // The worker keeps its job. Stop only this view's polling while another CA is entered.
   clearTimeout(clusterPollTimer);
   clusterPollVersion++;
@@ -4157,12 +4208,13 @@ $('cluster-read-cached').addEventListener('click',()=>{
 
 function clusterRestorePending() {
   try {
+    const parked=JSON.parse(sessionStorage.getItem(CLUSTER_PARKED_KEY)||'[]');
+    if(Array.isArray(parked)) for(const job of parked) if(clusterValidPending(job)) clusterParkedJobs.set(job.id,job);
     const j=JSON.parse(sessionStorage.getItem(CLUSTER_PENDING_KEY)||'null');
-    if (!j || !/^[0-9a-f]{32}$/.test(j.id) || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.mint)) return;
-    if (j.scope==='opening' && !/^[0-9a-f]{32}$/.test(j.baseJobId || '')) return;
-    if (j.scope==='wallet' && (!/^[0-9a-f]{32}$/.test(j.baseJobId || '') || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.owner || ''))) return;
+    if (!clusterValidPending(j)) { clusterShowRecovery(clusterParkedJobs.size>0); return; }
     clusterSetJob(j.id,j.mint,j);
     $('cluster-mint').value=j.mint;
+    clusterRefreshDetailActions();
     clusterStatus('running','恢复查询');
     pollClusterJob(j.id,0);
   } catch (_) {}
@@ -4174,7 +4226,7 @@ $('cluster-form').addEventListener('submit', async event => {
 });
 
 async function clusterStartQuery({mint,scope,owner,baseJobId}) {
-  if (clusterSubmitting || (scope!=='overview' && clusterActiveJob)) return;
+  if (clusterSubmitting || (scope!=='overview' && clusterJobOwnsForeground())) return;
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
     clusterHideReport();
     $('cluster-preview').hidden=true;
@@ -4182,7 +4234,14 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     return;
   }
   // A request without an acknowledged ID must remain UNKNOWN, with no auto-repost.
-  clusterFinishJob();
+  // Park A before submitting B. On failure/reload A remains explicitly recoverable,
+  // but the browser never invents or automatically replays an unacknowledged B.
+  clearTimeout(clusterPollTimer);
+  clusterPollVersion += 1;
+  if (clusterActiveJob) clusterParkedJobs.set(clusterActiveJob.id,clusterActiveJob);
+  clusterActiveJob=null;
+  clusterLeaveForeground();
+  clusterPersistPending();
   clusterSetSubmitting(true);
   const submitVersion=clusterPollVersion;
   $('cluster-submit').disabled=true;
@@ -4214,7 +4273,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
         !clusterQueryMatches(payload,{scope,owner,baseJobId})) throw new Error('无有效任务编号或查询归属不符');
     clusterSetJob(payload.job_id,mint,{scope,owner,baseJobId});
     if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0);
-    else clusterHandleMintChange();
+    else { clusterLeaveForeground(); $('cluster-submit').disabled=false; $('cluster-submit').textContent='开始查询'; clusterShowRecovery(true); }
   } catch (_) {
     if (clusterPollVersion!==submitVersion) return;
     $('cluster-submit').disabled=false;
@@ -4290,7 +4349,7 @@ setTimeout(clusterRestorePending,0);
 
 // Source collection is a separate explicit action, never a GET retry/reload.
 $('cluster-resume-scan').addEventListener('click',async()=>{
-  if (clusterSubmitting || clusterActiveJob?.status!=='PAUSED' || !clusterActiveJob.resumeAvailable) return;
+  if (clusterSubmitting || !clusterCanResumeScan()) return;
   const {id,mint}=clusterActiveJob;
   const version=clusterPollVersion;
   clusterSetSubmitting(true);
@@ -4323,6 +4382,7 @@ async function clusterReadSavedReport(id) {
   if (clusterSubmitting) return;
   const row=clusterSavedReports().find(item=>item.id===id);
   if (!row) return;
+  clusterLeaveForeground();
   closeClusterPopover($('cluster-reports').closest?.('details'));
   // Browsing a saved report pauses polling, but never replaces the pending job.
   clearTimeout(clusterPollTimer);
@@ -4349,7 +4409,7 @@ async function clusterReadSavedReport(id) {
     if (clusterPollVersion===version) {
       $('cluster-submit').disabled=false;
       $('cluster-submit').textContent='开始新的分析';
-      clusterShowRecovery(!!clusterActiveJob);
+      clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
     }
   }
 }

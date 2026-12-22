@@ -1435,3 +1435,6 @@ body:not(:has(#buys-view.active)):not(:has(#cluster-view.active)) :is(.panel,.st
   .workspace-bar .view-tab.active,.buy-scope button[aria-pressed="true"] { border: 2px solid Highlight; }
   .workspace-bar h1::before { forced-color-adjust: none; }
 }
+
+#cluster-pending-select { max-width:100%; min-height:36px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--frank-control-radius,8px); color:var(--ink); background:var(--panel); font:inherit; }
+#cluster-pending-select[hidden] { display:none; }
