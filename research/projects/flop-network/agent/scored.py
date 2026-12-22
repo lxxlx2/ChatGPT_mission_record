@@ -368,7 +368,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     entry_minimum=1 if minimum_escrow_mode else liquidity.RECOVERY_MIN
     put(c,'scored_recovery_mode','VERIFIED_COMPUTE_YIELD' if minimum_escrow_mode else 'REFILL_FIRST' if recovery_mode else 'NORMAL')
     signed_mode=minimum_escrow_mode
-    fee_headroom=liquidity.signed_fee_headroom(done+failed,time.time()) if signed_mode else 0
+    fee_risk_used=liquidity.signed_fee_risk_used(done+failed,time.time()) if signed_mode else None
+    fee_headroom=max(0,liquidity.SIGNED_DAILY_FEE_RISK-fee_risk_used) if fee_risk_used is not None else 0
+    proven=liquidity.proven_retry_routes(done+failed,time.time(),int(effective),'0.18.0') if signed_mode and effective=='1014058' and fee_risk_used is not None else set()
+    put(c,'scored_proven_retry_count',len(proven))
     elevated_hold=False
     fee_aware=live_call and effective in ('1014047','1014049','1014057','1014058')
     balance=call('scored_session.cjs',['balance-window',wallet] if fee_aware else ['balance','unused'],60)
@@ -475,12 +478,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             buffer=liquidity.estimated_fee_buffer(fee,prior,int(effective))
             report={**w,'free_raw':str(available),'floor_raw':str(effective_floor),
                     'fee_lower_bound_raw':str(buffer),
-                    **({'compute_fee_headroom_raw':str(fee_headroom),'compute_elevated_hold':elevated_hold,'compute_open_mode':'SIGNED_OFFER_ONLY','compute_daily_fee_risk_raw':str(liquidity.SIGNED_DAILY_FEE_RISK)} if minimum_escrow_mode else {}),
+                    **({'compute_fee_headroom_raw':str(fee_headroom),'compute_elevated_hold':elevated_hold,'compute_open_mode':'SIGNED_OFFER_ONLY','proven_retry_routes':len(proven),'compute_daily_fee_risk_raw':str(liquidity.SIGNED_DAILY_FEE_RISK)} if minimum_escrow_mode else {}),
                     'minimum_budget_raw':None if minimum_escrow_mode else str(liquidity.RECOVERY_MIN)}
             put(c,'scored_fee_window_report',json.dumps(report,sort_keys=True))
             sdk_gate=fee_wait.sdk_multiplier_verdict(w)
             if sdk_gate!='READY':return sdk_gate,None
-            if minimum_escrow_mode and fee>=fee_headroom:
+            if minimum_escrow_mode and fee>=fee_headroom and not proven:
                 return 'WAIT',None
             if liquidity.plan(available,spent,cadence,risk,entry_minimum,limit=None,fee_buffer=buffer,floor=effective_floor):
                 return 'READY',(observed,fee,effective_floor,buffer)
@@ -527,6 +530,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     policy=liquidity.failure_policy(failed,time.time())
     put(c,'scored_failure_report',json.dumps(policy,sort_keys=True))
     candidates=liquidity.choose(live,done+failed,time.time())
+    if minimum_escrow_mode and fee_headroom<fee_buffer//2 and proven:
+        # When the current fee estimate exceeds exploration headroom, do not
+        # waste a preflight on an unknown miner. Only exact productive routes
+        # can use the evidence-earned allowance.
+        candidates=[x for x in candidates if tuple(x.get(k) for k in ('miner','endpoint','model')) in proven]
+        if not candidates:return wait_fee_window()
     if not candidates:
         return state('SCORED_ROUTE_QUARANTINE')
     peers={}
@@ -635,7 +644,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         elif report:put(c,'miner_probe_status','NO_READY_PROOF')
         if not passed:return state('SCORED_SIGNED_OFFER_WAIT' if signed_mode else 'SCORED_NO_LIVE_ROUTE')
         route=passed[0]
-        if long_route_enabled and signed_mode:
+        if long_route_enabled and signed_mode and not (minimum_escrow_mode and fee_headroom<fee_buffer//2 and proven):
             # Among the already verified batch, prefer an offer that permits
             # both genuine review stages; retain proven single-turn fallback.
             route=next((x for x in passed if isinstance(x.get('signed_offer',{}).get('max_turns'),int)
@@ -699,7 +708,10 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
         j['max_tokens']=liquidity.COMPUTE_VOUCHER_MAX_TOKENS
         j['compute_yield_policy']=1
         if long_route_enabled:j['long_workload']=True
-        j['compute_fee_headroom_raw']=str(fee_headroom)
+        route_headroom=liquidity.route_fee_headroom(route,fee_headroom,proven,fee_buffer)
+        if route_headroom<=0:return state('SCORED_FEE_WINDOW_WAIT')
+        j['compute_fee_headroom_raw']=str(route_headroom)
+        j['compute_fee_proven_retry']=route_headroom>fee_headroom
         j['compute_elevated_hold']=False
     if scan_nonce is not None:
         j['channel_scan_nonce']=scan_nonce

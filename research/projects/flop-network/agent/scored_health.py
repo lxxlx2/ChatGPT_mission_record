@@ -140,7 +140,7 @@ def observe(c,*,folder=None,clock=time.time,call=None):
             return status(state,'正常资金保护或领取优先；不视为推理停滞。')
         if state=='SCORED_FEE_WINDOW_WAIT':
             put(c,'scored_health_idle_since','')
-            return status(state,'手续费下界超过可用资金；原调度器继续只读检查，未提交付款。')
+            return status(state,'实时手续费、探索费用额度或已验证路由暂不满足；原调度器继续只读检查，未提交付款。')
         if state=='SCORED_RPC_UNHEALTHY':
             since=get(c,'scored_rpc_unhealthy_since','')
             try:since=float(since)

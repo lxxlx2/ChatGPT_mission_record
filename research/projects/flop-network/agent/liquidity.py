@@ -47,7 +47,21 @@ def compute_fee_headroom(history, now):
 # independently verified available balance and reserve still bound payment.
 SIGNED_DAILY_FEE_RISK=12*UNIT
 
-def signed_fee_headroom(history, now):
+def positive_settlement(j):
+    """Only independently verified finalized paid compute earns route credit."""
+    e=j.get('evidence') or {}
+    try:
+        return (j.get('state')=='VOUCHER_VERIFIED' and e.get('ok') is True
+                and e.get('state')=='VOUCHER_VERIFIED' and e.get('terminal_event')=='Settled'
+                and j.get('channel') and e.get('channel')==j['channel']
+                and isinstance(e.get('tx'),str) and len(e['tx'])==66
+                and e['tx'].startswith('0x') and int(e['tx'][2:],16)>=0
+                and type(e.get('block')) is int and e['block']>0
+                and int(e.get('issued_raw',0))>0 and int(e.get('miner_paid_raw',0))>0)
+    except (TypeError,ValueError):return False
+
+
+def signed_fee_risk_used(history, now):
     used=0
     for j in history:
         if j.get('compute_yield_policy')!=1 or not j.get('channel'):continue
@@ -55,26 +69,56 @@ def signed_fee_headroom(history, now):
             try:
                 if 0<=now-float(j['phase_at_epoch'])<86400:
                     fee=int(j['reconciliation']['fee_raw'])
-                    if fee<=0:return 0
+                    if fee<=0:return None
                     used+=fee
-            except (KeyError,TypeError,ValueError):return 0
+            except (KeyError,TypeError,ValueError):return None
             continue
         if j.get('state') not in ('REFUNDED','VOUCHER_VERIFIED'):continue
         try:
             if not 0<=now-float(j['phase_at_epoch'])<86400:continue
-            e=j.get('evidence') or {}
-            if (j['state']=='VOUCHER_VERIFIED' and e.get('ok') is True
-                    and e.get('state')=='VOUCHER_VERIFIED' and e.get('terminal_event')=='Settled'
-                    and e.get('channel')==j['channel'] and isinstance(e.get('tx'),str)
-                    and e['tx'].startswith('0x') and len(e['tx'])==66
-                    and isinstance(e.get('block'),int) and e['block']>0
-                    and int(e.get('issued_raw',0))>0 and int(e.get('miner_paid_raw',0))>0):
-                continue
+            if positive_settlement(j):continue
             a,b=(int(j['fee_check'][k]) for k in ('open_raw','recovery_raw'))
-            if j['fee_check']['code']!='FEE_ESTIMATED' or min(a,b)<=0:return 0
-        except (KeyError,TypeError,ValueError):return 0
+            if j['fee_check']['code']!='FEE_ESTIMATED' or min(a,b)<=0:return None
+        except (KeyError,TypeError,ValueError):return None
         used+=a+b
-    return max(0,SIGNED_DAILY_FEE_RISK-used)
+    return used
+
+
+def signed_fee_headroom(history, now):
+    used=signed_fee_risk_used(history,now)
+    return max(0,SIGNED_DAILY_FEE_RISK-used) if used is not None else 0
+
+
+def proven_retry_routes(history, now, runtime, sdk):
+    """A recent exact productive route can earn another attempt even when
+    unrelated failures exhausted the exploration budget. Any subsequent paid
+    nonproductive attempt by its miner revokes that credit until new proof.
+    Unpaid probes do not consume credit; no credit crosses runtime/SDK changes.
+    """
+    good={}; bad={}
+    for j in history:
+        if j.get('compute_yield_policy')!=1 or not j.get('channel'):continue
+        try:stamp=float(j['phase_at_epoch'])
+        except (KeyError,TypeError,ValueError):continue
+        if not 0<=now-stamp<86400:continue
+        key=tuple(j.get(k) for k in ('miner','endpoint','model'))
+        if not all(isinstance(x,str) and x for x in key):continue
+        if positive_settlement(j):
+            if j.get('before_runtime')==runtime and j.get('sdk_version')==sdk:
+                good[key]=max(good.get(key,0),stamp)
+        elif j.get('state') in ('REFUNDED','VOUCHER_VERIFIED') or (
+                j.get('state')=='PRECHECK_FAILED' and j.get('reason')=='SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'):
+            bad[key[0]]=max(bad.get(key[0],0),stamp)
+    return {k for k,t in good.items() if t>bad.get(k[0],0)}
+
+
+def route_fee_headroom(route, normal, proven, fee_buffer):
+    """Give a proven route its current estimated opening/recovery allowance;
+    keep the existing per-attempt ceiling and SDK exact quote/nonce/reserve
+    checks. Never extend the exploration allowance to unrelated routes.
+    """
+    key=tuple(route.get(k) for k in ('miner','endpoint','model'))
+    return max(normal,min(SIGNED_DAILY_FEE_RISK,fee_buffer//2)) if key in proven else normal
 
 
 def ack_recovery_context(history, now):

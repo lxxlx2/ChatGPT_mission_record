@@ -50,6 +50,29 @@ class LiquidityTests(unittest.TestCase):
             self.assertEqual(signed_fee_headroom([{**base,'evidence':{**evidence,k:v}}],300),98*UNIT//10)
         self.assertEqual(signed_fee_headroom([{**base,'state':'REFUNDED','evidence':evidence}],300),98*UNIT//10)
 
+    def test_proven_route_credit_is_exact_and_revoked_by_paid_failure(self):
+        from liquidity import proven_retry_routes,route_fee_headroom
+        route=dict(miner='m',endpoint='e',model='x')
+        proof=dict(**route,compute_yield_policy=1,channel='c',state='VOUCHER_VERIFIED',
+                   phase_at_epoch=200,before_runtime=1014058,sdk_version='0.18.0',
+                   evidence=dict(ok=True,state='VOUCHER_VERIFIED',terminal_event='Settled',
+                                 channel='c',tx='0x'+'a'*64,block=123,issued_raw='1',miner_paid_raw='1'))
+        history=[proof]
+        routes=proven_retry_routes(history,300,1014058,'0.18.0')
+        self.assertEqual(routes,{('m','e','x')})
+        self.assertEqual(route_fee_headroom(route,UNIT, routes,6*UNIT),3*UNIT)
+        self.assertEqual(route_fee_headroom({**route,'endpoint':'other'},UNIT,routes,6*UNIT),UNIT)
+        self.assertEqual(proven_retry_routes(history,300,1014057,'0.18.0'),set())
+        self.assertEqual(proven_retry_routes(history,300,1014058,'0.17.0'),set())
+        self.assertEqual(proven_retry_routes(history,86700,1014058,'0.18.0'),set())
+        failure={**proof,'state':'REFUNDED','phase_at_epoch':250,'endpoint':'other'}
+        self.assertEqual(proven_retry_routes([proof,failure],300,1014058,'0.18.0'),set())
+        unpaid={**failure,'channel':None,'state':'PRECHECK_FAILED'}
+        self.assertEqual(proven_retry_routes([proof,unpaid],300,1014058,'0.18.0'),routes)
+        self.assertEqual(proven_retry_routes([proof,{**failure,'state':'PRECHECK_FAILED',
+                         'reason':'SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED'}],300,1014058,'0.18.0'),set())
+        self.assertEqual(proven_retry_routes([proof,{**proof,'evidence':{**proof['evidence'],'issued_raw':'0'}}],300,1014058,'0.18.0'),set())
+
     def test_only_finalized_exact_route_work_counts_toward_compute_rate(self):
         from liquidity import verified_compute_rate
         route=dict(miner='m',endpoint='e',model='x')
