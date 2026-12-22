@@ -21,6 +21,30 @@ class CycleTests(unittest.TestCase):
         for k,v in [('wallet',M),('grant_key','old'),('block_number',10),('spent_raw','0'),('spent_raw',str(cycle.LOCAL_REFILL_SPEND_RAW-1)),('finalized',False)]:
             self.assertFalse(cycle.claim_eligible(g,{**e,k:v},1000+86400))
         self.assertFalse(cycle.claim_eligible({**g,'status':'CLI_FINALIZED_REPORTED'},e,1000+86400))
+    def test_later_finalized_settlement_unlocks_same_grant(self):
+        import hashlib
+        c=sqlite3.connect(':memory:')
+        runtime.ensure_state(c)
+        key='grant';g={'status':'CHAIN_FINALIZED','address':W,'genesis':G,'key':key,'block_number':10,'timestamp_ms':1000000}
+        e={'finalized':True,'genesis':G,'wallet':W,'grant_key':key,'block_number':12,'tx_hash':H,
+           'spent_raw':str(43*cycle.UNIT//100),'miner_paid_raw':str(3655*cycle.UNIT//10000)}
+        def insert(aid,ev,tx,verified=1):
+            c.execute("INSERT INTO session_attempts (attempt_id,phase,started_utc,wallet,expected_genesis,miner,max_flop,cli_result,chain_verified,chain_tx) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (aid,'DIRECT_CHAIN_VERIFIED','x',W,G,M,'1',json.dumps({'chain_evidence':ev}),verified,tx))
+        insert('cycle-'+hashlib.sha256(key.encode()).hexdigest()[:24],e,H)
+        at=1000+86400
+        self.assertFalse(cycle.qualifying_grant_settlement(c,key,g,at))
+        good={**e,'block_number':13,'tx_hash':'0x'+'c'*64,'spent_raw':str(994*cycle.UNIT//1000),
+              'miner_paid_raw':str(8449*cycle.UNIT//10000)}
+        insert('scored-wrong-grant',{**good,'grant_key':'other'},good['tx_hash'])
+        insert('scored-unverified',good,good['tx_hash'],0)
+        insert('scored-wrong-tx',good,H)
+        self.assertFalse(cycle.qualifying_grant_settlement(c,key,g,at))
+        insert('scored-finalized',good,good['tx_hash'])
+        self.assertFalse(cycle.qualifying_grant_settlement(c,key,g,at-1))
+        self.assertTrue(cycle.qualifying_grant_settlement(c,key,g,at))
+        c.close()
+
     def test_actual_grant_amount_bounds(self):
         base=faucet.base_claim_key(W)
         for n in (1,10):self.assertTrue(cycle.grant_amount_allowed(base,W,str(n*cycle.UNIT)))

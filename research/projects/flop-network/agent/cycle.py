@@ -104,6 +104,32 @@ def claim_eligible(grant, settlement, at):
             and integer(grant.get('timestamp_ms')) is not None
             and at>=int(grant['timestamp_ms'])/1000+COOLDOWN)
 
+def qualifying_grant_settlement(c, grant_key, grant, at):
+    """Look beyond the first persisted attempt: later finalized settlements
+    for the same grant can independently meet the reviewed spend threshold.
+    Never combine ambiguous or subthreshold records to fabricate eligibility.
+    """
+    if not isinstance(grant,dict) or grant.get('genesis')!=GENESIS:return False
+    wallet=grant.get('address')
+    if not isinstance(wallet,str) or not ADDRESS.fullmatch(wallet):return False
+    first='cycle-'+hashlib.sha256(grant_key.encode()).hexdigest()[:24]
+    for aid,chain_tx,raw_record in c.execute(
+            "SELECT attempt_id,chain_tx,cli_result FROM session_attempts WHERE chain_verified=1 AND wallet=? AND expected_genesis=? AND phase='DIRECT_CHAIN_VERIFIED'",
+            (wallet,GENESIS)):
+        try:
+            rec=json.loads(raw_record or '{}')
+            ev=rec.get('chain_evidence')
+            if not isinstance(ev,dict):continue
+            # Legacy first-record compatibility; every later scored row
+            # must bind the exact recorded finalized transaction.
+            if (chain_tx is not None or aid!=first) and chain_tx!=ev.get('tx_hash'):continue
+            if aid!=first and (not aid.startswith('scored-') or not valid_hash(chain_tx)):continue
+            if ev.get('miner_paid_raw') is not None and decimal(ev['miner_paid_raw'])<425*UNIT//1000:continue
+            if claim_eligible({**grant,'key':grant_key},ev,at):return True
+        except (ValueError,TypeError,KeyError,AttributeError):continue
+    return False
+
+
 def chain_check(kind, data, *, runner=subprocess.run):
     cli=faucet.inference_cli();node=shutil.which('node')
     if not cli or not node:return {'ok':False,'code':'CHAIN_TOOL_MISSING'}
@@ -339,9 +365,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         grant=json.loads(grant_raw) if grant_raw else None
         if grant and grant.get('status')=='CHAIN_FINALIZED' and grant.get('address')==wallet and grant.get('genesis')==GENESIS and integer(grant.get('timestamp_ms')) is not None:
             put(c,'faucet_refill_due_epoch',int(grant['timestamp_ms'])//1000+COOLDOWN)
-            aid='cycle-'+hashlib.sha256(key.encode()).hexdigest()[:24]
-            row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
-            if row and claim_eligible({**grant,'key':key},json.loads(row[0] or '{}').get('chain_evidence'),clock()):
+            if qualifying_grant_settlement(c,key,grant,clock()):
                 put(c,'faucet_refill_eligible','true')
     # Match the network observer's accepted official active profile states.
     # Keep the independent Genesis pin and explicit CLI match mandatory.
@@ -422,9 +446,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
         def verified_eligibility(grant_key,record):
             if not record or record.get('address')!=wallet or record.get('genesis')!=GENESIS:
                 return False
-            aid='cycle-'+hashlib.sha256(grant_key.encode()).hexdigest()[:24]
-            row=c.execute('SELECT cli_result FROM session_attempts WHERE attempt_id=? AND chain_verified=1',(aid,)).fetchone()
-            return bool(row and claim_eligible({**record,'key':grant_key},json.loads(row[0] or '{}').get('chain_evidence'),clock()))
+            return qualifying_grant_settlement(c,grant_key,record,clock())
         eligible=verified_eligibility(key,grant) if grant and grant.get('status')=='CHAIN_FINALIZED' else False
         if grant and grant.get('status')=='CHAIN_FINALIZED' and integer(grant.get('timestamp_ms')) is not None:
             put(c,'faucet_refill_due_epoch',int(grant['timestamp_ms'])//1000+COOLDOWN)
@@ -614,7 +636,7 @@ def run_tick(c,fetch,*,clock=time.time,verifier=chain_check,runner=subprocess.ru
             emit(c,'session-chain-'+aid,'[FLOP] 推理支付已链上最终确认','已核验自有钱包向独立 Miner 的结算：'+format(Decimal(ev['spent_raw'])/UNIT,'f')+' Test FLOP\n交易：'+ev['tx_hash']+'\n计分状态：'+scoring+'；积分归属仍以官方为准。')
             return status(c,'SETTLEMENT_FINALIZED_WAIT_COOLDOWN')
         ev=rec.get('chain_evidence')
-        if not claim_eligible(grant,ev,clock()):
+        if not (qualifying_grant_settlement(c,key,grant,clock()) if scored_mode else claim_eligible(grant,ev,clock())):
             if integer(grant.get('timestamp_ms')) is not None:
                 put(c,'next_claim_eligible_after_utc_epoch',int(grant['timestamp_ms'])//1000+COOLDOWN)
             return status(c,'WAITING_24H_OR_QUALIFYING_SPEND')
