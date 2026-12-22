@@ -3597,7 +3597,7 @@ function renderClusterTrades() {
     .filter(([,n])=>Number.isSafeInteger(n)&&n>0).map(([label,n])=>label+' '+n+' 笔').join(' · ');
   const coverage=[scope,counts,section.status==='STALE'?'上次更新 '+clusterKnownTime(section.observed_at):'',window].filter(Boolean).join('　');
   $('cluster-series-trades').innerHTML=(coverage?'<p>'+esc(coverage)+'</p>':'')+
-    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>成交额</th><th>单价</th><th>发起地址</th><th>证据</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>本次来源未提供可展示的成交，不代表该时段没有成交。</p>');
+    (body?'<div class="holder-table-wrap" tabindex="0" role="region" aria-label="近期成交数据表"><table class="holder-table"><thead><tr><th>时间</th><th>方向</th><th>成交额</th><th>单价</th><th>发起地址</th><th>证据</th></tr></thead><tbody>'+body+'</tbody></table></div>':(section.rows.length?'<p>当前范围没有可展示的成交。</p>':'<p>当前范围没有可展示的成交。本次来源未提供可展示的成交，不代表该时段没有成交。</p>'));
 }
 
 async function loadClusterTrades(refresh=false) {
