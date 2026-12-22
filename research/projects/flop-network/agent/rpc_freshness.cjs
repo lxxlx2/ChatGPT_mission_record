@@ -42,8 +42,9 @@ async function selectHealthy({connect,observe,close,wait}){
 }
 const OFFICIAL='wss://testnet.flop.network';
 const PUBLICNODE='wss://flop-testnet-rpc.publicnode.com';
-async function connectReadOnly(ApiPromise,WsProvider,url,timeout=6000){
- const provider=new WsProvider(url,1000);
+const HTTPS='https://testnet.flop.network/';
+async function connectReadOnly(ApiPromise,WsProvider,HttpProvider,url,timeout=6000){
+ const provider=url===HTTPS?new HttpProvider(url):new WsProvider(url,1000);
  let timer,expired=false;
  const pending=ApiPromise.create({provider,noInitWarn:true}).then(async api=>{
   if(expired){await api.disconnect();throw Error('RPC_CONNECT_TIMEOUT')}
@@ -55,13 +56,16 @@ async function connectReadOnly(ApiPromise,WsProvider,url,timeout=6000){
  catch(e){try{await provider.disconnect()}catch{}throw e}
  finally{clearTimeout(timer)}
 }
-async function selectReadOnly({ApiPromise,WsProvider,observe,preferred=OFFICIAL}){
- const endpoints=preferred===PUBLICNODE?[PUBLICNODE,OFFICIAL]:[OFFICIAL,PUBLICNODE];
+async function selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,preferred=OFFICIAL}){
+ // Same official genesis, finality and freshness checks on an independent HTTP
+ // transport. Never use this read-only provider to sign or replay a payment.
+ const base=preferred===PUBLICNODE?[PUBLICNODE,OFFICIAL]:preferred===HTTPS&&HttpProvider?[HTTPS,OFFICIAL,PUBLICNODE]:[OFFICIAL,PUBLICNODE];
+ const endpoints=HttpProvider&&!base.includes(HTTPS)?[...base,HTTPS]:base;
  const reports=[];
  for(const endpoint of endpoints){
   const started=Date.now();let api,selected=false,timer;
   try{
-   api=await connectReadOnly(ApiPromise,WsProvider,endpoint);
+   api=await connectReadOnly(ApiPromise,WsProvider,HttpProvider,endpoint);
    const observation=await Promise.race([observe(api),new Promise((_,reject)=>{
     timer=setTimeout(()=>reject(Error('RPC_OBSERVE_TIMEOUT')),6000);
    })]);

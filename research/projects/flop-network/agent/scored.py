@@ -60,7 +60,7 @@ def child(script,args,timeout):
                 reports=v.get('rpc_selection')
                 if script=='scored_session.cjs' and isinstance(reports,list):
                     for observation in reversed(reports):
-                        if observation.get('code')=='RPC_FRESHNESS_READY' and observation.get('endpoint') in ('wss://testnet.flop.network','wss://flop-testnet-rpc.publicnode.com'):
+                        if observation.get('code')=='RPC_FRESHNESS_READY' and observation.get('endpoint') in ('wss://testnet.flop.network','wss://flop-testnet-rpc.publicnode.com','https://testnet.flop.network/'):
                             child.read_rpc=observation['endpoint'];break
                 return v
         except ValueError:pass

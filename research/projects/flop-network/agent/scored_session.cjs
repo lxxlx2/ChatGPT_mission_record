@@ -76,7 +76,7 @@ const feeAware=spec=>[1014047,1014049,1014057,1014058].includes(spec);
 const multiplierRuntime=spec=>[1014049,1014057,1014058].includes(spec);
 const feeSdk=(spec,version)=>spec===1014058?version==='0.18.0':spec===1014057?['0.17.2','0.18.0'].includes(version):spec===1014049?version==='0.16.0':
  spec===1014047&&['0.15.0','0.16.0'].includes(version);
-const {ApiPromise,WsProvider}=sdkreq('@polkadot/api');
+const {ApiPromise,WsProvider,HttpProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
 const {Keyring}=deps('@polkadot/keyring');
 const {cryptoWaitReady,decodeAddress}=deps('@polkadot/util-crypto');
@@ -128,7 +128,7 @@ async function main(){
    const candidates=JSON.parse(filename);
    if(!Array.isArray(candidates)||candidates.length>6)throw Error('PROBE_LIMIT');
    // Public anonymous proof only, no keystore, signer, channel or transaction.
-   const offerApi=mode==='offer-probe'?(await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,
+   const offerApi=mode==='offer-probe'?(await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,HttpProvider,
     preferred:process.env.FLOP_READ_RPC,observe:async a=>{
      if(a.genesisHash.toHex()!==GENESIS||![1014057,1014058].includes(a.runtimeVersion.specVersion.toNumber())||!feeSdk(a.runtimeVersion.specVersion.toNumber(),sdkVersion()))throw Error('RPC_NETWORK_OR_RUNTIME');
      const head=await a.rpc.chain.getFinalizedHead(),at=await a.at(head);
@@ -160,7 +160,7 @@ async function main(){
   };
   selected=(mode==='run'||maintenance)
    ? await rpcFreshness.selectHealthy({connect,close:async a=>{await a.disconnect()},wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),observe})
-   : await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,observe,preferred:process.env.FLOP_READ_RPC});
+   : await rpcFreshness.selectReadOnly({ApiPromise,WsProvider,HttpProvider,observe,preferred:process.env.FLOP_READ_RPC});
   rpcReports=selected.reports;
  }
  const api=selected?selected.api:await connect();
