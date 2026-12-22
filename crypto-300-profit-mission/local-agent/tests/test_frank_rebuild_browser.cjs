@@ -2,7 +2,7 @@
 // No external requests, POSTs, listening port, production files, or active profile.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.FRANK_PLAYWRIGHT_MODULE || 'playwright');
-const { readFile } = require('node:fs/promises');
+const { readFile, mkdir } = require('node:fs/promises');
 const { join } = require('node:path');
 
 const origin = 'http://127.0.0.254:8766';
@@ -59,6 +59,9 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.clock.install({time:clockStart});
     await page.clock.pauseAt(new Date(clockStart.getTime()+1000));
     const errors=[], forbidden=[], marketRequests=[], apiRequests=[], buyRefreshHeaders=[],buyRefreshCursors=[];
+    const styleEvidence=process.env.FRANK_STYLE_EVIDENCE;
+    if(styleEvidence) await mkdir(styleEvidence,{recursive:true});
+    const captureStyle=async name=>{if(styleEvidence) await page.screenshot({path:join(styleEvidence,name+'.png'),animations:'disabled'});};
     page.on('pageerror', error=>errors.push(String(error)));
     await page.addInitScript(seed=>{
       localStorage.setItem('mission-meme-cluster-reports-v1',JSON.stringify(seed));
@@ -153,6 +156,14 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(await replenished.locator('.buy-usd-estimate').allTextContents(),['≈$48.25','≈$4.83']);
     assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['≈$96.5','≈$19.3']);
     assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
+    // The presentation-only theme must be visible on the real rendered DOM.
+    assert.equal(await page.locator('.buy-ledger').evaluate(el=>getComputedStyle(el).borderRadius),'16px');
+    assert.equal(await page.locator('.workspace-bar .view-tab.active').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+    assert.equal(await page.locator('#frank-buy-filter .primary-btn').evaluate(el=>getComputedStyle(el).borderRadius),'999px');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await page.locator('#frank-buy-filter .primary-btn').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await captureStyle('buy-desktop');
     assert.deepEqual(buyRefreshHeaders,['1','1']);
     assert.deepEqual(buyRefreshCursors,[null,'usd.visible']);
     assert.deepEqual(apiRequests,['/api/frank-buys','/api/frank-buys']);
@@ -196,6 +207,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.waitForFunction(()=>document.querySelector('#cluster-summary .ca-token-avatar img')?.naturalWidth>0);
     assert.equal(await page.locator('#cluster-series-chart').count(),0);
     assert.deepEqual(marketRequests,[]);
+    await captureStyle('ca-desktop');
     const launch=page.locator('.ca-launch-evidence');
     const launchLinks=launch.locator('a.ca-evidence-address');
     assert.equal(await launchLinks.count(),2);
@@ -352,8 +364,10 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.getByRole('button',{name:'买入记录'}).click();
       await waitText('#frank-buy-rows','$120.13');
+      if(width===390) await captureStyle('buy-mobile');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.getByRole('button',{name:'CA 查询'}).click();
+      if(width===390) await captureStyle('ca-mobile');
       const before=await riskPosition();
       await storyLabel.click();
       await checkPosition(before);
@@ -383,7 +397,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(errors,[]);
     await require('./test_frank_pending_browser.cjs')(chrome);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      frank_pending_scope:'PASS',non_pump_no_pump_link:'PASS',ca_notes_no_shift:'PASS',usd_original_row_updated:'PASS',
+      cult_presentation:'PASS',reduced_motion:'PASS',frank_pending_scope:'PASS',non_pump_no_pump_link:'PASS',ca_notes_no_shift:'PASS',usd_original_row_updated:'PASS',
       unique_ca:2,frank_default:'PASS',usd_124_second_auto_recovery:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',manual_history_only:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',landscape_740x350:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
