@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-22/150000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-22/160000-final.md (2026-12-22 16:00 ICT; 8 attempted, Block Stranding finalized balance unchanged, Perena USD* supply 7,197,772.531959 net down 37,221.648990 vs 12:00, no new matched personal rights or email, complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/130000-final.md (2026-12-22 13:00 ICT; 6 attempted, Hylo xONYC finalized supply 1,670,221.441443, no new eHYUSD recovery or matched personal rights; no email, complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-22/170000-final.md (2026-12-22 17:00 ICT; 6 attempted, Hylo xONYC finalized supply 1,674,971.140562 and xSOL 316,781,770.014423, no new eHYUSD compensation or matched personal rights; Theo stale reserve evidence, no email, complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-22/140000-final.md (2026-12-22 14:00 ICT; 7 attempted, Reya 5,000 USDC confirmed allocation unresolved / refund unverified correction; Relay canonical wallet zero shares on two vaults, no new matched personal rights or automatic email; complete marker unchanged).
