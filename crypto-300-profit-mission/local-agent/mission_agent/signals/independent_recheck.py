@@ -36,7 +36,7 @@ def _window(rpc, wallet, floor, limit):
                     or (err is not None and not (isinstance(err, (dict, str)) and err))):
                 raise ValueError('INVALID_ROW')
             if (sig in seen or (slot, index) in positions or
-                    (last and (slot > last[0] or (slot == last[0] and at != last[1])))):
+                    (last and (slot > last[0] or (slot == last[0] and (at != last[1] or index >= last[2]))))):
                 raise ValueError('CONFLICTING_PAGE')
             if slot < floor:
                 if not any(r[0] == floor for r in records.values()):
@@ -44,7 +44,7 @@ def _window(rpc, wallet, floor, limit):
                 return ceiling, records
             seen.add(sig)
             positions.add((slot,index))
-            last = slot, at
+            last = slot, at, index
             if slot <= ceiling:
                 records[sig] = slot, at, index, json.dumps(err, sort_keys=True, allow_nan=False)
         opts['before'] = batch[-1]['signature']
