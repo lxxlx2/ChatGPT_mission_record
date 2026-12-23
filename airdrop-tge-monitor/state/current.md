@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/080000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/050000-final.md (2026-12-23 05:00 ICT; 6 attempted; xONYC supply 1,586,837.387132, xSOL 318,996,047.330934, eHYUSD/pEHYUSD/treasury latest unchanged; OnRe/Tydro new attributed campaign/adoption posts not personal rights; no email, complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-23/060000-final.md (2026-12-23 06:00 ICT; 7 attempted, Figure Loop R&D unchanged, Reya mainnet baseline 1.1.24 and CoinList TBA, no new matched rights or email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-23/100000-final.md (2026-12-23 10:00 ICT; 7 attempted, Reya listing TBA, Figure third-party preliminary ETF filing not issuer IPO/rights, no matched new action or email; complete marker unchanged).
