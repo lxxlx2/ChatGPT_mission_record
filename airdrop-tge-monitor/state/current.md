@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-23/230000-final.md (2026-12-23 23:00 ICT; 7 attempted, 0 full rights, Thalassa Dec3 scheduled conference independently corroborated, no new holder liquidation or investment rights, no email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/200000-final.md (2026-12-23 20:00 ICT; 8 attempted, 0 full rights; finalized Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,197,574.923982; no new matched rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/000000-final.md (2026-12-24 00:00 ICT; 8 attempted, 0 full rights; finalized Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,197,423.323242, net -151.600740; no new matched rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/210000-final.md (2026-12-23 21:00 ICT; 6 attempted, 0 full rights; xONYC 1,508,222.319925, xSOL 315,100,495.283415; eHYUSD/pEHYUSD/treasury unchanged, junior mint baseline 81,312.833431; no new matched claim or email; complete marker unchanged).
 
