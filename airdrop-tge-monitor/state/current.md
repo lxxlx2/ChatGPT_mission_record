@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/200000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/210000-final.md (2026-12-23 21:00 ICT; 6 attempted, 0 full rights; xONYC 1,508,222.319925, xSOL 315,100,495.283415; eHYUSD/pEHYUSD/treasury unchanged, junior mint baseline 81,312.833431; no new matched claim or email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-23/180000-final.md (2026-12-23 18:00 ICT; 7 attempted, 0 full rights; N1 Loop points reveal not applicable to zero points; Reya listing TBA, Relay cutoff unchanged; no new matched rights or email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-23/220000-final.md (2026-12-23 22:00 ICT; 7 attempted, 0 full rights; actual Relay Dec22 terms dated but clause delta unverified, Reya listing TBA and no newer ETH REYA transfer, N1 points not applicable; no matched rights/email; complete marker unchanged).
