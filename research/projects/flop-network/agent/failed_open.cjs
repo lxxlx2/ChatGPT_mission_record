@@ -24,7 +24,7 @@ function receipt(j,e){
   e.runtime===j.before_runtime&&e.wallet===j.wallet&&e.genesis===j.genesis&&
   e.channel===j.channel&&e.nonce_before===j.before_nonce&&digits(e.nonce_after)&&
   BigInt(e.nonce_after)===BigInt(j.before_nonce)+1n&&HEX.test(e.tx)&&HEX.test(e.block_hash)&&
-  Number.isSafeInteger(e.block)&&e.block>j.before_height&&e.block<=j.before_height+128&&
+  Number.isSafeInteger(e.block)&&e.block>j.before_height&&
   Number.isSafeInteger(e.height)&&e.height>=e.block&&Number.isSafeInteger(e.block_time_ms)&&e.block_time_ms>0&&
   e.voucher_raw===j.before_voucher&&e.reserved_raw==='0'&&digits(e.fee_raw)&&BigInt(e.fee_raw)>0n&&
   digits(e.free_raw)&&BigInt(j.before_free_raw)-BigInt(e.free_raw)===BigInt(e.fee_raw));
@@ -38,7 +38,10 @@ async function inspect({api,s,j,acct,walletExposure,zeroExposure}){
   const h=await api.rpc.chain.getBlockHash(n), a=await api.at(h),acc=await a.query.system.account(j.wallet);
   return {h,a,nonce:acc.nonce.toString(),free:acc.data.free.toString(),reserved:acc.data.reserved.toString()};
  };
- let lo=j.before_height,hi=Math.min(s.height,lo+128);
+ // A submitted extrinsic can remain pending for more than 128 blocks.
+ // The exact nonce transition is monotonic and the binary search is logarithmic;
+ // use the pinned finalized head, never an arbitrary block-distance cutoff.
+ let lo=j.before_height,hi=s.height;
  if(hi<=lo)return null;
  const [start,end]=await Promise.all([read(lo),read(hi)]);
  if(start.nonce!==j.before_nonce||start.free!==j.before_free_raw||start.reserved!=='0'||end.nonce!==s.nonce||

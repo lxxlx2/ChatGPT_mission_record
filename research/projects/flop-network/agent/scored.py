@@ -299,7 +299,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                        and ev['nonce_before']==j['before_nonce']
                        and int(ev['nonce_after'])==int(j['before_nonce'])+1
                        and valid_fence_hash(ev['tx']) and valid_fence_hash(ev['block_hash'])
-                       and j['before_height']<ev['block']<=min(ev['height'],j['before_height']+128)
+                       and j['before_height']<ev['block']<=ev['height']
                        and ev['voucher_raw']==j['before_voucher'] and ev['reserved_raw']=='0'
                        and int(ev['fee_raw'])==int(j['before_free_raw'])-int(ev['free_raw'])>0
                        and type(ev['block_time_ms']) is int and 0<ev['block_time_ms']<=time.time()*1000)

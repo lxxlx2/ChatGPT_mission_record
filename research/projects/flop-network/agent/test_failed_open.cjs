@@ -38,3 +38,10 @@ test('OfferNonceUsed is exact paid rejection, never a refund; mismatched reason 
  assert.equal(receipt(n,r),true);assert.equal(receipt(n,{...r,reason}),false);
  assert.deepEqual(collect([{...n,state:'PRECHECK_FAILED',reason:r.reason,reconciliation:r}],n.wallet,n.genesis),{ids:[hash('e'),hash('a')],absent:[hash('a')]});
 });
+
+test('delayed inclusion beyond 128 blocks is accepted only with exact finalized nonce and fee',()=>{
+ const r={...e,block:1150,height:2000};
+ assert.equal(receipt(j,r),true);
+ for(const bad of [{height:1149},{nonce_after:'66'},{fee_raw:'8'},{block:900}])
+  assert.equal(receipt(j,{...r,...bad}),false);
+});
