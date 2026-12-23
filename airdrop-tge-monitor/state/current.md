@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/000000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/010000-final.md (2026-12-24 01:00 ICT; 6 attempted, 0 full rights; Alchemy unavailable, Solscan indexed xONYC 1,511,140.039429 and xSOL 315,259,699.761950 not finalized; Reflect recovery, Tydro renewal, Theo reserve freshness unresolved; no new matched claim or email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-23/220000-final.md (2026-12-23 22:00 ICT; 7 attempted, 0 full rights; actual Relay Dec22 terms dated but clause delta unverified, Reya listing TBA and no newer ETH REYA transfer, N1 points not applicable; no matched rights/email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/020000-final.md (2026-12-24 02:00 ICT; 7 attempted, 0 full rights; Relay Dec22 terms unchanged, Reya CoinList listing TBA and CANNON1.1.24 unchanged, chain connector auth/source gap, original N1/Echo conversion unresolved, no matched rights or email; complete marker unchanged).
