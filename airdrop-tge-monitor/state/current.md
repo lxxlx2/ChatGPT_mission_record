@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-23/110000-final.md (2026-12-23 11:00 ICT; 7 attempted, current issuer stages unchanged, Crusoe historic Form D not IPO, RCM/rTTOK personal proceeds unverified; no email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/080000-final.md (2026-12-23 08:00 ICT; 8 attempted, Block Stranding balance unchanged, USD* supply 7,202,725.405035 +4,479.279474; no new matched rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/120000-final.md (2026-12-23 12:00 ICT; 8 attempted, Block Stranding balance unchanged and Nov30 attributed no-TGE-date/no-refund replies consistent with prior terms, USD* supply 7,199,790.710571 −2,934.694464; no new matched rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/090000-final.md (scheduled 2026-12-23 09:00 ICT; delayed execution; 6 attempted; finalized xONYC 1,572,824.884623, xSOL 315,585,850.056715; eHYUSD/pEHYUSD/treasury newest signature unchanged; no new matched rights or email; complete marker unchanged).
 
