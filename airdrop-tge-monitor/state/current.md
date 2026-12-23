@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/040000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/050000-final.md (2026-12-24 05:00 ICT; 6 attempted, 0 full rights; Hylo indexed supply stale/nonfinalized, Reflect V2 product lead not existing recovery, Tydro renewal and Theo attestations unresolved; no matched rights or email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/020000-final.md (2026-12-24 02:00 ICT; 7 attempted, 0 full rights; Relay Dec22 terms unchanged, Reya CoinList listing TBA and CANNON1.1.24 unchanged, chain connector auth/source gap, original N1/Echo conversion unresolved, no matched rights or email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/060000-final.md (2026-12-24 06:00 ICT; 7 attempted, 0 full rights; Relay Dec31 cutoff and terms unchanged, Reya CoinList TBA and CANNON1.1.24 unchanged, explorer gap, N1 Echo conversion unresolved; no matched rights or email; complete marker unchanged).
