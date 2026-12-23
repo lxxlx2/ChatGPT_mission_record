@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/030000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/040000-final.md (2026-12-24 04:00 ICT; 8 attempted, 0 full rights; Block Stranding fresh RPC/explorer unavailable, Perena Solscan indexed 7,202,725.405035 not finalized, new Base Efra usage not native TGE; no matched rights or email; complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/010000-final.md (2026-12-24 01:00 ICT; 6 attempted, 0 full rights; Alchemy unavailable, Solscan indexed xONYC 1,511,140.039429 and xSOL 315,259,699.761950 not finalized; Reflect recovery, Tydro renewal, Theo reserve freshness unresolved; no new matched claim or email; complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/050000-final.md (2026-12-24 05:00 ICT; 6 attempted, 0 full rights; Hylo indexed supply stale/nonfinalized, Reflect V2 product lead not existing recovery, Tydro renewal and Theo attestations unresolved; no matched rights or email; complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/020000-final.md (2026-12-24 02:00 ICT; 7 attempted, 0 full rights; Relay Dec22 terms unchanged, Reya CoinList listing TBA and CANNON1.1.24 unchanged, chain connector auth/source gap, original N1/Echo conversion unresolved, no matched rights or email; complete marker unchanged).
