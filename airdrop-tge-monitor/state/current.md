@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-23/070000-final.md (2026-12-23 07:00 ICT; 7 attempted, primary issuer milestones unchanged, RCM/rTTOK personal proceeds not verified; no email, complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/040000-final.md (2026-12-23 04:00 ICT; 8 attempted, Block Stranding balance unchanged, Perena supply 7,198,246.125561 net −10,399.226013, TurboFlow promotion not verified personal rights; no email, complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/080000-final.md (2026-12-23 08:00 ICT; 8 attempted, Block Stranding balance unchanged, USD* supply 7,202,725.405035 +4,479.279474; no new matched rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/050000-final.md (2026-12-23 05:00 ICT; 6 attempted; xONYC supply 1,586,837.387132, xSOL 318,996,047.330934, eHYUSD/pEHYUSD/treasury latest unchanged; OnRe/Tydro new attributed campaign/adoption posts not personal rights; no email, complete marker unchanged).
 
