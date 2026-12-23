@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-23/190000-final.md (2026-12-23 19:00 ICT; 7 attempted, 0 full rights, no new confirmed issuer liquidation or personal rights; old Apptronik/Aalo SPV filings not IPO; no email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/160000-final.md (2026-12-23 16:00 ICT; 8 attempted, 0 full rights; Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,197,574.924767; no new matched rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-23/200000-final.md (2026-12-23 20:00 ICT; 8 attempted, 0 full rights; finalized Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,197,574.923982; no new matched rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-23/170000-final.md (2026-12-23 17:00 ICT; 6 attempted, 0 full rights; xONYC 1,566,444.199021, xSOL 315,100,404.073977; eHYUSD/pEHYUSD/treasury newest signature unchanged; no new matched claim or email; complete marker unchanged).
 
