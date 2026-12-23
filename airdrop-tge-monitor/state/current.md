@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/030000-final.md (2026-12-24 03:00 ICT; 7 attempted, 0 full rights; prior issuer milestones unchanged, Thalassa conference schedule corroborated, private host rights unresolved; no new matched rights or mail; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/000000-final.md (2026-12-24 00:00 ICT; 8 attempted, 0 full rights; finalized Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,197,423.323242, net -151.600740; no new matched rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/040000-final.md (2026-12-24 04:00 ICT; 8 attempted, 0 full rights; Block Stranding fresh RPC/explorer unavailable, Perena Solscan indexed 7,202,725.405035 not finalized, new Base Efra usage not native TGE; no matched rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/010000-final.md (2026-12-24 01:00 ICT; 6 attempted, 0 full rights; Alchemy unavailable, Solscan indexed xONYC 1,511,140.039429 and xSOL 315,259,699.761950 not finalized; Reflect recovery, Tydro renewal, Theo reserve freshness unresolved; no new matched claim or email; complete marker unchanged).
 
