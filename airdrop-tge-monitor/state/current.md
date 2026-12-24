@@ -36,4 +36,4 @@ Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/080000-final.md (20
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/090000-final.md (2026-12-24 09:00 ICT; 6 attempted, 0 full rights; finalized xONYC 1,467,625.091313, xSOL/eHYUSD/pEHYUSD unchanged, treasury latest signature unchanged; Reflect V2 not existing recovery, Tydro renewal/Theo attestation unresolved; no matched rights or email; complete marker unchanged).
 
-Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/060000-final.md (2026-12-24 06:00 ICT; 7 attempted, 0 full rights; Relay Dec31 cutoff and terms unchanged, Reya CoinList TBA and CANNON1.1.24 unchanged, explorer gap, N1 Echo conversion unresolved; no matched rights or email; complete marker unchanged).
+Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/100000-final.md (2026-12-24 10:00 ICT; 7 attempted, 0 full rights; Relay Dec31 cutoff unchanged, Reya CoinList TBA and mainnet1.1.24 unchanged, fresh finalized Ethereum supply 7,999,999,399 and no transfers in last 1,201 blocks, spot 24h vol0; N1 investment terms unresolved; no new matched rights or email; complete marker unchanged).
