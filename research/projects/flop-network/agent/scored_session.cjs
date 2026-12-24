@@ -1125,8 +1125,9 @@ async function main(){
   runStage='SDK_SESSION';
   try{
    if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'){
-    const quoteHead=await snap();await requireFresh(quoteHead,s.height);
-    tipQuote=await directTip.sample(api,quoteHead.height);
+    // Sample the already verified finalized snapshot. Sampling is advisory;
+    // the later beforeOpen and signed hook recheck freshness independently.
+    tipQuote=await directTip.sample(api,s.height);
     j.direct_tip_quote={height:tipQuote.height,blocks:tipQuote.blocks,count:tipQuote.count,positive:tipQuote.positive,tip_raw:tipQuote.tip.toString()};save(j);
     // Native LongSession.prepare does not support a custom signer in SDK
     // 0.18.0. During observed tipped congestion use the supported direct submit
@@ -1197,6 +1198,7 @@ async function main(){
      const chain=directRuntime.chain?.chain;
      if(typeof chain?.submit!=='function')throw Error('DIRECT_TIP_SDK_CONTRACT');
      const tipped=new sdk.computeChannel.FlopChainSubmitter(api,pair,true,async tx=>{
+      try{
       if(!feeApproved||!directTipped||j.state!=='CHANNEL_PREPARED'||j.opening_signed||
          !directTip.isOpen(tx.method.section,tx.method.method)||tx.method.hash.toHex()!==quotedCallHash)
        throw Error('DIRECT_TIP_OPEN_INTENT_MISMATCH');
@@ -1228,6 +1230,16 @@ async function main(){
       // Flush the journal before handing any signed bytes to the SDK watcher.
       const fd=fs.openSync(filename,'r');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
       return tx;
+      }catch(err){
+       // This custom hook is called before watchTransaction/send. If it has
+       // not returned a signed transaction, no opening bytes were submitted.
+       if(!j.opening_signed&&j.state==='CHANNEL_PREPARED'){
+        const safe=typeof err?.message==='string'&&/^(RPC_[A-Z0-9_]+|DIRECT_TIP_[A-Z0-9_]+)$/.test(err.message)?err.message:'DIRECT_TIP_PRESIGN_ERROR';
+        j.direct_tip_presign_failure=safe;j.direct_tip_rejected_channel=j.channel;delete j.channel;delete j.open_method;
+        j.state='PRECOMMITTED';feeReject='FEE_'+safe;save(j);
+       }
+       throw err;
+      }
      });
      const originalSubmit=chain.submit.bind(chain);
      chain.submit=(pallet,method,args)=>directTip.isOpen(pallet,method)?tipped.submit(pallet,method,args):originalSubmit(pallet,method,args);
@@ -1294,7 +1306,10 @@ async function main(){
     j.state='PRECOMMITTED';j.fee_check={...(j.fee_check||{}),code:feeReject};save(j);
     throw Error(feeReject);
    }
-   j.sdk_error_phase=j.state;j.sdk_error_code=sdkFeeGuard.classifySdkError(e);
+   j.sdk_error_phase=j.state;
+   const typed=typeof e?.message==='string'&&/^(RPC_[A-Z0-9_]+|DIRECT_TIP_[A-Z0-9_]+)$/.test(e.message)?e.message:null;
+   if(typed)j.sdk_open_stage_error=typed;
+   j.sdk_error_code=typed?.startsWith('RPC_')&&j.state==='PRECOMMITTED'?typed:sdkFeeGuard.classifySdkError(e);
    const cause=directTip.safeCause(e);if(cause)j.opening_sdk_cause=cause;
    const diagnostic=sdkFeeGuard.directDiagnostics(sdk,e);
    if(diagnostic)j.sdk_direct_diagnostics=diagnostic;
