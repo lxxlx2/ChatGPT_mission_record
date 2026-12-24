@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/190000-final.md (2026-12-24 19:00 ICT; 7 attempted, 0 full rights; Crusoe Dec17/Apptronik Nov12/Aalo Dec10 originals unchanged, Fortytwo pricing and aliases unchanged, Thalassa/1X no dated new realization, Republic note unchanged; new unverified third-party Apptronik fund filing lead not issuer liquidity; Hylo recovery process unchanged; no new matched rights or email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/160000-final.md (2026-12-24 16:00 ICT; 8 attempted, 0 full rights; finalized Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,068,727.954253; xONYC/eHYUSD/pEHYUSD/treasury unchanged, xSOL315,208,252.878045; no matched new rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/200000-final.md (2026-12-24 20:00 ICT; 8 attempted, 0 full rights; finalized presale 13,000.502998879 SOL unchanged, USD*7,052,478.013227; Hylo xSOL315,038,425.321141, xONYC/eHYUSD/pEHYUSD/treasury unchanged; no new payout, no qualifying material action, no email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/170000-final.md (2026-12-24 17:00 ICT; 6 attempted, 0 full rights; new issuer-linked Hylo ZeroShadow/IC3 recovery process, no finalized payout; xONYC/xSOL/eHYUSD/pEHYUSD/aEHYUSD and treasury unchanged vs latest applicable observation; Tydro renewal/Theo attestation unresolved; no matched new payout or email; complete marker unchanged).
 
