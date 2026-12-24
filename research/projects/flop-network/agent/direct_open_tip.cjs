@@ -8,6 +8,14 @@ function medianTip(rows){
  const tips=rows.filter(x=>x.success===true&&typeof x.tip==='string'&&/^\d+$/.test(x.tip)).map(x=>BigInt(x.tip)).sort((a,b)=>a<b?-1:a>b?1:0);
  return {count:tips.length,positive:tips.filter(x=>x>0n).length,tip:tips.length?tips[Math.floor(tips.length/2)]:0n};
 }
+function marketTip(rows){
+ const m=medianTip(rows);
+ const good=rows.filter(x=>x.success===true&&typeof x.tip==='string'&&/^\d+$/.test(x.tip)).map(x=>BigInt(x.tip)).sort((a,b)=>a<b?-1:a>b?1:0);
+ // When virtually all observed successful opens pay tips, use the actual
+ // upper competitive quote rather than the median that repeatedly arrived late.
+ const congested=m.count>0&&m.positive*10>=m.count*9&&m.tip>0n;
+ return {...m,median:m.tip,tip:congested?good[Math.floor((good.length-1)*0.9)]:m.tip,percentile:congested?90:50};
+}
 async function sample(api,height){
  const rows=[];let blocks=0;
  const nums=Array.from({length:12},(_,i)=>height-i).filter(x=>x>0);
@@ -20,7 +28,7 @@ async function sample(api,height){
   }));
   for(const r of results)if(r.status==='fulfilled'){blocks++;rows.push(...r.value)}
  }
- const m=medianTip(rows);
+ const m=marketTip(rows);
  // Even a quiet network gets a zero tip. Never use a failed sample as proof
  // that a positive price is required.
  return {...m,height,blocks};
@@ -32,4 +40,4 @@ function safeCause(e){
  }
  return undefined;
 }
-module.exports={isOpen,medianTip,sample,safeCause,ERA};
+module.exports={isOpen,medianTip,marketTip,sample,safeCause,ERA};

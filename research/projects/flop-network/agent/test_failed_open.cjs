@@ -45,3 +45,12 @@ test('delayed inclusion beyond 128 blocks is accepted only with exact finalized 
  for(const bad of [{height:1149},{nonce_after:'66'},{fee_raw:'8'},{block:900}])
   assert.equal(receipt(j,{...r,...bad}),false);
 });
+
+test('OfferExpired with exact signed hash and finalized block after signed expiry is a paid rejection',()=>{
+ const n={...j,before_runtime:1014058,sdk_version:'0.18.0',sdk_error_code:'SDK_OR_RPC_ERROR',signed_offer:{...j.signed_offer,expiry:'911'},opening_signed:{tx:e.tx}};
+ const r={...e,runtime:1014058,reason:'SIGNED_OPEN_OFFER_EXPIRED_FINALIZED',error:'OfferExpired'};
+ assert.equal(receipt(n,r),true);
+ assert.equal(receipt(n,{...r,block:911}),false);
+ assert.equal(receipt(n,{...r,tx:hash('9')}),false);
+ assert.deepEqual(collect([{...n,state:'PRECHECK_FAILED',reason:r.reason,reconciliation:r}],n.wallet,n.genesis),{ids:[hash('e'),hash('a')],absent:[hash('a')]});
+});

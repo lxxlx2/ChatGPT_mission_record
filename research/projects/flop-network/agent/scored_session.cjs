@@ -34,7 +34,7 @@ const sdk=req('@flop-labs/sdk');
 const sdkDist=path.resolve(path.dirname(req.resolve('@flop-labs/sdk')),'..');
 const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com'];
 const bytes32=x=>{const s='0x'+String(x).replace(/^0x/,'');if(!HEX.test(s))throw Error('SIGNED_PROOF_FIELDS');return Buffer.from(s.slice(2),'hex')};
-async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlocks=0n,preferLong=false}={}){
+async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlocks=0n,preferLong=false,minRemaining=12n}={}){
  const spec=api.runtimeVersion.specVersion.toNumber();
  if(![1014057,1014058].includes(spec)||!feeSdk(spec,sdkVersion())||api.genesisHash.toHex()!==GENESIS)throw Error('SIGNED_OFFER_RUNTIME');
  const capacity=await sdk.computeChannel.readMinerCapacity(api,j.miner);
@@ -53,7 +53,7 @@ async function selectOffer(api,j,ready,{only=null,full=false,minTurns=1,minBlock
  for(const q of queries){
   if(q.status!=='fulfilled')continue;
   const eligible=q.value.offers.filter(({offer:o})=>!o.forward&&hex(o.enclaveKey)===hex(enclave)
-   &&o.capacityHint>0&&(minTurns===1||o.maxTurns>=minTurns)&&(minBlocks===0n||o.maxDuration>=minBlocks)&&o.expiry>q.value.finalizedBlock+12n&&o.minEscrow<=raw(j.budget_raw));
+   &&o.capacityHint>0&&(minTurns===1||o.maxTurns>=minTurns)&&(minBlocks===0n||o.maxDuration>=minBlocks)&&o.expiry>q.value.finalizedBlock+minRemaining&&o.minEscrow<=raw(j.budget_raw));
   for(const top of eligible)candidates.push({top,indexer:q.value.indexerUrl});
  }
  // A valid one-turn quote on the first indexer must not hide a fitting
@@ -1128,7 +1128,7 @@ async function main(){
     // Sample the already verified finalized snapshot. Sampling is advisory;
     // the later beforeOpen and signed hook recheck freshness independently.
     tipQuote=await directTip.sample(api,s.height);
-    j.direct_tip_quote={height:tipQuote.height,blocks:tipQuote.blocks,count:tipQuote.count,positive:tipQuote.positive,tip_raw:tipQuote.tip.toString()};save(j);
+    j.direct_tip_quote={height:tipQuote.height,blocks:tipQuote.blocks,count:tipQuote.count,positive:tipQuote.positive,median_tip_raw:tipQuote.median.toString(),percentile:tipQuote.percentile,tip_raw:tipQuote.tip.toString()};save(j);
     // Native LongSession.prepare does not support a custom signer in SDK
     // 0.18.0. During observed tipped congestion use the supported direct submit
     // hook instead of opening a known zero-priority native intent.
@@ -1206,7 +1206,7 @@ async function main(){
       const exposure=await walletExposure(fresh);
       const [best,used]=await Promise.all([api.query.system.account(id.address),api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce))]);
       if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==j.before_nonce||fresh.free!==j.before_free_raw||
-         fresh.voucher!==j.before_voucher||used.isSome!==false||raw(terms.expiry)<=BigInt(fresh.height)+6n)
+         fresh.voucher!==j.before_voucher||used.isSome!==false||raw(terms.expiry)<=BigInt(fresh.height)+(openTip>0n?BigInt(directTip.ERA):6n))
        throw Error('DIRECT_TIP_STATE_CHANGED');
       const era=api.registry.createType('ExtrinsicEra',{current:fresh.height,period:directTip.ERA});
       const quote=await tx.paymentInfo(id.address,{nonce:fresh.nonce,tip:openTip});
@@ -1248,7 +1248,7 @@ async function main(){
      if(hex(identity.modelHash)!==terms.model_hash||identity.precision!==terms.precision)throw Error('SIGNED_READINESS_CHANGED');
      let fresh;
      try{
-      fresh=await selectOffer(api,j,readyProof,{full:true});
+      fresh=await selectOffer(api,j,readyProof,{full:true,minRemaining:openTip>0n?BigInt(directTip.ERA)+12n:12n});
       j.signed_offer_refresh_source='SIGNING_RPC';
      }catch(e){
       if(e?.message!=='SIGNED_OFFER_NOT_READY')throw e;
@@ -1263,7 +1263,7 @@ async function main(){
         return rpcFreshness.sample(a,{head:head.toHex(),height,at},s.height);
        }});
       try{
-       fresh=await selectOffer(read.api,j,readyProof,{full:true});
+       fresh=await selectOffer(read.api,j,readyProof,{full:true,minRemaining:openTip>0n?BigInt(directTip.ERA)+12n:12n});
        j.signed_offer_refresh_source='INDEPENDENT_FINALIZED_READ_RPC';
       }finally{await read.api.disconnect()}
      }

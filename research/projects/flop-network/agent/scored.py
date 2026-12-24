@@ -349,7 +349,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             try:
                 valid=(effective in ('1014057','1014058') and str(j.get('before_runtime'))==effective and j['state']=='CHANNEL_PREPARED'
                        and (ev['reason'],ev['error']) in (('SIGNED_OPEN_CAPACITY_REJECTED_FINALIZED','MinerCapacityFullyReserved'),
-                           ('SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED','OfferNonceUsed'))
+                           ('SIGNED_OPEN_OFFER_NONCE_USED_FINALIZED','OfferNonceUsed'),('SIGNED_OPEN_OFFER_EXPIRED_FINALIZED','OfferExpired'))
+                       and (not j.get('opening_signed') or ev['tx']==j['opening_signed']['tx'])
+                       and (ev['error']!='OfferExpired' or ev['block']>int(j['signed_offer']['expiry']))
                         and ev['runtime']==j['before_runtime']
                        and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
                        and ev['nonce_before']==j['before_nonce']
