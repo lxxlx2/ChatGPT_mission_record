@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/070000-final.md (2026-12-24 07:00 ICT; 7 attempted, 0 full rights; Fortytwo Laser Blue API model and pricing dated Dec23 verified new product milestone, no new financing or personally matched distribution; other issuer milestones unchanged, no email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/110000-final.md (2026-12-24 11:00 ICT; 7 attempted, 0 full rights; Fortytwo Laser Blue pricing unchanged, Crusoe Dec17/Apptronik Nov12/Aalo Dec10 milestones unchanged; Republic note maturity and ByteDance newsroom unchanged; no matched new payout or email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/080000-final.md (2026-12-24 08:00 ICT; 8 attempted, 0 full rights; fresh finalized public Solana RPC confirms Block Stranding 13,000.502998879 SOL unchanged and Perena USD* 7,197,420.951813; Hylo/Reflect supplies not compensation; no matched rights or email; complete marker unchanged).
 
