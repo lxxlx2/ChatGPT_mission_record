@@ -1,7 +1,7 @@
 {
   "report_date": "2026-12-24",
-  "status": "DRAFT_UNVERIFIED",
-  "body": "一、今日最重要的5件事\n\n（1）CFTC就加州限制事件合约提诉，已是第13个州；联邦与州监管管辖争议仍将影响预测市场。\n\n（2）Payward公布首批通过xPO募资的Virgo、Abra，预计明年1月开始，属于私募资产代币化而非传统IPO。\n\n（3）Eclipse公布主网退出期限；持有链上资产者须留意桥、应用退出与最终停链四个不同节点。\n\n二、BTC/ETH/SOL及主要资产\n\n（1）曼谷08:15（01:15 UTC）已完成5分钟收线，Binance USDT现货同刻24h：BTC 47,183.54（-0.50%）；ETH 1,530.46（+0.37%）；SOL 59.11（-0.10%）；BNB 453.6（-0.50%）；XRP 0.775（+0.62%）；ZEC 705.2（-6.53%）；HYPE 68.33（+1.52%）；DOGE 0.04973（-0.70%）；USDC 1.00094（-0.01%）。BTC区间46,132.61–47,610、成交额10.03亿USDT；ETH 1,483.44–1,539.03、4.87亿；SOL 57.95–59.89、1.78亿。USDC/USDT只是两种稳定币的相对价格，不是独立美元储备证明。[数据口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)\n\n三、二级市场剧烈波动与持续趋势\n\n（1）Binance USD-M 08:10曼谷未平仓名义额：BTC 54.623亿、ETH 41.991亿、SOL 5.662亿USDT（币数115,931.345、2,748,727.067、9,596,294.44）；07:00已结算资金费率三者均+0.010000%。相比23日23:00 UTC三者持仓币数略增，但单个场所的正费率不证明全市场净多。ZEC的24h成交额1.714亿USDT，区间683.7–761.1，昨日急涨后回撤，不能从行情推定清算规模。[持仓口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics) [费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n\n（1）KuCoin Australia 12月22日正式暂停加密资产及澳元充提，称全球品牌事件令澳洲服务商关系承压，正在寻求替代安排；处理中请求不保证成功，要求停止新充值及取消预约转账，并承诺补偿仍打开的期货仓位产生的损失。没有正式恢复日期或实际补偿证据；范围为澳洲服务，不代表全球账户都停止提现。[澳洲官方公告](https://www.kucoin.com/en-au/announcement/en-kucoin-australia-has-temporarily-paused-crypto-and-aud-deposits-and-withdrawals-au)\n\n（2）美国CFTC 12月22日公告起诉加州，反对该州寻求禁止Kalshi体育事件合约及民事处罚。加州为其维护联邦衍生品管辖权而起诉的第13个州。诉讼不等于胜诉、不意味着所有预测市场合规或可向各地用户开放。[CFTC原文](https://www.cftc.gov/PressRoom/PressReleases/9339-26)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n\n（1）Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日已报BTC小计净流出3,930万美元，IBIT、FBTC等缺项；ETH、SOL已披露小计零但同样不完整。ZEC表唯一成分ZCSH已报净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)\n\n（2）Winklevoss Zcash ETF 12月23日提交S-1/A，新增Cypherpunk关联方集中度披露：11月30日持有349,261.38 ZEC（约流通量2.05%），算力约占全网11.7%；新版明确其不拥有保管、转移或投票基金ZEC的权限。仍待注册生效，拟Nasdaq WINK，并非已上市或新增ETF实流入。[新版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926140643/tm2626975-2_s1a.htm) [旧版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926113940/tm2626975-1_s1.htm)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n\n（1）BNB Chain、KGI Financial与Binance签署探索性合作备忘录，研究资产代币化、数字银行、稳定币及企业跨境资金服务。这次是合作框架而非实际发行、融资到账或投资者资格开放，下一步看具体资产和法律发行主体。[发布原文](https://www.bnbchain.org/en/blog/bnb-chain-partners-with-kgi-financial-and-binance-to-explore-tokenization)\n\n（2）Payward 12月22日确定首批xPO私募发行方：Virgo预计1月4日开放意向提交、1月12日铸造分发，Abra计划1月稍晚。第三家尚未公布，首轮合计超10亿美元是目标不是已募集。VRGOxpo对应百慕大SPV持有的底层股份经济敞口，不是直接股权、传统IPO、保证可赎回或保证获配。发行价、估值、具体收费及地区权限须查正式条款；目前并未开放认购。[Payward原文](https://www.payward.com/press-release/payward-virgo-abra-xpo) [Virgo条款](https://support.kraken.com/articles/virgo-xpo)\n\n（3）Fortytwo 12月23日发布首个自有推理模型Laser Blue（基于DeepSeek V4.1 Flash 1214后训练），官方目录列明API及OpenRouter入口、1,048,576上下文，百万token输入0.225美元、输出0.90美元（基础DeepSeek分别0.15、0.60美元）。这是产品收费路径，不是已确认大规模客户收益、融资估值、代币或个人可兑现权益。[模型](https://docs.fortytwo.network/docs/models) [定价](https://docs.fortytwo.network/docs/pricing)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n\n（1）KuCoin 12月23日称Fusionist新代币按1:1发给符合资格的账户，代码ACENEW；不符合换币条件的余额仍为ACE。两者均无充值交易，提现窗口12月23日17:00至2027年1月23日17:00曼谷时间，平台可因链问题提前关停；需核对收款方支持的旧/新合约，不保证逾期兑换或个人资格。[公告](https://www.kucoin.com/announcement/en-kucoin-announcement-on-withdrawal-arrangements-for-ace-and-acenew)\n\n（2）Binance Wallet RWA Round 3 12月23日至1月13日06:59曼谷，公告R25 Axil Pot金库最低100 USDC，宣传10万美元PROS额外奖励池。并非每人收益或本金保护，须查金库赎回、风险、参与规则及个人资格；不因活动而建议存款。[官方频道](https://t.me/s/binance_wallet_announcements)\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n\n（1）Eclipse基金会确认主网停止继续开发并进入退出流程。曼谷时间2027年1月15日19:00关闭官方桥充值，2月15日19:00为ETH退出发起截止，2月28日19:00为桥网站领取截止，3月31日19:00主网停止处理交易。ETH标准桥最少0.002 ETH、等待期24小时；DeFi资产先走各协议退出手续，其他代币看支持的迁移路线。链停后不能再发起退出，未确认个人余额。[基金会原文](https://docs.eclipse.xyz/)\n\n（2）土耳其Paribu 12月22日发生热钱包安全事故；官方状态在12月23日20:26土耳其时间（24日00:26曼谷）标记整体充提重新开放。平台称受影响为公司资产且不向客户转嫁损失，但尚无独立最终损失或赔付证明；另有GALA、TAC等个别资产限制，不能认为全部币种、网络都已恢复。使用前核对具体方向。[官方状态](https://status.paribu.com/) [公司声明](https://www.paribu.com/destek/duyurular/23-aralik-2026-guvenlik-hadisesine-iliskin-kamuoyu-duyurusu)\n\n（3）Symbiosis称TON合约事故影响124,993 USDT，团队已追回这笔资金，普通兑换用户未受影响并承诺赔偿LP。其他网络兑换恢复，但Symbiosis自己的TON路线继续暂停，合作方路线可用。尚未独立确认追回交易、所有LP实际收到款项或直接路线的修复完成。[官方频道](https://t.me/s/symbiosis_announcements)\n\n（4）Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。当前更新来自官方页面索引全文，尚需核对最新恢复公告。[官方状态](https://everest.org/status)\n\n（5）PlatON 12月23日第3号公告（发行方原帖的可归属镜像，原X直读失败）称修复导致未经授权LAT增发的代码问题，第三方安全审查、节点升级和联调仍在继续；无主网恢复时间或最终增发/损失量。持有LAT或桥上资金者应等官方恢复通知并核对交易平台。[发行方镜像](https://teapawt.org/PlatON_Network) [交叉来源](https://crypto.news/platon-fixes-smart-contract-flaw-behind-unauthorized-lat-minting/)\n\n（6）Google Cloud 12月23日GCP-2026-102披露Linux内核CVE-2026-145930容器隔离漏洞，前提是已能在容器内部执行代码；多租户节点可能受影响。运行相关服务的运营者按GKE安全公告查受影响集群与修复版本，不能把这条公告等同于已发生的账户入侵。[官方公告](https://docs.cloud.google.com/support/bulletins)\n\n十、全球局势与跨市场冲击\n\n（1）美国11月PCE数据实际公布：总体环比+0.1%、同比+3.8%，核心+0.2%、+3.4%；真实消费+0.3%、储蓄率4.2%。三季度GDP第三次估计仍为年化+4.3%。通胀仍高于目标而消费保持增长，不意味着联储即将转向，留意长端利率和美元。[BEA PCE](https://www.bea.gov/news/2026/personal-income-and-outlays-november-2026) [GDP](https://www.bea.gov/index.php/news/2026/gdp-third-estimate-industries-corporate-profits-state-gdp-and-state-personal-income-3rd)\n\n（2）美股12月23日完整收盘标普+0.82%、纳指+1.14%，10年美债5.02%，Brent结算90.65美元（−3.46%），WTI 81.29（−3.62%）。Reuters报道美中贸易休战延至2027年7月10日，降低近期政策断点风险，但与高利率、假期流动性并存；不直接推导币价方向。[AP](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd) [Reuters](https://www.reuters.com/world/china/us-china-agree-6-month-extension-busan-trade-pact-2026-12-23/) [油价](https://www.reuters.com/business/energy/oil-prices-fall-slightly-after-trump-says-no-iran-attack-plan-2026-12-23/)\n\n十一、未来24至72小时催化\n\n（1）明日12月25日15:00曼谷，Binance停止以下指定网络充提：EUL（BNB Smart Chain、Arbitrum、Base），HYPER（Arbitrum、Optimism），MAV（Arbitrum、Base、zkSync Era），ZBT（Base），ACE（Endurance）。其他支持网络并非一并停用；截止后向上述网络充值可能不到账，先核对币和网络。[交易所原公告](https://www.binance.com/en/support/announcement/detail/0294c38be8574541af0b9a31e44e84ed)\n\n（2）12月24日日本央行行长植田在经团联发表讲话，官方日程尚未指定时间；25日06:30曼谷东京CPI。美国现金盘24日13:00 ET提前收盘、25日休市。观察日元及美债而非假定节日时期无波动。[日银](https://www.boj.or.jp/en/about/calendar/) [日本统计局](https://www.stat.go.jp/english/data/cpi/1582.html) [NYSE](https://www.nyse.com/trade/hours-calendars)\n\n十二、持续趋势与跨市场机会观察清单\n\n（1）同刻收线7日／30日变化：BTC 5.84%／-23.34%；ETH 11.04%／-10.98%；SOL 8.28%／-18.42%；HYPE 5.29%／6.14%；ZEC 8.79%／-10.27%。BTC、ETH和SOL反弹但30日仍负，HYPE中期相对强；ZEC短线回撤不等于中期技术突破已完全失效。未来1–3天关注成交能否支持BTC站稳47,610及ETF完整行是否改善；若跌破46,132.61并伴持仓增加，撤回短线企稳观察。假期缩量时避免仅凭永续费率押注。 [统一Binance口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)\n\n十三、今日行动与风险结论\n\n（1）实际行动优先级：先处理自己确有余额的关闭网络或受限服务，确认具体提现/迁移路线；新产品先看申购资格、托管关系及退出条款。市场方向须等下一次现金盘与完整资金流确认，节前减少把薄成交报价当真实趋势的风险。不代为交易。",
+  "status": "FINAL_CANDIDATE",
+  "body": "一、今日最重要的5件事\n\n（1）CFTC就加州限制事件合约提诉，已是第13个州；联邦与州监管管辖争议仍将影响预测市场。\n\n（2）Payward公布首批通过xPO募资的Virgo、Abra，预计明年1月开始，属于私募资产代币化而非传统IPO。\n\n（3）Eclipse公布主网退出期限；持有链上资产者须留意桥、应用退出与最终停链四个不同节点。\n\n二、BTC/ETH/SOL及主要资产\n\n（1）曼谷09:00（02:00 UTC）已完成5分钟收线，Binance USDT现货同刻24h：BTC 47,113.61（-0.26%）；ETH 1,531.26（+0.43%）；SOL 59.1（+0.27%）；BNB 453.7（-0.04%）；XRP 0.7744（+0.82%）；ZEC 707.7（-5.68%）；HYPE 68.39（+2.11%）；DOGE 0.04977（-0.32%）；USDC 1.00102（-0.003%）。BTC区间46,132.61–47,525、成交额9.73亿USDT；ETH区间1,483.44–1,539.03、成交额4.78亿USDT；SOL区间57.95–59.89、成交额1.73亿USDT。USDC/USDT只是两种稳定币的相对价格，不是独立美元储备证明。[数据口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)\n\n三、二级市场剧烈波动与持续趋势\n\n（1）Binance USD-M 08:55曼谷未平仓名义额：BTC 54.647亿、ETH 42.165亿、SOL 5.673亿USDT（币数115,988.307、2,756,144.127、9,596,361.07）；07:00已结算资金费率三者均+0.010000%。相较08:50曼谷，BTC、ETH持仓币数略减，SOL略增；单一场所的正费率不证明全市场净多。ZEC的24h成交额1.650亿USDT，区间683.7–752.8，短线回撤，不能从行情推定清算规模。[持仓口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics) [费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)\n\n四、监管与政策\n\n（1）KuCoin Australia 12月22日正式暂停加密资产及澳元充提，称全球品牌事件令澳洲服务商关系承压，正在寻求替代安排；处理中请求不保证成功，要求停止新充值及取消预约转账，并承诺补偿仍打开的期货仓位产生的损失。没有正式恢复日期或实际补偿证据；范围为澳洲服务，不代表全球账户都停止提现。[澳洲官方公告](https://www.kucoin.com/en-au/announcement/en-kucoin-australia-has-temporarily-paused-crypto-and-aud-deposits-and-withdrawals-au)\n\n（2）美国CFTC 12月22日公告起诉加州，反对该州寻求禁止Kalshi体育事件合约及民事处罚。加州为其维护联邦衍生品管辖权而起诉的第13个州。诉讼不等于胜诉、不意味着所有预测市场合规或可向各地用户开放。[CFTC原文](https://www.cftc.gov/PressRoom/PressReleases/9339-26)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n\n（1）Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日交易日（24日09:00版）已报BTC小计净流出3,890万美元，IBIT、BRRR缺项；ETH已披露小计零但ETHA、FETH缺项。SOL七只均报0，ZEC表唯一成分ZCSH净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)\n\n（2）Winklevoss Zcash ETF 12月23日提交S-1/A，新增Cypherpunk关联方集中度披露：11月30日持有349,261.38 ZEC（约流通量2.05%），算力约占全网11.7%；新版明确其不拥有保管、转移或投票基金ZEC的权限。仍待注册生效，拟Nasdaq WINK，并非已上市或新增ETF实流入。[新版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926140643/tm2626975-2_s1a.htm) [旧版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926113940/tm2626975-1_s1.htm)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n\n（1）BNB Chain、KGI Financial与Binance签署探索性合作备忘录，研究资产代币化、数字银行、稳定币及企业跨境资金服务。这次是合作框架而非实际发行、融资到账或投资者资格开放，下一步看具体资产和法律发行主体。[发布原文](https://www.bnbchain.org/en/blog/bnb-chain-partners-with-kgi-financial-and-binance-to-explore-tokenization)\n\n（2）Payward 12月22日确定首批xPO私募发行方：Virgo预计1月4日开放意向提交、1月12日铸造分发，Abra计划1月稍晚。第三家尚未公布，首轮合计超10亿美元是目标不是已募集。VRGOxpo对应百慕大SPV持有的底层股份经济敞口，不是直接股权、传统IPO、保证可赎回或保证获配。发行价、估值、具体收费及地区权限须查正式条款；目前并未开放认购。[Payward原文](https://www.payward.com/press-release/payward-virgo-abra-xpo) [Virgo条款](https://support.kraken.com/articles/virgo-xpo)\n\n（3）Fortytwo 12月23日发布首个自有推理模型Laser Blue（基于DeepSeek V4.1 Flash 1214后训练），官方目录列明API及OpenRouter入口、1,048,576上下文，百万token输入0.225美元、输出0.90美元（基础DeepSeek分别0.15、0.60美元）。这是产品收费路径，不是已确认大规模客户收益、融资估值、代币或个人可兑现权益。[模型](https://docs.fortytwo.network/docs/models) [定价](https://docs.fortytwo.network/docs/pricing)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n\n（1）KuCoin 12月23日称Fusionist新代币按1:1发给符合资格的账户，代码ACENEW；不符合换币条件的余额仍为ACE。两者均无充值交易，提现窗口12月23日17:00至2027年1月23日17:00曼谷时间，平台可因链问题提前关停；需核对收款方支持的旧/新合约，不保证逾期兑换或个人资格。[公告](https://www.kucoin.com/announcement/en-kucoin-announcement-on-withdrawal-arrangements-for-ace-and-acenew)\n\n（2）Binance Wallet RWA Round 3 12月23日至1月13日06:59曼谷，公告R25 Axil Pot金库最低100 USDC，宣传10万美元PROS额外奖励池。并非每人收益或本金保护，须查金库赎回、风险、参与规则及个人资格；不因活动而建议存款。[官方频道](https://t.me/s/binance_wallet_announcements)\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n\n（1）Eclipse基金会确认主网停止继续开发并进入退出流程。曼谷时间2027年1月15日19:00关闭官方桥充值，2月15日19:00为ETH退出发起截止，2月28日19:00为桥网站领取截止，3月31日19:00主网停止处理交易。ETH标准桥最少0.002 ETH、等待期24小时；DeFi资产先走各协议退出手续，其他代币看支持的迁移路线。链停后不能再发起退出，未确认个人余额。[基金会原文](https://docs.eclipse.xyz/)\n\n（2）土耳其Paribu 12月22日发生热钱包安全事故；官方状态在12月23日20:26土耳其时间（24日00:26曼谷）标记整体充提重新开放。平台称受影响为公司资产且不向客户转嫁损失，但尚无独立最终损失或赔付证明；另有GALA、TAC等个别资产限制，不能认为全部币种、网络都已恢复。使用前核对具体方向。[官方状态](https://status.paribu.com/) [公司声明](https://www.paribu.com/destek/duyurular/23-aralik-2026-guvenlik-hadisesine-iliskin-kamuoyu-duyurusu)\n\n（3）Symbiosis称TON合约事故影响124,993 USDT，团队已追回这笔资金，普通兑换用户未受影响并承诺赔偿LP。其他网络兑换恢复，但Symbiosis自己的TON路线继续暂停，合作方路线可用。尚未独立确认追回交易、所有LP实际收到款项或直接路线的修复完成。[官方频道](https://t.me/s/symbiosis_announcements)\n\n（4）Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。09:00复查官方索引仍仅显示22:00 CET更新、下一次02:00 CET，未核实到新正文；官网直读需JavaScript。[官方状态](https://everest.org/status)\n\n（5）PlatON 12月23日第3号公告（发行方原帖的可归属镜像，原X直读失败）称修复导致未经授权LAT增发的代码问题，第三方安全审查、节点升级和联调仍在继续；无主网恢复时间或最终增发/损失量。持有LAT或桥上资金者应等官方恢复通知并核对交易平台。[发行方镜像](https://teapawt.org/PlatON_Network) [交叉来源](https://crypto.news/platon-fixes-smart-contract-flaw-behind-unauthorized-lat-minting/)\n\n（6）Google Cloud 12月23日GCP-2026-102披露Linux内核CVE-2026-145930容器隔离漏洞，前提是已能在容器内部执行代码；多租户节点可能受影响。运行相关服务的运营者按GKE安全公告查受影响集群与修复版本，不能把这条公告等同于已发生的账户入侵。[官方公告](https://docs.cloud.google.com/support/bulletins)\n\n十、全球局势与跨市场冲击\n\n（1）美国11月PCE数据实际公布：总体环比+0.1%、同比+3.8%，核心+0.2%、+3.4%；真实消费+0.3%、储蓄率4.2%。三季度GDP第三次估计仍为年化+4.3%。通胀仍高于目标而消费保持增长，不意味着联储即将转向，留意长端利率和美元。[BEA PCE](https://www.bea.gov/news/2026/personal-income-and-outlays-november-2026) [GDP](https://www.bea.gov/index.php/news/2026/gdp-third-estimate-industries-corporate-profits-state-gdp-and-state-personal-income-3rd)\n\n（2）美股12月23日完整收盘标普+0.82%、纳指+1.14%，10年美债5.02%，Brent结算90.65美元（−3.46%），WTI 81.29（−3.62%）。Reuters报道美中贸易休战延至2027年7月10日，降低近期政策断点风险，但与高利率、假期流动性并存；不直接推导币价方向。[AP](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd) [Reuters](https://www.reuters.com/world/china/us-china-agree-6-month-extension-busan-trade-pact-2026-12-23/) [油价](https://www.reuters.com/business/energy/oil-prices-fall-slightly-after-trump-says-no-iran-attack-plan-2026-12-23/)\n\n十一、未来24至72小时催化\n\n（1）明日12月25日15:00曼谷，Binance停止以下指定网络充提：EUL（BNB Smart Chain、Arbitrum、Base），HYPER（Arbitrum、Optimism），MAV（Arbitrum、Base、zkSync Era），ZBT（Base），ACE（Endurance）。其他支持网络并非一并停用；截止后向上述网络充值可能不到账，先核对币和网络。[交易所原公告](https://www.binance.com/en/support/announcement/detail/0294c38be8574541af0b9a31e44e84ed)\n\n（2）12月24日日本央行行长植田在经团联发表讲话，官方日程尚未指定时间；25日06:30曼谷东京CPI。美国现金盘24日13:00 ET提前收盘、25日休市。观察日元及美债而非假定节日时期无波动。[日银](https://www.boj.or.jp/en/about/calendar/) [日本统计局](https://www.stat.go.jp/english/data/cpi/1582.html) [NYSE](https://www.nyse.com/trade/hours-calendars)\n\n十二、持续趋势与跨市场机会观察清单\n\n（1）同刻收线7日／30日变化：BTC +4.60%／-22.88%；ETH +9.91%／-10.23%；SOL +7.03%／-17.73%；HYPE +3.17%／+7.57%；ZEC +7.71%／-8.40%。BTC、ETH和SOL反弹但30日仍负，HYPE中期相对强；ZEC短线回撤不等于中期技术突破已完全失效。未来1–3天关注成交能否支持BTC站稳47,525及ETF完整行是否改善；若跌破46,132.61并伴持仓增加，撤回短线企稳观察。假期缩量时避免仅凭永续费率押注。 [统一Binance口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)\n\n十三、今日行动与风险结论\n\n（1）实际行动优先级：先处理自己确有余额的关闭网络或受限服务，确认具体提现/迁移路线；新产品先看申购资格、托管关系及退出条款。市场方向须等下一次现金盘与完整资金流确认，节前减少把薄成交报价当真实趋势的风险。不代为交易。",
   "items": [
     {
       "section": 1,
@@ -26,16 +26,16 @@
     },
     {
       "section": 2,
-      "event_key": "market:spot:20261224-0815",
+      "event_key": "market:spot:20261224-0900",
       "role": "detail",
-      "text": "曼谷08:15（01:15 UTC）已完成5分钟收线，Binance USDT现货同刻24h：BTC 47,183.54（-0.50%）；ETH 1,530.46（+0.37%）；SOL 59.11（-0.10%）；BNB 453.6（-0.50%）；XRP 0.775（+0.62%）；ZEC 705.2（-6.53%）；HYPE 68.33（+1.52%）；DOGE 0.04973（-0.70%）；USDC 1.00094（-0.01%）。BTC区间46,132.61–47,610、成交额10.03亿USDT；ETH 1,483.44–1,539.03、4.87亿；SOL 57.95–59.89、1.78亿。USDC/USDT只是两种稳定币的相对价格，不是独立美元储备证明。[数据口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
+      "text": "曼谷09:00（02:00 UTC）已完成5分钟收线，Binance USDT现货同刻24h：BTC 47,113.61（-0.26%）；ETH 1,531.26（+0.43%）；SOL 59.1（+0.27%）；BNB 453.7（-0.04%）；XRP 0.7744（+0.82%）；ZEC 707.7（-5.68%）；HYPE 68.39（+2.11%）；DOGE 0.04977（-0.32%）；USDC 1.00102（-0.003%）。BTC区间46,132.61–47,525、成交额9.73亿USDT；ETH区间1,483.44–1,539.03、成交额4.78亿USDT；SOL区间57.95–59.89、成交额1.73亿USDT。USDC/USDT只是两种稳定币的相对价格，不是独立美元储备证明。[数据口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
       "item_number": 1
     },
     {
       "section": 3,
-      "event_key": "market:deriv:20261224-0810",
+      "event_key": "market:deriv:20261224-0855",
       "role": "detail",
-      "text": "Binance USD-M 08:10曼谷未平仓名义额：BTC 54.623亿、ETH 41.991亿、SOL 5.662亿USDT（币数115,931.345、2,748,727.067、9,596,294.44）；07:00已结算资金费率三者均+0.010000%。相比23日23:00 UTC三者持仓币数略增，但单个场所的正费率不证明全市场净多。ZEC的24h成交额1.714亿USDT，区间683.7–761.1，昨日急涨后回撤，不能从行情推定清算规模。[持仓口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics) [费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "text": "Binance USD-M 08:55曼谷未平仓名义额：BTC 54.647亿、ETH 42.165亿、SOL 5.673亿USDT（币数115,988.307、2,756,144.127、9,596,361.07）；07:00已结算资金费率三者均+0.010000%。相较08:50曼谷，BTC、ETH持仓币数略减，SOL略增；单一场所的正费率不证明全市场净多。ZEC的24h成交额1.650亿USDT，区间683.7–752.8，短线回撤，不能从行情推定清算规模。[持仓口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics) [费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
       "item_number": 1
     },
     {
@@ -56,7 +56,7 @@
       "section": 5,
       "event_key": "farside:20261223:partial-with-zec",
       "role": "detail",
-      "text": "Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日已报BTC小计净流出3,930万美元，IBIT、FBTC等缺项；ETH、SOL已披露小计零但同样不完整。ZEC表唯一成分ZCSH已报净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)",
+      "text": "Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日交易日（24日09:00版）已报BTC小计净流出3,890万美元，IBIT、BRRR缺项；ETH已披露小计零但ETHA、FETH缺项。SOL七只均报0，ZEC表唯一成分ZCSH净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)",
       "item_number": 1
     },
     {
@@ -126,7 +126,7 @@
       "section": 9,
       "event_key": "everwallet:incident:20261223:jan4",
       "role": "detail",
-      "text": "Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。当前更新来自官方页面索引全文，尚需核对最新恢复公告。[官方状态](https://everest.org/status)",
+      "text": "Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。09:00复查官方索引仍仅显示22:00 CET更新、下一次02:00 CET，未核实到新正文；官网直读需JavaScript。[官方状态](https://everest.org/status)",
       "item_number": 4
     },
     {
@@ -173,9 +173,9 @@
     },
     {
       "section": 12,
-      "event_key": "market:watch:20261224:0815",
+      "event_key": "market:watch:20261224:0900",
       "role": "detail",
-      "text": "同刻收线7日／30日变化：BTC 5.84%／-23.34%；ETH 11.04%／-10.98%；SOL 8.28%／-18.42%；HYPE 5.29%／6.14%；ZEC 8.79%／-10.27%。BTC、ETH和SOL反弹但30日仍负，HYPE中期相对强；ZEC短线回撤不等于中期技术突破已完全失效。未来1–3天关注成交能否支持BTC站稳47,610及ETF完整行是否改善；若跌破46,132.61并伴持仓增加，撤回短线企稳观察。假期缩量时避免仅凭永续费率押注。 [统一Binance口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
+      "text": "同刻收线7日／30日变化：BTC +4.60%／-22.88%；ETH +9.91%／-10.23%；SOL +7.03%／-17.73%；HYPE +3.17%／+7.57%；ZEC +7.71%／-8.40%。BTC、ETH和SOL反弹但30日仍负，HYPE中期相对强；ZEC短线回撤不等于中期技术突破已完全失效。未来1–3天关注成交能否支持BTC站稳47,525及ETF完整行是否改善；若跌破46,132.61并伴持仓增加，撤回短线企稳观察。假期缩量时避免仅凭永续费率押注。 [统一Binance口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
       "item_number": 1
     },
     {
@@ -188,25 +188,25 @@
   ],
   "events": [
     {
-      "event_key": "market:spot:20261224-0815",
+      "event_key": "market:spot:20261224-0900",
       "family_key": "market:spot",
-      "material_version": "20261224-0815",
+      "material_version": "20261224-0900",
       "kind": "CORE_QUOTE",
       "published_at": "2026-12-24",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
-      "actual_delta": "曼谷08:15（01:15 UTC）已完成5分钟收线，Binance USDT现货同刻24h：BTC 47,183.54（-0.50%）；ETH 1,530.46（+0.37%）；SOL 59.11（-0.10%）；BNB 453.6（-0.50%）；XRP 0.775（+0.62%）；ZEC 705.2（-6.53%）；HYPE 68.33（+1.52%）；DOGE 0.04973（-0.70%）；USDC 1.00094（-0.01%）。BTC区间46,132.61–47,610、成交额10.03亿USDT；ETH 1,483.44–1,539.03、4.87亿；SOL 57.95–59.89、1.78亿。USDC/USDT只是两种稳定币的相对价格，不是独立美元储备证明。[数据口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
+      "actual_delta": "曼谷09:00（02:00 UTC）已完成5分钟收线，Binance USDT现货同刻24h：BTC 47,113.61（-0.26%）；ETH 1,531.26（+0.43%）；SOL 59.1（+0.27%）；BNB 453.7（-0.04%）；XRP 0.7744（+0.82%）；ZEC 707.7（-5.68%）；HYPE 68.39（+2.11%）；DOGE 0.04977（-0.32%）；USDC 1.00102（-0.003%）。BTC区间46,132.61–47,525、成交额9.73亿USDT；ETH区间1,483.44–1,539.03、成交额4.78亿USDT；SOL区间57.95–59.89、成交额1.73亿USDT。USDC/USDT只是两种稳定币的相对价格，不是独立美元储备证明。[数据口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
       "impact": "NORMAL",
       "status": "verified",
       "source_confirmed": true
     },
     {
-      "event_key": "market:deriv:20261224-0810",
+      "event_key": "market:deriv:20261224-0855",
       "family_key": "market:deriv",
-      "material_version": "20261224-0810",
+      "material_version": "20261224-0855",
       "kind": "TREND_DERIVATIVES",
       "published_at": "2026-12-24",
       "source_url": "https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics",
-      "actual_delta": "Binance USD-M 08:10曼谷未平仓名义额：BTC 54.623亿、ETH 41.991亿、SOL 5.662亿USDT（币数115,931.345、2,748,727.067、9,596,294.44）；07:00已结算资金费率三者均+0.010000%。相比23日23:00 UTC三者持仓币数略增，但单个场所的正费率不证明全市场净多。ZEC的24h成交额1.714亿USDT，区间683.7–761.1，昨日急涨后回撤，不能从行情推定清算规模。[持仓口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics) [费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
+      "actual_delta": "Binance USD-M 08:55曼谷未平仓名义额：BTC 54.647亿、ETH 42.165亿、SOL 5.673亿USDT（币数115,988.307、2,756,144.127、9,596,361.07）；07:00已结算资金费率三者均+0.010000%。相较08:50曼谷，BTC、ETH持仓币数略减，SOL略增；单一场所的正费率不证明全市场净多。ZEC的24h成交额1.650亿USDT，区间683.7–752.8，短线回撤，不能从行情推定清算规模。[持仓口径](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics) [费率](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History)",
       "impact": "NORMAL",
       "status": "verified",
       "source_confirmed": true
@@ -243,16 +243,16 @@
     {
       "event_key": "farside:20261223:partial-with-zec",
       "family_key": "farside:daily-spot-etf",
-      "material_version": "20261223-asof-0815",
+      "material_version": "20261223-asof-0900",
       "kind": "INSTITUTIONAL_FLOW",
       "published_at": "2026-12-24",
       "source_url": "https://farside.co.uk/btc/",
-      "actual_delta": "Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日已报BTC小计净流出3,930万美元，IBIT、FBTC等缺项；ETH、SOL已披露小计零但同样不完整。ZEC表唯一成分ZCSH已报净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)",
+      "actual_delta": "Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日交易日（24日09:00版）已报BTC小计净流出3,890万美元，IBIT、BRRR缺项；ETH已披露小计零但ETHA、FETH缺项。SOL七只均报0，ZEC表唯一成分ZCSH净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)",
       "impact": "NORMAL",
       "status": "verified",
       "source_confirmed": true,
       "observation_type": "dated_fund_flow",
-      "observation_id": "2026-12-23-partial-0815",
+      "observation_id": "2026-12-23-partial-0900",
       "observation_date": "2026-12-23"
     },
     {
@@ -380,7 +380,7 @@
       "kind": "MAJOR_SECURITY",
       "published_at": "2026-12-23",
       "source_url": "https://everest.org/status",
-      "actual_delta": "Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。当前更新来自官方页面索引全文，尚需核对最新恢复公告。[官方状态](https://everest.org/status)",
+      "actual_delta": "Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。09:00复查官方索引仍仅显示22:00 CET更新、下一次02:00 CET，未核实到新正文；官网直读需JavaScript。[官方状态](https://everest.org/status)",
       "impact": "NORMAL",
       "status": "verified",
       "source_confirmed": false,
@@ -471,13 +471,13 @@
       "source_confirmed": true
     },
     {
-      "event_key": "market:watch:20261224:0815",
+      "event_key": "market:watch:20261224:0900",
       "family_key": "market:watch",
-      "material_version": "20261224-0815",
+      "material_version": "20261224-0900",
       "kind": "PERSISTENT_WATCH",
       "published_at": "2026-12-24",
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
-      "actual_delta": "同刻收线7日／30日变化：BTC 5.84%／-23.34%；ETH 11.04%／-10.98%；SOL 8.28%／-18.42%；HYPE 5.29%／6.14%；ZEC 8.79%／-10.27%。BTC、ETH和SOL反弹但30日仍负，HYPE中期相对强；ZEC短线回撤不等于中期技术突破已完全失效。未来1–3天关注成交能否支持BTC站稳47,610及ETF完整行是否改善；若跌破46,132.61并伴持仓增加，撤回短线企稳观察。假期缩量时避免仅凭永续费率押注。 [统一Binance口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
+      "actual_delta": "同刻收线7日／30日变化：BTC +4.60%／-22.88%；ETH +9.91%／-10.23%；SOL +7.03%／-17.73%；HYPE +3.17%／+7.57%；ZEC +7.71%／-8.40%。BTC、ETH和SOL反弹但30日仍负，HYPE中期相对强；ZEC短线回撤不等于中期技术突破已完全失效。未来1–3天关注成交能否支持BTC站稳47,525及ETF完整行是否改善；若跌破46,132.61并伴持仓增加，撤回短线企稳观察。假期缩量时避免仅凭永续费率押注。 [统一Binance口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
       "impact": "NORMAL",
       "status": "verified",
       "source_confirmed": true
@@ -498,7 +498,7 @@
   "source_receipts": [
     {
       "lane": "spot",
-      "checked_at": "2026-12-24T01:20:36.738Z",
+      "checked_at": "2026-12-24T02:03:42.440Z",
       "query_or_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
       "status": "checked",
       "result_urls": [
@@ -507,7 +507,7 @@
     },
     {
       "lane": "derivatives",
-      "checked_at": "2026-12-24T01:20:36.738Z",
+      "checked_at": "2026-12-24T02:03:42.440Z",
       "query_or_url": "Binance USD-M official OI statistics and funding history",
       "status": "checked",
       "result_urls": [
@@ -516,7 +516,7 @@
     },
     {
       "lane": "capital_flows",
-      "checked_at": "2026-12-24T01:20:36.738Z",
+      "checked_at": "2026-12-24T02:03:42.440Z",
       "query_or_url": "Farside December 22 & 23 component rows",
       "status": "checked",
       "result_urls": [
@@ -575,7 +575,7 @@
     },
     {
       "lane": "security",
-      "checked_at": "2026-12-24T01:20:36.738Z",
+      "checked_at": "2026-12-24T02:03:42.440Z",
       "query_or_url": "Paribu, Symbiosis, Eclipse, Everest, PlatON",
       "status": "checked",
       "result_urls": [
@@ -673,21 +673,21 @@
   "market_core": [
     {
       "symbol": "BTC",
-      "price": 47183.54,
+      "price": 47113.61,
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
-      "observed_at": "2026-12-24T01:14:59.999Z"
+      "observed_at": "2026-12-24T01:59:59.999Z"
     },
     {
       "symbol": "ETH",
-      "price": 1530.46,
+      "price": 1531.26,
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
-      "observed_at": "2026-12-24T01:14:59.999Z"
+      "observed_at": "2026-12-24T01:59:59.999Z"
     },
     {
       "symbol": "SOL",
-      "price": 59.11,
+      "price": 59.1,
       "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
-      "observed_at": "2026-12-24T01:14:59.999Z"
+      "observed_at": "2026-12-24T01:59:59.999Z"
     }
   ],
   "empty_section_reasons": [
@@ -754,14 +754,14 @@
     {
       "event_key": "farside:20261223:partial-with-zec",
       "family_key": "farside:daily-spot-etf",
-      "material_version": "20261223-asof-0815",
+      "material_version": "20261223-asof-0900",
       "aliases": [
         "Farside"
       ],
       "decision": "include",
       "source_url": "https://farside.co.uk/btc/",
       "published_at": "2026-12-24",
-      "material_delta": "Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日已报BTC小计净流出3,930万美元，IBIT、FBTC等缺项；ETH、SOL已披露小计零但同样不完整。ZEC表唯一成分ZCSH已报净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)",
+      "material_delta": "Farside美国12月22日完整ETF行：BTC净流出7,730万美元（昨日已披露小计为8,560万流出）、ETH净流出3,250万美元，SOL和ZEC均为0。12月23日交易日（24日09:00版）已报BTC小计净流出3,890万美元，IBIT、BRRR缺项；ETH已披露小计零但ETHA、FETH缺项。SOL七只均报0，ZEC表唯一成分ZCSH净流入2,050万美元。这是实际已列申赎数据，不是全市场完成估计或ZEC上涨的因果证明。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/)",
       "source_tier": "issuer-original"
     },
     {
@@ -891,7 +891,7 @@
       "decision": "include",
       "source_url": "https://everest.org/status",
       "published_at": "2026-12-23",
-      "material_delta": "Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。当前官方状态页搜索索引保留全文，直读页面仅JS，需关注最新原站确认。[官方状态](https://everest.org/status)",
+      "material_delta": "Everest 12月23日14:00 CET更新将新EverWallet目标由12月23日延期至2027年1月4日，22:00 CET更新仍维持。转账、兑换及提现仍暂停，恢复目标不等于赔付日期；勿向旧以太坊地址充值，曾导入的其他钱包密钥也应视为暴露，使用自己新建的独立钱包。09:00复查官方索引仍仅显示22:00 CET更新、下一次02:00 CET，未核实到新正文；官网直读需JavaScript。[官方状态](https://everest.org/status)",
       "source_tier": "issuer-original"
     },
     {
@@ -1047,17 +1047,17 @@
     {
       "lane": "security",
       "status": "checked",
-      "checked_at": "2026-12-24T01:20:36.738Z"
+      "checked_at": "2026-12-24T02:03:42.440Z"
     },
     {
       "lane": "cex_policy",
       "status": "checked",
-      "checked_at": "2026-12-24T01:20:36.738Z"
+      "checked_at": "2026-12-24T02:03:42.440Z"
     },
     {
       "lane": "etf_flows",
       "status": "checked",
-      "checked_at": "2026-12-24T01:20:36.738Z"
+      "checked_at": "2026-12-24T02:03:42.440Z"
     },
     {
       "lane": "tge_rights",
@@ -1183,92 +1183,92 @@
   "market_snapshot": [
     {
       "symbol": "BTC",
-      "price": 47183.54,
-      "change": -0.49818873052552837,
-      "volume": 1003114364.5027049,
+      "price": 47113.61,
+      "change": -0.2615736717504369,
+      "volume": 972645084.0815102,
       "low": 46132.61,
-      "high": 47610,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "high": 47525,
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "ETH",
-      "price": 1530.46,
-      "change": 0.37317103563161425,
-      "volume": 486676168.3947411,
+      "price": 1531.26,
+      "change": 0.4289312135998813,
+      "volume": 478031900.36265707,
       "low": 1483.44,
       "high": 1539.03,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "SOL",
-      "price": 59.11,
-      "change": -0.10140273787392351,
-      "volume": 177757982.51251996,
+      "price": 59.1,
+      "change": 0.2714625042416152,
+      "volume": 173405991.30095,
       "low": 57.95,
       "high": 59.89,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "BNB",
-      "price": 453.6,
-      "change": -0.5044966001315987,
-      "volume": 40171280.87269998,
+      "price": 453.7,
+      "change": -0.044062568847758055,
+      "volume": 38363234.514299974,
       "low": 445,
-      "high": 456.7,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "high": 456.5,
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "XRP",
-      "price": 0.775,
-      "change": 0.6232147494157347,
-      "volume": 80926897.87891003,
+      "price": 0.7744,
+      "change": 0.8202057023825038,
+      "volume": 79722423.30928004,
       "low": 0.7535,
       "high": 0.7777,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "ZEC",
-      "price": 705.2,
-      "change": -6.534128561961561,
-      "volume": 171367109.09570006,
+      "price": 707.7,
+      "change": -5.6777289084366185,
+      "volume": 165044748.01560003,
       "low": 683.7,
-      "high": 761.1,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "high": 752.8,
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "HYPE",
-      "price": 68.33,
-      "change": 1.515376615658881,
-      "volume": 46208920.13470002,
+      "price": 68.39,
+      "change": 2.105106001791568,
+      "volume": 46279911.64188002,
       "low": 65.17,
       "high": 69.58,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "DOGE",
-      "price": 0.04973,
-      "change": -0.6988817891373733,
-      "volume": 26367079.840270016,
+      "price": 0.04977,
+      "change": -0.3204486280793173,
+      "volume": 25501590.33980001,
       "low": 0.04816,
-      "high": 0.05025,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "high": 0.04999,
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     },
     {
       "symbol": "USDC",
-      "price": 1.00094,
-      "change": -0.012986104867784842,
-      "volume": 1579732848.0543604,
+      "price": 1.00102,
+      "change": -0.002996853304026992,
+      "volume": 1565601484.3104208,
       "low": 1.00087,
       "high": 1.0014,
-      "asof": "2026-12-24T01:14:59.999Z",
+      "asof": "2026-12-24T01:59:59.999Z",
       "valid": true
     }
   ],
@@ -1278,17 +1278,17 @@
       "oi": [
         {
           "symbol": "BTCUSDT",
-          "sumOpenInterest": "115689.06000000",
-          "sumOpenInterestValue": "5430664285.61400000",
+          "sumOpenInterest": "115993.49500000",
+          "sumOpenInterestValue": "5463711191.08200000",
           "CMCCirculatingSupply": "20119925.00000000",
-          "timestamp": 1798074300000
+          "timestamp": 1798077000000
         },
         {
           "symbol": "BTCUSDT",
-          "sumOpenInterest": "115931.34500000",
-          "sumOpenInterestValue": "5462337182.36500000",
+          "sumOpenInterest": "115988.30700000",
+          "sumOpenInterestValue": "5464696293.65940000",
           "CMCCirculatingSupply": "20119925.00000000",
-          "timestamp": 1798074600000
+          "timestamp": 1798077300000
         }
       ],
       "funding": [
@@ -1306,17 +1306,17 @@
       "oi": [
         {
           "symbol": "ETHUSDT",
-          "sumOpenInterest": "2744895.75700000",
-          "sumOpenInterestValue": "4177209811.96017000",
+          "sumOpenInterest": "2756302.56300000",
+          "sumOpenInterestValue": "4215737207.08287000",
           "CMCCirculatingSupply": "122326274.76005120",
-          "timestamp": 1798074300000
+          "timestamp": 1798077000000
         },
         {
           "symbol": "ETHUSDT",
-          "sumOpenInterest": "2748727.06700000",
-          "sumOpenInterestValue": "4199065416.63188000",
+          "sumOpenInterest": "2756144.12700000",
+          "sumOpenInterestValue": "4216487092.69095000",
           "CMCCirculatingSupply": "122326274.76005120",
-          "timestamp": 1798074600000
+          "timestamp": 1798077300000
         }
       ],
       "funding": [
@@ -1334,17 +1334,17 @@
       "oi": [
         {
           "symbol": "SOLUSDT",
-          "sumOpenInterest": "9587865.29000000",
-          "sumOpenInterestValue": "563889596.35079560",
+          "sumOpenInterest": "9593645.08000000",
+          "sumOpenInterestValue": "566824512.45904760",
           "CMCCirculatingSupply": "596472846.28725850",
-          "timestamp": 1798074300000
+          "timestamp": 1798077000000
         },
         {
           "symbol": "SOLUSDT",
-          "sumOpenInterest": "9596294.44000000",
-          "sumOpenInterestValue": "566181371.96000000",
+          "sumOpenInterest": "9596361.07000000",
+          "sumOpenInterestValue": "567336866.45840000",
           "CMCCirculatingSupply": "596472846.28725850",
-          "timestamp": 1798074600000
+          "timestamp": 1798077300000
         }
       ],
       "funding": [
@@ -1363,31 +1363,31 @@
       "s": "BTC",
       "rows": [
         [
-          1797469800000,
-          "44630.23000000",
-          "44698.36000000",
-          "44578.31000000",
-          "44578.32000000",
-          "44.11795000",
-          1797470099999,
-          "1968462.81470270",
-          20460,
-          "18.32257000",
-          "817490.86537590",
+          1797472500000,
+          "45066.30000000",
+          "45066.30000000",
+          "44976.15000000",
+          "45042.04000000",
+          "135.95717000",
+          1797472799999,
+          "6120606.09238000",
+          16510,
+          "101.43388000",
+          "4566260.74386620",
           "0"
         ],
         [
-          1795482600000,
-          "61530.04000000",
-          "61682.01000000",
-          "61489.08000000",
-          "61548.35000000",
-          "81.77037000",
-          1795482899999,
-          "5036564.98768120",
-          17098,
-          "56.30835000",
-          "3468475.55741540",
+          1795485300000,
+          "61207.67000000",
+          "61222.28000000",
+          "61070.59000000",
+          "61090.84000000",
+          "36.02235000",
+          1795485599999,
+          "2201848.38784760",
+          12999,
+          "13.53746000",
+          "827615.56040270",
           "0"
         ]
       ]
@@ -1396,31 +1396,31 @@
       "s": "ETH",
       "rows": [
         [
-          1797469800000,
-          "1379.40000000",
-          "1382.17000000",
-          "1378.16000000",
-          "1378.31000000",
-          "832.25850000",
-          1797470099999,
-          "1148163.62062300",
-          8765,
-          "432.59220000",
-          "596767.27551700",
+          1797472500000,
+          "1392.90000000",
+          "1393.38000000",
+          "1390.40000000",
+          "1393.23000000",
+          "834.86750000",
+          1797472799999,
+          "1162080.94580000",
+          8501,
+          "490.99230000",
+          "683441.09761000",
           "0"
         ],
         [
-          1795482600000,
-          "1718.29000000",
-          "1721.88000000",
-          "1716.65000000",
-          "1719.31000000",
-          "684.14190000",
-          1795482899999,
-          "1176383.03098100",
-          6303,
-          "332.22280000",
-          "571245.98402600",
+          1795485300000,
+          "1710.01000000",
+          "1710.34000000",
+          "1704.05000000",
+          "1705.77000000",
+          "674.60110000",
+          1795485599999,
+          "1151488.98912700",
+          12104,
+          "238.15060000",
+          "406366.50228600",
           "0"
         ]
       ]
@@ -1429,31 +1429,31 @@
       "s": "SOL",
       "rows": [
         [
-          1797469800000,
-          "54.67000000",
-          "54.71000000",
-          "54.58000000",
-          "54.59000000",
-          "4352.62300000",
-          1797470099999,
-          "237825.38662000",
-          1482,
-          "2137.72000000",
-          "116805.68325000",
+          1797472500000,
+          "55.14000000",
+          "55.22000000",
+          "55.08000000",
+          "55.22000000",
+          "6298.78300000",
+          1797472799999,
+          "347292.16828000",
+          1120,
+          "4013.89400000",
+          "221321.73082000",
           "0"
         ],
         [
-          1795482600000,
-          "72.44000000",
-          "72.59000000",
-          "72.37000000",
-          "72.46000000",
-          "6022.03600000",
-          1795482899999,
-          "436567.58355000",
-          2040,
-          "3139.68600000",
-          "227658.33042000",
+          1795485300000,
+          "72.06000000",
+          "72.06000000",
+          "71.81000000",
+          "71.84000000",
+          "5105.96700000",
+          1795485599999,
+          "367047.74522000",
+          2081,
+          "2295.49300000",
+          "164926.12963000",
           "0"
         ]
       ]
@@ -1462,31 +1462,31 @@
       "s": "HYPE",
       "rows": [
         [
-          1797469800000,
-          "64.95000000",
-          "65.11000000",
-          "64.86000000",
-          "64.90000000",
-          "723.43000000",
-          1797470099999,
-          "47010.19966000",
-          279,
-          "370.70500000",
-          "24089.50034000",
+          1797472500000,
+          "65.93000000",
+          "66.35000000",
+          "65.88000000",
+          "66.29000000",
+          "9409.28200000",
+          1797472799999,
+          "622049.36310000",
+          1139,
+          "7791.66700000",
+          "515119.70018000",
           "0"
         ],
         [
-          1795482600000,
-          "64.33000000",
-          "64.44000000",
-          "64.25000000",
-          "64.38000000",
-          "1304.94400000",
-          1795482899999,
-          "83944.25981000",
-          491,
-          "768.01000000",
-          "49403.35296000",
+          1795485300000,
+          "63.82000000",
+          "63.83000000",
+          "63.56000000",
+          "63.58000000",
+          "655.91900000",
+          1795485599999,
+          "41773.69961000",
+          285,
+          "127.43300000",
+          "8111.13785000",
           "0"
         ]
       ]
@@ -1495,31 +1495,31 @@
       "s": "ZEC",
       "rows": [
         [
-          1797469800000,
-          "649.52000000",
-          "650.27000000",
-          "648.24000000",
-          "648.24000000",
-          "159.41700000",
-          1797470099999,
-          "103498.51525000",
-          782,
-          "48.26800000",
-          "31337.73292000",
+          1797472500000,
+          "656.08000000",
+          "657.58000000",
+          "654.99000000",
+          "657.02000000",
+          "244.86100000",
+          1797472799999,
+          "160583.99820000",
+          794,
+          "62.29900000",
+          "40866.97214000",
           "0"
         ],
         [
-          1795482600000,
-          "786.38000000",
-          "788.33000000",
-          "783.39000000",
-          "785.95000000",
-          "599.54200000",
-          1795482899999,
-          "470945.49877000",
-          4704,
-          "313.23000000",
-          "245957.88426000",
+          1795485300000,
+          "775.21000000",
+          "776.70000000",
+          "770.71000000",
+          "772.59000000",
+          "688.00600000",
+          1795485599999,
+          "532109.37642000",
+          2363,
+          "320.92800000",
+          "248375.34984000",
           "0"
         ]
       ]
@@ -1573,5 +1573,175 @@
     }
   },
   "code": "CODE_NOT_EXECUTED_NODE_CLI; ACTUAL_V8_FUNCTIONS_PASS",
-  "ci": "CI_NOT_PROVEN"
+  "ci": "CI_NOT_PROVEN",
+  "final_refresh": {
+    "checked_at": "2026-12-24T02:03:42.440Z",
+    "market_cutoff": "2026-12-24T02:00:00Z",
+    "market_closed_validation": "289 contiguous rows per symbol including reference, last closed before verified clock",
+    "farside": "BTC -38.9m partial ETH 0 partial SOL 0 complete ZEC +20.5m complete",
+    "everwallet": "02:00 CET update not accessible, prior 22:00 CET indexed",
+    "previous_exact": [
+      {
+        "date": "2026-12-23",
+        "id": "1a2a0c18f209baae",
+        "sha": "f64f99a9e3294885f95c6d56992199a66b321911",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-23｜CoinEx终止运营、Gala桥事故与ZEC反弹",
+        "git_meta": [
+          "---",
+          "report_date: 2026-12-23",
+          "timezone: Asia/Bangkok",
+          "gmail_message_id: 1a2a0c18f209baae",
+          "gmail_sent_at: 2026-12-23T02:36:09.000Z",
+          "status: DELIVERED_LATE",
+          "coverage: PARTIAL_COVERAGE",
+          "qa: MANUAL_EQUIVALENT_ONLY"
+        ],
+        "size": 9687
+      },
+      {
+        "date": "2026-12-22",
+        "id": "1a29b947f4d01aa2",
+        "sha": "e08ae53355fb828d1e37a856ed44ffa78a074d15",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-22｜ICE保证金、EverWallet与Hylo xONYC恢复",
+        "git_meta": [
+          "---",
+          "report_date: 2026-12-22",
+          "status: SENT_VERIFIED",
+          "email_subject: \"Crypto Daily Brief｜2026-12-22｜ICE保证金、EverWallet与Hylo xONYC恢复\"",
+          "gmail_message_id: \"1a29b947f4d01aa2\"",
+          "gmail_sent_at: \"2026-12-22T02:28:50.000Z\"",
+          "recipient: lxx.run688@gmail.com",
+          "coverage: PARTIAL_COVERAGE"
+        ],
+        "size": 6754
+      },
+      {
+        "date": "2026-12-21",
+        "id": "1a296568efdd987f",
+        "sha": "6d81b8f3d122fbbb00f84416797bf866533192f3",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-21｜Hylo称xSOL恢复、GALA充提与ETF资金分化",
+        "git_meta": [
+          "---",
+          "report_date: 2026-12-21",
+          "status: SENT_VERIFIED",
+          "email_subject: \"Crypto Daily Brief｜2026-12-21｜Hylo称xSOL恢复、GALA充提与ETF资金分化\"",
+          "gmail_message_id: \"1a296568efdd987f\"",
+          "gmail_sent_at: 2026-12-21T02:03:04.000Z",
+          "recipient: lxx.run688@gmail.com",
+          "coverage: PARTIAL_COVERAGE"
+        ],
+        "size": 4820
+      },
+      {
+        "date": "2026-12-20",
+        "id": "1a2912fcc21c3676",
+        "sha": "b67947f887bc4d537791381c6976e3f5b0b4efaf",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-20｜Zilliqa旧链停转、Bybit全球限制与ETF回填",
+        "git_meta": [
+          "---",
+          "report_type: daily",
+          "report_date: 2026-12-20",
+          "timezone: Asia/Bangkok",
+          "email_subject: \"Crypto Daily Brief｜2026-12-20｜Zilliqa旧链停转、Bybit全球限制与ETF回填\"",
+          "gmail_message_id: \"1a2912fcc21c3676\"",
+          "gmail_sent_at: \"2026-12-20T02:02:38.000Z\"",
+          "automation_id: \"6b2325a40ba481918a81cf55b4f516dd\""
+        ],
+        "size": 5484
+      },
+      {
+        "date": "2026-12-19",
+        "id": "1a28c0518f76dc25",
+        "sha": "0521eca26204761768c5ce5f4bc154e6ec9544a8",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-19｜Binance制裁执行、Cyber L2退出与PHP修补",
+        "git_meta": [
+          "---",
+          "report_type: daily",
+          "report_date: 2026-12-19",
+          "timezone: Asia/Bangkok",
+          "email_subject: \"Crypto Daily Brief｜2026-12-19｜Binance制裁执行、Cyber L2退出与PHP修补\"",
+          "gmail_message_id: \"1a28c0518f76dc25\"",
+          "gmail_sent_at: \"2026-12-19T01:57:54.000Z\"",
+          "automation_id: \"6b2325a40ba481918a81cf55b4f516dd\""
+        ],
+        "size": 4079
+      },
+      {
+        "date": "2026-12-18",
+        "id": "1a286e277d2a405a",
+        "sha": "abfc4f9854bd5e2c5ed61f27bbb2cd78017e1553",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-18｜欧盟加密制裁、Node.js 修补与ETF资金",
+        "git_meta": [
+          "---",
+          "report_type: daily",
+          "report_date: 2026-12-18",
+          "timezone: Asia/Bangkok",
+          "email_subject: \"Crypto Daily Brief｜2026-12-18｜欧盟加密制裁、Node.js 修补与ETF资金\"",
+          "gmail_message_id: \"1a286e277d2a405a\"",
+          "gmail_sent_at: \"2026-12-18T02:01:58.000Z\"",
+          "automation_id: \"6b2325a40ba481918a81cf55b4f516dd\""
+        ],
+        "size": 4940
+      },
+      {
+        "date": "2026-12-17",
+        "id": "1a281bcd0d26338c",
+        "sha": "7323a2a6839e9d6a097d6f1aed5b813d9177b898",
+        "exact": true,
+        "labels": [
+          "SENT",
+          "INBOX"
+        ],
+        "recipient": "lxx.run688@gmail.com",
+        "header": "Crypto Daily Brief｜2026-12-17｜Initia停链、代币化ETF与BTC资金流",
+        "git_meta": [
+          "---",
+          "report_type: daily",
+          "report_date: 2026-12-17",
+          "timezone: Asia/Bangkok",
+          "email_subject: \"Crypto Daily Brief｜2026-12-17｜Initia停链、代币化ETF与BTC资金流\"",
+          "gmail_message_id: \"1a281bcd0d26338c\"",
+          "gmail_sent_at: \"2026-12-17T02:02:44.000Z\"",
+          "automation_id: \"6b2325a40ba481918a81cf55b4f516dd\""
+        ],
+        "size": 4847
+      }
+    ]
+  }
 }
