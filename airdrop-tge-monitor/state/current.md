@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/110000-final.md (2026-12-24 11:00 ICT; 7 attempted, 0 full rights; Fortytwo Laser Blue pricing unchanged, Crusoe Dec17/Apptronik Nov12/Aalo Dec10 milestones unchanged; Republic note maturity and ByteDance newsroom unchanged; no matched new payout or email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/080000-final.md (2026-12-24 08:00 ICT; 8 attempted, 0 full rights; fresh finalized public Solana RPC confirms Block Stranding 13,000.502998879 SOL unchanged and Perena USD* 7,197,420.951813; Hylo/Reflect supplies not compensation; no matched rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/120000-final.md (2026-12-24 12:00 ICT; 8 attempted, 0 full rights; finalized Block Stranding 13,000.502998879 SOL unchanged, Perena USD* 7,132,748.084461; xONYC/xSOL supply decreased, eHYUSD/pEHYUSD and treasury latest unchanged; no matched new payout or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/090000-final.md (2026-12-24 09:00 ICT; 6 attempted, 0 full rights; finalized xONYC 1,467,625.091313, xSOL/eHYUSD/pEHYUSD unchanged, treasury latest signature unchanged; Reflect V2 not existing recovery, Tydro renewal/Theo attestation unresolved; no matched rights or email; complete marker unchanged).
 
