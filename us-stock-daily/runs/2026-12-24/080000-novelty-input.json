@@ -1,0 +1,1075 @@
+{
+  "report_date": "2026-12-24",
+  "status": "QA_PASSED_EXECUTABLE_NOVELTY_PARTIAL_COVERAGE",
+  "checked_at": "2026-12-24T00:56:41.551Z",
+  "body": "一、市场总览\n\n（1）美东12月23日收盘：标普500 7,378.44（+0.82%），道指50,106.46（+0.65%），纳指25,028.96（+1.14%），Russell 2000 2,688.78（+0.45%）。本周截至23日标普与道指均涨约1.1%，小盘Russell仅涨0.1%。[AP收盘](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd)\n\n（2）全美交易所成交125.3亿股，过去20个交易日平均190亿股，约为平时66%；NYSE上涨/下跌2.11:1，Nasdaq上涨2,225、下跌2,460。指数上涨但交易量和纳指广度未全面确认。[Reuters收盘广度](https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/)\n\n（3）跨资产纽约时段：10年美债5.02%，30年5.415%，美元指数106.3；Brent结算90.65美元（−3.46%），WTI结算81.29美元（−3.62%），现货黄金3,620.59美元（+0.64%）。油价回吐前一日涨幅，但债券收益率并未同步下降。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-23/) [Reuters原油结算](https://www.reuters.com/business/energy/oil-prices-fall-slightly-after-trump-says-no-iran-attack-plan-2026-12-23/)\n\n二、正常时段、盘后与异动原因\n\n（1）Bridgeline Digital（BLIN）23日盘后发布实际FY2026业绩：第四季收入377万美元（上年387.1万），订阅收入约300万，毛利率62%（上年66%），净亏57.3万（上年36.5万）。全年收入1,552.2万（+0.9%），净亏155.9万（上年251.8万），经营活动现金流仍为负。公司称新客户ARR销售增78%，但尚未兑现为整体营收高速增长，FY27现金流转正是管理层目标而非已实现结果。[发行人新闻稿](https://www.accessnewswire.com/newsroom/en/computers-technology-and-internet/bridgeline-announces-financial-results-for-the-fourth-quarter-and-1564187) [SEC 10-K](https://www.sec.gov/Archives/edgar/data/1378590/000143774926040685/blin20260930_10k.htm)\n\n（2）NVDA +4.4%、AVGO +2.8%、SOX +1.7%；信息技术板块涨1.35%。本日芯片反弹不足以证明前日出口管制及信用风险已消除。[Reuters收盘](https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/)\n\n三、行业级异动与结构性主题\n\n（1）23日Amgen（AMGN）+1.5%、Wells Fargo（WFC）+1.4%，医疗和金融亦支持指数上涨。油价回落帮助航空股，不是所有行业都依赖芯片估值。[Reuters](https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/) [AP](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd)\n\n（2）亚洲24日早盘（曼谷时间，行情源最新可见时间）：澳洲ASX 200 9,020.70（+0.58%，07:35:44），日经225 60,634.69（+0.73%，07:41:10），韩国KOSPI 5,279.44（+1.07%，07:36:10）。较各自上一收盘计算；香港尚未开盘，23日收22,593.49，今日无成交报价。美股股指期货07:46:12：E-mini S&P 7,444.50（+0.04%），Nasdaq 100 28,123（−0.07%），Dow 50,554（+0.14%），为期货合约而非现金指数；报价并非08:00实时。澳洲今日提前至曼谷10:10收盘。[ASX行情](https://finance.yahoo.com/quote/%5EAXJO/) [日经](https://finance.yahoo.com/quote/%5EN225/) [KOSPI](https://finance.yahoo.com/quote/%5EKS11/) [恒生](https://finance.yahoo.com/quote/%5EHSI/) [ES](https://finance.yahoo.com/quote/ES=F/) [NQ](https://finance.yahoo.com/quote/NQ=F/) [YM](https://finance.yahoo.com/quote/YM=F/) [ASX交易所](https://www.asxonline.com/content/asxonline/public/notices/2026/october/1245.26.10.html)\n\n四、重大主题专题分析\n\n（1）美国“总量强、住房弱”的分化值得重估：BEA当天仍确认三季度实际GDP年化+4.3%，而人口普查局11月新房销量年化仅56.2万套，同比−25.8%，库存销售比10.1个月。月环比−11.1%的90%置信区间包含零，不宜只凭单月判定趋势，但同比显著走弱且高库存与昨日报告KB Home订单及毛利压力吻合。若增长集中在投资及部分消费，不能据GDP高增速推断住宅需求已复苏。另外，11月耐用品新订单环比−1.6%至3,406亿美元，结束五个月连增；剔除运输−0.2%，非国防资本品剔除飞机订单−1.5%，发货几乎持平。该指标不含半导体新订单，不能直接当作AI订单数据。住宅与部分企业设备订单都有压力，而总量GDP仍强，说明增速分布不均。 [耐用品报告](https://www.census.gov/manufacturing/m3/adv/pdf/durgd.pdf)[GDP原文](https://www.bea.gov/index.php/news/2026/gdp-third-estimate-industries-corporate-profits-state-gdp-and-state-personal-income-3rd) [新房原始报告](https://www.census.gov/construction/nrs/pdf/newressales_202611.pdf)\n\n五、AI、科技与一级市场\n\n（1）OpenAI 12月22日发布金融服务新版，使用GPT-6.3 Astra，将新的金融搜索索引、公司筛选工具与Grata、LSEG I/B/E/S及Fiscal.ai扩展数据引入专业流程；支持 Excel/PowerPoint 工作流。对金融数据厂商，优势可能从单独终端向数据许可及嵌入式分发转移；新功能不等于已确认付费收入。[官方产品更新](https://openai.com/index/chatgpt-financial-services-updates/)\n\n（2）Anthropic 12月21日发布内部AI研发使用研究：10月分析/构建任务约75%达到人类高层监督下AI执行的AL4或以上，决策任务仅14%；11月每名贡献者代码产出约为2021–24平均150倍。是内部观测、自报口径，不能直接当作研发产出、利润或行业通用生产率倍数。[研究原文](https://www.anthropic.com/research/ai-changing-ai-research)\n\n（3）Fortytwo 12月23日推出首个自有推理模型Laser Blue，基于DeepSeek V4.1 Flash 1214后训练，官方目录已列API及OpenRouter入口，百万token价格输入0.225美元、缓存输入0.004美元、输出0.90美元（基础DeepSeek分别为0.15/0.003/0.60美元），上下文1,048,576 token。产生明确的产品收费路径，但尚无独立实测性能、付费客户或收入披露，不等于估值或投资退出。[官方模型](https://docs.fortytwo.network/docs/models) [官方定价](https://docs.fortytwo.network/docs/pricing) [发布报道](https://siliconangle.com/2026/12/23/fortytwo-launches-laser-blue-says-it-beats-frontier-models-at-machine-learning-research/)\n\nIPO / Pre-IPO / 新股机会\n\n（4）IPO / 新股：马来西亚支付与会员奖励软件企业Forest One Network Enterprise于12月22日签署并在SEC提交F-1，拟以FORP在Nasdaq发行ADS（1 ADS对应1普通股），主承销拟为Kingswood。封面价位、数量和交割日期未定，注册尚未生效、无已核实公开成交。前9月收入20,720美元（上年162,198，−87.2%），同期净亏238.4万美元。极小收入规模及持续亏损是实际风险，不因拟上市而提高估值。[SEC F-1](https://www.sec.gov/Archives/edgar/data/2110730/000153949726003407/n5655_x8-f1.htm)\n\n（5）IPO / 新股基金：Winklevoss Zcash ETF 12月23日S-1/A新增关联方及集中度披露。截至11月30日，文件载Cypherpunk持有349,261.38 ZEC、约流通量2.05%，矿机算力占网络约11.7%；并明确其仅提供信息/顾问服务，无权持有、转移或投票基金ZEC。10月6日版仅概述包括投票协助的服务，新版把利益冲突与网络集中风险具体化；拟Nasdaq WINK，仍为初步招股书、未证实生效/交易或开放申购，非公司IPO。[新版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926140643/tm2626975-2_s1a.htm) [旧版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926113940/tm2626975-1_s1.htm)\n\n六、机构资金与市场观点\n\n（1）Apollo管理基金与Shell签约以14.6亿美元购买后者全部Silicon Ranch股权。目标公司约4.5GW运营、4GW已签约或施工；交割后Apollo基金预计成为最大股东。资产所有权投资不等于AI客户新增合同，也不是已经交割完成。电力资产融资、储能及长协是资本投入的独立方向。[Apollo原文](https://ir.apollo.com/news-events/press-releases/detail/665/apollo-funds-to-acquire-strategic-minority-interest-in) [Shell原文](https://www.shell.com/news-and-insights/newsroom/news-and-media-releases/2026/shell-signs-agreement-to-sell-shareholding-in-solar-developer-silicon-ranch-corporation.html)\n\n（2）ICI 12月23日公布截至16日一周，长线共同基金和ETF合计估算净流出225.4亿美元（上一周约111.2亿）；共同基金流出817亿，ETF净发行591.6亿。境内股票基金合计净流出35.86亿，债券基金流出133.44亿。ETF净发行不能单独解释成全市场资金回流，也不是23日即时流向。[ICI原始统计](https://www.ici.org/research/stats/combined_flows)\n\n七、政策、监管与全球局势\n\n（1）BEA发布11月PCE物价环比+0.1%、同比+3.8%；核心+0.2%、同比+3.4%。名义消费+0.4%、实际消费+0.3%，个人收入+0.3%，储蓄率4.2%。能源价格使总体环比放缓，但核心同比仍高，不能将这次公布视为货币政策转向证据。[BEA](https://www.bea.gov/news/2026/personal-income-and-outlays-november-2026)\n\n（2）12月23日美国财政部长Bessent与贸易代表Greer联合声明经Reuters报道，美中釜山贸易安排延长6个月至2027年7月10日，旧期限为1月10日。与当天早段稀土出口限制担忧相比，这是确实改变期限的新消息；WSJ收盘后报道稀土股盘尾回吐部分涨幅。另据WSJ，特朗普对正在审议的S.6088仍未承诺签署；延长贸易安排不等于芯片出口法案失效或已实施新许可。[Reuters联合声明转述](https://www.reuters.com/world/china/us-china-agree-6-month-extension-busan-trade-pact-2026-12-23/) [WSJ稀土股](https://www.wsj.com/livecoverage/stock-market-today-dow-sp-500-nasdaq-12-23-2026/card/u-s-rare-earth-stocks-give-up-rally-on-trade-truce-WIzxXETO8ajZjmQxNQ5B)\n\n（3）劳工部12月23日提前发布：截至19日周初请失业金18.1万，前周未修正同为18.1万，四周均值18.45万（−2,500）。截至12日周续请165.2万，较修订前周167.1万降1.9万。就业裁员数据仍具韧性，与住房及新订单走弱并非同一指标。[DOL发布索引](https://www.dol.gov/index.php/newsroom/releases/ETA?lang=zh-hans) [劳工部原文镜像](https://docs.publicnow.com/viewDoc?filename=32684%5CEXT%5C2C38C9C04EC18685A8EB5F823DCF20659A64958D_A6B2AF8D4209265E5DB73E9E5CEEA69ACC9F324B.PDF)\n\n八、风险雷达\n\n（1）MediciNova（MNOV）23日披露MN-166用于ALS的2b/3期试验主要终点失败：234名受试者的12个月双盲研究中总体疗效未达到统计显著；亚组数值信号不能代替主要终点。ABC记录股票收跌60.4%。后续必须看完整数据、资金与监管路径，不能把股价大跌本身当作买点。[发行人原文](https://rss.globenewswire.com/news-release/2026/12/23/3426619/7767/en/medicinova-announces-topline-results-from-the-combat-als-phase-2b-3-clinical-trial-of-mn-166-ibudilast-in-amyotrophic-lateral-sclerosis-primary-endpoint-not-met-in-the-overall-stud.html) [市场表现](https://www.abc.net.au/news/2026-12-24/asx-markets-business-news-live-updates-thursday-24-december/107534058)\n\n（2）EIA 23日公布截至18日周，商业原油库存增82.8万桶至4.233亿桶，汽油增87.7万、馏分油增166.1万。油价下跌与商业库存增加相符，但供应风险仍需结合后续实际流量，不以单日波动判断长期供需。[EIA原表](https://www.eia.gov/dnav/pet/pet_stoc_wstk_dcu_NUS_W.htm)\n\n九、未来24至72小时事件日历\n\n12月24日美东13:00（曼谷25日01:00）NYSE提前收盘；25日美股休市。已公布交易时间，不是新政策。[NYSE](https://www.nyse.com/trade/hours-calendars?os=os%2F)\n\n（1）12月25日东京08:30（曼谷06:30）发布12月东京都区部CPI初值。若服务及核心价格持续强势，可能影响日债和日元及全球融资利差；结果未出。[日本统计局](https://www.stat.go.jp/english/data/cpi/1582.html) [发布时间定义](https://www.stat.go.jp/english/data/cpi/1585.html)\n\n十、今日买入观察\n\n（1）BLIN暂列观察/谨慎：第四季毛利率下降、仍亏损，FY27现金流转正目标需经营现金流和续订增长兑现，若毛利继续下滑或再融资、上市合规风险上升则排除；无理由仅凭AI标签提高估值。[SEC年报](https://www.sec.gov/Archives/edgar/data/1378590/000143774926040685/blin20260930_10k.htm)\n\n十一、漏检复盘与监控修正\n\n（1）库存统计需区分商业和含SPR的全国总库存：EIA本周总原油库存约6.828亿桶，较上周减少283.3万桶，商业原油却增加82.8万桶。若用含SPR总数替代商业库存，供需信号会被储备释放倒转；原油商业库存才是短线市场观察的独立变量。[EIA原表](https://www.eia.gov/dnav/pet/pet_stoc_wstk_dcu_NUS_W.htm)\n\n十二、结论\n\n（1）贸易安排延期降低了近期政策断崖风险，但宏观新订单、核心通胀、信用和持仓广度没有共同确认全面反转。今日适合区分事件驱动与现金流证据，节日前缩短交易时段不追逐单一消息；下一交易日观察等权指数能否跟随、实际长端利率是否下降。研究观察，不代为交易。",
+  "items": [
+    {
+      "section": 1,
+      "item_number": 1,
+      "text": "美东12月23日收盘：标普500 7,378.44（+0.82%），道指50,106.46（+0.65%），纳指25,028.96（+1.14%），Russell 2000 2,688.78（+0.45%）。本周截至23日标普与道指均涨约1.1%，小盘Russell仅涨0.1%。[AP收盘](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd)",
+      "event_key": "us.cash.indices-2026-12-23-close"
+    },
+    {
+      "section": 1,
+      "item_number": 2,
+      "text": "全美交易所成交125.3亿股，过去20个交易日平均190亿股，约为平时66%；NYSE上涨/下跌2.11:1，Nasdaq上涨2,225、下跌2,460。指数上涨但交易量和纳指广度未全面确认。[Reuters收盘广度](https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/)",
+      "event_key": "us.cash.breadth-2026-12-23-close"
+    },
+    {
+      "section": 1,
+      "item_number": 3,
+      "text": "跨资产纽约时段：10年美债5.02%，30年5.415%，美元指数106.3；Brent结算90.65美元（−3.46%），WTI结算81.29美元（−3.62%），现货黄金3,620.59美元（+0.64%）。油价回吐前一日涨幅，但债券收益率并未同步下降。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-23/) [Reuters原油结算](https://www.reuters.com/business/energy/oil-prices-fall-slightly-after-trump-says-no-iran-attack-plan-2026-12-23/)",
+      "event_key": "us.cross.asset-2026-12-23-ny"
+    },
+    {
+      "section": 2,
+      "item_number": 1,
+      "text": "Bridgeline Digital（BLIN）23日盘后发布实际FY2026业绩：第四季收入377万美元（上年387.1万），订阅收入约300万，毛利率62%（上年66%），净亏57.3万（上年36.5万）。全年收入1,552.2万（+0.9%），净亏155.9万（上年251.8万），经营活动现金流仍为负。公司称新客户ARR销售增78%，但尚未兑现为整体营收高速增长，FY27现金流转正是管理层目标而非已实现结果。[发行人新闻稿](https://www.accessnewswire.com/newsroom/en/computers-technology-and-internet/bridgeline-announces-financial-results-for-the-fourth-quarter-and-1564187) [SEC 10-K](https://www.sec.gov/Archives/edgar/data/1378590/000143774926040685/blin20260930_10k.htm)",
+      "event_key": "blin.fy26.earnings-2026-12-23-fy26"
+    },
+    {
+      "section": 2,
+      "item_number": 2,
+      "text": "NVDA +4.4%、AVGO +2.8%、SOX +1.7%；信息技术板块涨1.35%。本日芯片反弹不足以证明前日出口管制及信用风险已消除。[Reuters收盘](https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/)",
+      "event_key": "us.chip.sector-2026-12-23-close"
+    },
+    {
+      "section": 3,
+      "item_number": 1,
+      "text": "23日Amgen（AMGN）+1.5%、Wells Fargo（WFC）+1.4%，医疗和金融亦支持指数上涨。油价回落帮助航空股，不是所有行业都依赖芯片估值。[Reuters](https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/) [AP](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd)",
+      "event_key": "us.nontech.sector-2026-12-23-close"
+    },
+    {
+      "section": 3,
+      "item_number": 2,
+      "text": "亚洲24日早盘（曼谷时间，行情源最新可见时间）：澳洲ASX 200 9,020.70（+0.58%，07:35:44），日经225 60,634.69（+0.73%，07:41:10），韩国KOSPI 5,279.44（+1.07%，07:36:10）。较各自上一收盘计算；香港尚未开盘，23日收22,593.49，今日无成交报价。美股股指期货07:46:12：E-mini S&P 7,444.50（+0.04%），Nasdaq 100 28,123（−0.07%），Dow 50,554（+0.14%），为期货合约而非现金指数；报价并非08:00实时。澳洲今日提前至曼谷10:10收盘。[ASX行情](https://finance.yahoo.com/quote/%5EAXJO/) [日经](https://finance.yahoo.com/quote/%5EN225/) [KOSPI](https://finance.yahoo.com/quote/%5EKS11/) [恒生](https://finance.yahoo.com/quote/%5EHSI/) [ES](https://finance.yahoo.com/quote/ES=F/) [NQ](https://finance.yahoo.com/quote/NQ=F/) [YM](https://finance.yahoo.com/quote/YM=F/) [ASX交易所](https://www.asxonline.com/content/asxonline/public/notices/2026/october/1245.26.10.html)",
+      "event_key": "asia.cash.open-2026-12-24-0610ICT"
+    },
+    {
+      "section": 4,
+      "item_number": 1,
+      "text": "美国“总量强、住房弱”的分化值得重估：BEA当天仍确认三季度实际GDP年化+4.3%，而人口普查局11月新房销量年化仅56.2万套，同比−25.8%，库存销售比10.1个月。月环比−11.1%的90%置信区间包含零，不宜只凭单月判定趋势，但同比显著走弱且高库存与昨日报告KB Home订单及毛利压力吻合。若增长集中在投资及部分消费，不能据GDP高增速推断住宅需求已复苏。另外，11月耐用品新订单环比−1.6%至3,406亿美元，结束五个月连增；剔除运输−0.2%，非国防资本品剔除飞机订单−1.5%，发货几乎持平。该指标不含半导体新订单，不能直接当作AI订单数据。住宅与部分企业设备订单都有压力，而总量GDP仍强，说明增速分布不均。 [耐用品报告](https://www.census.gov/manufacturing/m3/adv/pdf/durgd.pdf)[GDP原文](https://www.bea.gov/index.php/news/2026/gdp-third-estimate-industries-corporate-profits-state-gdp-and-state-personal-income-3rd) [新房原始报告](https://www.census.gov/construction/nrs/pdf/newressales_202611.pdf)",
+      "event_key": "us.real.economy.demand-2026-12-23-gdp-housing-durable-actual"
+    },
+    {
+      "section": 5,
+      "item_number": 1,
+      "text": "OpenAI 12月22日发布金融服务新版，使用GPT-6.3 Astra，将新的金融搜索索引、公司筛选工具与Grata、LSEG I/B/E/S及Fiscal.ai扩展数据引入专业流程；支持 Excel/PowerPoint 工作流。对金融数据厂商，优势可能从单独终端向数据许可及嵌入式分发转移；新功能不等于已确认付费收入。[官方产品更新](https://openai.com/index/chatgpt-financial-services-updates/)",
+      "event_key": "openai.financial.services-2026-12-22-astra"
+    },
+    {
+      "section": 5,
+      "item_number": 2,
+      "text": "Anthropic 12月21日发布内部AI研发使用研究：10月分析/构建任务约75%达到人类高层监督下AI执行的AL4或以上，决策任务仅14%；11月每名贡献者代码产出约为2021–24平均150倍。是内部观测、自报口径，不能直接当作研发产出、利润或行业通用生产率倍数。[研究原文](https://www.anthropic.com/research/ai-changing-ai-research)",
+      "event_key": "anthropic.ai.rd.research-2026-12-21-al4"
+    },
+    {
+      "section": 5,
+      "item_number": 3,
+      "text": "Fortytwo 12月23日推出首个自有推理模型Laser Blue，基于DeepSeek V4.1 Flash 1214后训练，官方目录已列API及OpenRouter入口，百万token价格输入0.225美元、缓存输入0.004美元、输出0.90美元（基础DeepSeek分别为0.15/0.003/0.60美元），上下文1,048,576 token。产生明确的产品收费路径，但尚无独立实测性能、付费客户或收入披露，不等于估值或投资退出。[官方模型](https://docs.fortytwo.network/docs/models) [官方定价](https://docs.fortytwo.network/docs/pricing) [发布报道](https://siliconangle.com/2026/12/23/fortytwo-launches-laser-blue-says-it-beats-frontier-models-at-machine-learning-research/)",
+      "event_key": "fortytwo.laserblue-2026-12-23-launch"
+    },
+    {
+      "section": 5,
+      "item_number": 4,
+      "text": "IPO / 新股：马来西亚支付与会员奖励软件企业Forest One Network Enterprise于12月22日签署并在SEC提交F-1，拟以FORP在Nasdaq发行ADS（1 ADS对应1普通股），主承销拟为Kingswood。封面价位、数量和交割日期未定，注册尚未生效、无已核实公开成交。前9月收入20,720美元（上年162,198，−87.2%），同期净亏238.4万美元。极小收入规模及持续亏损是实际风险，不因拟上市而提高估值。[SEC F-1](https://www.sec.gov/Archives/edgar/data/2110730/000153949726003407/n5655_x8-f1.htm)",
+      "event_key": "forest.one.ipo-2026-12-22-f1"
+    },
+    {
+      "section": 5,
+      "item_number": 5,
+      "text": "IPO / 新股基金：Winklevoss Zcash ETF 12月23日S-1/A新增关联方及集中度披露。截至11月30日，文件载Cypherpunk持有349,261.38 ZEC、约流通量2.05%，矿机算力占网络约11.7%；并明确其仅提供信息/顾问服务，无权持有、转移或投票基金ZEC。10月6日版仅概述包括投票协助的服务，新版把利益冲突与网络集中风险具体化；拟Nasdaq WINK，仍为初步招股书、未证实生效/交易或开放申购，非公司IPO。[新版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926140643/tm2626975-2_s1a.htm) [旧版](https://www.sec.gov/Archives/edgar/data/2158471/000110465926113940/tm2626975-1_s1.htm)",
+      "event_key": "wink.zec.etf-2026-12-23-s1a-conflicts"
+    },
+    {
+      "section": 6,
+      "item_number": 1,
+      "text": "Apollo管理基金与Shell签约以14.6亿美元购买后者全部Silicon Ranch股权。目标公司约4.5GW运营、4GW已签约或施工；交割后Apollo基金预计成为最大股东。资产所有权投资不等于AI客户新增合同，也不是已经交割完成。电力资产融资、储能及长协是资本投入的独立方向。[Apollo原文](https://ir.apollo.com/news-events/press-releases/detail/665/apollo-funds-to-acquire-strategic-minority-interest-in) [Shell原文](https://www.shell.com/news-and-insights/newsroom/news-and-media-releases/2026/shell-signs-agreement-to-sell-shareholding-in-solar-developer-silicon-ranch-corporation.html)",
+      "event_key": "apollo.silicon.ranch-2026-12-22-sign"
+    },
+    {
+      "section": 6,
+      "item_number": 2,
+      "text": "ICI 12月23日公布截至16日一周，长线共同基金和ETF合计估算净流出225.4亿美元（上一周约111.2亿）；共同基金流出817亿，ETF净发行591.6亿。境内股票基金合计净流出35.86亿，债券基金流出133.44亿。ETF净发行不能单独解释成全市场资金回流，也不是23日即时流向。[ICI原始统计](https://www.ici.org/research/stats/combined_flows)",
+      "event_key": "ici.combined.longterm.flows-2026-12-16-week-published23"
+    },
+    {
+      "section": 7,
+      "item_number": 1,
+      "text": "BEA发布11月PCE物价环比+0.1%、同比+3.8%；核心+0.2%、同比+3.4%。名义消费+0.4%、实际消费+0.3%，个人收入+0.3%，储蓄率4.2%。能源价格使总体环比放缓，但核心同比仍高，不能将这次公布视为货币政策转向证据。[BEA](https://www.bea.gov/news/2026/personal-income-and-outlays-november-2026)",
+      "event_key": "us.pce.nov26-2026-12-23-actual"
+    },
+    {
+      "section": 7,
+      "item_number": 2,
+      "text": "12月23日美国财政部长Bessent与贸易代表Greer联合声明经Reuters报道，美中釜山贸易安排延长6个月至2027年7月10日，旧期限为1月10日。与当天早段稀土出口限制担忧相比，这是确实改变期限的新消息；WSJ收盘后报道稀土股盘尾回吐部分涨幅。另据WSJ，特朗普对正在审议的S.6088仍未承诺签署；延长贸易安排不等于芯片出口法案失效或已实施新许可。[Reuters联合声明转述](https://www.reuters.com/world/china/us-china-agree-6-month-extension-busan-trade-pact-2026-12-23/) [WSJ稀土股](https://www.wsj.com/livecoverage/stock-market-today-dow-sp-500-nasdaq-12-23-2026/card/u-s-rare-earth-stocks-give-up-rally-on-trade-truce-WIzxXETO8ajZjmQxNQ5B)",
+      "event_key": "us.china.busan.truce-2026-12-23-july10"
+    },
+    {
+      "section": 7,
+      "item_number": 3,
+      "text": "劳工部12月23日提前发布：截至19日周初请失业金18.1万，前周未修正同为18.1万，四周均值18.45万（−2,500）。截至12日周续请165.2万，较修订前周167.1万降1.9万。就业裁员数据仍具韧性，与住房及新订单走弱并非同一指标。[DOL发布索引](https://www.dol.gov/index.php/newsroom/releases/ETA?lang=zh-hans) [劳工部原文镜像](https://docs.publicnow.com/viewDoc?filename=32684%5CEXT%5C2C38C9C04EC18685A8EB5F823DCF20659A64958D_A6B2AF8D4209265E5DB73E9E5CEEA69ACC9F324B.PDF)",
+      "event_key": "us.weekly.claims-2026-12-19-week-published23"
+    },
+    {
+      "section": 8,
+      "item_number": 1,
+      "text": "MediciNova（MNOV）23日披露MN-166用于ALS的2b/3期试验主要终点失败：234名受试者的12个月双盲研究中总体疗效未达到统计显著；亚组数值信号不能代替主要终点。ABC记录股票收跌60.4%。后续必须看完整数据、资金与监管路径，不能把股价大跌本身当作买点。[发行人原文](https://rss.globenewswire.com/news-release/2026/12/23/3426619/7767/en/medicinova-announces-topline-results-from-the-combat-als-phase-2b-3-clinical-trial-of-mn-166-ibudilast-in-amyotrophic-lateral-sclerosis-primary-endpoint-not-met-in-the-overall-stud.html) [市场表现](https://www.abc.net.au/news/2026-12-24/asx-markets-business-news-live-updates-thursday-24-december/107534058)",
+      "event_key": "mnov.combat.als-2026-12-23-primary-fail"
+    },
+    {
+      "section": 8,
+      "item_number": 2,
+      "text": "EIA 23日公布截至18日周，商业原油库存增82.8万桶至4.233亿桶，汽油增87.7万、馏分油增166.1万。油价下跌与商业库存增加相符，但供应风险仍需结合后续实际流量，不以单日波动判断长期供需。[EIA原表](https://www.eia.gov/dnav/pet/pet_stoc_wstk_dcu_NUS_W.htm)",
+      "event_key": "eia.commercial.inventories-2026-12-18-week-published23"
+    },
+    {
+      "section": 9,
+      "item_number": 1,
+      "text": "12月25日东京08:30（曼谷06:30）发布12月东京都区部CPI初值。若服务及核心价格持续强势，可能影响日债和日元及全球融资利差；结果未出。[日本统计局](https://www.stat.go.jp/english/data/cpi/1582.html) [发布时间定义](https://www.stat.go.jp/english/data/cpi/1585.html)",
+      "event_key": "japan.tokyo.cpi.dec26-2026-12-25-release"
+    },
+    {
+      "section": 10,
+      "item_number": 1,
+      "text": "BLIN暂列观察/谨慎：第四季毛利率下降、仍亏损，FY27现金流转正目标需经营现金流和续订增长兑现，若毛利继续下滑或再融资、上市合规风险上升则排除；无理由仅凭AI标签提高估值。[SEC年报](https://www.sec.gov/Archives/edgar/data/1378590/000143774926040685/blin20260930_10k.htm)",
+      "event_key": "blin.cashflow.watch-2026-12-23-fy27-conditions"
+    },
+    {
+      "section": 11,
+      "item_number": 1,
+      "text": "库存统计需区分商业和含SPR的全国总库存：EIA本周总原油库存约6.828亿桶，较上周减少283.3万桶，商业原油却增加82.8万桶。若用含SPR总数替代商业库存，供需信号会被储备释放倒转；原油商业库存才是短线市场观察的独立变量。[EIA原表](https://www.eia.gov/dnav/pet/pet_stoc_wstk_dcu_NUS_W.htm)",
+      "event_key": "eia.inventory.basis-2026-12-18-week-commercial-vs-total"
+    },
+    {
+      "section": 12,
+      "item_number": 1,
+      "text": "贸易安排延期降低了近期政策断崖风险，但宏观新订单、核心通胀、信用和持仓广度没有共同确认全面反转。今日适合区分事件驱动与现金流证据，节日前缩短交易时段不追逐单一消息；下一交易日观察等权指数能否跟随、实际长端利率是否下降。研究观察，不代为交易。",
+      "event_key": "us.cross.market.synthesis-2026-12-23-close"
+    }
+  ],
+  "events": [
+    {
+      "event_key": "us.cash.indices-2026-12-23-close",
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-23-close",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 1,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd",
+      "supporting_urls": [],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-23"
+    },
+    {
+      "event_key": "us.cash.breadth-2026-12-23-close",
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-23-close",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 1,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/",
+      "supporting_urls": [],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-23"
+    },
+    {
+      "event_key": "us.cross.asset-2026-12-23-ny",
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-23-ny",
+      "kind": "ROUTINE_QUOTE",
+      "primary_section": 1,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.reuters.com/world/china/global-markets-global-markets-2026-12-23/",
+      "supporting_urls": [
+        "https://www.reuters.com/business/energy/oil-prices-fall-slightly-after-trump-says-no-iran-attack-plan-2026-12-23/"
+      ],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-23"
+    },
+    {
+      "event_key": "blin.fy26.earnings-2026-12-23-fy26",
+      "family_key": "blin.fy26.earnings",
+      "material_version": "2026-12-23-fy26",
+      "kind": "EARNINGS",
+      "primary_section": 2,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.accessnewswire.com/newsroom/en/computers-technology-and-internet/bridgeline-announces-financial-results-for-the-fourth-quarter-and-1564187",
+      "supporting_urls": [
+        "https://www.sec.gov/Archives/edgar/data/1378590/000143774926040685/blin20260930_10k.htm"
+      ],
+      "status": "NEW"
+    },
+    {
+      "event_key": "us.chip.sector-2026-12-23-close",
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-23-close",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 2,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/",
+      "supporting_urls": [],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-23"
+    },
+    {
+      "event_key": "us.nontech.sector-2026-12-23-close",
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-23-close",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 3,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/",
+      "supporting_urls": [
+        "https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd"
+      ],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-23"
+    },
+    {
+      "event_key": "asia.cash.open-2026-12-24-0610ICT",
+      "family_key": "asia.cash.open",
+      "material_version": "2026-12-24-0746ICT",
+      "kind": "ROUTINE_QUOTE",
+      "primary_section": 3,
+      "published_at": "2026-12-24",
+      "first_published_at": "2026-12-24",
+      "observed_at": "2026-12-24T00:56:41.551Z",
+      "source_url": "https://finance.yahoo.com/quote/%5EAXJO/",
+      "supporting_urls": [
+        "https://finance.yahoo.com/quote/%5EN225/",
+        "https://finance.yahoo.com/quote/%5EKS11/",
+        "https://finance.yahoo.com/quote/ES=F/",
+        "https://finance.yahoo.com/quote/NQ=F/",
+        "https://finance.yahoo.com/quote/YM=F/",
+        "https://www.asxonline.com/content/asxonline/public/notices/2026/october/1245.26.10.html"
+      ],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-24"
+    },
+    {
+      "event_key": "us.real.economy.demand-2026-12-23-gdp-housing-durable-actual",
+      "family_key": "us.real.economy.demand",
+      "material_version": "2026-12-23-gdp-housing-durable-actual",
+      "kind": "ANALYSIS",
+      "primary_section": 4,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.census.gov/manufacturing/m3/adv/pdf/durgd.pdf",
+      "supporting_urls": [
+        "https://www.bea.gov/index.php/news/2026/gdp-third-estimate-industries-corporate-profits-state-gdp-and-state-personal-income-3rd",
+        "https://www.census.gov/construction/nrs/pdf/newressales_202611.pdf"
+      ],
+      "status": "NEW"
+    },
+    {
+      "event_key": "openai.financial.services-2026-12-22-astra",
+      "family_key": "openai.financial.services",
+      "material_version": "2026-12-22-astra",
+      "kind": "ISSUER_PRODUCT",
+      "primary_section": 5,
+      "published_at": "2026-12-22",
+      "first_published_at": "2026-12-22",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://openai.com/index/chatgpt-financial-services-updates/",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "anthropic.ai.rd.research-2026-12-21-al4",
+      "family_key": "anthropic.ai.rd.research",
+      "material_version": "2026-12-21-al4",
+      "kind": "ISSUER_RESEARCH",
+      "primary_section": 5,
+      "published_at": "2026-12-21",
+      "first_published_at": "2026-12-21",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.anthropic.com/research/ai-changing-ai-research",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "forest.one.ipo-2026-12-22-f1",
+      "family_key": "forest.one.ipo",
+      "material_version": "2026-12-22-f1",
+      "kind": "IPO_ISSUER_STAGE",
+      "primary_section": 5,
+      "published_at": "2026-12-22",
+      "first_published_at": "2026-12-22",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2110730/000153949726003407/n5655_x8-f1.htm",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "wink.zec.etf-2026-12-23-s1a-conflicts",
+      "family_key": "wink.zec.etf",
+      "material_version": "2026-12-23-s1a-conflicts",
+      "kind": "IPO_ISSUER_STAGE",
+      "primary_section": 5,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2158471/000110465926140643/tm2626975-2_s1a.htm",
+      "supporting_urls": [
+        "https://www.sec.gov/Archives/edgar/data/2158471/000110465926113940/tm2626975-1_s1.htm"
+      ],
+      "status": "NEW"
+    },
+    {
+      "event_key": "apollo.silicon.ranch-2026-12-22-sign",
+      "family_key": "apollo.silicon.ranch",
+      "material_version": "2026-12-22-sign",
+      "kind": "CAPITAL_TRANSACTION",
+      "primary_section": 6,
+      "published_at": "2026-12-22",
+      "first_published_at": "2026-12-22",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://ir.apollo.com/news-events/press-releases/detail/665/apollo-funds-to-acquire-strategic-minority-interest-in",
+      "supporting_urls": [
+        "https://www.shell.com/news-and-insights/newsroom/news-and-media-releases/2026/shell-signs-agreement-to-sell-shareholding-in-solar-developer-silicon-ranch-corporation.html"
+      ],
+      "status": "NEW"
+    },
+    {
+      "event_key": "ici.combined.longterm.flows-2026-12-16-week-published23",
+      "family_key": "ici.combined.longterm.flows",
+      "material_version": "2026-12-16-week-published23",
+      "kind": "FUND_FLOW",
+      "primary_section": 6,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.ici.org/research/stats/combined_flows",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "us.pce.nov26-2026-12-23-actual",
+      "family_key": "us.pce.nov26",
+      "material_version": "2026-12-23-actual",
+      "kind": "MACRO",
+      "primary_section": 7,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.bea.gov/news/2026/personal-income-and-outlays-november-2026",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "us.china.busan.truce-2026-12-23-july10",
+      "family_key": "us.china.busan.truce",
+      "material_version": "2026-12-23-july10",
+      "kind": "POLICY",
+      "primary_section": 7,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.reuters.com/world/china/us-china-agree-6-month-extension-busan-trade-pact-2026-12-23/",
+      "supporting_urls": [
+        "https://www.wsj.com/livecoverage/stock-market-today-dow-sp-500-nasdaq-12-23-2026/card/u-s-rare-earth-stocks-give-up-rally-on-trade-truce-WIzxXETO8ajZjmQxNQ5B"
+      ],
+      "status": "NEW"
+    },
+    {
+      "event_key": "us.weekly.claims-2026-12-19-week-published23",
+      "family_key": "us.weekly.claims",
+      "material_version": "2026-12-19-week-published23",
+      "kind": "MACRO",
+      "primary_section": 7,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.dol.gov/index.php/newsroom/releases/ETA?lang=zh-hans",
+      "supporting_urls": [
+        "https://docs.publicnow.com/viewDoc?filename=32684%5CEXT%5C2C38C9C04EC18685A8EB5F823DCF20659A64958D_A6B2AF8D4209265E5DB73E9E5CEEA69ACC9F324B.PDF"
+      ],
+      "status": "MATERIAL_DELTA",
+      "novelty_proof": {
+        "previous_material_version": "2026-12-12-week-published17",
+        "changed_field": "new reference week and four-week average",
+        "old_value": "截至12月12日一周初请18.1万",
+        "new_value": "四周均值18.45万",
+        "evidence_url": "https://docs.publicnow.com/viewDoc?filename=32684%5CEXT%5C2C38C9C04EC18685A8EB5F823DCF20659A64958D_A6B2AF8D4209265E5DB73E9E5CEEA69ACC9F324B.PDF",
+        "evidence_published_at": "2026-12-23"
+      }
+    },
+    {
+      "event_key": "mnov.combat.als-2026-12-23-primary-fail",
+      "family_key": "mnov.combat.als",
+      "material_version": "2026-12-23-primary-fail",
+      "kind": "CLINICAL_EVENT",
+      "primary_section": 8,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://rss.globenewswire.com/news-release/2026/12/23/3426619/7767/en/medicinova-announces-topline-results-from-the-combat-als-phase-2b-3-clinical-trial-of-mn-166-ibudilast-in-amyotrophic-lateral-sclerosis-primary-endpoint-not-met-in-the-overall-stud.html",
+      "supporting_urls": [
+        "https://www.abc.net.au/news/2026-12-24/asx-markets-business-news-live-updates-thursday-24-december/107534058"
+      ],
+      "status": "NEW"
+    },
+    {
+      "event_key": "eia.commercial.inventories-2026-12-18-week-published23",
+      "family_key": "eia.commercial.inventories",
+      "material_version": "2026-12-18-week-published23",
+      "kind": "MACRO",
+      "primary_section": 8,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.eia.gov/dnav/pet/pet_stoc_wstk_dcu_NUS_W.htm",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "japan.tokyo.cpi.dec26-2026-12-25-release",
+      "family_key": "japan.tokyo.cpi.dec26",
+      "material_version": "2026-12-25-release",
+      "kind": "CALENDAR",
+      "primary_section": 9,
+      "published_at": "2026-12-24",
+      "first_published_at": "2026-12-24",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.stat.go.jp/english/data/cpi/1582.html",
+      "supporting_urls": [
+        "https://www.stat.go.jp/english/data/cpi/1585.html"
+      ],
+      "status": "NEW",
+      "calendar_date": "2026-12-25",
+      "source_date_note": "Original calendar read in current pass; exact first posting date unverified, date field is observation, not asserted initial publication."
+    },
+    {
+      "event_key": "blin.cashflow.watch-2026-12-23-fy27-conditions",
+      "family_key": "blin.cashflow.watch",
+      "material_version": "2026-12-23-fy27-conditions",
+      "kind": "DECISION",
+      "primary_section": 10,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1378590/000143774926040685/blin20260930_10k.htm",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "eia.inventory.basis-2026-12-18-week-commercial-vs-total",
+      "family_key": "eia.inventory.basis",
+      "material_version": "2026-12-18-week-commercial-vs-total",
+      "kind": "ANALYSIS",
+      "primary_section": 11,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.eia.gov/dnav/pet/pet_stoc_wstk_dcu_NUS_W.htm",
+      "supporting_urls": [],
+      "status": "NEW"
+    },
+    {
+      "event_key": "us.cross.market.synthesis-2026-12-23-close",
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-23-close",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 12,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-23T23:40:36.792Z",
+      "source_url": "https://www.reuters.com/business/us-stock-futures-steady-before-inflation-data-ai-worries-focus-2026-12-23/",
+      "supporting_urls": [
+        "https://www.reuters.com/world/china/us-china-agree-6-month-extension-busan-trade-pact-2026-12-23/"
+      ],
+      "status": "ROUTINE_DATED_FACT",
+      "observation_date": "2026-12-23"
+    },
+    {
+      "event_key": "fortytwo.laserblue-2026-12-23-launch",
+      "family_key": "fortytwo.laserblue",
+      "material_version": "2026-12-23-launch",
+      "kind": "ISSUER_PRODUCT",
+      "primary_section": 5,
+      "published_at": "2026-12-23",
+      "first_published_at": "2026-12-23",
+      "observed_at": "2026-12-24T00:56:41.551Z",
+      "source_url": "https://docs.fortytwo.network/docs/models",
+      "supporting_urls": [
+        "https://docs.fortytwo.network/docs/pricing",
+        "https://siliconangle.com/2026/12/23/fortytwo-launches-laser-blue-says-it-beats-frontier-models-at-machine-learning-research/"
+      ],
+      "status": "NEW"
+    }
+  ],
+  "previous_days_checked": [
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20",
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23"
+  ],
+  "previous_day_receipts": [
+    {
+      "date": "2026-12-23",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a2a0fa68f8003a1",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "932bbdee1f295aad8c0556e4113a36929d21ec75",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 6124,
+      "numbered_items": 22,
+      "semantic_families_reviewed": "Dec22 close/breadth, PAYX Q2, KBH actual, GILD FDA, RFIL, chips credit downgrade, Voyager, Claude 5.6, Beauty Star S1, Schwab, S6088 ENR, consumer confidence, Richmond Fed, FMC dividend, durable/PCE/EIA/NYSE upcoming"
+    },
+    {
+      "date": "2026-12-22",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a29b90249d34c54",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "bd119bfbd5ec3651cdd226bbc717c51c6cf714fb",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 5174,
+      "numbered_items": 16,
+      "semantic_families_reviewed": "Dec21 cash, CARS acquisition, Vistra/AMZN/X-energy, NVIDIA Hugging Face scrutiny, ANT listing/index, Fed futures, S6088 House, NYFed wage survey, Chicago Fed, EIA/BEA, WTI roll"
+    },
+    {
+      "date": "2026-12-21",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a29622835faefe6",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "bbc72a53cc052fe090db2dc5e7127d2f61ebe493",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 5492,
+      "numbered_items": 17,
+      "semantic_families_reviewed": "Dec18 baseline, IHT, index rebalance, chip policy, KBR spinoff, PTC vote, AAII, S6088 Senate, SEC NMS, UST/FX/WTI, DXL, PAYX/KBH, BEA, FIGR not Figure AI"
+    },
+    {
+      "date": "2026-12-20",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a290f6c538f75ff",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "e8f0eda83eaaf5a94e6451cd628de48c2aecdb7c",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 5153,
+      "numbered_items": 18,
+      "semantic_families_reviewed": "Dec18 cash, WGO, MTR/PVL distributions, Laris effectiveness, Slate merger, Anthropic safety strategy, ICI global quarterly, BEA current account, USD, OTLK, calendar and KBH watch, CSPi timestamps"
+    },
+    {
+      "date": "2026-12-19",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a28bd0530a2cfd4",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "9e945259acf91e5929577b76c5f543dc3af4fba2",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 4488,
+      "numbered_items": 18,
+      "semantic_families_reviewed": "Dec18 cash/MU/NKE, Carnival/Darden, expiration volume, Laris pricing, Artios F-1, Crusoe Epochal, BOJ, Michigan, UST/oil, Chicago Fed, Carnival watch"
+    },
+    {
+      "date": "2026-12-18",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a286a8e6e4de840",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "ccc866ba5076c07f15f851b6b7315d4a9a6e7ef0",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 4327,
+      "numbered_items": 18,
+      "semantic_families_reviewed": "Dec17 close, MU and NKE, General Mills, HBM investment, ConnectM, BOE/ECB, BLS import prices, Philly Fed, Dec12 claims, BOJ and Carnival schedule, MU watch"
+    },
+    {
+      "date": "2026-12-17",
+      "source": "GMAIL_SENT",
+      "gmail_message_id": "1a2818b0d502919c",
+      "sent_readback": true,
+      "full_body_reviewed": true,
+      "canonical_readback": true,
+      "git_blob_sha": "140d7265ff750bdc5f8b09827452de8055f1250e",
+      "body_equal": true,
+      "canonical_metadata_date_and_id": true,
+      "recipient": "lxx.run688@gmail.com",
+      "chars": 3934,
+      "numbered_items": 17,
+      "semantic_families_reviewed": "Dec16 close, LEN, oil/airlines, retail and IP, Micron Apple/Jabil, CME, chip talks, Imperial bid, ACN/LEN calls, LEN wait, breadth"
+    }
+  ],
+  "previous_events": [
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-22-prior-session",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-22-prior-session",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-22-prior-session",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-22-prior-session",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-22-prior-session",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-22-prior-session",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "asia.cash.open",
+      "material_version": "2026-12-23-prior",
+      "observation_date": "2026-12-23",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-21-prior-session",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-21-prior-session",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-21-prior-session",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-21-prior-session",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-21-prior-session",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-21-prior-session",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "asia.cash.open",
+      "material_version": "2026-12-22-prior",
+      "observation_date": "2026-12-22",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "asia.cash.open",
+      "material_version": "2026-12-21-prior",
+      "observation_date": "2026-12-21",
+      "report_date": "2026-12-21",
+      "gmail_message_id": "1a29622835faefe6"
+    },
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-20",
+      "gmail_message_id": "1a290f6c538f75ff"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-20",
+      "gmail_message_id": "1a290f6c538f75ff"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-20",
+      "gmail_message_id": "1a290f6c538f75ff"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-20",
+      "gmail_message_id": "1a290f6c538f75ff"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-20",
+      "gmail_message_id": "1a290f6c538f75ff"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-20",
+      "gmail_message_id": "1a290f6c538f75ff"
+    },
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-19",
+      "gmail_message_id": "1a28bd0530a2cfd4"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-19",
+      "gmail_message_id": "1a28bd0530a2cfd4"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-19",
+      "gmail_message_id": "1a28bd0530a2cfd4"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-19",
+      "gmail_message_id": "1a28bd0530a2cfd4"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-19",
+      "gmail_message_id": "1a28bd0530a2cfd4"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-18-prior-session",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-19",
+      "gmail_message_id": "1a28bd0530a2cfd4"
+    },
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-17-prior-session",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-17-prior-session",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-17-prior-session",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-17-prior-session",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-17-prior-session",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-17-prior-session",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "asia.cash.open",
+      "material_version": "2026-12-18-prior",
+      "observation_date": "2026-12-18",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "us.cash.indices",
+      "material_version": "2026-12-16-prior-session",
+      "observation_date": "2026-12-16",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "us.cash.breadth",
+      "material_version": "2026-12-16-prior-session",
+      "observation_date": "2026-12-16",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "us.cross.asset",
+      "material_version": "2026-12-16-prior-session",
+      "observation_date": "2026-12-16",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "us.chip.sector",
+      "material_version": "2026-12-16-prior-session",
+      "observation_date": "2026-12-16",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "us.nontech.sector",
+      "material_version": "2026-12-16-prior-session",
+      "observation_date": "2026-12-16",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "us.cross.market.synthesis",
+      "material_version": "2026-12-16-prior-session",
+      "observation_date": "2026-12-16",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "asia.cash.open",
+      "material_version": "2026-12-17-prior",
+      "observation_date": "2026-12-17",
+      "report_date": "2026-12-17",
+      "gmail_message_id": "1a2818b0d502919c"
+    },
+    {
+      "family_key": "us.weekly.claims",
+      "material_version": "2026-12-12-week-published17",
+      "report_date": "2026-12-18",
+      "gmail_message_id": "1a286a8e6e4de840"
+    },
+    {
+      "family_key": "s6088.legislation",
+      "material_version": "2026-12-22-ENR",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "anthropic.ipo",
+      "material_version": "2026-12-21-index-inclusion",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    },
+    {
+      "family_key": "us.pce.nov26.calendar",
+      "material_version": "2026-12-23-upcoming",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "us.durable.nov26.calendar",
+      "material_version": "2026-12-23-upcoming",
+      "report_date": "2026-12-23",
+      "gmail_message_id": "1a2a0fa68f8003a1"
+    },
+    {
+      "family_key": "eia.inventory.release.calendar",
+      "material_version": "2026-12-23-upcoming",
+      "report_date": "2026-12-22",
+      "gmail_message_id": "1a29b90249d34c54"
+    }
+  ],
+  "ipo_status_receipts": [
+    {
+      "issuer_name": "Anthropic",
+      "official_url": "https://www.anthropic.com/news/ipo-close",
+      "stage": "CLOSED_ALREADY_TRADING",
+      "last_official_stage_changed_at": "2026-11-20",
+      "checked_at": "2026-12-23T23:40:36.792Z",
+      "new_delta_or_none": "NO_DELTA"
+    },
+    {
+      "issuer_name": "Forest One Network Enterprise Sdn. Bhd.",
+      "official_url": "https://www.sec.gov/Archives/edgar/data/2110730/000153949726003407/n5655_x8-f1.htm",
+      "stage": "PUBLIC_F1_PRELIMINARY",
+      "last_official_stage_changed_at": "2026-12-22",
+      "checked_at": "2026-12-23T23:40:36.792Z",
+      "new_delta_or_none": "MATERIAL_DELTA"
+    },
+    {
+      "issuer_name": "Winklevoss Zcash ETF",
+      "official_url": "https://www.sec.gov/Archives/edgar/data/2158471/000110465926140643/tm2626975-2_s1a.htm",
+      "stage": "S1_AMENDMENT_PRELIMINARY",
+      "last_official_stage_changed_at": "2026-12-23",
+      "checked_at": "2026-12-23T23:40:36.792Z",
+      "new_delta_or_none": "MATERIAL_DELTA",
+      "changed_fields": "October Trust-vs-December Sponsor role; quantified conflict and mining 11.7%, holdings 349261.38; preliminary"
+    }
+  ],
+  "x_source_receipt": {
+    "checked_at": "2026-12-23T23:40:36.792Z",
+    "browser_session": "UNAVAILABLE",
+    "status": "SOURCE_GAP",
+    "error": "No browser tab capability exposed; bounded public X lookup Anthropic and SecScottBessent did not yield readable original links. Reuters quotes joint statement; SEC/IR original fallback.",
+    "fallback_url": "https://www.sec.gov/Archives/edgar/data/2110730/000153949726003407/n5655_x8-f1.htm"
+  },
+  "novelty_evidence": {
+    "exclusions": [
+      "Anthropic Nov IPO close already delivered, not repeated",
+      "Beauty Star S-1 unchanged, internal only",
+      "S6088 ENR prior version not repeated; new trade-extension story includes short caveat",
+      "NYSE holidays previously sent, unnumbered calendar reminder",
+      "EIA prior calendar replaced with actual data",
+      "PCE/durable previous preview replaced with actual data",
+      "KBH/LEN repeated watch removed, housing official new macro facts retained",
+      "Actual BLIN watch distinct conditional investment dimension, no second earnings item",
+      "WINK exact Oct6 vs Dec23 text role change, new holdings and mining risk, not ordinary IPO"
+    ],
+    "basis": "Complete seven historical full bodies compared exactly; manually reviewed all current 23 numbered items, current sources and cross-section primary home. Partial discovery: live US futures timestamp not validated as of 06:40; other earnings ENGN calendar estimated, SJ latest prior Dec16; primary X not available; DOL original site direct unavailable, original government report mirror matched DOL index. Publisher refreshed original Yahoo 5m market timestamps, official Fortytwo catalog/pricing and dated release, added one issuer product family absent prior seven receipts. Japan Korea ASX quotes not to be misrepresented as current 08:00; HK before open. 12/23 prior close and actual after-hours retained."
+  },
+  "structure": {
+    "headings": 12,
+    "numbered_items": 24,
+    "errors": []
+  },
+  "code": {
+    "status": "EXECUTED_PASS",
+    "node": "v24.18.0",
+    "script_sha": "afbc4571a8f7aee48243cdf52a189df75183c728",
+    "result": {
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "sections": 12,
+        "numbered_items": 24,
+        "event_families": 24,
+        "prior_observations": 53
+      }
+    }
+  },
+  "ci": "CI_NOT_PROVEN",
+  "manual_review": "Final independent review of actual seven day body receipts and 24 numbered items; fresh market snapshots, actual reported earnings, 12 complete sections, distinct stable news families, IPO stage caveats. PARTIAL_COVERAGE due inaccessible direct X and additional issuer/account sources; no fabricated full coverage.",
+  "sent": {
+    "gmail_id": "1a2a58d53486d605",
+    "body_equal": true,
+    "canonical_blob": "4a3f81dba98c645f67d6c86fca2ff1d6c49e3ce2"
+  }
+}
