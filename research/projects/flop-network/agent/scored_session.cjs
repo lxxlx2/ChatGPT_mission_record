@@ -10,6 +10,7 @@ const sdkFeeGuard=require('./sdk_fee_guard.cjs');
 const rpcFreshness=require('./rpc_freshness.cjs');
 const openingFee=require('./opening_fee.cjs');
 const failedOpen=require('./failed_open.cjs');
+const expiredOpen=require('./expired_open.cjs');
 const {peerEvent,chooseSignedCandidate,nativeMinimumBlocks}=require('./peer_tape.cjs');
 const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
 const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
@@ -892,6 +893,10 @@ async function main(){
     if(j.nonce_fence){const ev=await inspectFence();if(ev){out(ev);return}}
     if(failedOpen.eligible(j)){
      const ev=await failedOpen.inspect({api,s,j,acct,walletExposure,zeroExposure:walletInventory.zeroExposure});
+     if(ev){out(ev);return}
+    }
+    if(expiredOpen.eligible(j)){
+     const ev=await expiredOpen.inspect({api,s,j,walletExposure,zeroExposure:walletInventory.zeroExposure,freshness});
      if(ev){out(ev);return}
     }
     out({ok:true,state:j.nonce_fence?'FENCE_RECONCILIATION_PENDING':'CHANNEL_NOT_FOUND',voucher_raw:s.voucher,nonce:s.nonce,height:s.height});return
