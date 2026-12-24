@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/070000-final.md (2026-12-24 07:00 ICT; 7 attempted, 0 full rights; Fortytwo Laser Blue API model and pricing dated Dec23 verified new product milestone, no new financing or personally matched distribution; other issuer milestones unchanged, no email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/040000-final.md (2026-12-24 04:00 ICT; 8 attempted, 0 full rights; Block Stranding fresh RPC/explorer unavailable, Perena Solscan indexed 7,202,725.405035 not finalized, new Base Efra usage not native TGE; no matched rights or email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/080000-final.md (2026-12-24 08:00 ICT; 8 attempted, 0 full rights; fresh finalized public Solana RPC confirms Block Stranding 13,000.502998879 SOL unchanged and Perena USD* 7,197,420.951813; Hylo/Reflect supplies not compensation; no matched rights or email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/050000-final.md (2026-12-24 05:00 ICT; 6 attempted, 0 full rights; Hylo indexed supply stale/nonfinalized, Reflect V2 product lead not existing recovery, Tydro renewal and Theo attestations unresolved; no matched rights or email; complete marker unchanged).
 
