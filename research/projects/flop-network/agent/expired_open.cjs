@@ -23,7 +23,7 @@ function receipt(j,e){
  e.runtime===1014058&&e.wallet===j.wallet&&e.genesis===j.genesis&&e.channel===j.channel&&
  e.sdk_error_at_epoch===errorAt(j)&&e.expiry===Number(j.signed_offer.expiry)&&
  e.era_period===period(e.block_ms,e.block_hash_count)&&Number.isSafeInteger(e.era_period)&&
- Number.isSafeInteger(e.height)&&Number.isSafeInteger(e.anchor_height)&&e.anchor_height>e.expiry&&
+ Number.isSafeInteger(e.height)&&e.height>e.expiry&&Number.isSafeInteger(e.anchor_height)&&e.anchor_height>j.before_height&&
  e.height-e.anchor_height>=e.era_period&&Number.isSafeInteger(e.anchor_time_ms)&&
  e.anchor_time_ms>errorAt(j)*1000+300000&&HEX.test(e.anchor_hash)&&HEX.test(e.finalized_hash)&&
  ['nonce','best_nonce','pool_nonce','old_nonce','anchor_nonce'].every(k=>e[k]===j.before_nonce)&&
@@ -37,7 +37,10 @@ async function inspect({api,s,j,walletExposure,zeroExposure,freshness}){
  const block_ms=Number(old.consts.babe.expectedBlockTime.toString()),block_hash_count=Number(old.consts.system.blockHashCount.toString());
  const era_period=period(block_ms,block_hash_count);if(!era_period)return null;
  const anchor_height=s.height-era_period;
- if(anchor_height<=Number(j.signed_offer.expiry))return null;
+ // The offer must have expired at the current finalized head. The era
+ // anchor instead needs to be later than the SDK error + clock margin.
+ // Waiting another full era *after offer expiry* adds no safety.
+ if(s.height<=Number(j.signed_offer.expiry)||anchor_height<=j.before_height)return null;
  const anchorHash=await api.rpc.chain.getBlockHash(anchor_height),anchor=await api.at(anchorHash);
  const [oldA,anchorA,anchorTime,best,exposure,health,oldV,oldC,finC,bestC,finUsed,bestUsed,oldRV,anchorRV]=await Promise.all([
   old.query.system.account(j.wallet),anchor.query.system.account(j.wallet),anchor.query.timestamp.now(),

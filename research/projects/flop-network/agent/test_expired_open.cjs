@@ -16,11 +16,12 @@ const e={ok:true,state:'EXPIRED_DIRECT_OPEN_RECONCILED',reason,runtime:1014058,w
  channel_absent:true,tombstone_absent:true,zero_exposure:true,fresh:true};
 test('expired SDK 0.18 direct opening is reconciled without fee, nonce fence or voucher',()=>{
  assert.equal(period(1000,4096),512); assert.equal(eligible(j),true); assert.equal(receipt(j,e),true);
+ assert.equal(receipt(j,{...e,anchor_height:1300,height:1812}),true);
  const retired={...j,state:'PRECHECK_FAILED',reason,reconciliation:e,phase_at_epoch:1500,sdk_error_at_epoch:1000};
  assert.deepEqual(collect([retired],j.wallet,j.genesis,{spec:1014058,height:3000}),{ids:[h('e'),h('a')],absent:[h('a')],proved:[]});
 });
 test('never clear before expiry+era, with pending nonce, changed account or pruned channel',()=>{
- for(const patch of [{height:2999},{anchor_height:1400},{anchor_time_ms:1300000},{pool_nonce:'94'},
+ for(const patch of [{height:2999},{anchor_height:900},{height:1400},{anchor_time_ms:1300000},{pool_nonce:'94'},
   {best_free_raw:'999'},{old_nonce:'92'},{voucher_raw:'42'},{tombstone_absent:false},{zero_exposure:false},
   {fresh:false},{era_period:128},{spent_raw:'1'}])assert.equal(receipt(j,{...e,...patch}),false);
  for(const patch of [{long_session:{prepared:true}},{long_session:{broadcast:true}},{reported_tx:h('9')},

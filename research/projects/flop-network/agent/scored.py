@@ -327,7 +327,8 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                        and j.get('long_session',{}).get('prepared') is not True and j.get('long_session',{}).get('broadcast') is not True
                        and ev['reason']=='EXPIRED_DIRECT_OPEN_NO_SPEND' and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
                        and ev['sdk_error_at_epoch']==error_at and ev['expiry']==int(j['signed_offer']['expiry'])
-                       and ev['anchor_height']>ev['expiry']>j['before_height'] and ev['height']-ev['anchor_height']>=period==ev['era_period']
+                       and ev['height']>ev['expiry']>j['before_height'] and ev['anchor_height']>j['before_height']
+                       and ev['height']-ev['anchor_height']>=period==ev['era_period']
                        and ev['anchor_time_ms']>error_at*1000+300000 and ev['anchor_time_ms']<=time.time()*1000
                        and valid_fence_hash(ev['anchor_hash']) and valid_fence_hash(ev['finalized_hash'])
                        and all(ev[k]==j['before_nonce'] for k in ('nonce','best_nonce','pool_nonce','old_nonce','anchor_nonce'))
