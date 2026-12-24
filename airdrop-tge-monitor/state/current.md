@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/190000-final.md (2026-12-24 19:00 ICT; 7 attempted, 0 full rights; Crusoe Dec17/Apptronik Nov12/Aalo Dec10 originals unchanged, Fortytwo pricing and aliases unchanged, Thalassa/1X no dated new realization, Republic note unchanged; new unverified third-party Apptronik fund filing lead not issuer liquidity; Hylo recovery process unchanged; no new matched rights or email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/230000-final.md (2026-12-24 23:00 ICT; 7 attempted, 0 full rights; Crusoe/Apptronik/Thalassa/Fortytwo/1X/Aalo originals unchanged; ARK original July holdings verified but no new issuer milestone, ByteDance Nov buyback/2030 direct shareholder proposal not RepublicX settlement; Hylo recovery unchanged; no email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/200000-final.md (2026-12-24 20:00 ICT; 8 attempted, 0 full rights; finalized presale 13,000.502998879 SOL unchanged, USD*7,052,478.013227; Hylo xSOL315,038,425.321141, xONYC/eHYUSD/pEHYUSD/treasury unchanged; no new payout, no qualifying material action, no email; complete marker unchanged).
 
