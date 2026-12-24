@@ -1,0 +1,2 @@
+# Collector attempt — 2026-12-25 00:20 ICT
+scheduled_for: 2026-12-24T17:20:00Z; started_at: 2026-12-24T17:19:19.294Z; original collector, no mail/App/personal FLOP. Both latest 20:20 and 16:20 finals partial, successful deep history unestablished, planned/executed fallback 0, backlog [0,1,2]. Read current runtime/spec/acceptance/collector/editorial/pipeline/security/notification/X rules. Actual source collection forthcoming. 
