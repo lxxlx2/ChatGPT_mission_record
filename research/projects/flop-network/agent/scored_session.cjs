@@ -11,6 +11,8 @@ const rpcFreshness=require('./rpc_freshness.cjs');
 const openingFee=require('./opening_fee.cjs');
 const failedOpen=require('./failed_open.cjs');
 const expiredOpen=require('./expired_open.cjs');
+const directTip=require('./direct_open_tip.cjs');
+const signedExpiry=require('./signed_open_expiry.cjs');
 const {peerEvent,chooseSignedCandidate,nativeMinimumBlocks}=require('./peer_tape.cjs');
 const [cli,mode,filename,reconcileReport,retryMinimum]=process.argv.slice(2);
 const retryFence=['retry-prepared','retry-prepared-check'].includes(mode);
@@ -895,7 +897,11 @@ async function main(){
      const ev=await failedOpen.inspect({api,s,j,acct,walletExposure,zeroExposure:walletInventory.zeroExposure});
      if(ev){out(ev);return}
     }
-    if(expiredOpen.eligible(j)){
+    if(signedExpiry.eligible(j)){
+     const ev=await signedExpiry.inspect({api,s,j,walletExposure,zeroExposure:walletInventory.zeroExposure,freshness});
+     if(ev){out(ev);return}
+    }
+    if(!j.opening_signed&&expiredOpen.eligible(j)){
      const ev=await expiredOpen.inspect({api,s,j,walletExposure,zeroExposure:walletInventory.zeroExposure,freshness});
      if(ev){out(ev);return}
     }
@@ -1045,7 +1051,8 @@ async function main(){
   // Official beforeOpen(method,args) hook is called before funding. Quote
   // exact prospective open and both expiry recovery calls. Dummy channel IDs
   // are used only for paymentInfo. These are estimates, not hard fee caps.
-  let feeApproved=liveSpec===1014042, feeReject=null, quotedChannel=null, quotedMethod=null;
+  let feeApproved=liveSpec===1014042, feeReject=null, quotedChannel=null, quotedMethod=null, quotedCallHash=null;
+  let openTip=0n, directTipped=false,tipQuote=null;
   async function beforeOpen(method,args){
    if(!feeAware(liveSpec))return;
    try{
@@ -1062,14 +1069,16 @@ async function main(){
      if(gate.sdk_fee_gate!=='READY')throw Error(gate.sdk_fee_gate==='WAIT'?'FEE_SDK_MULTIPLIER_HIGH':'FEE_SDK_MULTIPLIER_UNVERIFIED');
     }
     const dummy='0x'+'00'.repeat(32);
+    const openTx=api.tx.computeChannel[method](...args);
+    quotedCallHash=openTx.method.hash.toHex();
     const [opening,expiry,timeout,best,pool]=await Promise.all([
-     api.tx.computeChannel[method](...args).paymentInfo(id.address,{nonce:s.nonce}),
+     openTx.paymentInfo(id.address,{nonce:s.nonce}),
      api.tx.computeChannel.expireForceOpen(dummy).paymentInfo(id.address),
      api.tx.computeChannel.timeout(dummy).paymentInfo(id.address),
      api.query.system.account(id.address),
      api.rpc.system.accountNextIndex(id.address)
     ]);
-    const openFee=raw(opening.partialFee.toString()), expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
+    const openFee=raw(opening.partialFee.toString())+openTip, expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
     if(openFee<=0n||expireFee<=0n||timeoutFee<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
     const recovery=expireFee>timeoutFee?expireFee:timeoutFee;
     const baseFee=50000000000000000n;
@@ -1078,7 +1087,7 @@ async function main(){
     const frozen=raw(best.data.frozen.toString());
     const floor=[configuredFloor,ed,frozen].reduce((a,b)=>a>b?a:b);
     const bestFree=raw(best.data.free.toString()), free=bestFree<raw(s.free)?bestFree:raw(s.free);
-    j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
+    j.fee_check={code:'FEE_ESTIMATED',runtime:liveSpec,open_raw:openFee.toString(),open_tip_raw:openTip.toString(),recovery_raw:recovery.toString(),reserve_raw:requiredFee.toString(),free_raw:free.toString(),escrow_raw:String(j.budget_raw),floor_raw:floor.toString()};
     if(best.nonce.toString()!==s.nonce||pool.toString()!==s.nonce||best.data.reserved.toString()!=='0'||api.runtimeVersion.specVersion.toNumber()!==liveSpec)throw Error('FEE_STATE_CHANGED');
     if(j.channel_scan_scope==='WALLET_RESERVATIONS'){
      const fresh=await snap(),exposure=await walletExposure(fresh);
@@ -1115,6 +1124,16 @@ async function main(){
   let result;
   runStage='SDK_SESSION';
   try{
+   if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'){
+    const quoteHead=await snap();await requireFresh(quoteHead,s.height);
+    tipQuote=await directTip.sample(api,quoteHead.height);
+    j.direct_tip_quote={height:tipQuote.height,blocks:tipQuote.blocks,count:tipQuote.count,positive:tipQuote.positive,tip_raw:tipQuote.tip.toString()};save(j);
+    // Native LongSession.prepare does not support a custom signer in SDK
+    // 0.18.0. During observed tipped congestion use the supported direct submit
+    // hook instead of opening a known zero-priority native intent.
+    if(j.long_workload===true&&tipQuote.tip>0n){j.long_fallback='TIPPED_DIRECT_DURING_CONGESTION';save(j)}
+   }
+
    const options={api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:computeVoucherPolicy?j.max_tokens:128,maxFlop:raw(j.budget_raw),beforeOpen,
@@ -1123,7 +1142,8 @@ async function main(){
      if(!feeApproved||!quotedChannel||j.channel||quote.method!==quotedMethod||
         quote.escrow!==raw(j.budget_raw)||quote.free<quote.required||
         quote.refundFeeCovered!==true||quote.fee<=0n||quote.refundFee<=0n||
-        quote.fee+quote.refundFee>computeFeeHeadroom)throw Error('FEE_FINAL_OPENING_QUOTE_NOT_APPROVED');
+        quote.fee+quote.refundFee+openTip>computeFeeHeadroom||
+        quote.free<raw(j.fee_check.floor_raw)+raw(j.budget_raw)+2n*(quote.fee+quote.refundFee+openTip))throw Error('FEE_FINAL_OPENING_QUOTE_NOT_APPROVED');
      // Finalized offer discovery can lag the best block. Recheck the exact signed nonce at
      // the SDK's last pre-sign quote hook; a competing agent can still race after this read.
      const bestUsed=await api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce));
@@ -1144,7 +1164,7 @@ async function main(){
    // exact signed-offer fee gate and a strict one-channel limit. No fallback
    // after a prepared/broadcast spend; original direct route remains available
    // for unsupported miners or unsigned preflight failures.
-   if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'&&j.long_workload===true){
+   if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'&&j.long_workload===true&&!(tipQuote?.tip>0n)){
     const originalTerms=terms;
     try{
      const w=readyProof.proof.model_identity;
@@ -1169,6 +1189,49 @@ async function main(){
     // enclave and already authorized escrow. Lock the SDK to that exact offer,
     // instead of comparing against a second independently picked offer.
     directRuntime=await require(path.join(sdkDist,'compute-channel/direct-session-chain.js')).createDirectSessionRuntime(options);
+    if(liveSpec===1014058&&sdkVersion()==='0.18.0'){
+     // The SDK exposes a custom prepareSigned hook for direct submit (not for
+     // LongSession.prepare). Preserve its original watcher and event handling;
+     // change only the opening extrinsic and persist the exact signed hash.
+     openTip=tipQuote?.tip??0n;directTipped=true;
+     const chain=directRuntime.chain?.chain;
+     if(typeof chain?.submit!=='function')throw Error('DIRECT_TIP_SDK_CONTRACT');
+     const tipped=new sdk.computeChannel.FlopChainSubmitter(api,pair,true,async tx=>{
+      if(!feeApproved||!directTipped||j.state!=='CHANNEL_PREPARED'||j.opening_signed||
+         !directTip.isOpen(tx.method.section,tx.method.method)||tx.method.hash.toHex()!==quotedCallHash)
+       throw Error('DIRECT_TIP_OPEN_INTENT_MISMATCH');
+      const fresh=await snap();await requireFresh(fresh,s.height);
+      const exposure=await walletExposure(fresh);
+      const [best,used]=await Promise.all([api.query.system.account(id.address),api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce))]);
+      if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==j.before_nonce||fresh.free!==j.before_free_raw||
+         fresh.voucher!==j.before_voucher||used.isSome!==false||raw(terms.expiry)<=BigInt(fresh.height)+6n)
+       throw Error('DIRECT_TIP_STATE_CHANGED');
+      const era=api.registry.createType('ExtrinsicEra',{current:fresh.height,period:directTip.ERA});
+      const quote=await tx.paymentInfo(id.address,{nonce:fresh.nonce,tip:openTip});
+      // paymentInfo inclusion of tip differs across API versions. Add once
+      // conservatively rather than under-reserve; the actual chain fee is audited.
+      const opening=raw(quote.partialFee.toString())+openTip;
+      const recovery=raw(j.fee_check.recovery_raw),floor=raw(j.fee_check.floor_raw);
+      const free=raw(best.data.free.toString())<raw(fresh.free)?raw(best.data.free.toString()):raw(fresh.free);
+      if(opening+recovery>computeFeeHeadroom||free<floor+raw(j.budget_raw)+2n*(opening+recovery))
+       throw Error('DIRECT_TIP_FEE_UNAFFORDABLE');
+      await tx.signAsync(pair,{nonce:fresh.nonce,blockHash:fresh.head,era,tip:openTip});
+      if(!tx.isSigned||tx.nonce.toString()!==fresh.nonce||tx.tip.toString()!==openTip.toString()||
+         acct(tx.signer.toString())!==acct(id.address)||!tx.era.isMortalEra||
+         Number(tx.era.asMortalEra.period.toString())!==directTip.ERA||
+         Number(tx.era.asMortalEra.phase.toString())!==fresh.height%directTip.ERA)
+       throw Error('DIRECT_TIP_SIGNED_BYTES_MISMATCH');
+      j.opening_signed={tx:tx.hash.toHex(),nonce:fresh.nonce,tip_raw:openTip.toString(),era_birth:fresh.height,
+       era_period:directTip.ERA,era_death:fresh.height+directTip.ERA,anchor_hash:fresh.head,call_hash:quotedCallHash};
+      j.fee_check={...j.fee_check,open_raw:opening.toString(),open_tip_raw:openTip.toString(),reserve_raw:(2n*(opening+recovery)).toString()};
+      save(j);
+      // Flush the journal before handing any signed bytes to the SDK watcher.
+      const fd=fs.openSync(filename,'r');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+      return tx;
+     });
+     const originalSubmit=chain.submit.bind(chain);
+     chain.submit=(pallet,method,args)=>directTip.isOpen(pallet,method)?tipped.submit(pallet,method,args):originalSubmit(pallet,method,args);
+    }
     directRuntime.offers=async identity=>{
      if(hex(identity.modelHash)!==terms.model_hash||identity.precision!==terms.precision)throw Error('SIGNED_READINESS_CHANGED');
      let fresh;
@@ -1232,6 +1295,7 @@ async function main(){
     throw Error(feeReject);
    }
    j.sdk_error_phase=j.state;j.sdk_error_code=sdkFeeGuard.classifySdkError(e);
+   const cause=directTip.safeCause(e);if(cause)j.opening_sdk_cause=cause;
    const diagnostic=sdkFeeGuard.directDiagnostics(sdk,e);
    if(diagnostic)j.sdk_direct_diagnostics=diagnostic;
    save(j);

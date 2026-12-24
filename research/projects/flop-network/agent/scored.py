@@ -287,6 +287,32 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
             put(c,'scored_nonce_fence_reconciliation',json.dumps(ev,sort_keys=True))
             return state('SCORED_PREPARED_NONCE_RETIRED')
+        if st=='SIGNED_MORTAL_DIRECT_OPEN_RECONCILED':
+            # Exact signed bytes and finalized era death are stronger than a
+            # wall-clock estimate. No re-sign or duplicate spend is necessary.
+            try:
+                m=j['opening_signed']
+                valid=(effective=='1014058' and j['before_runtime']==ev['runtime']==1014058
+                       and j['sdk_version']=='0.18.0' and j['state']=='CHANNEL_PREPARED'
+                       and not j.get('reported_tx') and not j.get('nonce_fence')
+                       and j.get('long_session',{}).get('prepared') is not True and j.get('long_session',{}).get('broadcast') is not True
+                       and j['channel_scan_scope']=='WALLET_RESERVATIONS' and j['channel_scan_nonce']==m['nonce']==j['before_nonce']
+                       and j['fee_check']['code']=='FEE_ESTIMATED' and j['fee_check']['open_tip_raw']==m['tip_raw']
+                       and ev['reason']=='SIGNED_MORTAL_DIRECT_OPEN_NO_SPEND' and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
+                       and all(valid_fence_hash(ev[k]) and ev[k]==m[k] for k in ('tx','call_hash','anchor_hash'))
+                       and valid_fence_hash(ev['finalized_hash']) and ev['era_birth']==m['era_birth']>=j['before_height']
+                       and m['era_period']==128 and ev['era_death']==m['era_death']==m['era_birth']+128 and ev['height']>ev['era_death']
+                       and all(ev[k]==j['before_nonce'] for k in ('nonce','best_nonce','pool_nonce','anchor_nonce'))
+                       and all(ev[k]==j['before_free_raw'] for k in ('free_raw','best_free_raw','anchor_free_raw'))
+                       and ev['voucher_raw']==j['before_voucher'] and ev['reserved_raw']==ev['spent_raw']=='0'
+                       and all(ev[k] is True for k in ('channel_absent','tombstone_absent','zero_exposure','fresh')))
+            except (KeyError,TypeError,ValueError,OverflowError):
+                valid=False
+            if not valid:return state('SCORED_CHANNEL_NOT_FOUND')
+            if json.loads(p.read_text())!=j:return state('SCORED_CHAIN_RECONCILIATION_PENDING')
+            j.update(state='PRECHECK_FAILED',reason=ev['reason'],reconciliation=ev,phase_at_epoch=time.time())
+            tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(j));os.chmod(tmp,0o600);os.replace(tmp,p)
+            return state('SCORED_SIGNED_MORTAL_DIRECT_OPEN_RECONCILED')
         if st=='EXPIRED_DIRECT_OPEN_RECONCILED':
             # The pinned SDK direct opening uses a mortal extrinsic. A finalized
             # post-error timestamp plus its full era, expired offer, unchanged
