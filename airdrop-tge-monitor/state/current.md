@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-25/030000-final.md (2026-12-25 03:00 ICT; 7 attempted, 0 full rights; Crusoe/Apptronik/Thalassa/Fortytwo/1X/Aalo originals unchanged; ARK historical holdings, RepublicX terms and ByteDance historical buyback not new settlement; Hylo/Reflect recovery unchanged; no email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-25/070000-final.md (2026-12-25 07:00 ICT; 7 attempted, 0 full rights; Crusoe MLflow public preview Dec8 original, Aalo Dec15 CFO corroborated, ordinary operating updates only; no new qualified IPO/settlement or Hylo/Reflect compensation; no email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-25/040000-final.md (2026-12-25 04:00 ICT; 8 attempted, 0 full rights; finalized presale 13,000.502998879 SOL unchanged, USD*7,052,844.337959; Hylo xONYC1,410,316.863254, xSOL314,639,190.052022, eHYUSD8,584,720.913079, protected/amplified and treasury unchanged; no compensation or new matched rights, no email; complete marker unchanged).
 
