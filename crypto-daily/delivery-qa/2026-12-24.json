@@ -1,33 +1,56 @@
 {
-  "schema": "CRYPTO_DAILY_EDITORIAL_CI_RECEIPT_V1",
   "report_date": "2026-12-24",
-  "manifest_path": "crypto-daily/delivery-pending/2026-12-24.json",
-  "manifest_blob_sha": "ae4beba7feb8b18223ba7b6eb0ce4d92aa87edff",
-  "rules_blob_sha": "2ed51528d230508ae4e0015762b1d60c9d72e299",
-  "editorial_gate_blob_sha": "07f192328414802f9e78aa5c642f3a464d147aa7",
-  "git_trigger_commit": "52a9f1090b3050144d113f43394c51ad8ad2ad63",
-  "status": "EDITORIAL_QA_PASS",
-  "validated_at": "2026-12-24T01:21:11.480Z",
-  "metrics": {
-    "discovery_completeness": "PARTIAL",
-    "unverified_lanes": [
-      "onchain",
-      "official_x"
-    ],
-    "blank_sections_with_discovery_gaps": [],
-    "checked_lane_count": 16,
-    "required_lane_count": 18,
-    "blank_sections": 1,
-    "headings": 13,
-    "numbered_items": 26,
-    "highlight_count": 3,
-    "source_lanes": 18,
-    "event_count": 23
-  },
-  "warnings": [
-    "SOURCE_GAP:onchain",
-    "SOURCE_GAP:official_x",
-    "DISCOVERY_COVERAGE_PARTIAL:onchain,official_x"
+  "checked_at": "2026-12-24T02:04:21.048Z",
+  "manifest_blob_sha": "bfbfc514b03c407f19118e598901d7416d7e3c58",
+  "public_body_blob_sha": "ec8a9e4dc38b358bfa524140be9932ab670f5bba",
+  "code": "NODE_GATES_EXECUTED_PASS",
+  "ci": "CI_NOT_PROVEN",
+  "actual_node_output": "v24.18.0\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [\n    \"SOURCE_GAP:onchain\",\n    \"SOURCE_GAP:official_x\",\n    \"DISCOVERY_COVERAGE_PARTIAL:onchain,official_x\"\n  ],\n  \"metrics\": {\n    \"discovery_completeness\": \"PARTIAL\",\n    \"unverified_lanes\": [\n      \"onchain\",\n      \"official_x\"\n    ],\n    \"blank_sections_with_discovery_gaps\": [],\n    \"checked_lane_count\": 16,\n    \"required_lane_count\": 18,\n    \"blank_sections\": 1,\n    \"headings\": 13,\n    \"numbered_items\": 26,\n    \"highlight_count\": 3,\n    \"source_lanes\": 18,\n    \"event_count\": 23\n  }\n}\n{\n  \"passed\": true,\n  \"errors\": [],\n  \"warnings\": [\n    \"DISCOVERY_SOURCE_GAP:labeled_btc\"\n  ],\n  \"metrics\": {\n    \"headings\": 13,\n    \"numbered_items\": 26,\n    \"candidates\": 24,\n    \"discovery_lanes\": 6\n  }\n}\n\nstatus=0,0\n",
+  "previous_days_exact": [
+    {
+      "date": "2026-12-23",
+      "id": "1a2a0c18f209baae",
+      "sha": "f64f99a9e3294885f95c6d56992199a66b321911",
+      "exact": true
+    },
+    {
+      "date": "2026-12-22",
+      "id": "1a29b947f4d01aa2",
+      "sha": "e08ae53355fb828d1e37a856ed44ffa78a074d15",
+      "exact": true
+    },
+    {
+      "date": "2026-12-21",
+      "id": "1a296568efdd987f",
+      "sha": "6d81b8f3d122fbbb00f84416797bf866533192f3",
+      "exact": true
+    },
+    {
+      "date": "2026-12-20",
+      "id": "1a2912fcc21c3676",
+      "sha": "b67947f887bc4d537791381c6976e3f5b0b4efaf",
+      "exact": true
+    },
+    {
+      "date": "2026-12-19",
+      "id": "1a28c0518f76dc25",
+      "sha": "0521eca26204761768c5ce5f4bc154e6ec9544a8",
+      "exact": true
+    },
+    {
+      "date": "2026-12-18",
+      "id": "1a286e277d2a405a",
+      "sha": "abfc4f9854bd5e2c5ed61f27bbb2cd78017e1553",
+      "exact": true
+    },
+    {
+      "date": "2026-12-17",
+      "id": "1a281bcd0d26338c",
+      "sha": "7323a2a6839e9d6a097d6f1aed5b813d9177b898",
+      "exact": true
+    }
   ],
-  "scope_note": "Checks classification, declared original-source receipts, text/metadata consistency, known event versions and minimum market evidence. It does NOT independently confirm external news freshness, all source recall or Gmail delivery."
+  "coverage": "PARTIAL_COVERAGE",
+  "private_footer": "not in public manifest; verified separately before and after send",
+  "market_cutoff": "2026-12-24T02:00:00Z"
 }
