@@ -34,6 +34,6 @@ Latest exact Shard 3 partial terminal (Dot): runs/2026-12-24/070000-final.md (20
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-24/080000-final.md (2026-12-24 08:00 ICT; 8 attempted, 0 full rights; fresh finalized public Solana RPC confirms Block Stranding 13,000.502998879 SOL unchanged and Perena USD* 7,197,420.951813; Hylo/Reflect supplies not compensation; no matched rights or email; complete marker unchanged).
 
-Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/050000-final.md (2026-12-24 05:00 ICT; 6 attempted, 0 full rights; Hylo indexed supply stale/nonfinalized, Reflect V2 product lead not existing recovery, Tydro renewal and Theo attestations unresolved; no matched rights or email; complete marker unchanged).
+Latest exact Shard 1 partial terminal (Dot): runs/2026-12-24/090000-final.md (2026-12-24 09:00 ICT; 6 attempted, 0 full rights; finalized xONYC 1,467,625.091313, xSOL/eHYUSD/pEHYUSD unchanged, treasury latest signature unchanged; Reflect V2 not existing recovery, Tydro renewal/Theo attestation unresolved; no matched rights or email; complete marker unchanged).
 
 Latest exact Shard 2 partial terminal (Dot): runs/2026-12-24/060000-final.md (2026-12-24 06:00 ICT; 7 attempted, 0 full rights; Relay Dec31 cutoff and terms unchanged, Reya CoinList TBA and CANNON1.1.24 unchanged, explorer gap, N1 Echo conversion unresolved; no matched rights or email; complete marker unchanged).
