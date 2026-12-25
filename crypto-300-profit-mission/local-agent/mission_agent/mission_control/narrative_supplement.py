@@ -1,15 +1,13 @@
 """Read one report-bound browser claim without collecting or changing evidence."""
-from contextlib import ExitStack
 from datetime import datetime, timedelta
-import json
 import math
-import os
 from pathlib import Path
 import re
-import stat
 import time
 import unicodedata
 from urllib.parse import urlsplit
+
+from ..signals.runtime_io import parse_unique_json, read_confined_file_bytes
 
 MAX_BYTES = 16 * 1024
 FIELDS = frozenset({
@@ -21,39 +19,21 @@ UTC_TIME = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+
 HEX64 = re.compile(r'[0-9a-f]{64}')
 
 
-def _unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError('DUPLICATE_FIELD')
-        result[key] = value
-    return result
-
-
 def _read_record(control_root: Path, job_id: str):
-    # Directory descriptors prevent a note path from following a replaced link.
-    # Nonblocking open also rejects a FIFO before an ordinary read could hang.
-    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    with ExitStack() as stack:
-        folder = os.open(control_root, directory_flags)
-        stack.callback(os.close, folder)
-        for name in ('cluster-source-notes', job_id):
-            folder = os.open(name, directory_flags, dir_fd=folder)
-            stack.callback(os.close, folder)
-        source = os.open('narrative.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
-        stack.callback(os.close, source)
-        info = os.fstat(source)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
-            raise ValueError('NOTE_FILE_INVALID')
-        raw = bytearray()
-        while len(raw) <= MAX_BYTES:
-            part = os.read(source, MAX_BYTES + 1 - len(raw))
-            if not part:
-                break
-            raw.extend(part)
-        if len(raw) > MAX_BYTES:
-            raise ValueError('NOTE_FILE_LIMIT')
-    return json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_object)
+    raw = read_confined_file_bytes(
+        control_root,
+        ('cluster-source-notes', job_id),
+        'narrative.json',
+        max_bytes=MAX_BYTES,
+        file_error=(ValueError, 'NOTE_FILE_INVALID'),
+        size_error=(ValueError, 'NOTE_FILE_LIMIT'),
+    )
+    return parse_unique_json(
+        raw,
+        require_dict=False,
+        duplicate_error=(ValueError, 'DUPLICATE_FIELD'),
+        invalid_error=(ValueError, 'NOTE_JSON_INVALID'),
+    )
 
 
 def _utc_timestamp(value):

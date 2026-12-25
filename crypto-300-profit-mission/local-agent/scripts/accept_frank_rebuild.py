@@ -62,12 +62,39 @@ REQUIRED_PYTHON_TESTS = (
     "tests/test_frank_public_markets.py", "tests/test_frank_public_labels.py", "tests/test_frank_multitick.py",
     "tests/test_frank_usd_fault_matrix.py", "tests/test_frank_signal_loop_recovery.py",
 )
+# Explicitly exempt only genuinely non-Frank / legacy sibling suites so any new
+# Frank / Meme / Mission-Control test enters PYTHON_TESTS automatically.
+EXEMPT_NON_FRANK_PYTHON_TESTS = frozenset({
+    "tests/test_fomo_crosschain.py",
+    "tests/test_monster_archive.py",
+    "tests/test_monster_fm.py",
+    "tests/test_monster_gt_v1.py",
+    "tests/test_monster_v2.py",
+    "tests/test_monster_v3.py",
+    "tests/test_monster_v3_replay.py",
+    "tests/test_phase1.py",
+    "tests/test_phase2a.py",
+    "tests/test_phase2b.py",
+    "tests/test_price.py",
+    "tests/test_price_forensics.py",
+    "tests/test_price_v2.py",
+})
 PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
     path.relative_to(ROOT).as_posix()
-    for domain in ("ca", "frank", "meme", "pump", "dbc", "mission_control", "mission_meme")
-    for path in (ROOT / "tests").glob(f"test_{domain}_*.py")
+    for path in (ROOT / "tests").glob("test_*.py")
+    if path.relative_to(ROOT).as_posix() not in EXEMPT_NON_FRANK_PYTHON_TESTS
 }))
 # The real-browser suites run separately with --chrome and an isolated profile.
+CHROME_TESTS = (
+    "tests/test_frank_rebuild_browser.cjs",
+    "tests/test_frank_parallel_ca_browser.cjs",
+    "tests/test_frank_ca_browser.mjs",
+)
+# Executed inside tests/test_frank_rebuild_browser.cjs via require().
+BUNDLED_IN_REBUILD_CHROME_TESTS = (
+    "tests/test_frank_live_list_browser.cjs",
+    "tests/test_frank_pending_browser.cjs",
+)
 NODE_TESTS = tuple(sorted({
     "tests/test_frank_ca_get_resume.mjs", "tests/test_frank_ca_report_render.mjs",
     "tests/test_frank_ca_number_format.mjs", "tests/test_frank_f01_failure_state.cjs",
@@ -151,21 +178,49 @@ def _pytest(*args, env=None):
                  "-q", "-p", "no:cacheprovider", *args), env=env or _fixture_env())
 
 
+def _has_node_playwright():
+    try:
+        probe = subprocess.run(
+            ("node", "-e", "require.resolve(process.env.FRANK_PLAYWRIGHT_MODULE || 'playwright')"),
+            cwd=ROOT,
+            env=_fixture_env(),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        return probe.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _chrome():
     binary = Path(os.environ.get(
         "FRANK_CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     ))
-    if not binary.is_file() or importlib.util.find_spec("playwright") is None:
-        return {"status": "BLOCKED", "reason": "LOCAL_CHROME_OR_PYTHON_PLAYWRIGHT_REQUIRED"}
+    if not binary.is_file():
+        return {"status": "BLOCKED", "reason": "LOCAL_CHROME_REQUIRED"}
+    has_node_pw = _has_node_playwright()
+    has_python_pw = importlib.util.find_spec("playwright") is not None
+    if not has_node_pw and not has_python_pw:
+        return {"status": "BLOCKED", "reason": "PLAYWRIGHT_REQUIRED"}
     env = {**_fixture_env(), "FRANK_CHROME": str(binary), "FRANK_TEST_CHROMIUM": str(binary),
            "FRANK_PYTHON": sys.executable}
-    web = _run(("node", "tests/test_frank_rebuild_browser.cjs"), env=env)
-    http = _pytest("tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
-                   env=env)
-    ca = _run(("node", "tests/test_frank_parallel_ca_browser.cjs"), env=env)
-    history = _run(("node", "tests/test_frank_ca_browser.mjs"), env=env)
+    blocked_node = {"status": "BLOCKED", "reason": "NODE_PLAYWRIGHT_REQUIRED"}
+    web = _run(("node", "tests/test_frank_rebuild_browser.cjs"), env=env) if has_node_pw else blocked_node
+    http = (
+        _pytest("tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca", env=env)
+        if has_python_pw
+        else {"status": "BLOCKED", "reason": "PYTHON_PLAYWRIGHT_REQUIRED"}
+    )
+    ca = _run(("node", "tests/test_frank_parallel_ca_browser.cjs"), env=env) if has_node_pw else blocked_node
+    history = _run(("node", "tests/test_frank_ca_browser.mjs"), env=env) if has_node_pw else blocked_node
     phases = {"intercepted_assets": web, "local_http": http, "ca_worker": ca, "ca_history_worker": history}
-    status = "PASS" if all(phase["status"] == "PASS" for phase in phases.values()) else "FAIL"
+    if any(phase["status"] == "FAIL" for phase in phases.values()):
+        status = "FAIL"
+    elif all(phase["status"] == "PASS" for phase in phases.values()):
+        status = "PASS"
+    else:
+        status = "BLOCKED"
     return {"status": status, **phases}
 
 

@@ -1,25 +1,14 @@
 """Read-only, opt-in local ledger partitions. No production registry or sender wiring."""
 from dataclasses import dataclass
-import json
-import os
 from pathlib import Path
 import re
-import stat
 
 from ..meme.holder_ranks import valid_pubkey
+from .runtime_io import parse_unique_json, read_regular_file_bytes
 
 
 def _person_id(value):
     return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", value) is not None
-
-
-def _unique_object(pairs):
-    found = {}
-    for key, value in pairs:
-        if key in found:
-            raise ValueError("DUPLICATE_PERSON_REGISTRY_KEY")
-        found[key] = value
-    return found
 
 
 @dataclass(frozen=True)
@@ -45,18 +34,19 @@ def load_staged_person_scopes(path: Path, *, allowed_person_ids: frozenset[str])
     if (not isinstance(allowed_person_ids, frozenset) or not (1 <= len(allowed_person_ids) <= 32)
             or not all(_person_id(p) for p in allowed_person_ids)):
         raise ValueError("EXPLICIT_STAGED_PERSONS_REQUIRED")
-    def open_registry(name, flags):
-        fd = os.open(name, flags | os.O_NONBLOCK | os.O_NOFOLLOW)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            os.close(fd)
-            raise ValueError("PERSON_REGISTRY_FILE_REQUIRED")
-        return fd
-
-    with open(Path(path), "rb", opener=open_registry) as source:
-        raw = source.read(262145)
-    if len(raw) > 262144:
-        raise ValueError("PERSON_REGISTRY_TOO_LARGE")
-    data = json.loads(raw, object_pairs_hook=_unique_object)
+    raw = read_regular_file_bytes(
+        Path(path),
+        max_bytes=262144,
+        nofollow=True,
+        file_error=(ValueError, "PERSON_REGISTRY_FILE_REQUIRED"),
+        size_error=(ValueError, "PERSON_REGISTRY_TOO_LARGE"),
+    )
+    data = parse_unique_json(
+        raw,
+        require_dict=False,
+        duplicate_error=(ValueError, "DUPLICATE_PERSON_REGISTRY_KEY"),
+        invalid_error=(ValueError, "INVALID_PERSON_REGISTRY"),
+    )
     if not isinstance(data, dict) or not isinstance(data.get("persons"), list):
         raise ValueError("INVALID_PERSON_REGISTRY")
     known, scopes, assigned_wallets = set(), {}, set()

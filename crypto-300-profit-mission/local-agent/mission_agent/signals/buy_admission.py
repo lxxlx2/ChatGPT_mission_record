@@ -17,6 +17,7 @@ from ..frank.parser import DEX_PROGRAMS, WSOL
 from .classifier import QUOTE_MINTS, USDT, transaction_market_trades
 from .policy import BUY_DELIVERY_MAX_AGE_SECONDS, USDC
 from .reconciliation import _base58_size
+from .runtime_io import parse_unique_json, read_regular_file_bytes
 
 # Independently documented non-Meme asset identities. Match the complete mint,
 # never a ticker; a local positive label cannot override known exclusion.
@@ -38,29 +39,22 @@ class Asset:
 
 def qualification(path, as_of, *, sha256=None):
     """Read trusted local observations, never fetch or infer qualification."""
-    def open_regular(local_path, flags):
-        fd = os.open(local_path, flags | os.O_NONBLOCK)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            os.close(fd)
-            raise ValueError("QUALIFICATION_FILE_REQUIRED")
-        return fd
-
-    with open(path, "rb", opener=open_regular) as f:
-        payload = f.read(1_048_577)
-    if len(payload) > 1_048_576:
-        raise ValueError("QUALIFICATION_TOO_LARGE")
+    payload = read_regular_file_bytes(
+        path,
+        max_bytes=1_048_576,
+        nofollow=False,
+        file_error=(ValueError, "QUALIFICATION_FILE_REQUIRED"),
+        size_error=(ValueError, "QUALIFICATION_TOO_LARGE"),
+    )
     if sha256 is not None and hashlib.sha256(payload).hexdigest() != sha256:
         raise ValueError("QUALIFICATION_SHA256_MISMATCH")
 
-    def unique(pairs):
-        out = {}
-        for key, value in pairs:
-            if key in out:
-                raise ValueError("DUPLICATE_QUALIFICATION_KEY")
-            out[key] = value
-        return out
-
-    doc = json.loads(payload, object_pairs_hook=unique)
+    doc = parse_unique_json(
+        payload,
+        require_dict=False,
+        duplicate_error=(ValueError, "DUPLICATE_QUALIFICATION_KEY"),
+        invalid_error=(ValueError, "INVALID_QUALIFICATION"),
+    )
     if (not isinstance(doc, dict) or type(doc.get("version")) is not int or doc["version"] != 1
             or not isinstance(doc.get("records"), list)):
         raise ValueError("INVALID_QUALIFICATION")

@@ -49,5 +49,5 @@
 ## 6. 规则优先级和维护
 
 - 根目录 `AGENTS.md` 是 AI 代理在仓库中的入口；本文件是仓库级开发交付规则的**正式来源**；`README.md` 必须指向它们。
-- `docs/REPOSITORY_STRUCTURE.md` 负责仓库目录与命名规则；模块内的 runtime/spec/gate 负责业务与操作约束。它们与本文件并存，若出现交付或生产安全冲突，采取较严格的约束并请用户裁决。
+- `docs/REPOSITORY_STRUCTURE.md` 负责仓库目录与命名规则；Frank 模块的架构、数据契约、防过度防御、UI 与测试强制约束以 [docs/FRANK_ENGINEERING_RULES.md](FRANK_ENGINEERING_RULES.md) 为准。若出现交付或生产安全冲突，采取较严格的约束并请用户裁决。
 - **永久性规则改动必须更新本文件与根 `AGENTS.md`（必要时 README）并提交到可被后续开发者读取的正式仓库分支。** 不得仅在聊天记忆、Issue/PR 评论里宣称“已写入规则”。

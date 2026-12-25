@@ -25,7 +25,24 @@ def test_gate_keeps_regressions_and_collects_domain_suites():
             if path.name.endswith("_ui.mjs"):
                 assert f"tests/{path.name}" in runner.NODE_TESTS
     assert "tests/test_frank_ca_number_format.mjs" in runner.NODE_TESTS
-    for suite in (runner.PYTHON_TESTS, runner.NODE_TESTS):
+    for active in (
+        "tests/test_narrative_supplement.py",
+        "tests/test_control_health_freshness.py",
+        "tests/test_audit_frank_signature_pages.py",
+        "tests/test_sol_usd_normalization.py",
+        "tests/test_sol_usd_shadow_v1.py",
+        "tests/test_sol_usdc_shadow_replay_helpers.py",
+        "tests/test_frank_governance.py",
+        "tests/test_frank_runtime_io.py",
+    ):
+        assert active in runner.PYTHON_TESTS
+    top_py = {f"tests/{path.name}" for path in (runner.ROOT / "tests").glob("test_*.py")}
+    assert top_py <= set(runner.PYTHON_TESTS) | set(runner.EXEMPT_NON_FRANK_PYTHON_TESTS)
+    assert set(runner.PYTHON_TESTS).isdisjoint(runner.EXEMPT_NON_FRANK_PYTHON_TESTS)
+    all_js = {f"tests/{path.name}" for path in (runner.ROOT / "tests").glob("test_*.*js")}
+    accounted_js = set(runner.NODE_TESTS) | set(runner.CHROME_TESTS) | set(runner.BUNDLED_IN_REBUILD_CHROME_TESTS)
+    assert all_js == accounted_js
+    for suite in (runner.PYTHON_TESTS, runner.NODE_TESTS, runner.CHROME_TESTS, runner.BUNDLED_IN_REBUILD_CHROME_TESTS):
         assert len(suite) == len(set(suite))
         assert all((runner.ROOT / path).is_file() for path in suite)
 
@@ -107,6 +124,7 @@ def test_required_integration_suites_cannot_disappear_with_a_deleted_file():
 def test_history_worker_browser_failure_fails_chrome_gate(monkeypatch):
     monkeypatch.setenv("FRANK_CHROME", runner.sys.executable)
     monkeypatch.setattr(runner.importlib.util, "find_spec", lambda _: True)
+    monkeypatch.setattr(runner, "_has_node_playwright", lambda: True)
     runs = []
 
     def outcome(command, **kwargs):

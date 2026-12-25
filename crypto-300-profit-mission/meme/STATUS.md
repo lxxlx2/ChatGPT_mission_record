@@ -1,5 +1,7 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；线上 8766 部署版本 `5bde11bea`、Scanner `0d6718259`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+
 ## 当前重做主线
 
 ### 2026-12-22 19:57 主线第二轮实现

@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "canonical_branch": "frank/mainline",
+  "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
+  "updated_at": "2026-12-25",
+  "notes": "Single machine-readable backlog for Frank module. Update item status here instead of adding dated markdown files.",
+  "items": [
+    {
+      "id": "GOV-01",
+      "priority": "P0",
+      "status": "DONE",
+      "title": "Establish single canonical branch frank/mainline, engineering rules, AI handoff guide, and governance ratchet",
+      "files": [
+        "docs/FRANK_ENGINEERING_RULES.md",
+        "crypto-300-profit-mission/meme/HANDOFF_START_HERE.md",
+        "docs/FRANK_UI_DESIGN_GUIDE.md",
+        "crypto-300-profit-mission/local-agent/scripts/check_frank_governance.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_governance.py"
+      ],
+      "acceptance": "python scripts/check_frank_governance.py passes with exit 0"
+    },
+    {
+      "id": "P0-4",
+      "priority": "P0",
+      "status": "DONE",
+      "title": "Fix accept_frank_rebuild.py test discovery blind spots, Node Playwright check, and add mainline CI workflow",
+      "files": [
+        "crypto-300-profit-mission/local-agent/scripts/accept_frank_rebuild.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_acceptance_scope.py",
+        ".github/workflows/frank-mainline-gate.yml"
+      ],
+      "acceptance": "No active Frank test_*.py skipped; accept_frank_rebuild.py --offline-fixtures-only passes; CI runs on frank/mainline and PRs"
+    },
+    {
+      "id": "P1-4A",
+      "priority": "P1",
+      "status": "DONE",
+      "title": "Centralize boundary regular-file & strict unique JSON I/O in signals/runtime_io.py and migrate first 4 modules",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/runtime_io.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/person_scope.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/category_evidence.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/buy_admission.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/narrative_supplement.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_runtime_io.py"
+      ],
+      "acceptance": "All file/JSON boundary tests pass and governance ratchet prevents new inline copies"
+    },
+    {
+      "id": "P0-1",
+      "priority": "P0",
+      "status": "OPEN",
+      "title": "Share full pool_vault_snapshot + attach_pool_holder_roles + special_role_snapshot in ClusterAnalyzer._opening_report for holders and opening scopes",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/cluster.py"
+      ],
+      "acceptance": "overview -> holders and overview -> opening exclude AMM pool PDAs and special roles identically to full reports; verified by regression test"
+    },
+    {
+      "id": "P0-2",
+      "priority": "P0",
+      "status": "OPEN",
+      "title": "Enqueue LATE_ACTIVE_TRADE_REVIEW mints into automatic category discovery without emitting alerts",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/scanner.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/auto_buy_category.py"
+      ],
+      "acceptance": "Late active buys schedule category lookup in AutoBuyCategory/KeylessBuyCategory without waking notification outbox"
+    },
+    {
+      "id": "P0-3",
+      "priority": "P0",
+      "status": "OPEN",
+      "title": "Remove hardcoded USDC filter and full-table row_number() scan in frank_buys._route_rows",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_buys.py"
+      ],
+      "acceptance": "Unknown SOL/USDT route buys appear in pending queue; query filters by person_id and block_time before window numbering"
+    },
+    {
+      "id": "P1-1",
+      "priority": "P1",
+      "status": "OPEN",
+      "title": "Remove over-defensive zero-trust client checks in app.js and enforce server-authoritative schema evolution",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/app.js",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_ca_report_render.mjs",
+        "crypto-300-profit-mission/local-agent/tests/test_narrative_supplement.py"
+      ],
+      "acceptance": "Eliminate 15-key exact length lock, hardcoded Git blob SHAs, client BigInt share rejection, 22-asset array lock; prune clusterParkedJobs"
+    },
+    {
+      "id": "P1-2",
+      "priority": "P1",
+      "status": "OPEN",
+      "title": "Fix server.py latest() report shadowing, scoped cache reuse, POST error codes, GET auth consistency, and remove cancelled routes",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/server.py"
+      ],
+      "acceptance": "latest() returns newest timestamp between legacy latest.json and latest-overview-job.txt; opening/full scope caching consistent; /api/cluster-market-series retired"
+    },
+    {
+      "id": "P1-3",
+      "priority": "P1",
+      "status": "OPEN",
+      "title": "Remove transport/mutable state from content hashes and cursors; fix scanner health schema and multi-leg admission",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/frank/parser.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_buys.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/scanner.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/buy_admission.py"
+      ],
+      "acceptance": "source_rpc excluded from evidence_sha256; pagination cursor unaffected by background asset/reason updates; scanner emits RFC3339 Z timestamps and real error codes"
+    },
+    {
+      "id": "P1-4B",
+      "priority": "P1",
+      "status": "OPEN",
+      "title": "Migrate remaining inline boundary I/O files to signals/runtime_io.py and consolidate duplicate FIFO/registry modules",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/reconciliation.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/wallet_cost_fifo.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/wallet_pnl.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/registry.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/registry.py"
+      ],
+      "acceptance": "Governance ratchet allowlists reach 0 and duplicate FIFO/registry implementations are unified"
+    },
+    {
+      "id": "UI-1",
+      "priority": "P1",
+      "status": "OPEN",
+      "title": "Redesign Frank Dashboard CSS tokens, split index.html legacy tools drawer, modularize app.js ES modules, and visualize CA chip ratios",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/index.html",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/styles.css",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/app.js",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_pending_browser.cjs"
+      ],
+      "acceptance": "Single clean theme without 3-layer CSS overrides or diagonal stripes; app.js modularized below ratchet ceiling; Playwright desktop+mobile visual checks pass"
+    },
+    {
+      "id": "P2-1",
+      "priority": "P2",
+      "status": "OPEN",
+      "title": "Complete 6-protocol launch_flow & LP lock/burn coverage and real-pool DAMM v2/Raydium/Orca/DLMM verification",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/launch_flow.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/pool_vaults.py"
+      ],
+      "acceptance": "Sanitized real-pool fixtures for all 6 Solana DEX protocols pass offline acceptance"
+    },
+    {
+      "id": "P2-2",
+      "priority": "P2",
+      "status": "OPEN",
+      "title": "Close USD coverage gap (39/91), full wallet closed-account history, official narrative claim verification, and live buy->Gmail E2E timing proof",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_usd_source.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/history_classification.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/narrative.py"
+      ],
+      "acceptance": "Recorded read-only evidence and sanitized positive live E2E delivery proof committed under authorized run"
+    }
+  ]
+}

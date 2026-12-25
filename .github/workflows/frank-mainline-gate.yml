@@ -1,0 +1,64 @@
+name: Frank Mainline Gate
+
+on:
+  push:
+    branches:
+      - frank/mainline
+      - codex/frank-rebuild-spec-20261122
+    paths:
+      - 'crypto-300-profit-mission/local-agent/**'
+      - 'crypto-300-profit-mission/meme/HANDOFF_START_HERE.md'
+      - 'crypto-300-profit-mission/meme/STATUS.md'
+      - 'docs/FRANK_ENGINEERING_RULES.md'
+      - 'docs/FRANK_UI_DESIGN_GUIDE.md'
+      - 'docs/frank-functional/FRANK_FIX_BACKLOG.json'
+      - 'AGENTS.md'
+      - '.github/workflows/frank-mainline-gate.yml'
+  pull_request:
+    branches:
+      - frank/mainline
+      - codex/frank-rebuild-spec-20261122
+      - main
+    paths:
+      - 'crypto-300-profit-mission/local-agent/**'
+      - 'crypto-300-profit-mission/meme/HANDOFF_START_HERE.md'
+      - 'crypto-300-profit-mission/meme/STATUS.md'
+      - 'docs/FRANK_ENGINEERING_RULES.md'
+      - 'docs/FRANK_UI_DESIGN_GUIDE.md'
+      - 'docs/frank-functional/FRANK_FIX_BACKLOG.json'
+      - 'AGENTS.md'
+      - '.github/workflows/frank-mainline-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install local-agent dev tools
+        working-directory: crypto-300-profit-mission/local-agent
+        run: |
+          python -m pip install -e '.[dev]'
+          python -m pip install 'numpy>=2,<3'
+      - name: Check JS syntax
+        run: node --check crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/app.js
+      - name: Check Frank governance ratchets and inventory
+        working-directory: crypto-300-profit-mission/local-agent
+        run: python -B scripts/check_frank_governance.py
+      - name: Run full offline acceptance gate on fixed HEAD
+        working-directory: crypto-300-profit-mission/local-agent
+        run: python -B scripts/accept_frank_rebuild.py --source-sha "$(git rev-parse HEAD)" --offline-fixtures-only

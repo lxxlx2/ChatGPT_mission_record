@@ -6,11 +6,10 @@ the read path or follow links from a receipt. Alert admission requires an
 explicitly enabled local receipt path and its separate trigger proof.
 """
 import hashlib
-import os
-import stat
 
 from .buy_admission import Asset, EXCLUDED_MINTS, exact_mint
 from .reconciliation import _object
+from .runtime_io import open_regular_file, read_regular_file_bytes
 
 COINGECKO_SOLANA = "https://api.coingecko.com/api/v3/coins/solana/contract/"
 _MAX_MANIFEST_BYTES = 4 * 1024 * 1024
@@ -66,11 +65,13 @@ def parse_exact_category(row, as_of, *, url, coin_id=None):
 
 
 def _regular_file(path, flags):
-    fd = os.open(path, flags | os.O_NONBLOCK | os.O_NOFOLLOW)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
-        os.close(fd)
-        raise OSError("CATEGORY_EVIDENCE_FILE_REQUIRED")
-    return fd
+    return open_regular_file(
+        path,
+        flags,
+        nofollow=True,
+        error_cls=OSError,
+        error_code="CATEGORY_EVIDENCE_FILE_REQUIRED",
+    )
 
 
 def read_category_evidence(path, as_of):
@@ -78,11 +79,14 @@ def read_category_evidence(path, as_of):
     if path is None:
         return {}
     try:
-        with open(path, "rb", opener=_regular_file) as handle:
-            raw = handle.read(_MAX_MANIFEST_BYTES + 1)
+        raw = read_regular_file_bytes(
+            path,
+            max_bytes=_MAX_MANIFEST_BYTES,
+            nofollow=True,
+            file_error=(OSError, "CATEGORY_EVIDENCE_FILE_REQUIRED"),
+            size_error=(OSError, "CATEGORY_EVIDENCE_TOO_LARGE"),
+        )
     except OSError:
-        return {}
-    if len(raw) > _MAX_MANIFEST_BYTES:
         return {}
     document = _object(raw)
     if (not document or type(document.get("version")) is not int or document["version"] != 1

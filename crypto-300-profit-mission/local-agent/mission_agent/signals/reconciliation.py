@@ -8,6 +8,7 @@ import re
 import sqlite3
 
 from ..hashing import digest, loads
+from .runtime_io import parse_unique_json, unique_pairs_hook
 
 
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -113,21 +114,17 @@ def _snapshot(path, sha256):
         raise ReconciliationError("SNAPSHOT_SHA256_MISMATCH")
 
 
-def _unique_pairs(values):
-    result = {}
-    for key, value in values:
-        if key in result:
-            raise ValueError("duplicate JSON key")
-        result[key] = value
-    return result
+_unique_pairs = unique_pairs_hook(ValueError, "duplicate JSON key")
 
 
 def _object(value, *, canonical=False):
     try:
-        parsed = loads(value) if canonical else json.loads(value, object_pairs_hook=_unique_pairs)
+        if canonical:
+            parsed = loads(value)
+            return parsed if isinstance(parsed, dict) else None
+        return parse_unique_json(value, require_dict=True)
     except (TypeError, ValueError, RecursionError):
         return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 def _state(status, reason):

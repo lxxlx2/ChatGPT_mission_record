@@ -2,6 +2,12 @@
 
 本文件适用于整个 `lxxlx2/ChatGPT_mission_record` 仓库及所有子目录中的开发、审核、Mac 执行交接（包括 Frank、Monster、地址分析和监控项目）。执行前阅读本文件及 [docs/DEVELOPMENT_RULES.md](docs/DEVELOPMENT_RULES.md)。它们是正式开发流程规范，不是 Issue/PR 评论或临时聊天约定。
 
+**Frank 模块专项接手与硬约束入口（2026-12-25 起强制生效）：**
+- 唯一开发主线分支：`frank/mainline`（禁止继续日抛新 `deploy/*` / `fix/*` 平行分支，停更的 `codex/frank-rebuild-spec-20261122` 不再作为开发基准）。
+- 接手状态与任务派单先读：[crypto-300-profit-mission/meme/HANDOFF_START_HERE.md](crypto-300-profit-mission/meme/HANDOFF_START_HERE.md) 与 [docs/frank-functional/FRANK_FIX_BACKLOG.json](docs/frank-functional/FRANK_FIX_BACKLOG.json)。
+- 工程/数据契约/测试红线：[docs/FRANK_ENGINEERING_RULES.md](docs/FRANK_ENGINEERING_RULES.md)（含自动化门禁 `scripts/check_frank_governance.py`）。
+- 前端重设计指引：[docs/FRANK_UI_DESIGN_GUIDE.md](docs/FRANK_UI_DESIGN_GUIDE.md)。
+
 ## 强制规则：GitHub-first，禁止反复交付 ZIP
 
 - **GitHub 是开发产物及交接的唯一常规入口。** 开发或修复源代码、测试、工作流、门禁文档时，直接提交到相应 GitHub 分支／现有 PR；适合主分支的仓库规则则提交到主分支。不得只放在聊天、Issue 评论、临时文件、sandbox 或 Mac 本地目录而当作已经交付。
