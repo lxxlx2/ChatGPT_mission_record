@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-25/110000-final.md (2026-12-25 11:00 ICT; 7 attempted, 0 full rights; Crusoe operating updates, Apptronik conditional trials, Aalo grant/CFO, Fortytwo product, rTTOK note unchanged; Reflect recovery unchanged, new V2 usage not payout; no matched new stage or email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-25/080000-final.md (2026-12-25 08:00 ICT; 8 attempted, 0 full rights; finalized presale13,000.502998879 unchanged, USD*7,053,919.957102; xONYC1,362,355.958972, xSOL315,046,823.678494, eHYUSD8,584,720.913079, aEHYUSD81,293.689789, treasury unchanged; no new compensation or matched rights, no email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-25/120000-final.md (2026-12-25 12:00 ICT; 8 attempted, 0 full rights; presale13,000.502998879 SOL unchanged; USD*7,046,100.211395, xONYC1,344,599.552349, xSOL315,175,383.716048, eHYUSD8,584,720.913079, pEHYUSD373,648.074473, aEHYUSD81,293.689789 and treasury unchanged; no new compensation or matched rights, no email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-25/090000-final.md (2026-12-25 09:00 ICT; 6 attempted, 0 full rights; Hylo xONYC1,362,134.241204 xSOL315,128,920.386583 eHYUSD and treasury unchanged, Reflect recovery unchanged; distinct Merkl USDe campaign ended Active0/Upcoming0, no new official TydroInkPoints renewal or matched rights; Theo attestation stale; no email; complete marker unchanged).
 
