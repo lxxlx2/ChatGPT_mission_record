@@ -6,6 +6,9 @@ const {createRequire}=require('node:module');
 const pin='0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800';
 const [cli,cid,flag]=process.argv.slice(2);
 const hash=/^0x[0-9a-f]{64}$/i;
+const {retrySafe}=require('./refund_retry.cjs');
+const directTip=require('./direct_open_tip.cjs');
+const ERA=512;
 const d=path.join(process.env.HOME,'.local/share/flop-agent');
 const norm=x=>String(x).replace(/[^a-z0-9]/gi,'').toLowerCase();
 const has=(o,k)=>o&&Object.prototype.hasOwnProperty.call(o,k);
@@ -33,7 +36,7 @@ async function main(){
    if(acct(c.agent)!==acct(identity.address))throw Error('WRONG_WALLET');
    const a=await at.query.system.account(identity.address);
    console.log(JSON.stringify({height,channel:cid,state:c.state,openedAt:c.openedAt,sla:c.sla,transcript:c.transcriptRef,lockedComputeConsumed:c.lockedComputeConsumed,escrow_raw:raw(c.escrow).toString(),free_raw:a.data.free.toString(),reserved_raw:a.data.reserved.toString()}));
-   return {height,c};
+   return {height,c,head:head.toHex()};
   }
   async function terminal(s){
    if(!has(s.c.state,'closed'))return false;
@@ -69,6 +72,8 @@ async function main(){
   const s=await snapshot();
   const journal=path.join(d,'recovery-'+cid.toLowerCase()+'.json');
   const retryJournal=journal+'.retry.json';
+  const historyNames=fs.readdirSync(d).filter(n=>n===path.basename(journal)||n===path.basename(retryJournal)||n.startsWith(path.basename(journal)+'.attempt-')&&/^.+\.attempt-\d+\.json$/.test(n));
+  const history=historyNames.map(n=>JSON.parse(fs.readFileSync(path.join(d,n),'utf8'))).sort((a,b)=>a.height-b.height);
   let original=null;
   if(fs.existsSync(journal)){
    const j=JSON.parse(fs.readFileSync(journal,'utf8'));
@@ -125,7 +130,7 @@ async function main(){
   if(!flag){console.log('EXPIRED_REFUND_ELIGIBLE_NOT_SUBMITTED');return}
   const retry=flag==='--retry-expired-same-nonce';
   if(retry){
-   if(!original||fs.existsSync(retryJournal))throw Error('ORIGINAL_OR_RETRY_JOURNAL_REQUIRES_REVIEW');
+   if(!original)throw Error('ORIGINAL_JOURNAL_REQUIRED');
    if(s.height-original.height<256)throw Error('ORIGINAL_TOO_RECENT');
   }else if(original)throw Error('PRIOR_RECOVERY_REQUIRES_RECONCILIATION');
   const deps=createRequire(sdk.resolve('@polkadot/api'));
@@ -138,6 +143,9 @@ async function main(){
   const pair=new Keyring({type:'sr25519'}).addFromJson(JSON.parse(fs.readFileSync(path.join(d,'agent-key.json'),'utf8')));
   pair.decodePkcs8(fs.readFileSync(path.join(d,'agent-password'),'utf8').trim());
   if(acct(pair.address)!==acct(identity.address))throw Error('SIGNER_MISMATCH');
+  const sample=await directTip.sample(api,s.height);
+  if(sample.blocks<6)throw Error('RECOVERY_TIP_SAMPLE_UNAVAILABLE');
+  const tip=sample.tip;
   const latest=await snapshot();
   if(await terminal(latest))return;
   if(!(pending?has(latest.c.state,'pendingAck'):has(latest.c.state,'open'))||latest.c.transcriptRef!==null||raw(latest.c.lockedComputeConsumed)!==0n||latest.height<=end)throw Error('STATE_CHANGED');
@@ -149,22 +157,25 @@ async function main(){
   const poolNonce=(await api.rpc.system.accountNextIndex(identity.address)).toString();
   if(finalNonce!==bestNonce||bestNonce!==poolNonce)throw Error('NONCE_NOT_SYNCHRONIZED');
   if(retry){
-   if(finalNonce!==original.nonce)throw Error('ORIGINAL_NONCE_CHANGED');
    const pending=await api.rpc.author.pendingExtrinsics();
-   if(pending.some(x=>x.hash.toHex()===original.tx.toLowerCase()))throw Error('ORIGINAL_STILL_PENDING');
+   if(!retrySafe({history,cid,height:latest.height,nonce:finalNonce,pending:pending.map(x=>x.hash.toHex())}))throw Error('PRIOR_REFUND_NOT_PROVEN_EXPIRED');
   }
   const nonce=retry?original.nonce:finalNonce;
   const spec=api.runtimeVersion.specVersion.toNumber();
   const finalizedSpec=(await api.rpc.state.getRuntimeVersion(await api.rpc.chain.getBlockHash(latest.height))).specVersion.toNumber();
   if(![1014042,1014047,1014049,1014057,1014058].includes(spec)||finalizedSpec!==spec)throw Error('RECOVERY_RUNTIME_REVIEW_REQUIRED');
   if([1014047,1014049,1014057,1014058].includes(spec)){
-   const [info,best]=await Promise.all([tx.paymentInfo(identity.address,{nonce}),api.query.system.account(identity.address)]);
-   const fee=raw(info.partialFee.toString());
+   const [info,best]=await Promise.all([tx.paymentInfo(identity.address,{nonce,tip}),api.query.system.account(identity.address)]);
+   const fee=raw(info.partialFee.toString())+tip;
    if(fee<=0n||best.nonce.toString()!==nonce||api.runtimeVersion.specVersion.toNumber()!==spec||raw(best.data.free.toString())<2n*fee)throw Error('RECOVERY_FEE_RESERVE_UNVERIFIED_OR_INSUFFICIENT');
   }
-  await tx.signAsync(pair,{nonce,era:128});
-  const target=retry?retryJournal:journal;
-  fs.writeFileSync(target,JSON.stringify({channel:cid,tx:tx.hash.toHex(),nonce,state:'SUBMISSION_UNKNOWN',height:latest.height,era:128,previous_tx:retry?original.tx:null}),{flag:'wx',mode:0o600});
+  const era=api.registry.createType('ExtrinsicEra',{current:latest.height,period:ERA});
+  await tx.signAsync(pair,{nonce,blockHash:latest.head,era,tip});
+  if(!tx.isSigned||tx.nonce.toString()!==nonce||tx.tip.toString()!==tip.toString()||!tx.era.isMortalEra||Number(tx.era.asMortalEra.period.toString())!==ERA||Number(tx.era.asMortalEra.phase.toString())!==latest.height%ERA)throw Error('RECOVERY_SIGNED_INTENT_MISMATCH');
+  const target=retry?journal+'.attempt-'+latest.height+'.json':journal;
+  const record={channel:cid,tx:tx.hash.toHex(),nonce,state:'SUBMISSION_UNKNOWN',height:latest.height,era:ERA,era_death:latest.height+ERA,anchor_hash:latest.head,tip_raw:tip.toString(),previous_tx:retry?history.at(-1).tx:null};
+  const fd=fs.openSync(target,'wx',0o600);try{fs.writeFileSync(fd,JSON.stringify(record));fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+  console.log(JSON.stringify({refund_tip_raw:tip.toString(),sample_count:sample.count,expiry:record.era_death}));
   console.log('REFUND_SUBMISSION',tx.hash.toHex());
   await new Promise((resolve,reject)=>{
    tx.send(r=>{

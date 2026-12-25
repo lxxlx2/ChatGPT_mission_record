@@ -382,10 +382,12 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             # Existing single-channel refund tool uses the same wallet journal and
             # bounded nonce recovery; the outer runtime already holds the lock.
             journal=DATA/('recovery-'+j['channel'].lower()+'.json')
-            if Path(str(journal)+'.retry.json').exists():return state('SCORED_REFUND_RECONCILIATION_REQUIRED')
             if journal.exists():
-                old=json.loads(journal.read_text())
-                if int(ev['height'])-int(old['height'])<256:return state('SCORED_REFUND_BACKOFF')
+                history=[journal,*journal.parent.glob(journal.name+'.retry.json'),*journal.parent.glob(journal.name+'.attempt-*.json')]
+                try:
+                    old=max((json.loads(x.read_text()) for x in history),key=lambda x:int(x['height']))
+                    if int(ev['height'])<=max(int(old['height'])+2*int(old.get('era',128)),int(old.get('era_death',0))):return state('SCORED_REFUND_BACKOFF')
+                except (OSError,ValueError,KeyError,TypeError):return state('SCORED_REFUND_RECONCILIATION_REQUIRED')
             flag='--retry-expired-same-nonce' if journal.exists() else '--refund-expired'
             call('recover_channel.cjs',[j['channel'],flag],190)
             return state('SCORED_REFUND_RECHECK_NEXT_TICK')
