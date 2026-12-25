@@ -1,0 +1,2 @@
+# Crypto ordinary collector — attempt 2026-12-25 12:20 ICT
+scheduled_for: 2026-12-25T05:20:00Z; started_at: 2026-12-25T05:16:30.720Z; stage ordinary collector, planned/executed shard0 fallback; last_two_complete_shards UNESTABLISHED, backlog 0/1/2, prior 06:20 partial. Read current runtime, report/acceptance, collector, editorial JSON, pipeline, security and shared policies, previous 06:20 and 09:00 terminal, no Gmail/App/private footer. Wait for actual closed scheduled candle before market receipt.
