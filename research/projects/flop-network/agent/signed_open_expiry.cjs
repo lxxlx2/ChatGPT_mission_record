@@ -7,7 +7,7 @@ const reason='SIGNED_MORTAL_DIRECT_OPEN_NO_SPEND';
 const ASSET='0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee';
 function eligible(j){
  const m=j?.opening_signed;
- return !!(j?.state==='CHANNEL_PREPARED'&&j.before_runtime===1014058&&j.sdk_version==='0.18.0'&&
+ return !!(j?.state==='CHANNEL_PREPARED'&&j.before_runtime===1014058&&['0.18.0','0.19.0'].includes(j.sdk_version)&&
  j.channel_scan_scope==='WALLET_RESERVATIONS'&&j.channel_scan_nonce===j.before_nonce&&
  j.fee_check?.code==='FEE_ESTIMATED'&&['openChannelWithOffer','openChannelWithProfiledOffer'].includes(j.open_method)&&
  HEX.test(j.channel)&&digits(j.before_nonce)&&digits(j.before_free_raw)&&digits(j.before_voucher)&&

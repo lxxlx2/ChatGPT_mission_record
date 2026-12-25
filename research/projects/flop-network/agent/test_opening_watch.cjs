@@ -1,0 +1,6 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {watchOpening,TIMEOUT_MS}=require('./opening_watch.cjs');
+const hx=s=>({toHex:()=>s});
+test('one signed broadcast waits longer than default and returns exact native mapped events',async()=>{let signed=0,sends=0;const tx={},s={};const records=[{event:'open'}];const result=await watchOpening({tx,signer:{},api:{},prepareSigned:async t=>{assert.equal(t,tx);signed++;return s},modules:{watch:async(t,_,o)=>{assert.equal(t,s);assert.equal(o.timeoutMs,TIMEOUT_MS);assert.ok(o.timeoutMs>120000);assert.equal(o.waitForFinality,true);assert.equal(o.alreadySigned,true);sends++;return {txHash:hx('tx'),events:records,status:{isFinalized:true,asFinalized:hx('block')}}},map:e=>{assert.equal(e,records);return ['mapped']},tripped:()=>false,CircuitError:Error}});assert.deepEqual(result,{txHash:'tx',events:['mapped'],blockHash:'block'});assert.equal(signed,1);assert.equal(sends,1)});
+test('ambiguous timeout is propagated without resend',async()=>{let sends=0;await assert.rejects(watchOpening({tx:{},signer:{},api:{},prepareSigned:async t=>t,modules:{watch:async()=>{sends++;throw Error('Timeout')},map:()=>{},tripped:()=>false,CircuitError:Error}}),/Timeout/);assert.equal(sends,1)});

@@ -132,7 +132,7 @@ def use_native_review(route, proven, history, runtime):
             or not str(offer.get('max_duration','')).isdigit() or int(offer['max_duration'])<120):return False
     for j in history:
         if (tuple(j.get(k) for k in ('miner','endpoint','model'))==key
-                and j.get('before_runtime')==runtime and j.get('sdk_version')=='0.18.0'
+                and j.get('before_runtime')==runtime and j.get('sdk_version') in ('0.18.0','0.19.0')
                 and j.get('long_workload') is True and j.get('long_session',{}).get('broadcast') is True
                 and j.get('long_session',{}).get('turns')==0):
             return False

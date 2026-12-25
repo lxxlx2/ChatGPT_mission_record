@@ -293,7 +293,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
             try:
                 m=j['opening_signed']
                 valid=(effective=='1014058' and j['before_runtime']==ev['runtime']==1014058
-                       and j['sdk_version']=='0.18.0' and j['state']=='CHANNEL_PREPARED'
+                       and j['sdk_version'] in ('0.18.0','0.19.0') and j['state']=='CHANNEL_PREPARED'
                        and not j.get('reported_tx') and not j.get('nonce_fence')
                        and j.get('long_session',{}).get('prepared') is not True and j.get('long_session',{}).get('broadcast') is not True
                        and j['channel_scan_scope']=='WALLET_RESERVATIONS' and j['channel_scan_nonce']==m['nonce']==j['before_nonce']
@@ -321,7 +321,7 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 error_at=j.get('sdk_error_at_epoch',j['phase_at_epoch'])
                 period=max(4,min(65536,1<<(min(int(ev['block_hash_count']),300000//int(ev['block_ms'])+5)-1).bit_length()))
                 valid=(effective=='1014058' and j['before_runtime']==ev['runtime']==1014058
-                       and j['sdk_version']=='0.18.0' and j['state']=='CHANNEL_PREPARED'
+                       and j['sdk_version'] in ('0.18.0','0.19.0') and j['state']=='CHANNEL_PREPARED'
                        and j['sdk_error_phase']=='CHANNEL_PREPARED' and j['sdk_error_code']=='SDK_OR_RPC_ERROR'
                        and j['sdk_transport_trace']==[] and not j.get('reported_tx') and not j.get('nonce_fence')
                        and j.get('long_session',{}).get('prepared') is not True and j.get('long_session',{}).get('broadcast') is not True
@@ -428,9 +428,9 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
     adaptive_mode=signed_mode and effective=='1014058'
     fee_risk_used=liquidity.signed_fee_risk_used(done+failed,time.time()) if signed_mode else None
     fee_headroom=max(0,liquidity.SIGNED_DAILY_FEE_RISK-fee_risk_used) if fee_risk_used is not None else 0
-    proven=liquidity.proven_retry_routes(done+failed,time.time(),int(effective),'0.18.0') if signed_mode and effective=='1014058' and (adaptive_mode or fee_risk_used is not None) else set()
+    proven=set().union(*(liquidity.proven_retry_routes(done+failed,time.time(),int(effective),sdk) for sdk in ('0.18.0','0.19.0'))) if signed_mode and effective=='1014058' and (adaptive_mode or fee_risk_used is not None) else set()
     put(c,'scored_proven_retry_count',len(proven))
-    peer_credit=bool(signed_mode and effective=='1014058' and (adaptive_mode or fee_risk_used is not None) and liquidity.peer_retry_credit(done+failed,time.time(),int(effective),'0.18.0'))
+    peer_credit=bool(signed_mode and effective=='1014058' and (adaptive_mode or fee_risk_used is not None) and any(liquidity.peer_retry_credit(done+failed,time.time(),int(effective),sdk) for sdk in ('0.18.0','0.19.0')))
     qualified_routes=set(proven)
     adaptive_evidence=set()
     put(c,'scored_peer_retry_mode','NOT_USED')

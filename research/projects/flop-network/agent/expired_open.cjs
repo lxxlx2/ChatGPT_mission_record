@@ -7,7 +7,7 @@ const HEX=/^0x[0-9a-f]{64}$/i;
 const reason='EXPIRED_DIRECT_OPEN_NO_SPEND';
 const errorAt=j=>j.sdk_error_at_epoch??j.phase_at_epoch;
 function eligible(j){
- return failed.eligible(j)&&j.before_runtime===1014058&&j.sdk_version==='0.18.0'&&
+ return failed.eligible(j)&&j.before_runtime===1014058&&['0.18.0','0.19.0'].includes(j.sdk_version)&&
  j.sdk_error_code==='SDK_OR_RPC_ERROR'&&Array.isArray(j.sdk_transport_trace)&&!j.sdk_transport_trace.length&&
  j.long_session?.prepared!==true&&j.long_session?.broadcast!==true&&
  /^\d+$/.test(j.signed_offer?.expiry??'')&&Number.isSafeInteger(Number(j.signed_offer.expiry))&&

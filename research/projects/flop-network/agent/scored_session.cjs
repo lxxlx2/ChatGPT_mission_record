@@ -29,7 +29,10 @@ const raw=x=>{if(!/^(0x[0-9a-f]+|[0-9]+)$/i.test(String(x)))throw Error('BAD_AMO
 const hex=x=>typeof x==='string'?x:(x&&'0x'+Buffer.from(x).toString('hex'));
 let rpcReports=null;
 const out=o=>console.log(JSON.stringify(rpcReports&&Object.hasOwn(o,'ok')?{...o,rpc_selection:rpcReports}:o,(_,v)=>typeof v==='bigint'?v.toString():v));
-const req=createRequire(fs.realpathSync(cli)),sdkreq=createRequire(req.resolve('@flop-labs/sdk'));
+const cliReq=createRequire(fs.realpathSync(cli));
+const sdk19=path.join(d,'runtime-1014058-sdk019','package.json');
+const req=fs.existsSync(path.join(d,'runtime-1014058-sdk019','node_modules','@flop-labs','sdk','package.json'))?createRequire(sdk19):cliReq;
+const sdkreq=createRequire(req.resolve('@flop-labs/sdk'));
 const sdk=req('@flop-labs/sdk');
 const sdkDist=path.resolve(path.dirname(req.resolve('@flop-labs/sdk')),'..');
 const SIGNED_FEEDS=['https://mailbox.testnet.flop.network','https://flopmesh.com'];
@@ -88,7 +91,8 @@ function sdkVersion(){
 const reviewedSpec=spec=>[1014042,1014047,1014049,1014057,1014058].includes(spec);
 const feeAware=spec=>[1014047,1014049,1014057,1014058].includes(spec);
 const multiplierRuntime=spec=>[1014049,1014057,1014058].includes(spec);
-const feeSdk=(spec,version)=>spec===1014058?version==='0.18.0':spec===1014057?['0.17.2','0.18.0'].includes(version):spec===1014049?version==='0.16.0':
+const currentSdk=version=>['0.18.0','0.19.0'].includes(version);
+const feeSdk=(spec,version)=>spec===1014058?currentSdk(version):spec===1014057?['0.17.2','0.18.0'].includes(version):spec===1014049?version==='0.16.0':
  spec===1014047&&['0.15.0','0.16.0'].includes(version);
 const {ApiPromise,WsProvider,HttpProvider}=sdkreq('@polkadot/api');
 const deps=createRequire(sdkreq.resolve('@polkadot/api'));
@@ -1109,7 +1113,7 @@ async function main(){
      if(!HEX.test(cid)||j.channel||j.previous_channels.includes(cid))throw Error('FEE_SIGNED_CHANNEL_INVALID');
      // SDK 0.18.0 requotes after beforeOpen and can fail before broadcasting.
      // Persist the signed-offer intent only at its last pre-sign quote callback.
-     if(sdkVersion()==='0.18.0'){quotedChannel=cid;quotedMethod=method}
+     if(currentSdk(sdkVersion())){quotedChannel=cid;quotedMethod=method}
      else{j.channel=cid;j.open_method=method;j.state='CHANNEL_PREPARED'}
     }
     feeApproved=true;save(j);
@@ -1124,7 +1128,7 @@ async function main(){
   let result;
   runStage='SDK_SESSION';
   try{
-   if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'){
+   if(terms&&liveSpec===1014058&&currentSdk(sdkVersion())){
     // Sample the already verified finalized snapshot. Sampling is advisory;
     // the later beforeOpen and signed hook recheck freshness independently.
     tipQuote=await directTip.sample(api,s.height);
@@ -1138,7 +1142,7 @@ async function main(){
    const options={api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
    chat:{version:'flop.chat-turn.v2',model:j.model,messages:[{role:'user',content:j.prompt}]},
    maxTokens:computeVoucherPolicy?j.max_tokens:128,maxFlop:raw(j.budget_raw),beforeOpen,
-   ...(terms&&sdkVersion()==='0.18.0'?{onOpeningQuote:async quote=>{
+   ...(terms&&currentSdk(sdkVersion())?{onOpeningQuote:async quote=>{
     try{
      if(!feeApproved||!quotedChannel||j.channel||quote.method!==quotedMethod||
         quote.escrow!==raw(j.budget_raw)||quote.free<quote.required||
@@ -1165,7 +1169,7 @@ async function main(){
    // exact signed-offer fee gate and a strict one-channel limit. No fallback
    // after a prepared/broadcast spend; original direct route remains available
    // for unsupported miners or unsigned preflight failures.
-   if(terms&&liveSpec===1014058&&sdkVersion()==='0.18.0'&&j.long_workload===true&&!(tipQuote?.tip>0n)){
+   if(terms&&liveSpec===1014058&&currentSdk(sdkVersion())&&j.long_workload===true&&!(tipQuote?.tip>0n)){
     const originalTerms=terms;
     try{
      const w=readyProof.proof.model_identity;
@@ -1190,7 +1194,7 @@ async function main(){
     // enclave and already authorized escrow. Lock the SDK to that exact offer,
     // instead of comparing against a second independently picked offer.
     directRuntime=await require(path.join(sdkDist,'compute-channel/direct-session-chain.js')).createDirectSessionRuntime(options);
-    if(liveSpec===1014058&&sdkVersion()==='0.18.0'){
+    if(liveSpec===1014058&&currentSdk(sdkVersion())){
      // The SDK exposes a custom prepareSigned hook for direct submit (not for
      // LongSession.prepare). Preserve its original watcher and event handling;
      // change only the opening extrinsic and persist the exact signed hash.
@@ -1241,6 +1245,10 @@ async function main(){
        throw err;
       }
      });
+     // Use the SDK's exact original finality watcher and event mapper, but
+     // allow enough time for the signed 128-block era. A 120s timeout can
+     // abandon an opening that actually lands before era expiry. No resubmission.
+     tipped.submitTransaction=tx=>require('./opening_watch.cjs').watchOpening({tx,signer:pair,api,prepareSigned:tipped.prepareSigned,sdkDist});
      const originalSubmit=chain.submit.bind(chain);
      chain.submit=(pallet,method,args)=>directTip.isOpen(pallet,method)?tipped.submit(pallet,method,args):originalSubmit(pallet,method,args);
     }
