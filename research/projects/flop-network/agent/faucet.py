@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import time
 from datetime import datetime
+from pathlib import Path
 from agent import DATA, utc
 from mail import enqueue
 from liquidity import retry_delay, terminal_busy
@@ -307,7 +308,7 @@ def receipt_update(conn,key,attempt):
 
 def poll_known_receipt(conn,key,grant,now,*,reader=None,clock=None):
     """One read-only official poll per due tick; known receipt never re-submits."""
-    if not isinstance(grant,dict) or grant.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or grant.get('tx_hash'):
+    if not isinstance(grant,dict) or grant.get('status') in ('CHAIN_FINALIZED','REFUSED_NO_AUTO_RETRY') or grant.get('tx_hash') or grant.get('receipt_terminal_unpaid') is True:
         return grant
     try:
         token=faucet_receipt.load(IDENTITY.parent,key,grant.get('nonce'))
@@ -327,7 +328,7 @@ def poll_known_receipt(conn,key,grant,now,*,reader=None,clock=None):
         event={'receipt_status':'RECEIPT_STATUS_UNVERIFIED','retry_at':int(ended)+900}
     updated={**grant,**event,'receipt_checked_at':utc()}
     if event['receipt_status']=='ASYNC_TRANSFER_FAILED_REVIEW':
-        updated.update(status='REFUSED_NO_AUTO_RETRY',reason='ASYNC_TRANSFER_FAILED_REVIEW')
+        updated.update(status='SAME_NONCE_RECONCILIATION_PENDING',reason='ASYNC_TRANSFER_FAILED_REVIEW',receipt_terminal_unpaid=True)
     elif event.get('tx_hash'):
         updated.update(status='CLI_FINALIZED_REPORTED' if event.get('reported_status')=='finalized' else 'SAME_NONCE_RECONCILIATION_PENDING',reason='KNOWN_TX_CHAIN_CHECK_PENDING')
     else:
@@ -374,6 +375,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     key=active_claim_key(conn,address)
     old=conn.execute('SELECT value FROM kv WHERE key=?',(key,)).fetchone()
     now=int(clock())
+    terminal_receipt=False
     if old:
         attempt=json.loads(old[0])
         if not attempt.get('nonce'):
@@ -386,7 +388,11 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         try:token=faucet_receipt.load(IDENTITY.parent,key,attempt['nonce'])
         except (OSError,ValueError,TypeError):
             return receipt_update(conn,key,{**attempt,'status':'REFUSED_NO_AUTO_RETRY','reason':'RECEIPT_LOCAL_EVIDENCE_UNVERIFIED','receipt_status':'LOCAL_RECEIPT_REVIEW'})
-        if token is not None or attempt.get('receipt_status') in ('ASYNC_PENDING','RECEIPT_STATUS_UNVERIFIED'):
+        terminal_receipt=(token is not None and verified_refill
+                          and attempt.get('receipt_terminal_unpaid') is True
+                          and attempt.get('receipt_status')=='ASYNC_TRANSFER_FAILED_REVIEW'
+                          and not attempt.get('tx_hash'))
+        if not terminal_receipt and (token is not None or attempt.get('receipt_status') in ('ASYNC_PENDING','RECEIPT_STATUS_UNVERIFIED')):
             return {'status':'SAME_NONCE_RECONCILIATION_PENDING'}
         if now < attempt.get('retry_at',0):
             return {'status':'SAME_NONCE_BACKOFF'}
@@ -422,9 +428,14 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
                     and attempt.get('status')=='SAME_NONCE_RECONCILIATION_PENDING'
                     and attempt.get('return_code')==1 and attempt.get('reason')=='faucet_busy'
                     and attempt.get('cli_definitely_unpaid_busy') is True
-                    and not attempt.get('tx_hash') and not attempt.get('receipt_status')
-                    and not attempt.get('cli_busy_rotated_once'))
-    if rotate or rotate_current:
+                    and not attempt.get('tx_hash') and not attempt.get('receipt_status'))
+    # Explicit structured response from the documented async API, not an
+    # ambiguous refusal or prior local eligibility guess.
+    rotate_api=(current_runtime and verified_refill
+                and attempt.get('status')=='SAME_NONCE_RECONCILIATION_PENDING'
+                and attempt.get('api_terminal_unpaid') is True
+                and not attempt.get('tx_hash') and not attempt.get('receipt_status'))
+    if rotate or rotate_current or rotate_api or terminal_receipt:
         next_nonce=str(max(int(attempt['nonce'])+1,int(clock()*1000)))
         if len(next_nonce)>19:return {'status':'BLOCKED_NONCE_RANGE'}
         archive='faucet-terminal-'+hashlib.sha256((key+':'+attempt['nonce']).encode()).hexdigest()
@@ -433,9 +444,8 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
                  'network':'testnet','genesis':confirmed_genesis,'address':address,
                  'nonce':next_nonce,'previous_terminal_nonce':attempt['nonce'],
                  'faucet_signer':attempt.get('faucet_signer')}
-        if rotate_current:attempt['cli_busy_rotated_once']=True
     # A crash or timeout must never inherit terminal refusal evidence.
-    for field in ('last_response_fields','reported_status','reason','return_code','cli_definitely_unpaid_busy'):
+    for field in ('last_response_fields','reported_status','reason','return_code','cli_definitely_unpaid_busy','api_terminal_unpaid'):
         attempt.pop(field,None)
     attempt.update(status='OUTCOME_UNKNOWN_PRECOMMITTED',retry_at=now+retry_delay({},count),attempt_count=count,last_attempt_epoch=now)
     conn.execute('INSERT OR REPLACE INTO kv(key,value) VALUES (?,?)',(key,json.dumps(attempt)))
@@ -443,10 +453,21 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
     env={k:os.environ[k] for k in ('PATH','HOME','TMPDIR') if k in os.environ}
     env['FLOP_KEY_PASSWORD']=password
     try:
-        cp=cli_runner([cli,'--network','testnet','--keystore',str(keyfile),
-                       '--password-env','FLOP_KEY_PASSWORD','faucet','request',
-                       '--json','--nonce',attempt['nonce']],env=env,capture_output=True,text=True,
-                       timeout=150,check=False)
+        # The embedded CLI collapses some failures to FAUCET_REFUSED and
+        # consumes the private receipt while polling. Use the documented official
+        # asynchronous endpoint with the reviewed SDK's exact signing message,
+        # so a receipt is saved immediately and subsequent ticks only poll it.
+        sdk_manifest=IDENTITY.parent/'runtime-1014058-sdk019'/'node_modules'/'@flop-labs'/'sdk'/'package.json'
+        node=shutil.which('node')
+        use_api=(current_runtime and spec[0]=='1014058' and node
+                 and sdk_manifest.is_file()
+                 and json.loads(sdk_manifest.read_text()).get('version')=='0.19.0')
+        if use_api:
+            argv=[node,str(Path(__file__).with_name('faucet_claim_sdk.cjs')),str(IDENTITY.parent),address,attempt['nonce']]
+        else:
+            argv=[cli,'--network','testnet','--keystore',str(keyfile),
+                  '--password-env','FLOP_KEY_PASSWORD','faucet','request','--json','--nonce',attempt['nonce']]
+        cp=cli_runner(argv,env=env,capture_output=True,text=True,timeout=150,check=False)
         attempt['return_code']=cp.returncode
         attempt['output_sha256']=hashlib.sha256(cp.stdout.encode()).hexdigest()
         attempt['stderr_sha256']=hashlib.sha256(cp.stderr.encode()).hexdigest()
@@ -467,6 +488,12 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         if (current_runtime and cp.returncode==1
                 and _cli_0122_definitely_unpaid_busy(response,address,attempt['nonce'])):
             attempt['cli_definitely_unpaid_busy']=True
+        if (use_api and response.get('outcome')=='refused'
+                and not any(response.get(k) for k in ('receipt','tx_hash','txHash'))
+                and ((response.get('status')==503 and response.get('reason')=='faucet_busy'
+                      and response.get('queue') not in ('busy','pending'))
+                     or (response.get('status')==502 and response.get('reason') in ('transfer_failed','transfer_preparation_failed')))):
+            attempt['api_terminal_unpaid']=True
         reason=response.get('reason') or response.get('code')
         if isinstance(reason,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',reason):
             attempt['reason']=reason
@@ -475,7 +502,7 @@ def request_initial(conn, confirmed_genesis, *, cli_runner=subprocess.run, clock
         attempt['last_response_fields']={}
         if type(response.get('retryable')) is bool:
             attempt['last_response_fields']['retryable']=response['retryable']
-        for field in ('status','outcome','reason','code','action','queue','retryAfterSeconds','retry_after_seconds'):
+        for field in ('status','outcome','reason','code','action','queue','retryAfterSeconds','retry_after_seconds','http_status','diagnostic'):
             value=response.get(field)
             if type(value) is int and 0<=value<=10**9 or isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',value):
                 attempt['last_response_fields'][field]=value

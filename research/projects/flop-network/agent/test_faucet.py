@@ -177,6 +177,55 @@ class FaucetTests(unittest.TestCase):
         self.assertNotIn(token,str(self.db.execute('SELECT value FROM kv WHERE key=?',(key,)).fetchone()[0]))
         self.assertEqual(faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t)['receipt']['tx_hash'],latest['tx_hash'])
         self.assertEqual(len(self.calls),1)
+    def test_official_async_api_rotates_only_terminal_unpaid_and_keeps_receipt(self):
+        self.cli_version='0.13.0'
+        runtime.put(self.db,'scored_runtime_effective_spec','1014058')
+        manifest=self.ident.parent/'runtime-1014058-sdk019'/'node_modules'/'@flop-labs'/'sdk'/'package.json'
+        manifest.parent.mkdir(parents=True);manifest.write_text('{"version":"0.19.0"}')
+        replies=[
+            {'status':503,'reason':'faucet_busy','queue':'busy','code':'FAUCET_REFUSED','outcome':'refused'},
+            {'status':503,'reason':'faucet_busy','code':'FAUCET_REFUSED','outcome':'refused'},
+            {'status':503,'reason':'faucet_busy','code':'FAUCET_REFUSED','outcome':'refused'},
+            {'status':'pending','receipt':'0x'+'a'*32,'retry_after_seconds':300,'outcome':'accepted'},
+        ]
+        nonces=[]
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            self.assertTrue(argv[1].endswith('faucet_claim_sdk.cjs'))
+            nonces.append(argv[-1])
+            return SimpleNamespace(returncode=0,stdout=json.dumps(replies.pop(0)),stderr='')
+        req=lambda:faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t,verified_refill=True)
+        for _ in range(4):
+            out=req();self.t=out['retry_at']
+        self.assertEqual(nonces[0],nonces[1])
+        self.assertLess(int(nonces[1]),int(nonces[2]))
+        self.assertLess(int(nonces[2]),int(nonces[3]))
+        self.assertEqual(out['receipt_status'],'ASYNC_PENDING')
+        self.assertEqual(req()['status'],'SAME_NONCE_RECONCILIATION_PENDING')
+        self.assertEqual(len(nonces),4)
+        self.assertNotIn('0x'+'a'*32,str(self.db.execute('SELECT value FROM kv').fetchall()))
+
+    def test_terminal_receipt_recovery_requires_verified_refill(self):
+        self.cli_version='0.13.0'
+        runtime.put(self.db,'scored_runtime_effective_spec','1014058')
+        token='0x'+'b'*32
+        def run(argv,**kw):
+            if argv[-1]=='--version':return SimpleNamespace(returncode=0,stdout=self.cli_version,stderr='')
+            self.calls.append(argv)
+            return SimpleNamespace(returncode=0,stdout=json.dumps({'status':'pending','receipt':token}),stderr='')
+        req=lambda verified:faucet.request_initial(self.db,faucet.GENESIS,cli_runner=run,clock=lambda:self.t,verified_refill=verified)
+        first=req(True)
+        self.t=first['retry_at']
+        key=faucet.base_claim_key(ADDR)
+        failed=faucet.poll_known_receipt(self.db,key,first,self.t,reader=lambda _:(502,{'reason':'transfer_failed'},None))
+        self.assertTrue(failed['receipt_terminal_unpaid'])
+        self.t=failed['retry_at']
+        self.assertEqual(req(False)['status'],'SAME_NONCE_RECONCILIATION_PENDING')
+        self.assertEqual(len(self.calls),1)
+        second=req(True)
+        self.assertGreater(int(second['nonce']),int(first['nonce']))
+        self.assertEqual(len(self.calls),2)
+
     def test_edge_busy_keeps_nonce_even_on_legacy_cli(self):
         self.cli_version='0.10.5'
         def run(argv,**kw):

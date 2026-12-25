@@ -86,8 +86,9 @@ def classify(http,body,header,now):
             for k in ('blockNumber','block_number','blockHeight','block_height'):
                 v=body.get(k)
                 if type(v) in (str,int) and re.fullmatch(r'[0-9]{1,12}',str(v)):result['block_number']=int(v);break
-    elif http==502 and (status=='transfer_failed' or body.get('reason')=='transfer_failed'):
-        # Explicit terminal failure is recorded, but never creates a new nonce
-        # automatically from an unreviewed receipt response.
+    elif (http==502 and (status=='transfer_failed' or body.get('reason')=='transfer_failed')
+          and not any(body.get(k) for k in ('txHash','tx_hash','transactionHash'))):
+        # Authenticated terminal unpaid receipt; a new claim still requires
+        # the independently verified previous-grant spend and cooldown.
         result['receipt_status']='ASYNC_TRANSFER_FAILED_REVIEW'
     return result
