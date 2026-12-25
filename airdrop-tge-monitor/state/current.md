@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-25/150000-final.md (2026-12-25 15:00 ICT; 7 attempted, 0 full rights; Crusoe Dec17, Apptronik contingent trial, Thalassa early lab, Fortytwo model/pricing, 1X, Aalo grant/CFO, RepublicX note unchanged; Hylo/Reflect recovery unresolved; no new matched rights or email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-25/120000-final.md (2026-12-25 12:00 ICT; 8 attempted, 0 full rights; presale13,000.502998879 SOL unchanged; USD*7,046,100.211395, xONYC1,344,599.552349, xSOL315,175,383.716048, eHYUSD8,584,720.913079, pEHYUSD373,648.074473, aEHYUSD81,293.689789 and treasury unchanged; no new compensation or matched rights, no email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-25/160000-final.md (2026-12-25 16:00 ICT; 8 attempted, 0 full rights; presale13,000.502998879 SOL unchanged; USD*7,039,742.442898, xONYC1,348,148.279369, xSOL315,073,637.877611, eHYUSD8,584,720.913079, pEHYUSD373,648.074473, aEHYUSD81,293.689789 and treasury unchanged vs13 where applicable; no new compensation or matched rights, no email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-25/130000-final.md (2026-12-25 13:00 ICT; 6 attempted, 0 full rights; Hylo and Reflect finalized supplies/treasury unchanged vs12, recovery plan pending; separate Merkl USDe campaign renewed Dec25–Jan1 514,692 aInkWlUSDe APR4.75%, no global TydroInkPoints renewal proven; Theo correct handle @theo_xyz verified via issuer website, latest solvency unavailable; no new matched rights or email; complete marker unchanged).
 
