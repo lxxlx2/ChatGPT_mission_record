@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-25/110000-final.md (2026-12-25 11:00 ICT; 7 attempted, 0 full rights; Crusoe operating updates, Apptronik conditional trials, Aalo grant/CFO, Fortytwo product, rTTOK note unchanged; Reflect recovery unchanged, new V2 usage not payout; no matched new stage or email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-25/150000-final.md (2026-12-25 15:00 ICT; 7 attempted, 0 full rights; Crusoe Dec17, Apptronik contingent trial, Thalassa early lab, Fortytwo model/pricing, 1X, Aalo grant/CFO, RepublicX note unchanged; Hylo/Reflect recovery unresolved; no new matched rights or email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-25/120000-final.md (2026-12-25 12:00 ICT; 8 attempted, 0 full rights; presale13,000.502998879 SOL unchanged; USD*7,046,100.211395, xONYC1,344,599.552349, xSOL315,175,383.716048, eHYUSD8,584,720.913079, pEHYUSD373,648.074473, aEHYUSD81,293.689789 and treasury unchanged; no new compensation or matched rights, no email; complete marker unchanged).
 
