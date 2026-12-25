@@ -1,0 +1,2 @@
+# Crypto ordinary collector attempt 2026-12-25 16:20 ICT
+scheduled_for: 2026-12-25T09:20:00Z; started_at: 2026-12-25T09:15:46.812Z; canonical rules and 06:20/12:20 partial finals read. Planned fallback shard1, last_two_complete UNESTABLISHED, backlog [0,1,2]. Collect actual market cutoff and sources; no send.
