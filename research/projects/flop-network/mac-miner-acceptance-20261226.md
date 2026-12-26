@@ -33,3 +33,6 @@ Owner configured correct official authtoken. Temporary controlled test of assign
 
 ## 22:58 ICT — one authorized sponsorship retry
 404 status explicitly "no sponsorship" before retry, prior receipt confirmed no reserve/send. After more than 300 seconds, repeated official sponsor request once using the same existing account. HTTP429 `auto_miner_cap_full`: 200 uncalibrated limit, new miner would be 201; retryAfterSeconds3600, provider explicitly confirms nothing reserved or sent. No further automated POST; no new key, no chain bond, no worker or permanent endpoint. Mac-specific review/operator grant remains possible; prepare a public access request for owner approval, without posting private details in this repository.
+
+## 22:59 ICT — official review request submitted
+Owner explicitly approved publication of the public miner address, stable HTTPS hostname, device and local test/result details to the official issue tracker. Single official [access request #4536](https://github.com/flop-labs/network/issues/4536) opened and verified open. No credentials published. Wait for official review; no further automated sponsor POSTs, no permanent endpoint/worker while grant pending. The linked official issue is the sole location of the approved public identity/host; they are not duplicated here.
