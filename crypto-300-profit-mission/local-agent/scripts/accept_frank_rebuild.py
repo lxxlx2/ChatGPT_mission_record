@@ -63,6 +63,7 @@ REQUIRED_PYTHON_TESTS = (
     "tests/test_server_feature_wiring.py", "tests/test_frank_state_invariants.py",
     "tests/test_frank_public_markets.py", "tests/test_frank_public_labels.py", "tests/test_frank_multitick.py",
     "tests/test_frank_usd_fault_matrix.py", "tests/test_frank_signal_loop_recovery.py",
+    "tests/test_frank_collection_health.py",
 )
 # Explicitly exempt only genuinely non-Frank / legacy sibling suites so any new
 # Frank / Meme / Mission-Control test enters PYTHON_TESTS automatically.
@@ -87,7 +88,10 @@ PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
     if path.relative_to(ROOT).as_posix() not in EXEMPT_NON_FRANK_PYTHON_TESTS
 }))
 # The real-browser suites run separately with --chrome and an isolated profile.
-CHROME_PYTHON_TEST = "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca"
+CHROME_PYTHON_PHASES = {
+    "local_http": "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
+    "collection_health": "tests/test_frank_collection_health.py::test_browser_collection_gaps_and_repair",
+}
 CHROME_NODE_PHASES = {
     "intercepted_assets": "tests/test_frank_rebuild_browser.cjs",
     "ca_worker": "tests/test_frank_parallel_ca_browser.cjs",
@@ -237,10 +241,9 @@ def _chrome():
         phase: _run(("node", path), env=env) if has_node_pw else blocked_node
         for phase, path in CHROME_NODE_PHASES.items()
     }
-    phases["local_http"] = (
-        _pytest(CHROME_PYTHON_TEST, env=env) if has_python_pw
-        else {"status": "BLOCKED", "reason": "PYTHON_PLAYWRIGHT_REQUIRED"}
-    )
+    for phase, test in CHROME_PYTHON_PHASES.items():
+        phases[phase] = (_pytest(test, env=env) if has_python_pw
+                         else {"status": "BLOCKED", "reason": "PYTHON_PLAYWRIGHT_REQUIRED"})
     if any(phase["status"] == "FAIL" for phase in phases.values()):
         status = "FAIL"
     elif all(phase["status"] == "PASS" for phase in phases.values()):
@@ -346,7 +349,9 @@ def main(argv=None):
         scope = "ISOLATED_CHROME_FIXTURES"
         omitted = ["isolated_python", "isolated_node"]
     else:
-        python = _pytest(f"--deselect={CHROME_PYTHON_TEST}", *PYTHON_TESTS)
+        # The omission guard compares the exact ordered list pytest collects.
+        browser_only = sorted(CHROME_PYTHON_PHASES.values())
+        python = _pytest(*(f"--deselect={test}" for test in browser_only), *PYTHON_TESTS)
         node = _run(("node", "--test", *NODE_TESTS), env=_fixture_env())
         phases = {"isolated_python": python, "isolated_node": node}
         scope = "OFFLINE_PYTHON_AND_NODE_FIXTURES"

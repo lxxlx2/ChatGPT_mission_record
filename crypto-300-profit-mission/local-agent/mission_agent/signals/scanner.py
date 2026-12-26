@@ -6,6 +6,7 @@ from ..frank.archive import publish
 from ..hashing import digest
 from .classifier import classify, event_trades
 from .route_buy import route_buy
+from .scan_health import poll_iso, safe_error
 
 def _validated_transaction_bytes(tx, signature, slot):
     if not isinstance(tx,dict):
@@ -109,16 +110,18 @@ class Scanner:
         """)
         self.raw_root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.rpcs=rpcs or {w:WalletRPC(w) for w in wallets}
-    def record_failure(self, wallet, error):
+    def record_failure(self, wallet, error, *, late_raw_failures=0):
         db = self.ledger.db
         old = db.execute("SELECT body FROM health WHERE wallet=?", (wallet,)).fetchone()
         health = json.loads(old[0]) if old else {}
-        code = str(error)
-        if re.fullmatch(r"[A-Z][A-Z0-9_:-]{0,95}", code) is None:
-            code = "SOURCE_UNAVAILABLE"
+        # Earlier items in a failed batch may already have advanced the cursor.
+        local = self.ledger.cursor(wallet)
+        gaps = db.execute("SELECT count(*) FROM signature_detections WHERE wallet=? AND state='RAW_PENDING'",
+                          (wallet,)).fetchone()[0]
         health.update(consecutive_errors=health.get("consecutive_errors", 0) + 1,
-                      last_error=type(error).__name__ + ":" + code, status="RETRY_PENDING",
-                      lag_seconds=None)
+                      last_error=safe_error(error), status="RETRY_PENDING", last_failure_at=poll_iso(time.time()),
+                      raw_pending=gaps, late_raw_failures=late_raw_failures,
+                      last_local_signature=local['signature'] if local else None, lag_seconds=None)
         db.execute("INSERT OR REPLACE INTO health VALUES(?,?)", (wallet, json.dumps(health)))
 
     def _window(self, wallet, cursor, unresolved, *, before=None, page_size=None):
@@ -273,9 +276,11 @@ class Scanner:
     def cycle(self,wallet):
         db = self.ledger.db
         cursor = self.ledger.cursor(wallet)
-        if not cursor:
-            raise ValueError('EXPLICIT_DURABLE_CHECKPOINT_REQUIRED')
+        gap_error = None
+        late_raw_failures = 0
         try:
+            if not cursor:
+                raise ValueError('EXPLICIT_DURABLE_CHECKPOINT_REQUIRED')
             unresolved = dict(db.execute("""
                 SELECT signature,slot FROM signature_detections
                 WHERE wallet=? AND state='RAW_PENDING' AND (person_id=? OR person_id IS NULL)
@@ -295,7 +300,8 @@ class Scanner:
             for row in reversed(pending):
                 try:
                     inserted += self._capture(wallet, row, late=False)
-                except _MissingRaw:
+                except _MissingRaw as exc:
+                    gap_error = safe_error(exc)
                     # Only the guarded model has independent progress and replay.
                     # Legacy consumers retain their strict contiguous cursor.
                     if not self.guarded:
@@ -307,13 +313,12 @@ class Scanner:
             for row in reversed(late):
                 try:
                     inserted += self._capture(wallet, row, late=True)
-                except RPCFailure as exc:
-                    if exc.code in (429, 'RETRY_AFTER_EXCEEDS_BOUND'):
+                except (OSError, ValueError, RuntimeError, EOFError, zlib.error) as exc:
+                    # Keep the exact failure distinct from signature-list discontinuity.
+                    late_raw_failures += 1
+                    if isinstance(exc, RPCFailure) and exc.code in (429, 'RETRY_AFTER_EXCEEDS_BOUND'):
                         raise
-                except (OSError, ValueError, RuntimeError, EOFError, zlib.error):
-                    # Leave RAW_PENDING durable. A missing historical receipt
-                    # must neither hide the gap nor stop new finalized trades.
-                    continue
+                    gap_error = safe_error(exc)
             gaps = db.execute("SELECT count(*) FROM signature_detections WHERE wallet=? AND state='RAW_PENDING'",
                               (wallet,)).fetchone()[0]
             if late or wallet not in self._late_review_counts:
@@ -321,15 +326,15 @@ class Scanner:
                     SELECT count(*) FROM signatures WHERE wallet=? AND alert_reason='LATE_ACTIVE_TRADE_REVIEW'
                 """, (wallet,)).fetchone()[0]
             local = self.ledger.cursor(wallet)
-            health = {'last_successful_poll':time.time(), 'last_chain_signature':head['signature'],
+            health = {'last_successful_poll':poll_iso(time.time()), 'last_chain_signature':head['signature'],
                       'last_local_signature':local['signature'], 'raw_pending':gaps,
-                      'late_trade_reviews':self._late_review_counts[wallet],
+                      'late_trade_reviews':self._late_review_counts[wallet], 'late_raw_failures':late_raw_failures,
                       'lag_seconds':0 if not gaps and head['slot']==local['slot'] else None,
                       'consecutive_errors':0,'status':'RUNNING' if self.mode=='LIVE' else 'RUNNING_SHADOW_DELIVERY_DISABLED'}
             if gaps:
-                health.update(status='RUNNING_WITH_GAPS', last_error='ValueError:CURSOR_GAP_UNRESOLVED')
+                health.update(status='RUNNING_WITH_GAPS', last_error=gap_error or 'RAW_PENDING')
         except Exception as exc:
-            self.record_failure(wallet, exc)
+            self.record_failure(wallet, exc, late_raw_failures=late_raw_failures)
             raise
         db.execute('INSERT OR REPLACE INTO health VALUES(?,?)',(wallet,json.dumps(health)))
         return {'new_signatures':inserted,**health}

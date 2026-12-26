@@ -98,6 +98,15 @@ def _scanner(database, now, *, completing_mint=None):
                     f"SELECT 1 FROM {data} WHERE rowid>(SELECT {column} FROM {cursor} WHERE id=1) LIMIT 1"
             ).fetchone():
                 priority = True
+        # During an upgrade, the old route cursor may already be at the
+        # head before Scanner has queued isolated late buys. Do not race its
+        # first pass. The inactive category mode must not block history.
+        if "buy_category_late_cursor" in tables and db.execute("""
+                SELECT 1 FROM signatures
+                WHERE rowid>(SELECT max(signature_rowid) FROM buy_category_late_cursor)
+                  AND person_id='frank' AND alert_reason='LATE_ACTIVE_TRADE_REVIEW' LIMIT 1
+        """).fetchone():
+            priority = True
         if "buy_category_source_state" in tables:
             cooldown = db.execute(
                 "SELECT coalesce(max(retry_at),0) FROM buy_category_source_state WHERE key='coingecko-keyless'"

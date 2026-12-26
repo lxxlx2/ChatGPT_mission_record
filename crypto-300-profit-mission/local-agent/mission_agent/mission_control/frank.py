@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .db import open_production_ro
+from ..signals.scan_health import collection_gap, poll_epoch
 
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 WSOL = "So11111111111111111111111111111111111111112"
@@ -112,27 +113,36 @@ class FrankReader:
             health = json.loads(self.health_path.read_text())
         except (OSError, ValueError):
             return {"status": "UNKNOWN", "reason": "HEALTH_FILE_UNREADABLE"}
+        if not isinstance(health, dict):
+            return {"status": "UNKNOWN", "reason": "HEALTH_FILE_UNREADABLE"}
         raw_status = health.get("status")
         pid = health.get("pid")
         alive = _pid_alive(pid)
-        last = health.get("last_successful_poll")
-        poll_interval = int(health.get("poll_interval_seconds") or 30)
-        age = None
-        if last:
-            try:
-                age = max(0.0, now - __import__("datetime").datetime.fromisoformat(last).timestamp())
-            except (ValueError, TypeError):
-                age = None
+        last = poll_epoch(health.get("last_successful_poll"))
+        poll_interval = health.get("poll_interval_seconds", 30)
+        if type(poll_interval) is not int or poll_interval <= 0:
+            return {"status": "UNKNOWN", "reason": "HEALTH_FILE_UNREADABLE"}
+        age = now - last if last is not None and last <= now else None
         db_ok = False
         try:
             db = open_production_ro(self.database)
-            db.execute("SELECT 1").fetchone()
-            db.close()
-            db_ok = True
+            try:
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='signature_detections'").fetchone():
+                    # A crash between detection and publishing health must not look caught up.
+                    health["observed_raw_pending"] = db.execute(
+                        "SELECT count(*) FROM signature_detections WHERE state='RAW_PENDING'"
+                    ).fetchone()[0]
+                db_ok = True
+            finally:
+                db.close()
         except (OSError, ValueError, sqlite3.Error):
             db_ok = False
+        gap = collection_gap(health)
         if not alive:
             status, reason = "OFFLINE", "PID_NOT_ALIVE"
+        elif age is None and gap and poll_epoch(health.get("last_failure_at")) is not None and (
+                0 <= now - poll_epoch(health["last_failure_at"]) <= poll_interval * 3):
+            status, reason = "DEGRADED", "COLLECTION_" + gap
         elif age is None:
             status, reason = "UNKNOWN", "LAST_SUCCESSFUL_POLL_UNKNOWN"
         elif age > poll_interval * 3:
@@ -141,23 +151,22 @@ class FrankReader:
             status, reason = "DEGRADED", "PRODUCTION_DB_UNREADABLE"
         elif health.get("source_drift"):
             status, reason = "DEGRADED", "SOURCE_DRIFT"
+        elif gap:
+            status, reason = "DEGRADED", "COLLECTION_" + gap
         elif raw_status != "RUNNING":
             status, reason = "DEGRADED", "SERVICE_" + str(raw_status or "UNKNOWN")
         elif int(health.get("consecutive_errors") or 0) > 0:
             status, reason = "DEGRADED", "CONSECUTIVE_ERRORS"
         else:
             status, reason = "LIVE", "OK"
-        return {**health, "status": status, "runtime_reason": reason, "pid_alive": alive, "heartbeat_age_seconds": age, "production_db_readable": db_ok}
+        return {**health, "status": status, "service_status": raw_status, "runtime_reason": reason, "pid_alive": alive, "heartbeat_age_seconds": age, "production_db_readable": db_ok}
 
     def buy_scan_coverage(self, now: float) -> str:
         """Confirm the local Scanner's latest observed head without fetching chain data."""
         try:
             runtime = self.runtime(now)
             live = runtime.get("status") == "LIVE"
-            if (live or runtime.get("runtime_reason") == "SERVICE_RETRY_PENDING") and any(
-                type(runtime.get(key)) is int and runtime[key] > 0
-                for key in ("lag_seconds", "raw_pending", "model_unprocessed", "wallet_scan_failures")
-            ):
+            if runtime.get("status") == "DEGRADED" and collection_gap(runtime):
                 return "CATCHING_UP"
             if not live:
                 return "UNKNOWN"
@@ -176,8 +185,11 @@ class FrankReader:
                     observation = json.loads(cursor["body"] or "{}")
                     if not isinstance(observation, dict):
                         return "UNKNOWN"
-                    observed_at = observation.get("last_successful_poll")
-                    if (observation.get("status") != "RUNNING" or type(observed_at) not in (int, float)
+                    observed_at = poll_epoch(observation.get("last_successful_poll"))
+                    if observed_at is not None and 0 <= now - observed_at <= age_limit and (
+                            observation.get("status") in ("RUNNING_WITH_GAPS", "RETRY_PENDING") or collection_gap(observation)):
+                        return "CATCHING_UP"
+                    if (observation.get("status") != "RUNNING" or observed_at is None
                             or not 0 <= now - observed_at <= age_limit
                             or not observation.get("last_local_signature")):
                         return "UNKNOWN"

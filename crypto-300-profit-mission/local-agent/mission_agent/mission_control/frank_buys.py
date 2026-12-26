@@ -16,7 +16,8 @@ from .wallet_activity import connect
 from .wallet_activity_paging import _source
 from ..meme.market_parity import number
 from ..signals.buy_admission import (
-    EXCLUDED_MINTS, _units, effective_qualification, exact_mint, needs_archive_replay, prove_buy, qualification, signed_swap_evidence,
+    EXCLUDED_MINTS, _units, effective_qualification, exact_mint, needs_archive_replay, prove_buy,
+    proven_trade_leg, qualification, signed_swap_evidence,
 )
 from ..signals.category_evidence import _CONFLICT, merge_category_assets
 from ..signals.classifier import USDT, event_trades
@@ -273,12 +274,15 @@ def _decode_usd_page(cursor, scope, as_of):
         raise ValueError("INVALID_OR_STALE_CURSOR") from None
 
 
-def _sale_fact(event, *, mint, wallet, signature, slot, block_time, raw_hash):
+def _sale_fact(event, *, mint, wallet, signature, slot, block_time, raw_hash, leg_index=None):
     if not signed_swap_evidence(event, wallet=wallet, signature=signature, slot=slot,
                                 block_time=block_time, raw_hash=raw_hash):
         return None
-    trade = event.get("trade")
-    if (not isinstance(trade, dict) or event.get("trade_legs") is not None
+    if event.get("trade_legs") is not None:
+        trade = proven_trade_leg(event, mint, leg_index, "SELL")
+    else:
+        trade = event.get("trade") if leg_index is None else None
+    if (not isinstance(trade, dict)
             or trade.get("mint") != mint or trade.get("direction") != "SELL"
             or (quantity := _units(trade.get("token_amount_raw"), trade.get("token_decimals"))) is None):
         return None
@@ -293,7 +297,8 @@ def _sale_fact(event, *, mint, wallet, signature, slot, block_time, raw_hash):
         received = _units(raw, decimals)
     return {"mint": mint, "signature": signature, "slot": slot,
             "at": block_time, "quantity": quantity, "received": received,
-            "currency": currency if received else None, "direction": "SELL"}
+            "currency": currency if received else None, "direction": "SELL",
+            **({"leg_index": leg_index} if leg_index is not None else {})}
 
 
 def _quote_units_match(event, item):
@@ -315,7 +320,7 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
         return None
     is_sale = row["side"] in _SELL_SIDES
     if is_sale:
-        item = _sale_fact(event, **identity)
+        item = _sale_fact(event, **identity, leg_index=row["leg_index"])
     else:
         item = prove_buy(event, **identity, allow_unpriced=True, leg_index=row["leg_index"])
     missing = item is None or (is_sale and item["received"] is None)
@@ -334,7 +339,7 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
                            "at": row["block_time"], "raw_sha256": row["raw_hash"]},
             legacy_archive_root=legacy_archive_root,
         )
-        verified = (_sale_fact(replay, **identity) if is_sale else
+        verified = (_sale_fact(replay, **identity, leg_index=row["leg_index"]) if is_sale else
                     prove_buy(replay, **identity, allow_unpriced=True))
         if legacy and verified:
             item, event = verified, replay
@@ -380,30 +385,22 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
     """
     if not sigmax:
         return
-    # Restrict signatures before expanding late legs. One archived transaction
-    # may have several, but no other wallet or timestamp can shift its identity.
-    # JSON arrays fit within SQLite's 31-bit text size. Pack that ordinal and
-    # the 63-bit signature rowid in Python rather than overflowing SQLite.
+    # Read each archive once. Older unindexed events have no leg count in
+    # SQLite, so expand *after* confirming the signature against the original.
     records = db.execute("""
-        SELECT s.rowid AS source_id,leg.key AS leg_number,
-               s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
-        FROM signatures s LEFT JOIN json_each(
-            CASE WHEN s.alert_reason='LATE_ACTIVE_TRADE_REVIEW' AND json_valid(s.body)
-            THEN json_extract(s.body,'$.late_trade_evidence.trade_legs') END
-        ) leg
+        SELECT s.rowid AS source_id,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
+        FROM signatures s
         WHERE s.person_id='frank' AND s.block_time BETWEEN ? AND ? AND s.rowid<=?
           AND CASE WHEN json_valid(s.body) THEN json_extract(s.body,'$.classification') END='UNKNOWN_NEEDS_REVIEW'
           AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.signature=s.signature AND t.wallet=s.wallet)
-        ORDER BY s.block_time DESC,s.rowid ASC,leg.key DESC
+        ORDER BY s.block_time DESC,s.rowid ASC
     """, (start, min(cutoff, boundary[0]) if boundary else cutoff, sigmax))
+    selected = {-(i >> 31) for i in row_ids if i < 0} if row_ids is not None else None
     for row in records:
-        n = row["leg_number"]
-        if n is not None and type(n) is not int:
+        if selected is not None and row["source_id"] not in selected:
             continue
-        row = dict(row, trade_id=(n or 0) - (row["source_id"] << 31))
-        if boundary and (row["block_time"], row["trade_id"]) >= boundary:
-            continue
-        if row_ids is not None and row["trade_id"] not in row_ids:
+        base = -(row["source_id"] << 31)
+        if boundary and (row["block_time"], base) >= boundary:
             continue
         try:
             event = json.loads(row["body"])
@@ -417,35 +414,38 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
             "sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
             "at": row["block_time"], "raw_sha256": row["raw_hash"],
         }, legacy_archive_root=legacy_archive_root)
-        if event.get("classification_reason") == "LATE_ACTIVE_TRADE_REVIEW":
-            # A late signature must not feed the live model. Recover individual
-            # payments only from the original, including multi-buy transactions.
-            if not replay or replay.get("classification") != "ACTIVE_TRADE":
-                continue
+        late = event.get("classification_reason") == "LATE_ACTIVE_TRADE_REVIEW"
+        if late:
             fields = ("classification", "classification_reason", "trade", "trade_legs")
-            if event.get("late_trade_evidence") != {key: replay.get(key) for key in fields}:
+            if (not replay or replay.get("classification") != "ACTIVE_TRADE"
+                    or event.get("late_trade_evidence") != {key: replay.get(key) for key in fields}):
                 continue
-            legs = replay.get("trade_legs")
-            if n is None:
-                leg = replay.get("trade")
-            elif isinstance(legs, list) and type(n) is int and 0 <= n < len(legs):
+        # The cursor packs the signature rowid and array ordinal. The proof
+        # uses the outer instruction index, which need not be contiguous.
+        direct = late or bool(replay and replay.get("trade_legs"))
+        legs = event_trades(replay) if direct else [None]
+        for n in reversed(range(len(legs))):
+            trade_id = base + n
+            if boundary and (row["block_time"], trade_id) >= boundary:
+                continue
+            if row_ids is not None and trade_id not in row_ids:
+                continue
+            if direct:
                 leg = legs[n]
+                if not isinstance(leg, dict) or (leg.get("direction") == "SELL" and not timeline):
+                    continue
+                details = dict(row, side=leg["direction"], leg_index=leg.get("leg_index"), mint=leg["mint"])
+                identity = {key: details[key] for key in _TRADE_IDENTITY}
+                item = _trade_fact(replay, identity, details, archive_root, legacy_archive_root,
+                                   timeline=timeline, allow_replay=True)
             else:
+                item = route_buy(tx, replay)
+            if not item or (mint and item["mint"] != mint):
                 continue
-            if not isinstance(leg, dict) or (leg.get("direction") == "SELL" and not timeline):
-                continue
-            details = dict(row, side=leg["direction"], leg_index=leg.get("leg_index"), mint=leg["mint"])
-            identity = {key: details[key] for key in _TRADE_IDENTITY}
-            item = _trade_fact(replay, identity, details, archive_root, legacy_archive_root,
-                               timeline=timeline, allow_replay=True)
-        else:
-            item = route_buy(tx, replay)
-        if not item or (mint and item["mint"] != mint):
-            continue
-        asset = assets.get(item["mint"])
-        status = asset.status if asset else "PENDING"
-        if status == ("PENDING" if pending else "VERIFIED_MEME"):
-            yield {**row, "mint": item["mint"], "projection": item}
+            asset = assets.get(item["mint"])
+            status = asset.status if asset else "PENDING"
+            if status == ("PENDING" if pending else "VERIFIED_MEME"):
+                yield dict(row, trade_id=trade_id, mint=item["mint"], projection=item)
 
 
 def _pending_reasons(db):

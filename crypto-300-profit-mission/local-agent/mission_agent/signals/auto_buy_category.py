@@ -5,7 +5,7 @@ import re
 import time
 
 from ..db.connection import transaction
-from .buy_admission import EXCLUDED_MINTS, exact_mint, prove_buy, qualification
+from .buy_admission import EXCLUDED_MINTS, exact_mint, prove_buy, proven_trade_leg, qualification, signed_swap_evidence
 from .category_capture import _MAX_MINTS, capture
 from .category_evidence import _CONFLICT, _parse, read_category_evidence, read_scanner_category_evidence
 from .classifier import event_trades
@@ -29,6 +29,16 @@ _CATEGORY_SCHEMA = """
     CREATE TABLE IF NOT EXISTS buy_category_route_cursor(
       id INTEGER PRIMARY KEY CHECK(id=1), signature_rowid INTEGER NOT NULL
     );
+    -- Older workers skipped isolated late trades when advancing the route
+    -- cursor. Revisit only those signatures, once per queue. On first install
+    -- both queues start at the existing head, just like the route cursor.
+    CREATE TABLE IF NOT EXISTS buy_category_late_cursor(
+      mode TEXT PRIMARY KEY, signature_rowid INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO buy_category_late_cursor(mode,signature_rowid)
+    SELECT mode, CASE WHEN EXISTS(SELECT 1 FROM buy_category_route_cursor WHERE id=1)
+                      THEN 0 ELSE (SELECT coalesce(max(rowid),0) FROM signatures) END
+    FROM (SELECT 'keyless' AS mode UNION ALL SELECT 'demo');
     INSERT OR IGNORE INTO buy_category_route_cursor(id,signature_rowid)
     SELECT 1,coalesce(max(rowid),0) FROM signatures;
     CREATE TABLE IF NOT EXISTS buy_category_auto(
@@ -80,12 +90,14 @@ def _late_mints(event, row):
     restored = {**event, **{k: original.get(k) for k in
                             ("classification", "classification_reason", "trade", "trade_legs")}}
     identity = {key: row[key] for key in ("wallet", "signature", "slot", "block_time", "raw_hash")}
+    if not signed_swap_evidence(restored, **identity):
+        return
     balances = event["evidence"].get("token_balance_deltas")
     if not isinstance(balances, list):
         return
     # Bind the restored target to the original wallet change too. Sum by
     # Mint before comparing because one transaction can buy it several times.
-    changes, bought = Counter(), Counter()
+    changes, bought, sold = Counter(), Counter(), Counter()
     for balance in balances:
         if isinstance(balance, dict) and balance.get("wallet_owned") is True:
             delta = balance.get("delta")
@@ -95,29 +107,37 @@ def _late_mints(event, row):
             changes[balance["mint"], balance["decimals"]] += int(delta)
     for leg in event_trades(restored):
         if not isinstance(leg, dict) or not exact_mint(leg.get("mint")):
-            continue
-        mint = leg["mint"]
-        if prove_buy(restored, mint=mint, leg_index=leg.get("leg_index"), allow_unpriced=True, **identity):
+            return
+        mint, index = leg["mint"], leg.get("leg_index")
+        if leg.get("direction") == "SELL":
+            # A sale can reduce the net change of a proven purchase in the
+            # same transaction. Never use an unbound amount to offset a buy.
+            sale = proven_trade_leg(restored, mint, index, "SELL")
+            if sale is None:
+                return
+            sold[mint, sale["token_decimals"]] += int(sale["token_amount_raw"])
+        elif prove_buy(restored, mint=mint, leg_index=index, allow_unpriced=True, **identity):
             bought[mint, leg["token_decimals"]] += int(leg["token_amount_raw"])
     for key, amount in bought.items():
-        if amount == changes[key]:
+        if key in changes and amount - sold[key] == changes[key]:
             yield key[0]
 
 
-def _signature_buys(db):
-    """Both modes consume new signature-only buys in the same transaction as their cursor."""
-    floor, latest = db.execute("""
-        SELECT signature_rowid,(SELECT coalesce(max(rowid),0) FROM signatures)
-        FROM buy_category_route_cursor WHERE id=1
-    """).fetchone()
-    if latest <= floor:
+def _signature_buys(db, mode):
+    """Advance each cursor in the transaction that queues the proven buys."""
+    route, late, latest = db.execute("""
+        SELECT r.signature_rowid,l.signature_rowid,(SELECT coalesce(max(rowid),0) FROM signatures)
+        FROM buy_category_route_cursor r, buy_category_late_cursor l WHERE r.id=1 AND l.mode=?
+    """, (mode,)).fetchone()
+    if latest <= min(route, late):
         return
     rows = db.execute("""
-        SELECT wallet,signature,slot,block_time,raw_hash,body,alert_reason,person_id FROM signatures
+        SELECT rowid,wallet,signature,slot,block_time,raw_hash,body,alert_reason,person_id FROM signatures
         WHERE rowid>? AND rowid<=? AND person_id='frank'
-          AND (alert_reason='LATE_ACTIVE_TRADE_REVIEW' OR instr(body,'research_buy'))
+          AND ((rowid>? AND alert_reason='LATE_ACTIVE_TRADE_REVIEW') OR
+               (rowid>? AND instr(body,'research_buy')))
         ORDER BY rowid
-    """, (floor, latest))
+    """, (min(route, late), latest, late, route))
     for row in rows:
         try:
             event = json.loads(row["body"])
@@ -134,15 +154,19 @@ def _signature_buys(db):
                        for key in ("wallet", "signature", "slot", "block_time"))):
             continue
         if event.get("classification_reason") == "LATE_ACTIVE_TRADE_REVIEW":
-            for mint in _late_mints(event, row):
-                yield mint, row["slot"], row["block_time"]
+            if row["rowid"] > late:
+                for mint in _late_mints(event, row):
+                    yield mint, row["slot"], row["block_time"], True
+            continue
+        if row["rowid"] <= route:
             continue
         fact = event.get("research_buy")
         if (isinstance(fact, dict) and exact_mint(fact.get("mint")) and fact["mint"] not in EXCLUDED_MINTS
                 and fact.get("signature") == row["signature"] and fact.get("slot") == row["slot"]
                 and fact.get("at") == row["block_time"]):
-            yield fact["mint"], row["slot"], row["block_time"]
+            yield fact["mint"], row["slot"], row["block_time"], False
     db.execute("UPDATE buy_category_route_cursor SET signature_rowid=? WHERE id=1", (latest,))
+    db.execute("UPDATE buy_category_late_cursor SET signature_rowid=? WHERE mode=?", (latest, mode))
 
 
 class AutoBuyCategory:
@@ -175,7 +199,15 @@ class AutoBuyCategory:
               AND s.block_time BETWEEN 1 AND ? AND s.slot>=0 GROUP BY t.mint
         """, (at,)).fetchall()
         with transaction(self.db):
-            candidates.extend((mint, slot) for mint, slot, _ in _signature_buys(self.db))
+            for mint, slot, _, late in _signature_buys(self.db, "demo"):
+                candidates.append((mint, slot))
+                if late:
+                    # A delayed signature can be older than the last attempt.
+                    # Wake a legacy, unscheduled 404 only for this proven Mint.
+                    self.db.execute("""
+                        UPDATE buy_category_auto SET retry_at=0 WHERE mint=?
+                          AND retry_at IS NULL AND outcome IN ('SOURCE_NO_RECORD','PENDING')
+                    """, (mint,))
             self.db.executemany("""
                 INSERT INTO buy_category_auto(mint,last_buy_slot) VALUES(?,?)
                 ON CONFLICT(mint) DO UPDATE SET last_buy_slot=excluded.last_buy_slot, recheck_round=0,
@@ -280,18 +312,21 @@ class KeylessBuyCategory:
     def _discover_routes(self):
         if not self.db.execute("""
             SELECT 1 FROM signatures
-            WHERE rowid>(SELECT signature_rowid FROM buy_category_route_cursor WHERE id=1) LIMIT 1
+            WHERE rowid>(SELECT min(r.signature_rowid,l.signature_rowid)
+                         FROM buy_category_route_cursor r,buy_category_late_cursor l
+                         WHERE r.id=1 AND l.mode='keyless') LIMIT 1
         """).fetchone():
             return
         with transaction(self.db):
-            for mint, slot, block_time in _signature_buys(self.db):
+            for mint, slot, block_time, late in _signature_buys(self.db, "keyless"):
                 self.db.execute("""
                     INSERT INTO buy_category_keyless_pending(mint,trade_rowid,buy_slot,block_time)
                     VALUES(?,0,?,?) ON CONFLICT(mint) DO UPDATE SET
                     buy_slot=excluded.buy_slot, block_time=excluded.block_time, trade_rowid=0,
                     outcome=NULL, retry_at=NULL, recheck_round=0
-                    WHERE outcome IN ('SOURCE_NO_RECORD','PENDING') AND excluded.buy_slot>buy_slot
-                """, (mint, slot, block_time))
+                    WHERE outcome IN ('SOURCE_NO_RECORD','PENDING')
+                      AND (excluded.buy_slot>buy_slot OR (? AND retry_at IS NULL))
+                """, (mint, slot, block_time, late))
 
     def _discover(self):
         self._discover_routes()

@@ -282,6 +282,9 @@ class Engine:
                 return None
         if at is not None:self.tick(at)
         evaluations = []
+        # Keep both balance mutations, but never evaluate a transient
+        # position halfway through an atomic swap sequence for one mint.
+        final_trade = {trade["mint"]: trade for trade in trades}
         with transaction(self.db):
             for t in trades if at is not None else ():
                 evidence=e.get('evidence',{})
@@ -313,6 +316,9 @@ class Engine:
                     # A proven complete round trip inside the canonical approximate 20m reference.
                     if s['state']=='CLOSED' and at-s['events'][0]['at']<=m['rapid_roundtrip_reference_seconds']:s['hft']=True
                     if t['direction']=='BUY':establish_t0(s,self.policy)
+                    if final_trade[mint] is not t:
+                        self._save(s)
+                        continue
                     clock=self.db.execute("SELECT value FROM v1_meta WHERE key='last_time'").fetchone()
                     evaluated_at=max(at,int(clock[0]) if clock else at)
                     result=self._evaluate(s,evaluated_at,row['signature'],'ACTIVE_TRADE');self._save(s)

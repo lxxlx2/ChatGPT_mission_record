@@ -4,7 +4,8 @@ from datetime import datetime
 import math
 
 from ..mission_control.archived_wallet_facts import read_archived_classification
-from .buy_admission import EXCLUDED_MINTS, admit_buy, exact_mint, needs_archive_replay, qualification
+from .buy_admission import (EXCLUDED_MINTS, admit_buy, exact_mint, needs_archive_replay,
+                            proven_trade_leg, qualification, signed_swap_evidence)
 from .category_evidence import read_scanner_category_evidence
 from .reconciliation import SHA256, ReconciliationError, _matches, _object
 
@@ -79,6 +80,18 @@ def _indexed_buy_facts(db, source, event, assets, wallet, sig, slot, archive_roo
                                               or not _valid_leg_index(leg.get("leg_index")) for leg in legs)):
         return [], "INDEXED_BUY_LEG_IDENTITY_UNVERIFIED", False
     recorded = {(leg["mint"], leg["leg_index"]) for leg in (legs or []) if leg.get("direction") == "BUY"}
+    if legs and not rows and all(leg.get("direction") == "SELL" for leg in legs):
+        # A sale can explain an expected exclusion only when every leg is a
+        # proven sale. A missing purchase row must remain a reconciliation gap.
+        sales = db.execute("SELECT mint,body FROM trades WHERE wallet=? AND signature=? "
+                           "AND side IN ('SELL','EXIT','SELL_POSITION_UNRESOLVED')", (wallet, sig))
+        indexed_sales = [(row["mint"], (_object(row["body"]) or {}).get("leg_index")) for row in sales]
+        verified = (signed_swap_evidence(event, wallet=wallet, signature=sig, slot=slot,
+                                        block_time=source["block_time"], raw_hash=source["raw_hash"])
+                    and len(indexed_sales) == len(legs)
+                    and all(proven_trade_leg(event, mint, index, "SELL") for mint, index in indexed_sales)
+                    and len(set(indexed_sales)) == len(legs))
+        return [], None if verified else "INDEXED_SELL_LEG_IDENTITY_UNVERIFIED", verified
     facts, unresolved, excluded_legs = [], None, 0
     indexed = set()
     for row in rows:

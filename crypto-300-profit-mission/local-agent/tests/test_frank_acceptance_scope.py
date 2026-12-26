@@ -34,6 +34,7 @@ def test_gate_keeps_regressions_and_collects_domain_suites():
         "tests/test_sol_usdc_shadow_replay_helpers.py",
         "tests/test_frank_governance.py",
         "tests/test_frank_runtime_io.py",
+        "tests/test_frank_collection_health.py",
     ):
         assert active in runner.PYTHON_TESTS
     all_py = {path.relative_to(runner.ROOT).as_posix()
@@ -145,6 +146,7 @@ def test_history_worker_browser_failure_fails_chrome_gate(monkeypatch):
         "tests/test_frank_ca_browser.mjs", "tests/test_frank_rebuild_browser.cjs",
         "tests/test_frank_parallel_ca_browser.cjs",
         "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
+        "tests/test_frank_collection_health.py::test_browser_collection_gaps_and_repair",
     ])
 
 
@@ -192,3 +194,36 @@ def test_chrome_job_checks_source_both_times_and_never_releases(monkeypatch, cap
 def test_missing_chrome_executable_is_not_a_passing_gate(tmp_path, monkeypatch):
     monkeypatch.setenv("FRANK_CHROME", str(tmp_path / "absent"))
     assert runner._chrome() == {"status": "BLOCKED", "reason": "LOCAL_CHROME_REQUIRED"}
+
+
+def test_only_the_two_browser_cases_move_to_isolated_chrome(monkeypatch, capsys):
+    monkeypatch.setattr(runner, "_assert_revision", lambda _: True)
+    monkeypatch.setenv("FRANK_CHROME", runner.sys.executable)
+    monkeypatch.setenv("FRANK_TEST_CHROMIUM", "untrusted")
+    monkeypatch.setattr(runner.importlib.util, "find_spec", lambda _: True)
+    monkeypatch.setattr(runner, "_has_node_playwright", lambda: True)
+    calls = []
+
+    def capture(command, *, env):
+        if runner.OFFLINE_PYTEST in command:
+            calls.append((command, env))
+        return {"status": "FAIL" if "test_browser_collection_gaps_and_repair" in command[-1] else "PASS"}
+
+    monkeypatch.setattr(runner, "_run", capture)
+    code, _ = invoke(capsys, "--offline-fixtures-only")
+    assert code == 0 and len(calls) == 1
+    command, environment = calls.pop()
+    browser_cases = [
+        "tests/test_frank_collection_health.py::test_browser_collection_gaps_and_repair",
+        "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
+    ]
+    assert [arg for arg in command if arg.startswith("--deselect=")] == ["--deselect=" + test for test in browser_cases]
+    assert command[-len(runner.PYTHON_TESTS):] == runner.PYTHON_TESTS
+    assert "FRANK_TEST_CHROMIUM" not in environment and "FRANK_CHROME" not in environment
+    assert "tests/test_frank_collection_health.py" in runner.REQUIRED_PYTHON_TESTS
+    report = runner._chrome()
+    assert report["status"] == report["collection_health"]["status"] == "FAIL"
+    assert report["local_http"]["status"] == "PASS"
+    assert sorted(cmd[-1] for cmd, _ in calls) == browser_cases
+    for _, env in calls:
+        assert env["FRANK_TEST_CHROMIUM"] == env["FRANK_CHROME"] == runner.sys.executable

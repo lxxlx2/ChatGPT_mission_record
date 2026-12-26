@@ -22,6 +22,11 @@
     ['RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED', '交易原始数据缺失，游标未推进'],
     ['CHAIN_SLOT_CONFLICT', '交易 slot 与签名索引不一致'],
     ['CHAIN_SIGNATURE_CONFLICT', '原始交易与签名索引不一致'],
+    ['CURSOR_SLOT_CONFLICT', '历史游标的槽位不一致'],
+    ['SIGNATURE_STATUS_CONFLICT', '签名状态与交易原件不一致'],
+    ['SIGNATURE_PAGE_ORDER_INVALID', '签名列表顺序异常'],
+    ['RPC_RATE_LIMITED', '节点限流'],
+    ['RPC_UNAVAILABLE', '节点超时或网络异常'],
   ]);
   const gapReasons = new Map([
     ['CURSOR_GAP_UNRESOLVED', '已记录历史游标缺口，尚未解决'],

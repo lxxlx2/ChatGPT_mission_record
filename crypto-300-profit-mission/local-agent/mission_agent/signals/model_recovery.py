@@ -136,7 +136,9 @@ def _ordered(items):
             for trade in trades:
                 by_mint[row['person_id'],trade['mint']].append((i,trade))
         for group in by_mint.values():
-            if len(group) < 2:
+            # An instruction sequence already orders swaps inside one
+            # signature. Only *different* signatures need balance ordering.
+            if len({i for i, _ in group}) < 2:
                 continue
             if len({block[i][0]['wallet'] for i,_ in group}) != 1:
                 raise _Unresolved('SAME_SLOT_WALLET_ORDER_UNKNOWN')
@@ -157,7 +159,7 @@ def _ordered(items):
             cursor, prior = start.pop(), None
             while cursor in edges:
                 cursor, current = edges.pop(cursor)
-                if prior is not None:
+                if prior is not None and prior != current:
                     dependencies.add(current,prior)
                 prior = current
             if edges:

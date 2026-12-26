@@ -17,19 +17,19 @@ CHAIN_METADATA_REASONS = frozenset({
     'FEE_MISSING','PROGRAM_INDEX_INVALID',
 })
 
-_BUY_INSTRUCTION_PREFIXES = ("swap", "route", "sharedaccountsroute", "buy")
+_SWAP_INSTRUCTION_PREFIXES = ("swap", "route", "sharedaccountsroute", "buy", "sell")
 _INVOKE = re.compile(r"Program ([1-9A-HJ-NP-Za-km-z]{32,44}) invoke \[([1-9][0-9]*)\]")
 _SUCCESS = re.compile(r"Program ([1-9A-HJ-NP-Za-km-z]{32,44}) success")
 
 
-def _outer_buy_indices(outer, names, logs):
+def _outer_swap_indices(outer, names, logs):
     programs = [_program_id(ix, names) for ix in outer]
     explicit = {
-        index for index, ix in enumerate(outer)
+        index: {ix['parsed']['type'].lower()} for index, ix in enumerate(outer)
         if programs[index] in DEX_PROGRAMS and isinstance(ix.get("parsed"), dict)
-        and str(ix["parsed"].get("type", "")).lower().startswith(_BUY_INSTRUCTION_PREFIXES)
+        and str(ix["parsed"].get("type", "")).lower().startswith(_SWAP_INSTRUCTION_PREFIXES)
     }
-    roots, stack, observed = [], [], set()
+    roots, stack, observed = [], [], defaultdict(set)
     for log in logs:
         if not isinstance(log, str):
             return explicit
@@ -45,10 +45,13 @@ def _outer_buy_indices(outer, names, logs):
                 return explicit
         elif (len(stack) == 1 and stack[0] in DEX_PROGRAMS
               and log.startswith("Program log: Instruction: ")
-              and log.removeprefix("Program log: Instruction: ").lower().startswith(_BUY_INSTRUCTION_PREFIXES)):
-            observed.add(len(roots) - 1)
+              and log.removeprefix("Program log: Instruction: ").lower().startswith(_SWAP_INSTRUCTION_PREFIXES)):
+            observed[len(roots) - 1].add(log.removeprefix("Program log: Instruction: ").lower())
     # Logs from incomplete or unaligned invocations cannot identify an outer index.
-    return explicit | observed if not stack and roots == programs else explicit
+    if not stack and roots == programs:
+        for index, kinds in observed.items():
+            explicit.setdefault(index, set()).update(kinds)
+    return explicit
 
 
 def event_trades(event):
@@ -60,11 +63,27 @@ def event_trades(event):
     return [trade] if isinstance(trade, dict) else []
 
 
+def _interleaved_sides(legs):
+    """Grouping two purchases across a sale would change position order."""
+    last, switched = {}, set()
+    for leg in legs:
+        mint, side = leg["mint"], leg["direction"]
+        if mint in last and last[mint] != side:
+            if mint in switched:
+                return True
+            switched.add(mint)
+        last[mint] = side
+    return False
+
+
 def transaction_market_trades(event):
-    """One model event for a Mint and transaction, with each purchase kept in evidence."""
+    """One event per mint and side, retaining ordered exits before re-entry."""
+    trades = event_trades(event)
+    if _interleaved_sides(trades):
+        return []
     grouped = defaultdict(list)
-    for trade in event_trades(event):
-        grouped[trade["mint"]].append(trade)
+    for trade in trades:
+        grouped[trade["mint"], trade["direction"]].append(trade)
     output = []
     for legs in grouped.values():
         if len(legs) == 1:
@@ -82,7 +101,8 @@ def transaction_market_trades(event):
         if same_quote:
             raw = str(sum(int(leg["quote_amount_raw"]) for leg in legs))
             combined["quote_amount_raw"] = raw
-            combined["quote_legs"] = [{"asset": first["quote_asset"], "raw_delta": "-" + raw,
+            sign = "-" if first["direction"] == "BUY" else ""
+            combined["quote_legs"] = [{"asset": first["quote_asset"], "raw_delta": sign + raw,
                                       "decimals": first["quote_decimals"]}]
         else:
             combined["amount_predicate"] = "UNDETERMINED"
@@ -92,9 +112,37 @@ def transaction_market_trades(event):
     return output
 
 
-def _independent_buy_legs(tx, evidence, outer, names, indices):
-    if len(indices) < 2 or len(set(names)) != len(names):
+def independent_swap_order(legs, flows):
+    """Check cross-leg target dependencies before using a one-event-per-side model."""
+    transfers = {flow["instruction"]: flow for flow in flows}
+    if _interleaved_sides(legs):
+        return False
+    receipts = defaultdict(list)
+    for leg in legs:
+        mint, side, proof = leg["mint"], leg["direction"], leg["instruction_evidence"]
+        target = transfers[proof["target_transfer"]]
+        if side == "BUY":
+            receipts[mint].append((target.get("destination"), proof.get("explicit_side")))
+        elif receipts[mint]:
+            # A later debit may be selling a router intermediate. Only accept
+            # explicit orders selling old inventory from a different account.
+            source = target.get("source")
+            if (not source or proof.get("explicit_side") != "SELL"
+                    or any(not address or address == source or kind != "BUY"
+                           for address, kind in receipts[mint])):
+                return False
+    return True
+
+
+def _independent_swap_legs(tx, evidence, outer, names, indices):
+    signatures = tx["transaction"].get("signatures")
+    if (len(indices) < 2 or len(set(names)) != len(names)
+            or not isinstance(signatures, list) or not signatures or signatures[0] != evidence["signature"]):
         return None
+    for field in ("preTokenBalances", "postTokenBalances"):
+        rows = tx["meta"][field]
+        if len({row["accountIndex"] for row in rows}) != len(rows):
+            return None
     instructions = {}
     for group in tx["meta"]["innerInstructions"]:
         index = group["index"]
@@ -115,7 +163,7 @@ def _independent_buy_legs(tx, evidence, outer, names, indices):
         account["account"]: account for account in evidence["decoded_transient_token_flows"]
         if account["account"] in returned_to_wallet and account["mint"] == WSOL
     }
-    temporary_debits = defaultdict(list)
+    temporary_flows = defaultdict(list)
     wallet_flows = evidence.get("wallet_token_transfer_flows")
     if not isinstance(wallet_flows, list):
         return None
@@ -132,21 +180,26 @@ def _independent_buy_legs(tx, evidence, outer, names, indices):
         direction = {flow["direction"]: flow for flow in legs}
         if len(legs) != 2 or set(direction) != {"IN", "OUT"}:
             return None
-        bought, spent = direction["IN"], direction["OUT"]
-        mint, quote = bought["mint"], spent["mint"]
-        if not valid_pubkey(mint) or mint in QUOTE_MINTS or quote not in QUOTE_MINTS:
+        received, spent = direction["IN"], direction["OUT"]
+        buying = spent["mint"] in QUOTE_MINTS
+        side = "BUY" if buying else "SELL"
+        asset, payment = (received, spent) if buying else (spent, received)
+        mint, quote = asset["mint"], payment["mint"]
+        if (not valid_pubkey(mint) or mint in QUOTE_MINTS or quote not in QUOTE_MINTS
+                or type(payment["decimals"]) is not int or not 0 <= payment["decimals"] <= 255):
             return None
-        target, source = bought["destination"], spent["source"]
-        for flow, address, sign in ((bought, target, 1), (spent, source, -1)):
+        if any(kind.startswith("sell" if buying else "buy") for kind in indices[index]):
+            return None
+        destination, source = received["destination"], spent["source"]
+        target = destination if buying else source
+        for flow, address, sign in ((received, destination, 1), (spent, source, -1)):
             token = owned.get(address)
             raw = int(flow["raw_amount"])
             if raw <= 0 or any(name not in names for name in (flow["source"], flow["destination"])):
                 return None
-            if sign == -1 and token is None and address in temporary and flow["mint"] == WSOL:
-                if flow["decimals"] != 9:
-                    return None
-                temporary_debits[address].append({
-                    "scope": "inner", "instruction": flow["instruction"], "delta": "-" + flow["raw_amount"],
+            if token is None and address in temporary and flow["mint"] == WSOL:
+                temporary_flows[address].append({
+                    "scope": "inner", "instruction": flow["instruction"], "delta": str(sign * raw),
                 })
             elif (not token or token["mint"] != flow["mint"] or token["decimals"] != flow["decimals"]
                   or amounts[address] + sign * raw < 0):
@@ -155,35 +208,45 @@ def _independent_buy_legs(tx, evidence, outer, names, indices):
         if debit.get("authority", debit.get("owner")) != evidence["wallet"]:
             return None
         before = amounts[target]
-        amounts[target] += int(bought["raw_amount"])
+        if destination in amounts:
+            amounts[destination] += int(received["raw_amount"])
         if source in amounts:
             amounts[source] -= int(spent["raw_amount"])
         quote_label = "SOL" if quote == WSOL else quote
+        quote_scale_valid = payment["decimals"] == (9 if quote == WSOL else 6)
+        usdc_numeric = quote == USDC and quote_scale_valid
         trades.append({
-            "leg_index": index, "mint": mint, "direction": "BUY",
-            "token_amount_raw": bought["raw_amount"], "token_decimals": bought["decimals"],
-            "quote_asset": quote_label, "quote_amount_raw": spent["raw_amount"],
-            "quote_decimals": spent["decimals"], "referenced_pre_raw": str(before),
+            "leg_index": index, "mint": mint, "direction": side,
+            "token_amount_raw": asset["raw_amount"], "token_decimals": asset["decimals"],
+            "quote_asset": quote_label, "quote_amount_raw": payment["raw_amount"],
+            "quote_decimals": payment["decimals"], "referenced_pre_raw": str(before),
             "referenced_post_raw": str(amounts[target]),
-            "amount_predicate": "USDC_DIRECT_NUMERIC" if quote == USDC else "UNDETERMINED",
-            "amount_predicate_reason": None if quote == USDC else "NON_USDC_QUOTE",
-            "quote_legs": [{"asset": quote_label, "raw_delta": "-" + spent["raw_amount"],
-                            "decimals": spent["decimals"]}],
+            "amount_predicate": "USDC_DIRECT_NUMERIC" if usdc_numeric else "UNDETERMINED",
+            "amount_predicate_reason": (None if usdc_numeric else
+                                        "NON_USDC_QUOTE" if quote_scale_valid else "QUOTE_DECIMALS_UNVERIFIED"),
+            "quote_legs": [{"asset": quote_label, "raw_delta": ("-" if buying else "") + payment["raw_amount"],
+                            "decimals": payment["decimals"]}],
             "route_intermediate_assets": [],
             "route_intermediate_evidence_status": "NO_INTERMEDIATE_TRANSFER_OBSERVED",
             "route_amount_semantics": "DIRECT_OR_SINGLE_TARGET_QUOTE",
             "instruction_evidence": {
                 "program": _program_id(outer[index], names),
-                "target_transfer": bought["instruction"], "payment_transfer": spent["instruction"],
+                "target_transfer": asset["instruction"], "payment_transfer": payment["instruction"],
             },
         })
+        if any(kind.startswith(side.lower()) for kind in indices[index]):
+            trades[-1]["instruction_evidence"]["explicit_side"] = side
+    if not independent_swap_order(trades, wallet_flows):
+        return None
     # Reconcile each wallet-owned account. Fees, internal transfers, or omitted
-    # instructions may not silently be attributed to one of the independent buys.
+    # instructions may not silently be attributed to one of the independent swaps.
     if any(amounts[address] != int(row["post_amount"]) for address, row in owned.items()):
         return None
     for row in evidence["decoded_transient_token_flows"]:
-        debits = temporary_debits.get(row["account"], [])
-        if debits != row["transfer_refs"] or sum(int(flow["delta"]) for flow in debits) != int(row["net_transfer_raw"]):
+        transfers = temporary_flows.get(row["account"], [])
+        if (sorted(transfers, key=lambda item: item["instruction"]) !=
+                sorted(row["transfer_refs"], key=lambda item: item["instruction"])
+                or sum(int(flow["delta"]) for flow in transfers) != int(row["net_transfer_raw"])):
             return None
     return trades
 
@@ -248,16 +311,29 @@ def classify(signature, tx, wallet):
                 )
                 base.update(classification='ACTIVE_TRADE', classification_reason='METEORA_DBC_BOUND_BUY', trade=trade)
                 return base
-    if label == 'ACTIVE_SWAP_LIKE' and authority:
+    instruction_proof = e['classification_evidence']
+    if authority and instruction_proof['dex_program_interaction'] and instruction_proof['swap_instruction_evidence']:
         message = tx['transaction']['message']
         outer = message['instructions']
         names = [key['pubkey'] for key in message['accountKeys']]
-        indices = _outer_buy_indices(outer, names, tx['meta'].get('logMessages') or [])
+        indices = _outer_swap_indices(outer, names, tx['meta'].get('logMessages') or [])
         if len(indices) > 1:
-            legs = _independent_buy_legs(tx, e, outer, names, indices)
+            legs = _independent_swap_legs(tx, e, outer, names, indices)
             if legs is not None:
+                # Selling existing inventory and buying it back can leave a
+                # zero net change. Preserve the net finding, and bind opposing
+                # transfers only after every independent swap reconciles.
+                if not instruction_proof["opposing_economic_flows"]:
+                    e.pop("evidence_sha256")
+                    instruction_proof.update(net_opposing_economic_flows=False,
+                                             opposing_economic_flows=True,
+                                             opposing_flow_basis="RECONCILED_SWAP_INSTRUCTIONS")
+                    e["mechanical_classification"] = "ACTIVE_SWAP_LIKE"
+                    e["evidence_sha256"] = digest(e)
                 base.update(classification='ACTIVE_TRADE',
-                            classification_reason='SIGNED_DEX_SEPARATELY_RECONCILED_BUY_INSTRUCTIONS',
+                            classification_reason=('SIGNED_DEX_SEPARATELY_RECONCILED_BUY_INSTRUCTIONS'
+                                                   if all(t['direction'] == 'BUY' for t in legs)
+                                                   else 'SIGNED_DEX_SEPARATELY_RECONCILED_SWAP_INSTRUCTIONS'),
                             trade_legs=legs)
                 return base
     # Direct CPMM discriminator and CPI/account proof can still inform

@@ -14,7 +14,7 @@ import time
 
 from ..meme.holder_ranks import valid_pubkey
 from ..frank.parser import DEX_PROGRAMS, WSOL
-from .classifier import QUOTE_MINTS, USDT, transaction_market_trades
+from .classifier import QUOTE_MINTS, USDT, independent_swap_order, transaction_market_trades
 from .policy import BUY_DELIVERY_MAX_AGE_SECONDS, USDC
 from .reconciliation import _base58_size
 from .runtime_io import parse_unique_json, read_regular_file_bytes
@@ -197,34 +197,93 @@ def _units(raw, decimals):
     return raw[:-decimals] + ("." + fraction if fraction else "")
 
 
-def _buy_trade(event, mint, leg_index):
-    legs = event.get("trade_legs")
-    if legs is None:
-        trade = event.get("trade")
-        return trade if leg_index is None and isinstance(trade, dict) else None
-    if event.get("trade") is not None or not isinstance(legs, list) or len(legs) < 2:
+def _verified_trade_legs(event):
+    """Match each indexed swap to its signed debit and corresponding credit.
+
+    This validates the archived leg layout, independently of any subsequent
+    position resolution. The caller still binds the event to the raw signature.
+    """
+    legs, evidence = event.get("trade_legs"), event.get("evidence")
+    if (event.get("trade") is not None or not isinstance(legs, list) or len(legs) < 2
+            or not isinstance(evidence, dict)):
         return None
-    indices = set()
+    flows = evidence.get("wallet_token_transfer_flows")
+    authorities = evidence.get("inner_instruction_authority_evidence")
+    programs = evidence.get("program_ids")
+    if (not isinstance(flows, list) or len(flows) != 2 * len(legs)
+            or not isinstance(authorities, list) or not isinstance(programs, list)):
+        return None
+    debits = {entry["instruction"] for entry in authorities
+              if isinstance(entry, dict) and isinstance(entry.get("instruction"), str)
+              and entry.get("matches_wallet") is True and entry.get("account") == event.get("wallet")
+              and entry.get("field") in ("authority", "owner")}
+    transfers = {}
+    for flow in flows:
+        if not isinstance(flow, dict) or flow.get("scope") != "inner":
+            return None
+        outer, inner, ref = flow.get("outer_index"), flow.get("inner_index"), flow.get("instruction")
+        if (type(outer) is not int or type(inner) is not int or min(outer, inner) < 0
+                or ref != f"{outer}:{inner}" or ref in transfers):
+            return None
+        transfers[ref] = (outer, flow.get("direction"), flow.get("mint"),
+                          flow.get("raw_amount"), flow.get("decimals"))
+    indices = {}
     for leg in legs:
-        if not isinstance(leg, dict) or leg.get("direction") != "BUY":
+        if not isinstance(leg, dict) or leg.get("direction") not in ("BUY", "SELL"):
             return None
         index, proof = leg.get("leg_index"), leg.get("instruction_evidence")
+        mint, side = leg.get("mint"), leg["direction"]
         if (type(index) is not int or index < 0 or index in indices or not isinstance(proof, dict)
                 or not isinstance(proof.get("program"), str) or proof["program"] not in DEX_PROGRAMS
-                or not exact_mint(leg.get("mint"))):
+                or proof["program"] not in programs or not exact_mint(mint) or mint in QUOTE_MINTS
+                or (indices and index <= next(reversed(indices)))):
             return None
-        refs = [proof.get(key) for key in ("target_transfer", "payment_transfer")]
-        if (any(not isinstance(ref, str) or not re.fullmatch(fr"{index}:[0-9]+", ref) for ref in refs)
-                or refs[0] == refs[1]):
+        token, quote = leg.get("token_amount_raw"), leg.get("quote_amount_raw")
+        asset = leg.get("quote_asset")
+        if asset not in ("SOL", USDC, USDT):
             return None
-        indices.add(index)
-    if leg_index is not None:
-        return next((leg for leg in legs if type(leg_index) is int and leg["leg_index"] == leg_index
-                     and leg["mint"] == mint), None)
-    try:
-        return next((trade for trade in transaction_market_trades(event) if trade["mint"] == mint), None)
-    except (KeyError, TypeError, ValueError):
+        currency = WSOL if asset == "SOL" else asset
+        decimals = leg.get("quote_decimals")
+        buying = side == "BUY"
+        before, after = leg.get("referenced_pre_raw"), leg.get("referenced_post_raw")
+        if (not _units(token, leg.get("token_decimals")) or not _units(quote, leg.get("quote_decimals"))
+                or any(not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,30}", value)
+                       for value in (before, after))
+                or int(after) - int(before) != (1 if buying else -1) * int(token)
+                or leg.get("quote_legs") != [{"asset": asset, "decimals": decimals,
+                                               "raw_delta": ("-" if buying else "") + quote}]
+                or leg.get("route_amount_semantics") != "DIRECT_OR_SINGLE_TARGET_QUOTE"
+                or leg.get("route_intermediate_evidence_status") != "NO_INTERMEDIATE_TRANSFER_OBSERVED"
+                or leg.get("route_intermediate_assets") != []):
+            return None
+        target, payment = proof.get("target_transfer"), proof.get("payment_transfer")
+        if (not isinstance(target, str) or not isinstance(payment, str)
+                or (payment if buying else target) not in debits
+                or transfers.get(target) != (index, "IN" if buying else "OUT", mint, token, leg["token_decimals"])
+                or transfers.get(payment) != (index, "OUT" if buying else "IN", currency, quote, decimals)):
+            return None
+        indices[index] = leg
+    return indices if independent_swap_order(legs, flows) else None
+
+
+def proven_trade_leg(event, mint, leg_index, direction):
+    """Return one bound multi-swap leg after the caller verifies signed_swap_evidence."""
+    if not isinstance(event, dict) or type(leg_index) is not int:
         return None
+    leg = (_verified_trade_legs(event) or {}).get(leg_index)
+    return leg if leg and leg["mint"] == mint and leg["direction"] == direction else None
+
+
+def _buy_trade(event, mint, leg_index):
+    if event.get("trade_legs") is None:
+        trade = event.get("trade")
+        return trade if leg_index is None and isinstance(trade, dict) else None
+    if leg_index is not None:
+        return proven_trade_leg(event, mint, leg_index, "BUY")
+    if not _verified_trade_legs(event):
+        return None
+    return next((trade for trade in transaction_market_trades(event)
+                 if trade["mint"] == mint and trade["direction"] == "BUY"), None)
 
 
 def signed_swap_evidence(event, *, wallet, signature, slot, block_time, raw_hash):
@@ -308,6 +367,10 @@ def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, all
     primary = {"asset": currency, "raw_delta": "-" + quote_raw, "decimals": quote_decimals}
     if legs != [primary] or event.get("classification_reason") == _AUXILIARY_BUY:
         if not allow_unpriced or not _auxiliary_receipt(event, trade, primary):
+            return None
+        paid, currency = None, None
+    if event.get("trade_legs") and quote_decimals != (9 if currency == "SOL" else 6):
+        if not allow_unpriced:
             return None
         paid, currency = None, None
     route_evidence = trade.get("route_intermediate_evidence_status")

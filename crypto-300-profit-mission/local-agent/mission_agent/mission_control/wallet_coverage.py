@@ -1,13 +1,13 @@
 """Read-only coverage of Frank's locally indexed signatures."""
 from __future__ import annotations
 
-from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
 import re
 import sqlite3
 
+from ..signals.scan_health import poll_epoch
 from .wallet_activity import CLASSES, connect, fixed_class, safe_id
 from .wallet_owner_at_slot import FRANK_WALLET
 
@@ -20,6 +20,13 @@ _SCANNER_ERRORS = {
     "ValueError:RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED": "RAW_UNAVAILABLE_CURSOR_NOT_ADVANCED",
     "ValueError:CHAIN_SLOT_CONFLICT": "CHAIN_SLOT_CONFLICT",
     "ValueError:CHAIN_SIGNATURE_CONFLICT": "CHAIN_SIGNATURE_CONFLICT",
+    "ValueError:CURSOR_SLOT_CONFLICT": "CURSOR_SLOT_CONFLICT",
+    "ValueError:SIGNATURE_STATUS_CONFLICT": "SIGNATURE_STATUS_CONFLICT",
+    "ValueError:SIGNATURE_PAGE_ORDER_INVALID": "SIGNATURE_PAGE_ORDER_INVALID",
+    "RPCFailure:429": "RPC_RATE_LIMITED",
+    "RPCFailure:RETRY_AFTER_EXCEEDS_BOUND": "RPC_RATE_LIMITED",
+    "RPCFailure:TIMEOUT_OR_NETWORK": "RPC_UNAVAILABLE",
+    "TimeoutError:TIMEOUT_OR_NETWORK": "RPC_UNAVAILABLE",
 }
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -165,15 +172,24 @@ def _recorded_stop(path, as_of, scanner):
         if len(raw) > 256_000:
             return _UNKNOWN, None
         runtime = _json_object(raw)
-        at = datetime.fromisoformat(runtime["last_poll_at"])
-        if (runtime.get("system") == "FRANK_ONLY" and runtime.get("status") == "RETRY_PENDING"
-                and runtime.get("last_error") == error and at.tzinfo is not None
-                and not bool(runtime.get("source_drift")) and 0 < at.timestamp() <= as_of):
-            successful = scanner.get("last_successful_poll")
-            if type(successful) in (int, float) and 0 < successful <= at.timestamp():
-                signature = safe_id(scanner.get("last_local_signature"))
-                if signature and signature == runtime.get("last_processed_signature"):
-                    return _SCANNER_ERRORS[error], at.timestamp()
+        signature = safe_id(scanner.get("last_local_signature"))
+        if (runtime.get("system") != "FRANK_ONLY" or runtime.get("status") != "RETRY_PENDING"
+                or runtime.get("last_error") != error or runtime.get("source_drift")
+                or not signature or signature != runtime.get("last_processed_signature")):
+            return _UNKNOWN, None
+        successful = poll_epoch(scanner.get("last_successful_poll"))
+        if "last_failure_at" in scanner or "last_failure_at" in runtime:
+            # A previous service file for the same cursor/error is not this attempt.
+            at = poll_epoch(scanner.get("last_failure_at"))
+            if at is None or at != poll_epoch(runtime.get("last_failure_at")):
+                return _UNKNOWN, None
+        else:
+            # Earlier scanners bound the failure only to the batch start and last success.
+            at = poll_epoch(runtime.get("last_poll_at"))
+            if at is None or successful is None:
+                return _UNKNOWN, None
+        if at <= as_of and (successful is None or successful <= at):
+            return _SCANNER_ERRORS[error], float(at)
     except (OSError, ValueError, TypeError, KeyError, OverflowError):
         pass
     return _UNKNOWN, None
@@ -186,16 +202,18 @@ def _scanner_coverage(db, path, as_of):
     if row is None:
         return None, _UNKNOWN, None, None
     scanner = _json_object(row[0])
-    observed_at = scanner.get("last_successful_poll")
-    if type(observed_at) not in (int, float) or not 0 < observed_at <= as_of:
+    observed_at = poll_epoch(scanner.get("last_successful_poll"))
+    if observed_at is not None and observed_at > as_of:
         return None, _UNKNOWN, None, None
     stop, stop_at = _recorded_stop(path, as_of, scanner)
+    if observed_at is None and stop_at is None:
+        return None, _UNKNOWN, None, None
     # Hash only the published fields of the scanner observation. In particular,
     # hashing the mutable retry state would pick up errors from after as_of.
     digest = hashlib.sha256()
     _fingerprint_line(digest, (FRANK_WALLET, observed_at, safe_id(scanner.get("last_chain_signature")),
                                safe_id(scanner.get("last_local_signature")), stop, stop_at))
-    return int(observed_at), stop, int(stop_at) if stop_at is not None else None, {
+    return int(observed_at) if observed_at is not None else None, stop, int(stop_at) if stop_at is not None else None, {
         "source_id": "FRANK_WALLET_SCANNER_HEALTH",
         "kind": "LOCAL_SQLITE_WALLET_SCANNER_HEALTH",
         "source_sha256": digest.hexdigest(),

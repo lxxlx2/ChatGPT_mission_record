@@ -31,6 +31,7 @@ from ..meme.public_html import canonical_url, read_public_json
 from .db import open_control_ro
 from .delivery_review import summarize_manual_reviews
 from .frank import FrankReader
+from ..signals.scan_health import collection_gap
 from .intelligence_preview import analyze_rows
 from .frank_activity_watch import summarize_activity
 from .f01_source_view import partition_source_only
@@ -1482,12 +1483,12 @@ class DashboardState:
         if result["status"] == "LOCAL_EVIDENCE_ONLY" and not result["rows"]:
             result["scanner_coverage"] = self.frank.buy_scan_coverage(now)
         if not query.get("timeline") and not query.get("history_projection"):
-            try:
-                health = json.loads(self.frank.health_path.read_text())
-            except (ValueError, OSError):
-                health = {}
-            if isinstance(health, dict) and health.get("status") in ("MODEL_BLOCKED", "MODEL_WAITING"):
-                result["scanner_notice"] = "RAW_RETRY" if health["status"] == "MODEL_WAITING" else "MODEL_BLOCKED"
+            health = self.frank.runtime(now)
+            state = health.get("service_status")
+            if state in ("MODEL_BLOCKED", "MODEL_WAITING"):
+                result["scanner_notice"] = "RAW_RETRY" if state == "MODEL_WAITING" else "MODEL_BLOCKED"
+            elif gap := collection_gap(health):
+                result["scanner_notice"] = gap
         return result
 
     def frank_signed_activity(self, days=1, *, page_size=None, cursor=None, kind="ALL", mint=None, signature=None):

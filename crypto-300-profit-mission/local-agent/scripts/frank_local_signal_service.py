@@ -14,6 +14,7 @@ from mission_agent.frank.rpc import WALLET
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
+from mission_agent.signals.scan_health import poll_iso, poll_epoch, safe_error
 from mission_agent.signals.delivery import LocalNotifier,drain
 from mission_agent.signals.runtime_io import atomic_json,utc
 from mission_agent.signals.gmail import summary_from_db
@@ -115,6 +116,42 @@ def scan_wallet_batch(scanner, wallets):
     return clocks, cycles, failures
 
 
+class _WalletBatchIncomplete(RuntimeError):
+    """The exact failing wallet and cursor have already been recorded."""
+
+
+def _report_collection(db, wallets, cycles, health, failures, raw):
+    # A delayed list recheck may have queued more signatures after cycle().
+    observations = []
+    for wallet in wallets:
+        row = db.execute("SELECT body FROM health WHERE wallet=?", (wallet,)).fetchone()
+        if not row:
+            continue
+        observed = json.loads(row[0])
+        if raw and not failures:
+            count = db.execute("SELECT count(*) FROM signature_detections WHERE wallet=? AND state='RAW_PENDING'",
+                               (wallet,)).fetchone()[0]
+            if count:
+                observed.update(raw_pending=count, status='RUNNING_WITH_GAPS', lag_seconds=None,
+                                last_error='RAW_PENDING')
+                db.execute("UPDATE health SET body=? WHERE wallet=?", (json.dumps(observed), wallet))
+        observations.append((wallet, observed))
+    health['late_raw_failures'] = sum(o.get('late_raw_failures', 0) for _, o in observations)
+    health.pop('last_failure_at', None)
+    health.pop('last_error', None)
+    failed = next((o for w, o in observations if w in failures and w not in cycles), None)
+    if failed:
+        health.update(last_error=failed.get('last_error', 'RuntimeError:SOURCE_UNAVAILABLE'),
+                      last_failure_at=failed.get('last_failure_at'),
+                      last_processed_signature=failed.get('last_local_signature'))
+        # Keep the last observed head available even on a failed first poll after restart.
+        at = poll_epoch(failed.get('last_successful_poll'))
+        if at is not None:
+            health['last_successful_poll'] = poll_iso(at)
+    elif raw:
+        health['last_error'] = next((o['last_error'] for _, o in observations if o.get('last_error')), 'RAW_PENDING')
+
+
 def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=False, now=None):
     """Keep evidence collection independent of model and notification progress."""
     db = scanner.ledger.db
@@ -146,13 +183,16 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
                   oldest_gap_seconds=age, wallet_scan_failures=incomplete,
                   late_trade_reviews=sum(c.get('late_trade_reviews', 0) for c in cycles),
                   new_signatures=sum(c['new_signatures'] for c in cycles), lag_seconds=None)
+    _report_collection(db, wallets, wallet_cycles, health, failures, raw)
     if incomplete or not cycles:
         # Missing signature pages, unlike missing raw receipts, have no safe boundary.
-        health.update(collection_status='POLL_FAILED', model_status='WINDOW_UNKNOWN',
-                      next_retry_at=int(clock)+30)
-        raise RuntimeError('WALLET_BATCH_INCOMPLETE')
+        health.update(status='RETRY_PENDING', collection_status='POLL_FAILED', model_status='WINDOW_UNKNOWN',
+                      next_retry_at=int(clock)+30, consecutive_errors=health.get('consecutive_errors', 0)+1)
+        health.setdefault('last_error', 'RuntimeError:SOURCE_UNAVAILABLE')
+        raise _WalletBatchIncomplete('WALLET_BATCH_INCOMPLETE')
     current = {w: scanner.ledger.cursor(w) for w in wallets}
-    health.update(collection_status='RAW_PENDING' if raw else 'CURRENT', last_successful_poll=utc(),
+    health.update(collection_status='RAW_PENDING' if raw else 'CURRENT',
+                  last_successful_poll=min(c['last_successful_poll'] for c in cycles),
                   last_chain_signature=cycles[0]['last_chain_signature'],
                   last_processed_signature=current[next(iter(wallets))]['signature'],
                   last_processed_slot=current[next(iter(wallets))]['slot'],
@@ -163,7 +203,6 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
                   model_unprocessed=db.execute("""SELECT count(*) FROM signatures s LEFT JOIN v1_seen v
                       USING(wallet,signature) WHERE v.signature IS NULL""").fetchone()[0],
                   model=engine.summary(), next_retry_at=int(clock)+30 if raw else None)
-    health.pop('last_error', None)
     health['consecutive_errors'] = 0
     if result['status'] != 'CURRENT':
         urgent = result['status'] == 'RECOVERY_REQUIRED' or age is None or age >= 180
@@ -309,8 +348,11 @@ def main():
                         'gap':int(health['lag_seconds']!=0),'at':utc()})
                     first=False
             health.update(health_from_summary(summary_from_db(ledger.db)))
+        except _WalletBatchIncomplete:
+            # poll_model has published the exact collection error and retry time.
+            pass
         except Exception as exc:
-            health.update(status='RETRY_PENDING',last_error=type(exc).__name__,consecutive_errors=health['consecutive_errors']+1)
+            health.update(status='RETRY_PENDING',last_error=safe_error(exc),consecutive_errors=health['consecutive_errors']+1)
         independent = independent_tick(scanner, a.independent_recheck_from, independent, health, time.time())
         health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
         deadline=time.monotonic()+max(0,30-(time.monotonic()-started))

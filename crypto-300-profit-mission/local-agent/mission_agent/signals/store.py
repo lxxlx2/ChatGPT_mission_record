@@ -103,7 +103,10 @@ class Ledger:
                 else:
                     # A sell in incomplete prehistory must not invent an entry or an episode.
                     if p['state']!='OPEN' or amount>before:
-                        e={**e,'classification_reason':'SIGNED_DEX_SWAP_POSITION_HISTORY_INCOMPLETE'}
+                        # In a mixed signature the missing position belongs to this
+                        # sell only. Keep the swap proof for every other leg intact.
+                        if len(trades) == 1:
+                            e={**e,'classification_reason':'SIGNED_DEX_SWAP_POSITION_HISTORY_INCOMPLETE'}
                         unresolved={**t,'side':'SELL_POSITION_UNRESOLVED','position_before_raw':None,'position_after_raw':None,'episode_id':None,'reason':'INCOMPLETE_PREHISTORY_NO_EXIT_INFERENCE'}
                         self.db.execute('INSERT INTO trades VALUES(?,?,?,?,?,?,?)',(wallet,sig,t['mint'],None,e['block_time'],'SELL_POSITION_UNRESOLVED',json.dumps(unresolved,sort_keys=True)))
                         if r:
@@ -133,7 +136,7 @@ class Ledger:
                     trade={**t,'side':side,'position_before_raw':str(before),'position_after_raw':p['current_token_position'],'episode_id':p['episode_id']}
                     self.db.execute('INSERT INTO trades VALUES(?,?,?,?,?,?,?)',(wallet,sig,t['mint'],p['episode_id'],e['block_time'],side,json.dumps(trade,sort_keys=True)))
                     self.db.execute('INSERT OR REPLACE INTO positions VALUES(?,?,?)',(person,t['mint'],json.dumps(p,sort_keys=True)))
-                    for stage in stages:
+                    for stage in stages if t['direction']=='BUY' else ():
                         stype=stage['signal_type']; sid=digest({'person_id':person,'mint':t['mint'],'episode_id':p['episode_id'],'signal_type':stype,'stage':stage['stage']})
                         observed_asset,observed_value=_observed_quote(t)
                         body={'signal_id':sid,'person_id':person,'mint':t['mint'],'episode_id':p['episode_id'],'signal_type':stype,'stage':stage['stage'],'triggered_at':e['block_time'],'latest_trade_signature':sig,'latest_buy':quantity(t['token_amount_raw'],t['token_decimals']),'latest_quote_amount':quantity(t['quote_amount_raw'],t['quote_decimals']),'quote_asset':t['quote_asset'],'latest_quote_observed_asset':observed_asset,'latest_quote_observed_amount':observed_value,'latest_quote_cost_known':_known_usdc_trade(t),'latest_quote_amount_predicate':t.get('amount_predicate'),'latest_quote_amount_reason':t.get('amount_predicate_reason'),'position':p,'reason_codes':stage['reason_codes'],'usd':'unavailable'}
