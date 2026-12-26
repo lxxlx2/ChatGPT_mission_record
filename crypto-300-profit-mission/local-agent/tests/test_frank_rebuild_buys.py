@@ -798,6 +798,82 @@ def test_dashboard_http_usd_sidecar_precision_and_size_limit(tmp_path):
     assert hashlib.sha256(db.read_bytes()).hexdigest() == before
 
 
+def _check_live_reclassification(browser, tmp_path):
+    """Both open lists must reconcile a promotion and a new same-second buy on their own."""
+    from playwright.sync_api import expect
+    from mission_agent.mission_control.server import DashboardHTTPServer
+
+    prod, control = tmp_path/"prod", tmp_path/"control"
+    prod.mkdir(parents=True)
+    control.mkdir()
+    now = int(time.time())
+    cfg = control/"frank-buy-qualifications.json"
+    config(cfg, as_of=now)
+    ledger = Ledger(prod/"forward.sqlite")
+    original = put(ledger, 207, at=now-1)
+    pending = put(ledger, 208, mint=UNKNOWN, at=now-1)
+
+    class Local(Handler):
+        state = DashboardState(prod, control, allow_usd_refresh=False)
+
+    with DashboardHTTPServer(("127.0.0.1", 0), Local) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        pages, loads, polls, errors = {}, [], [], []
+
+        def local_only(route):
+            request = route.request
+            path = request.url.removeprefix(base).split("?", 1)[0]
+            if request.method != "GET" or not request.url.startswith(base+"/") or not (
+                path in ("/", "/api/frank-buys") or path.startswith("/static/")
+            ):
+                errors.append((request.method, path))
+                route.abort()
+                return
+            if path == "/":
+                loads.append(path)
+            if path == "/api/frank-buys":
+                polls.append(request.headers.get("x-frank-usd-refresh"))
+            route.continue_()
+
+        try:
+            for scope, signature in (("buys", original), ("pending", pending)):
+                page = pages[scope] = browser.new_page()
+                page.route("**/*", local_only)
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.clock.install()
+                page.goto(base+"/#"+scope)
+                single = page.locator("#frank-buy-rows tr")
+                expect(single).to_have_count(1)
+                expect(single.locator('a[href*="/tx/"]')).to_have_attribute(
+                    "href", "https://solscan.io/tx/"+signature)
+            waiting = pages["pending"].locator("#frank-buy-rows tr")
+            key = waiting.get_attribute("data-frank-list-key")
+            assert key and len(key) == 64
+            added = put(ledger, 209, at=now-1)
+            records = json.loads(cfg.read_text())
+            records["records"].append({**records["records"][0], "name": "新确认代币", "mint": UNKNOWN})
+            cfg.write_text(json.dumps(records))
+            polls.clear()
+            for page in pages.values():
+                page.clock.fast_forward(30_000)
+            confirmed = pages["buys"].locator("#frank-buy-rows tr")
+            expect(confirmed).to_have_count(3)
+            expect(confirmed.filter(has_text="新确认代币")).to_have_attribute("data-frank-list-key", key)
+            links = confirmed.locator('a[href*="/tx/"]').evaluate_all("as => as.map(a => a.href.split('/').at(-1))")
+            assert sorted(links) == sorted([original, pending, added])
+            expect(waiting).to_have_count(0)
+            expect(pages["pending"].locator("#frank-buy-table")).to_be_hidden()
+            assert len(loads) == 2 and polls == [None, None] and not errors
+        finally:
+            for page in pages.values():
+                page.close()
+            server.shutdown()
+            worker.join()
+            ledger.db.close()
+
+
 def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
     """Optional isolated Chromium check: FRANK_TEST_CHROMIUM=/path/to/chromium."""
     import os
@@ -949,6 +1025,7 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                 assert {path for path in served_paths if path.startswith("/api/")} == allowed_reads | {patch_path}
                 assert TestHandler.state.watch_metadata.get(MINT)["note"] == "链上证据测试备注"
                 assert hashlib.sha256((prod/"forward.sqlite").read_bytes()).hexdigest() == before
+                _check_live_reclassification(browser, tmp_path/"automatic")
                 browser.close()
         finally:
             server.shutdown()

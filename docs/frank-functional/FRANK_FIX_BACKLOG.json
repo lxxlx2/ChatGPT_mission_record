@@ -30,7 +30,7 @@
         ".github/workflows/frank-mainline-gate.yml"
       ],
       "acceptance": "No active Frank test_*.py skipped; accept_frank_rebuild.py --offline-fixtures-only passes; CI runs on frank/mainline and PRs",
-      "progress": "Recursive discovery covers nested research tests. Browser-only job checks both Playwright drivers. A missing phase or unexpected skip cannot produce a complete result. A scoped pass does not assert live acceptance."
+      "progress": "Recursive discovery covers nested research tests. Browser-only job checks both Playwright drivers. A missing phase or unexpected skip cannot produce a complete result. A scoped pass does not assert live acceptance. Two open lists now exercise pending-to-verified movement and a concurrent same-second buy through an isolated SQLite ledger, HTTP and Chrome."
     },
     {
       "id": "P1-4A",
