@@ -170,7 +170,7 @@ def test_browser_collection_gaps_and_repair(tmp_path):
     from threading import Thread
     from playwright.sync_api import sync_playwright, expect
     from mission_agent.mission_control.server import DashboardHTTPServer, DashboardState, Handler
-    from test_frank_rebuild_buys import config
+    from test_frank_rebuild_buys import config, put
 
     production, control = tmp_path/'production', tmp_path/'control'
     control.mkdir()
@@ -178,7 +178,7 @@ def test_browser_collection_gaps_and_repair(tmp_path):
     source = Stream()
     sig = source.trade(101, 0, 17, 25)
     pending = source.transactions.pop(sig)
-    _, engine, health, _, poll = service(production, source)
+    scanner, engine, health, _, poll = service(production, source)
     assert poll() is None
     readback(production, health)
 
@@ -218,6 +218,29 @@ def test_browser_collection_gaps_and_repair(tmp_path):
                 readback(production, health)
                 page.get_by_role('button', name='筛选', exact=True).click()
                 expect(notice).to_contain_text('这段时间没有已核实的买入记录')
+                submit = page.get_by_role('button', name='筛选', exact=True)
+                health['independent_recheck'] = dict(status='UNAVAILABLE')
+                readback(production, health)
+                runtime = page.request.get(origin + '/api/runtime').json()
+                assert runtime['status'] == 'DEGRADED' and runtime['collection_status'] == 'CURRENT'
+                submit.click()
+                expect(notice).to_contain_text('独立对账暂不可用')
+                put(scanner.ledger, 1, at=int(time.time()) - 1)
+                submit.click()
+                rows = page.locator('#frank-buy-rows tr')
+                expect(rows).to_have_count(1)
+                expect(notice).to_contain_text('独立对账暂不可用')
+                health['independent_recheck'].update(issues={'missing_both': 2})
+                readback(production, health)
+                submit.click()
+                expect(notice).to_contain_text('独立对账发现签名差异')
+                expect(rows).to_have_count(1)
+                health['independent_recheck'] = dict(status='MATCHED', issues={})
+                readback(production, health)
+                assert page.request.get(origin + '/api/runtime').json()['status'] == 'LIVE'
+                submit.click()
+                expect(notice).to_be_empty()
+                expect(rows).to_have_count(1)
                 browser.close()
         finally:
             server.shutdown()
@@ -238,3 +261,70 @@ def test_open_reference_issues_remain_visible_until_reconciled(tmp_path, state):
     health['independent_recheck'] = dict(status='MATCHED', issues={})
     assert readback(tmp_path, health)[1] == 'CAUGHT_UP'
     engine.db.close()
+
+
+def test_reference_exception_retries_and_scope_bound_recovery(tmp_path):
+    import sqlite3
+    from types import SimpleNamespace
+    from scripts.frank_local_signal_service import independent_tick
+
+    source = Stream()
+    source.trade(101, 0, 172, 36)
+    scanner, engine, health, _, poll = service(tmp_path, source)
+    assert poll()
+    prior = dict(status='DIFFERENCES', issues={'missing_both': 2}, last_checked_at=1000,
+                 through_slot=120, finalized_slot=150)
+    health['independent_recheck'] = prior
+
+    def fail(now):
+        raise sqlite3.OperationalError('secret connection details')
+
+    def check(tick):
+        independent_tick(scanner, 2, SimpleNamespace(tick=tick), health, 2000)
+        assert poll()  # A fresh main poll cannot resolve the independent gap.
+        runtime, coverage = readback(tmp_path, health)
+        assert (runtime['status'], runtime['runtime_reason'], coverage) == (
+            'DEGRADED', 'COLLECTION_REFERENCE_GAP', 'CATCHING_UP')
+        assert runtime['collection_status'] == 'CURRENT' and runtime['service_status'] == 'RUNNING'
+        assert 'secret' not in json.dumps(runtime)
+        reference = runtime['independent_recheck']
+        for key in ('issues', 'last_checked_at', 'through_slot', 'finalized_slot'):
+            assert reference[key] == prior[key]
+
+    try:
+        check(fail)
+        assert health['independent_recheck']['status'] == 'UNAVAILABLE'
+        check(fail)
+        check(lambda _: dict(status='CHECKING'))
+        check(lambda _: dict(status='RETRY_PENDING', issues={}))
+        matched = dict(prior, status='MATCHED', issues={}, last_checked_at=2000)
+        for change in (dict(last_checked_at=999), dict(last_checked_at=1000), dict(through_slot=119),
+                       dict(finalized_slot=149), dict(issues=None)):
+            check(lambda _: dict(matched, **change))
+        independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: matched), health, 2000)
+        runtime, coverage = readback(tmp_path, health)
+        assert (runtime['status'], coverage) == ('LIVE', 'CAUGHT_UP')
+        independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: dict(matched, status='CHECKING')), health, 2600)
+        assert readback(tmp_path, health)[1] == 'CAUGHT_UP'
+        assert not engine.db.execute('SELECT 1 FROM outbox').fetchall()
+    finally:
+        engine.db.close()
+
+
+@pytest.mark.parametrize('state', ['UNAVAILABLE', 'RETRY_PENDING', 'CHECKING', 'MATCHED'])
+def test_unverified_reference_is_unknown_without_inventing_a_poll_gap(tmp_path, state):
+    source = Stream()
+    source.trade(101, 0, 172, 36)
+    _, engine, health, _, poll = service(tmp_path, source)
+    try:
+        assert poll()
+        health['independent_recheck'] = dict(status=state)
+        runtime, coverage = readback(tmp_path, health)
+        assert runtime['collection_status'] == 'CURRENT'
+        assert (runtime['status'], runtime['runtime_reason'], coverage) == (
+            'DEGRADED', 'COLLECTION_REFERENCE_UNAVAILABLE', 'UNKNOWN')
+        health.update(collection_status='POLL_FAILED', wallet_scan_failures=1)
+        runtime, coverage = readback(tmp_path, health)
+        assert (runtime['runtime_reason'], coverage) == ('COLLECTION_POLL_FAILED', 'CATCHING_UP')
+    finally:
+        engine.db.close()

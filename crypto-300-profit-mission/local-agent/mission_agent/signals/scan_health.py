@@ -71,4 +71,13 @@ def collection_gap(health):
             return 'REFERENCE_GAP'
     if positive('lag_seconds') or positive('model_unprocessed'):
         return 'CATCHING_UP'
+    if 'independent_recheck' in health:
+        # Routine background refreshes keep the last good observation visible.
+        if isinstance(reference, dict) and reference.get('issues') == {}:
+            if reference.get('status') == 'MATCHED':
+                return None
+            if (reference.get('status') == 'CHECKING' and not reference.get('reason')
+                    and poll_epoch(reference.get('last_checked_at')) is not None):
+                return None
+        return 'REFERENCE_UNAVAILABLE'
     return None

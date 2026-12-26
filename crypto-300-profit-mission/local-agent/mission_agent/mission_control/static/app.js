@@ -1757,6 +1757,7 @@ function frankListStatus(result, count) {
   const records=frankPending ? '待核买入记录' : '已核实的买入记录';
   if(result.scanner_notice==='CURSOR_GAP') return '采集尚未追平，签名列表未接上上次记录。';
   if(result.scanner_notice==='REFERENCE_GAP') return '独立对账发现签名差异，采集记录待核。';
+  if(result.scanner_notice==='REFERENCE_UNAVAILABLE') return '独立对账暂不可用，采集完整性待确认。';
   if(result.scanner_notice==='RAW_PENDING') return '采集尚未追平，交易原件待补。';
   if(['POLL_FAILED','CATCHING_UP'].includes(result.scanner_notice)) return '采集尚未追平。';
   if(result.scanner_notice==='RAW_RETRY') return '正在补取交易原件，提醒暂缓。';
@@ -1766,8 +1767,7 @@ function frankListStatus(result, count) {
       '暂无'+records+'，采集进度待确认。';
 }
 function reconcileFrankBuyRows(items) {
-  const rows=$('frank-buy-rows');
-  const prior=[...rows.children];
+  const rows=$('frank-buy-rows'), prior=[...rows.children];
   const anchor=window.scrollY>0 ? prior.find(row=>row.getBoundingClientRect().bottom>0) : null;
   const offset=anchor?.getBoundingClientRect().top;
   const focused=document.activeElement;

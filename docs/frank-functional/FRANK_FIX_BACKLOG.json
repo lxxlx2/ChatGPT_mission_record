@@ -2,7 +2,7 @@
   "version": 1,
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
-  "updated_at": "2026-12-26",
+  "updated_at": "2026-12-27",
   "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope.",
   "items": [
     {
@@ -30,7 +30,7 @@
         ".github/workflows/frank-mainline-gate.yml"
       ],
       "acceptance": "No active Frank test_*.py skipped; accept_frank_rebuild.py --offline-fixtures-only passes; CI runs on frank/mainline and PRs",
-      "progress": "Recursive discovery covers nested research tests. Browser-only job checks both Playwright drivers. A missing phase or unexpected skip cannot produce a complete result. A scoped pass does not assert live acceptance. Two open lists now exercise pending-to-verified movement and a concurrent same-second buy through an isolated SQLite ledger, HTTP and Chrome."
+      "progress": "Recursive discovery covers nested research tests. Browser-only job checks both Playwright drivers. A missing phase or unexpected skip cannot produce a complete result. A scoped pass does not assert live acceptance. Two open lists now exercise pending-to-verified movement and a concurrent same-second buy through an isolated SQLite ledger, HTTP and Chrome. Pinned the compatible Linux image and require a real symlink rejection on Linux and macOS. The separate original-to-timeline check compares each signed leg and amounts against a frozen reference independent of the projection. The old 242 rows failed with 3 missing, the candidate matched all 245."
     },
     {
       "id": "P1-4A",
@@ -72,7 +72,7 @@
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_category_history.py"
       ],
       "acceptance": "Late active buys schedule category lookup in AutoBuyCategory/KeylessBuyCategory without waking notification outbox",
-      "progress": "Installed 730ef171b on Scanner and Dashboard. Both classification queues resume late buys past a legacy cursor. Replayed two original purchases and category receipts under simulated late arrival, restart and rate limit. No historical notifications. No natural late example in the live snapshot."
+      "progress": "Installed 730ef171b on Scanner and Dashboard. Both classification queues resume late buys past a legacy cursor. Replayed two original purchases and category receipts under simulated late arrival, restart and rate limit. No historical notifications. No natural late example in the live snapshot. Late admission uses the same per-leg target and payment checks as ordinary mixed trades. An unproven payment cannot trigger delivery."
     },
     {
       "id": "P0-3",
@@ -87,7 +87,7 @@
         "crypto-300-profit-mission/local-agent/tests/test_frank_route_assets.py"
       ],
       "acceptance": "Proven buys are visible regardless of supported quote currency. Restrict the query by person, time and snapshot before expanding legs. Ensure pagination and unit correctness.",
-      "progress": "Filter before projection. Stable keys include source row and leg. Test SOL/WSOL, USDC, USDT, fees, partial allocations and invalid units. Never assign ambiguous spend to one token."
+      "progress": "Filter before projection. Stable keys include source row and leg. Test SOL/WSOL, USDC, USDT, fees, partial allocations and invalid units. Never assign ambiguous spend to one token. Replay one signed router sale only on a matching timeline. Verify pool call sequence, custody, WSOL funding, per-account changes and internal versus external settlement. All 7 independently identified sales reconciled. Only 3 belong to the 65 visible mints. Both retained intermediaries excluded."
     },
     {
       "id": "P1-1",
@@ -135,7 +135,7 @@
         "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_projection.py"
       ],
       "acceptance": "Separate new source provenance from content identity with legacy digest replay. Ignore display-only changes without skipping rows. Validate Scanner health codes, timestamps and multi-leg admission separately.",
-      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility."
+      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility. Keep independent reference gaps through errors, retries and restart. Only a committed recheck over the relevant range clears them. Degrade unavailable references separately. Verify target balances per mint and withhold disputed quote amounts without losing sibling buys."
     },
     {
       "id": "P1-4B",

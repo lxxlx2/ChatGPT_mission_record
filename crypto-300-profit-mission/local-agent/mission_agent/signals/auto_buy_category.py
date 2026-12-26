@@ -1,11 +1,9 @@
 """Capture exact-Mint CoinGecko evidence in the Frank Scanner's ledger."""
-from collections import Counter
 import json
-import re
 import time
 
 from ..db.connection import transaction
-from .buy_admission import EXCLUDED_MINTS, exact_mint, prove_buy, proven_trade_leg, qualification, signed_swap_evidence
+from .buy_admission import EXCLUDED_MINTS, exact_mint, prove_buy, qualification, single_buy_balance_matches
 from .category_capture import _MAX_MINTS, capture
 from .category_evidence import _CONFLICT, _parse, read_category_evidence, read_scanner_category_evidence
 from .classifier import event_trades
@@ -90,37 +88,19 @@ def _late_mints(event, row):
     restored = {**event, **{k: original.get(k) for k in
                             ("classification", "classification_reason", "trade", "trade_legs")}}
     identity = {key: row[key] for key in ("wallet", "signature", "slot", "block_time", "raw_hash")}
-    if not signed_swap_evidence(restored, **identity):
-        return
-    balances = event["evidence"].get("token_balance_deltas")
-    if not isinstance(balances, list):
-        return
-    # Bind the restored target to the original wallet change too. Sum by
-    # Mint before comparing because one transaction can buy it several times.
-    changes, bought, sold = Counter(), Counter(), Counter()
-    for balance in balances:
-        if isinstance(balance, dict) and balance.get("wallet_owned") is True:
-            delta = balance.get("delta")
-            if (not isinstance(delta, str) or not re.fullmatch(r"-?[0-9]{1,30}", delta)
-                    or not exact_mint(balance.get("mint")) or type(balance.get("decimals")) is not int):
-                return
-            changes[balance["mint"], balance["decimals"]] += int(delta)
+    # Multi-swap proof already reconciles every purchase and sale of the
+    # requested mint. An unrelated disputed balance cannot hide a proven buy.
+    seen = set()
     for leg in event_trades(restored):
         if not isinstance(leg, dict) or not exact_mint(leg.get("mint")):
             return
-        mint, index = leg["mint"], leg.get("leg_index")
-        if leg.get("direction") == "SELL":
-            # A sale can reduce the net change of a proven purchase in the
-            # same transaction. Never use an unbound amount to offset a buy.
-            sale = proven_trade_leg(restored, mint, index, "SELL")
-            if sale is None:
-                return
-            sold[mint, sale["token_decimals"]] += int(sale["token_amount_raw"])
-        elif prove_buy(restored, mint=mint, leg_index=index, allow_unpriced=True, **identity):
-            bought[mint, leg["token_decimals"]] += int(leg["token_amount_raw"])
-    for key, amount in bought.items():
-        if key in changes and amount - sold[key] == changes[key]:
-            yield key[0]
+        mint = leg["mint"]
+        if mint in seen or leg.get("direction") != "BUY":
+            continue
+        if (prove_buy(restored, mint=mint, leg_index=leg.get("leg_index"), allow_unpriced=True, **identity)
+                and (restored["trade_legs"] is not None or single_buy_balance_matches(restored, leg))):
+            seen.add(mint)
+            yield mint
 
 
 def _signature_buys(db, mode):

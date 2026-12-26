@@ -3,6 +3,7 @@
 No symbol, venue, quote mint or classifier verdict alone establishes Meme identity.
 Unknown, conflicting and explicitly excluded records fail closed.
 """
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 import hashlib
 import json
@@ -197,6 +198,131 @@ def _units(raw, decimals):
     return raw[:-decimals] + ("." + fraction if fraction else "")
 
 
+def _wallet_balances(evidence, mint, decimals):
+    """Check each owned balance before using a net change, including zero."""
+    rows = evidence.get("token_balance_deltas")
+    if not isinstance(rows, list) or not exact_mint(evidence.get("wallet")):
+        return None
+    indices = Counter(row.get("account_index") for row in rows
+                      if isinstance(row, dict) and type(row.get("account_index")) is int)
+    balances = []
+    for row in rows:
+        if not isinstance(row, dict) or not exact_mint(row.get("mint")):
+            return None
+        if row["mint"] != mint:
+            continue
+        owned = row.get("owner") == evidence["wallet"]
+        if row.get("wallet_owned") is not owned:
+            return None
+        if not owned:
+            continue
+        index = row.get("account_index")
+        before, after = row.get("pre_amount"), row.get("post_amount")
+        if (type(index) is not int or index < 0 or indices[index] != 1
+                or type(row.get("decimals")) is not int or row["decimals"] != decimals
+                or any(not isinstance(n, str) or not re.fullmatch(r"[0-9]{1,30}", n) for n in (before, after))
+                or row.get("delta") != str(int(after) - int(before))):
+            return None
+        balances.append((int(before), int(after)))
+    return balances
+
+
+def single_buy_balance_matches(event, trade):
+    """Keep the late single-buy check separate from historical legacy admission."""
+    balances = _wallet_balances(event["evidence"], trade["mint"], trade["token_decimals"])
+    return bool(balances) and sum(post - pre for pre, post in balances) == int(trade["token_amount_raw"])
+
+
+def _mixed_balance_matches(event, mint, decimals):
+    """Reconcile one asset across all signed legs, preserving gross swaps.
+
+    Archived balances have indices, not account addresses. Group transfers by
+    wallet address and match the resulting balance changes with multiplicity.
+    """
+    evidence = event["evidence"]
+    balances = _wallet_balances(evidence, mint, decimals)
+    if balances is None:
+        return False
+    quote = mint in QUOTE_MINTS
+    transfers = {flow["instruction"]: flow for flow in evidence["wallet_token_transfer_flows"]}
+    targets, payments = {}, defaultdict(list)
+    for leg in event["trade_legs"]:
+        ref = leg["instruction_evidence"]["payment_transfer" if quote else "target_transfer"]
+        flow = transfers[ref]
+        if flow["mint"] != mint:
+            continue
+        incoming = flow["direction"] == "IN"
+        account = flow.get("destination" if incoming else "source")
+        if not exact_mint(account) or type(flow["decimals"]) is not int or flow["decimals"] != decimals:
+            return False
+        if quote:
+            delta = ("" if incoming else "-") + flow["raw_amount"]
+            payments[account].append({"instruction": ref, "scope": "inner", "delta": delta})
+        else:
+            before, after = int(leg["referenced_pre_raw"]), int(leg["referenced_post_raw"])
+            opening, current = targets.get(account, (before, before))
+            if current != before:
+                return False
+            targets[account] = (opening, after)
+    if not quote:
+        observed, expected = Counter(balances), Counter(targets.values())
+        return bool(targets) and not (expected - observed) and all(a == b for a, b in observed - expected)
+    return _quote_balances_match(evidence, mint, balances, payments)
+
+
+def _quote_balances_match(evidence, mint, balances, payments):
+    """Remove separately proven temporary accounts before matching balances."""
+    if mint == WSOL:
+        transient = evidence.get("decoded_transient_token_flows")
+        closed = evidence.get("closed_token_accounts")
+        if not isinstance(transient, list) or not isinstance(closed, list):
+            return False
+        for row in transient:
+            address = row.get("account") if isinstance(row, dict) else None
+            if (not exact_mint(address) or address not in payments or row.get("mint") != WSOL
+                    or row.get("owner") != evidence["wallet"] or type(row.get("decimals")) is not int
+                    or row["decimals"] != 9
+                    or not any(isinstance(c, dict) and c.get("account") == address
+                               and c.get("owner") == c.get("destination") == evidence["wallet"] for c in closed)):
+                return False
+            refs = payments.pop(address)
+            archived = row.get("transfer_refs")
+            if (not isinstance(archived, list) or len(archived) != len(refs)
+                    or any(ref not in archived for ref in refs)
+                    or row.get("net_transfer_raw") != str(sum(int(r["delta"]) for r in refs))):
+                return False
+    # Reusing a quote account can leave a tiny or zero net change. Match
+    # accounts with the same net by the opening balance their debits require.
+    available, required = defaultdict(list), defaultdict(list)
+    for pre, post in balances:
+        available[post - pre].append(pre)
+    for refs in payments.values():
+        change = opening = 0
+        for ref in refs:
+            change += int(ref["delta"])
+            opening = max(opening, -change)
+        required[change].append(opening)
+    for change in available.keys() | required.keys():
+        funds, needs = available[change], required[change]
+        if len(funds) < len(needs) or (change and len(funds) != len(needs)):
+            return False
+        if any(fund < need for fund, need in zip(sorted(funds, reverse=True), sorted(needs, reverse=True))):
+            return False
+    return True
+
+
+def _bound_trade(event, trade):
+    if not trade or not _mixed_balance_matches(event, trade["mint"], trade["token_decimals"]):
+        return None
+    asset = trade["quote_asset"]
+    quote = WSOL if asset == "SOL" else asset
+    if (trade["quote_decimals"] != (9 if quote == WSOL else 6)
+            or not _mixed_balance_matches(event, quote, trade["quote_decimals"])):
+        return {**trade, "quote_amount_raw": None, "quote_asset": None, "quote_legs": [],
+                "amount_predicate": "UNDETERMINED", "amount_predicate_reason": "QUOTE_BALANCE_UNVERIFIED"}
+    return trade
+
+
 def _verified_trade_legs(event):
     """Match each indexed swap to its signed debit and corresponding credit.
 
@@ -205,7 +331,7 @@ def _verified_trade_legs(event):
     """
     legs, evidence = event.get("trade_legs"), event.get("evidence")
     if (event.get("trade") is not None or not isinstance(legs, list) or len(legs) < 2
-            or not isinstance(evidence, dict)):
+            or not isinstance(evidence, dict) or evidence.get("wallet") != event.get("wallet")):
         return None
     flows = evidence.get("wallet_token_transfer_flows")
     authorities = evidence.get("inner_instruction_authority_evidence")
@@ -271,7 +397,7 @@ def proven_trade_leg(event, mint, leg_index, direction):
     if not isinstance(event, dict) or type(leg_index) is not int:
         return None
     leg = (_verified_trade_legs(event) or {}).get(leg_index)
-    return leg if leg and leg["mint"] == mint and leg["direction"] == direction else None
+    return _bound_trade(event, leg) if leg and leg["mint"] == mint and leg["direction"] == direction else None
 
 
 def _buy_trade(event, mint, leg_index):
@@ -282,8 +408,9 @@ def _buy_trade(event, mint, leg_index):
         return proven_trade_leg(event, mint, leg_index, "BUY")
     if not _verified_trade_legs(event):
         return None
-    return next((trade for trade in transaction_market_trades(event)
-                 if trade["mint"] == mint and trade["direction"] == "BUY"), None)
+    trade = next((leg for leg in transaction_market_trades(event)
+                  if leg["mint"] == mint and leg["direction"] == "BUY"), None)
+    return _bound_trade(event, trade)
 
 
 def signed_swap_evidence(event, *, wallet, signature, slot, block_time, raw_hash):
@@ -362,17 +489,19 @@ def prove_buy(event, *, wallet, signature, slot, block_time, raw_hash, mint, all
     paid = _units(quote_raw, quote_decimals)
     currency = trade.get("quote_asset")
     legs = trade.get("quote_legs")
-    if tokens is None or paid is None or currency not in ("SOL", USDC, USDT):
+    if tokens is None:
         return None
-    primary = {"asset": currency, "raw_delta": "-" + quote_raw, "decimals": quote_decimals}
-    if legs != [primary] or event.get("classification_reason") == _AUXILIARY_BUY:
-        if not allow_unpriced or not _auxiliary_receipt(event, trade, primary):
-            return None
-        paid, currency = None, None
-    if event.get("trade_legs") and quote_decimals != (9 if currency == "SOL" else 6):
+    if event.get("trade_legs") and quote_raw is None:
         if not allow_unpriced:
             return None
-        paid, currency = None, None
+    else:
+        if paid is None or currency not in ("SOL", USDC, USDT):
+            return None
+        primary = {"asset": currency, "raw_delta": "-" + quote_raw, "decimals": quote_decimals}
+        if legs != [primary] or event.get("classification_reason") == _AUXILIARY_BUY:
+            if not allow_unpriced or not _auxiliary_receipt(event, trade, primary):
+                return None
+            paid, currency = None, None
     route_evidence = trade.get("route_intermediate_evidence_status")
     route_amount = trade.get("route_amount_semantics")
     if route_evidence != "NO_INTERMEDIATE_TRANSFER_OBSERVED" or route_amount != "DIRECT_OR_SINGLE_TARGET_QUOTE":

@@ -272,7 +272,9 @@ def test_damaged_summary_does_not_destroy_durable_anchor_or_stop_next_poll(ledge
     first=cycle(job)
     ledger.db.execute("UPDATE frank_reference_state SET summary='{'")
     second=create(ledger,Source([row(4),row(3),row(2)]))
-    assert second.tick(10001)['status']=='RETRY_PENDING'
+    pending = second.tick(10001)
+    assert pending['status'] == 'RETRY_PENDING'
+    assert pending['issues'] == {'missing_both': 1}
     result=cycle(second,first['next_retry_at'])
     assert result['through_slot']==4 and result['issues']=={'missing_both':2}
 
@@ -285,3 +287,110 @@ def test_same_slot_out_of_order_across_page_boundary_cannot_advance(ledger):
     corrected=cycle(create(ledger,Source([row(3,2)], [row(2),row(1)])),result['next_retry_at'])
     assert corrected['status']=='MATCHED'
     assert corrected['reference']==2
+
+
+def test_restart_then_failed_initialization_recovers_durable_gap(ledger):
+    from scripts.frank_local_signal_service import independent_tick
+    from types import SimpleNamespace
+
+    first = cycle(create(ledger, Source([row(3), row(2), row(1)])))
+    scanner = SimpleNamespace(ledger=ledger, wallets={WALLET: 'frank'},
+                              rpcs={WALLET: SimpleNamespace(endpoint=RPC)})
+    health = {}
+    assert independent_tick(scanner, 2, None, health, 10100) is None
+    failed = health['independent_recheck']
+    assert failed['status'] == 'UNAVAILABLE'
+    assert failed['issues'] == first['issues'] and failed['last_checked_at'] == 10000
+    local(ledger.db, row(3))
+    job = create(ledger, Source([row(3), row(2)]))
+    independent_tick(scanner, 2, job, health, 10600)
+    assert health['independent_recheck']['issues'] == first['issues']
+    job.worker.join(3)
+    independent_tick(scanner, 2, job, health, 10601)
+    assert health['independent_recheck']['status'] == 'MATCHED'
+    assert health['independent_recheck']['issues'] == {}
+
+
+def test_partial_reference_and_failed_commit_cannot_clear_confirmed_gap(ledger):
+    first = cycle(create(ledger, Source([row(3), row(2), row(1)])))
+    local(ledger.db, row(3))
+    local(ledger.db, row(4))
+    partial = cycle(create(ledger, Source([row(3), row(2)])), 11000)
+    assert partial['status'] == 'RETRY_PENDING'
+    assert partial['issues'] == {'missing_both': 1, 'local_only': 1}
+    assert partial['last_checked_at'] == first['last_checked_at']
+    assert ledger.db.execute('SELECT issue FROM frank_reference WHERE slot=3').fetchone()[0] == 'missing_both'
+    ledger.db.execute("""CREATE TRIGGER reject_match BEFORE UPDATE ON frank_reference_state
+                         WHEN NEW.failures=0 BEGIN SELECT RAISE(ABORT, 'fixture'); END""")
+    failed = cycle(create(ledger, Source([row(4), row(3), row(2)])), 12000)
+    assert failed['status'] == 'RETRY_PENDING' and failed['issues'] == partial['issues']
+    assert failed['last_checked_at'] == first['last_checked_at']
+    ledger.db.execute('DROP TRIGGER reject_match')
+    clean = cycle(create(ledger, Source([row(4), row(3), row(2)])), 13000)
+    assert clean['status'] == 'MATCHED' and clean['issues'] == {}
+
+
+@pytest.mark.parametrize('damage', [
+    {'status': 'MATCHED', 'issues': {}}, {'last_checked_at': 'bad'},
+    {'through_slot': True}, {'finalized_slot': None}, {'issues': 'bad'},
+])
+def test_invalid_summary_cannot_mask_open_receipts_on_restart(ledger, damage):
+    first = cycle(create(ledger, Source([row(3), row(2), row(1)])))
+    ledger.db.execute('UPDATE frank_reference_state SET summary=?', (json.dumps(dict(first, **damage)),))
+    resumed = create(ledger, Source([row(3), row(2)]))
+    pending = resumed.tick(10001)
+    assert pending['status'] == 'RETRY_PENDING'
+    assert pending['issues'] == {'missing_both': 1}
+    local(ledger.db, row(3))
+    assert cycle(resumed, 11000)['status'] == 'MATCHED'
+
+
+def test_unsubstantiated_match_cannot_be_committed_or_replayed(ledger, monkeypatch):
+    first = cycle(create(ledger, Source([row(3), row(2), row(1)])))
+    ledger.db.execute("""UPDATE frank_reference_state SET summary='{"status":"MATCHED"}'""")
+    job = create(ledger, Source([row(4), row(3), row(2)]))
+    assert job.tick(10001)['status'] == 'RETRY_PENDING'
+    bad = dict(first, status='MATCHED', issues={}, through_slot=4, last_checked_at=11000)
+    monkeypatch.setattr(job, '_compare', lambda *_: bad)
+    result = cycle(job, 11000)
+    assert result['status'] == 'RETRY_PENDING' and result['issues'] == first['issues']
+    assert job._state()['anchor'] == 3 and json.loads(job._state()['summary']) == result
+
+
+def test_two_gaps_then_sqlite_failure_restart_and_progressive_repair(ledger, tmp_path):
+    from types import SimpleNamespace
+    from scripts.frank_local_signal_service import independent_tick
+    from mission_agent.signals.scan_health import collection_gap
+
+    health = {}
+    scanner = SimpleNamespace(ledger=ledger)
+    first = cycle(create(ledger, Source([row(4), row(3), row(2), row(1)])))
+    assert first['issues'] == {'missing_both': 2}
+    health['independent_recheck'] = first
+    ledger.db.close()
+    # Real sqlite3.ProgrammingError during the next read, followed by a new connection.
+    independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: ledger.db.execute('SELECT 1')), health, 10001)
+    failed = health['independent_recheck']
+    assert failed['status'] == 'UNAVAILABLE' and failed['issues'] == first['issues']
+    assert failed['last_checked_at'] == 10000 and collection_gap(health) == 'REFERENCE_GAP'
+    reopened = Ledger(tmp_path/'forward.sqlite')
+    scanner.ledger = reopened
+    try:
+        health = {}
+        job = create(reopened, Source([row(4), row(3)], [row(4), row(3)]))
+        independent_tick(scanner, 2, job, health, 10100)
+        assert health['independent_recheck'] == first
+        for n, now, count in [(3, 10600, 1), (4, 11201, 0)]:
+            local(reopened.db, row(n))
+            independent_tick(scanner, 2, job, health, now)
+            assert health['independent_recheck']['issues'] == {'missing_both': count+1}
+            job.worker.join(3)
+            independent_tick(scanner, 2, job, health, now+1)
+            reference = health['independent_recheck']
+            assert reference['last_checked_at'] == now+1
+            assert reference['issues'] == ({'missing_both': count} if count else {})
+            assert collection_gap(health) == ('REFERENCE_GAP' if count else None)
+        assert reference['status'] == 'MATCHED'
+        assert not reopened.db.execute('SELECT 1 FROM outbox').fetchall()
+    finally:
+        reopened.db.close()

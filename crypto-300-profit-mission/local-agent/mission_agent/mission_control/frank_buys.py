@@ -11,6 +11,7 @@ import sqlite3
 
 from .archived_wallet_facts import read_archived_trade
 from .frank_category_index import read_index
+from .frank_route_sale import prove_route_sale
 from .frank_swap_amounts import has_external_target_transfer, has_external_quote_transfer, prove_swap_amounts
 from .wallet_activity import connect
 from .wallet_activity_paging import _source
@@ -424,6 +425,13 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
         # uses the outer instruction index, which need not be contiguous.
         direct = late or bool(replay and replay.get("trade_legs"))
         legs = event_trades(replay) if direct else [None]
+        # A fresh parser may recognize several previously unknown swaps. It
+        # must not overwrite a contradictory, originally recorded balance.
+        saved = event.get("evidence")
+        if direct and replay.get("trade_legs") and isinstance(saved, dict):
+            fields = ("token_balance_deltas", "decoded_transient_token_flows")
+            original = {key: saved[key] for key in fields if key in saved}
+            replay = {**replay, "evidence": {**replay["evidence"], **original}}
         for n in reversed(range(len(legs))):
             trade_id = base + n
             if boundary and (row["block_time"], trade_id) >= boundary:
@@ -440,6 +448,8 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
                                    timeline=timeline, allow_replay=True)
             else:
                 item = route_buy(tx, replay)
+                if timeline and item is None:
+                    item = prove_route_sale(tx, replay, mint=mint)
             if not item or (mint and item["mint"] != mint):
                 continue
             asset = assets.get(item["mint"])

@@ -102,7 +102,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
           {...buy,direction:'BUY',paid:'1000.002333',swap_amounts:{
             currency:'USDC',dex_amount:'1000.002333',other_outflow:'0.000167',wallet_amount:'1000.0025'}},
           {...buy,direction:'SELL',received:'4',swap_amounts:{
-            currency:'USDC',dex_amount:'4',other_outflow:'0.25',wallet_amount:'3.75'}},
+            currency:'USDC',route_inflow:'4.05',route_outflow:'0.05',dex_amount:'4',other_outflow:'0.25',wallet_amount:'3.75'}},
           {...buy,direction:'BUY',currency:'SOL',paid:'0.01',swap_amounts:{
             currency:'SOL',dex_amount:'0.01',other_outflow:'0.000075001',wallet_amount:'0.010075001'}},
           {...buy,direction:'BUY',currency:null,paid:null,route_payment:{
@@ -193,6 +193,13 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.match(await swaps.nth(0).innerText(),/兑换付 1,000\.0023 USDC\s+另转出 0\.00017 USDC\s+钱包净付 1,000\.0025 USDC/);
     assert.match(await swaps.nth(1).innerText(),/兑换收 4 USDC\s+另转出 0\.25 USDC\s+钱包净收 3\.75 USDC/);
     assert.match(await swaps.nth(2).innerText(),/兑换付 0\.01 SOL\s+另转出 0\.000075 SOL\s+钱包净付 0\.01 SOL/);
+    const saleReceipt=swaps.nth(1).locator('details.trade-raw');
+    await saleReceipt.locator('summary').click();
+    assert.deepEqual(await saleReceipt.locator('dt').allInnerTexts(),
+      ['路由内转入','路由内转出','兑换收','另转出','钱包净收','卖出数量']);
+    assert.deepEqual((await saleReceipt.locator('dd').allInnerTexts()).slice(0,5),
+      ['4.05 USDC','0.05 USDC','4 USDC','0.25 USDC','3.75 USDC']);
+    await saleReceipt.locator('summary').click();
     const retained=await swaps.nth(3).innerText();
     assert.match(retained,/整笔兑换 10 USDT[\s\S]*钱包净付 10\.075 USDT[\s\S]*其中 4\.2 USDT → 2\.44 枚[\s\S]*单币成本 —/);
     assert.doesNotMatch(retained,/USDC|\$/);

@@ -166,8 +166,8 @@ class FrankReader:
         try:
             runtime = self.runtime(now)
             live = runtime.get("status") == "LIVE"
-            if runtime.get("status") == "DEGRADED" and collection_gap(runtime):
-                return "CATCHING_UP"
+            if runtime.get("status") == "DEGRADED" and (gap := collection_gap(runtime)):
+                return "UNKNOWN" if gap == "REFERENCE_UNAVAILABLE" else "CATCHING_UP"
             if not live:
                 return "UNKNOWN"
             db = open_production_ro(self.database)

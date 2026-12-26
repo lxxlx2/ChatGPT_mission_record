@@ -9,7 +9,7 @@ from mission_agent.signals.store import Ledger
 from mission_agent.signals.engine import Engine
 from mission_agent.signals.model_recovery import hold_pending
 from mission_agent.signals import scanner_recheck
-from mission_agent.signals.independent_recheck import IndependentRecheck, PUBLIC
+from mission_agent.signals.independent_recheck import IndependentRecheck, PUBLIC, reference_progress, saved_reference
 from mission_agent.frank.rpc import WALLET
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
@@ -213,19 +213,32 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
     return current
 
 
+def _restore_reference(scanner, health):
+    try:
+        previous = saved_reference(scanner.ledger.db, WALLET)
+    except sqlite3.Error:
+        # A new installation may not yet have the reference tables.
+        previous = {}
+    if previous:
+        health['independent_recheck'] = previous
+
+
 def independent_tick(scanner, start, task, health, now):
     """Audit even if the primary is down. No replay or notification authority."""
     if start is None:
         return None
+    if 'independent_recheck' not in health:
+        _restore_reference(scanner, health)
+    previous = health.get('independent_recheck', {})
     try:
         if task is None:
             if scanner.wallets != {WALLET: 'frank'}:
                 raise ValueError('FRANK_REFERENCE_WALLET_REQUIRED')
             task = IndependentRecheck(scanner.ledger.db, WALLET, start, scanner.rpcs[WALLET].endpoint)
-        health['independent_recheck'] = task.tick(now)
+        health['independent_recheck'] = reference_progress(previous, task.tick(now))
     except Exception as exc:
-        health['independent_recheck'] = dict(status='UNAVAILABLE', source=PUBLIC,
-                                             reason=type(exc).__name__)
+        current = dict(status='UNAVAILABLE', source=PUBLIC, reason=type(exc).__name__)
+        health['independent_recheck'] = reference_progress(previous, current)
     return task
 
 
@@ -332,6 +345,8 @@ def main():
     health['buy_category_capture'] = {'status': (
         'WAITING_FOR_SCAN' if categories else 'SOURCE_NOT_CONFIGURED' if a.auto_buy_categories else 'NOT_ENABLED'
     )}
+    if a.independent_recheck_from is not None:
+        _restore_reference(scanner, health)
     atomic_json(path,health)
     independent = None
     while not stopped:

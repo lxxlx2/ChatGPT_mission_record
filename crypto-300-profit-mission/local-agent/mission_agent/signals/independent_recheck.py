@@ -75,6 +75,75 @@ def _issue(db, wallet, sig, ref):
     return None
 
 
+_WINDOW = ('last_checked_at', 'through_slot', 'finalized_slot')
+
+
+def _open_issues(db, wallet):
+    return dict(db.execute("""SELECT issue, count(*) FROM frank_reference
+        WHERE wallet=? AND issue IS NOT NULL GROUP BY issue""", (wallet,)))
+
+
+def _completed(summary):
+    issues = summary.get('issues')
+    return (isinstance(issues, dict) and all(_slot(n) and n > 0 for n in issues.values())
+            and summary.get('status') == ('DIFFERENCES' if issues else 'MATCHED')
+            and all(_slot(summary.get(k)) and summary[k] > 0 for k in _WINDOW)
+            and summary['through_slot'] <= summary['finalized_slot'])
+
+
+def _summary(db, state):
+    # Only the transactional columns schedule attempts and define the overlap.
+    summary = _object(state['summary']) or {}
+    issues = _open_issues(db, state['wallet'])
+    complete = (_completed(summary) and summary['issues'] == issues
+                and summary['through_slot'] == state['anchor']
+                and summary['finalized_slot'] == state['ceiling'])
+    if not complete:
+        if summary.get('status') == 'RETRY_PENDING':
+            # A local-only dispute has no corresponding public receipt.
+            pending = summary.get('issues')
+            if isinstance(pending, dict) and _slot(pending.get('local_only')) and pending['local_only']:
+                issues['local_only'] = pending['local_only']
+            for key in _WINDOW:
+                if not _slot(summary.get(key)):
+                    summary.pop(key, None)
+        else:
+            summary = dict(status='RETRY_PENDING', reason='NO_VALID_SUMMARY')
+        summary['issues'] = issues
+    summary.update(source=PUBLIC, through_slot=state['anchor'], next_retry_at=state['due'])
+    return summary
+
+
+def saved_reference(db, wallet):
+    """Read the last committed observation even when the worker cannot start."""
+    state = db.execute('SELECT * FROM frank_reference_state WHERE wallet=?', (wallet,)).fetchone()
+    return _summary(db, state) if state else {}
+
+
+def reference_progress(previous, current):
+    """Only a completed comparison covering the previous window supersedes it."""
+    if current.get('status') in ('MATCHED', 'DIFFERENCES'):
+        repeated = (current['status'] == previous.get('status')
+                    and current.get('issues') == previous.get('issues'))
+        if (_completed(current)
+                and all(current[k] >= previous.get(k, 0) for k in _WINDOW)
+                and (current['last_checked_at'] > previous.get('last_checked_at', 0) or repeated)):
+            return current
+        raise ValueError('INVALID_REFERENCE')
+    result = dict(current)
+    if current.get('status') == 'CHECKING' and previous.get('reason'):
+        result.setdefault('reason', previous['reason'])
+    for key in _WINDOW:
+        if key in previous:
+            result[key] = previous[key]
+    if previous.get('issues'):
+        issues = dict(result.get('issues') or {})
+        for key, count in previous['issues'].items():
+            issues[key] = max(count, issues.get(key, 0))
+        result['issues'] = issues
+    return result
+
+
 class IndependentRecheck:
     """Only the scanner thread touches SQLite. Network failures are isolated from polling."""
     def __init__(self, db, wallet, start, primary, *, rpc=None):
@@ -113,21 +182,23 @@ class IndependentRecheck:
                 f'SELECT signature FROM {table} WHERE wallet=? AND slot BETWEEN ? AND ?',
                 (wallet,anchor,ceiling)) if sig not in rows)
         # Revisit unresolved receipts and detect later deletion of an already matched row.
-        history = db.execute("""SELECT r.signature,r.slot,r.block_time,r.tx_index,r.tx_err
+        history = db.execute("""SELECT r.signature,r.slot,r.block_time,r.tx_index,r.tx_err,r.issue
              FROM frank_reference r LEFT JOIN signatures s USING(wallet,signature)
              LEFT JOIN signature_detections d USING(wallet,signature)
              WHERE r.wallet=? AND (r.slot>=? OR r.issue IS NOT NULL
                OR s.signature IS NULL OR d.signature IS NULL)""", (wallet,anchor))
-        checks = rows.copy()
+        checks, unresolved = rows.copy(), {}
         for old in history:
             sig = old[0]
-            if old[1] >= anchor and rows.get(sig) != old[1:]:
+            if old[1] >= anchor and rows.get(sig) != old[1:5]:
                 raise ValueError('PUBLIC_OVERLAP_CHANGED')
-            checks[sig] = old[1:]
+            checks[sig] = old[1:5]
+            if local_only and old['issue']:
+                unresolved[sig] = old['issue']
         issues = Counter()
         added = 0
         for sig, ref in checks.items():
-            problem = _issue(db, wallet, sig, ref)
+            problem = unresolved.get(sig) or _issue(db, wallet, sig, ref)
             if problem:
                 issues[problem] += 1
             inserted = db.execute("""INSERT INTO frank_reference VALUES(?,?,?,?,?,?,?,?,?)
@@ -163,12 +234,7 @@ class IndependentRecheck:
     def tick(self, now):
         now = int(now)
         state = self._state()
-        # The summary is disposable. Only the transactional columns schedule
-        # the next attempt and define the trusted overlap.
-        summary = _object(state['summary'])
-        if not summary or summary.get('status') not in ('DIFFERENCES','MATCHED','RETRY_PENDING'):
-            summary = dict(status='RETRY_PENDING', reason='NO_VALID_SUMMARY')
-        summary.update(source=PUBLIC, through_slot=state['anchor'], next_retry_at=state['due'])
+        summary = _summary(self.db, state)
         if now < state['due']:
             return summary
         if self.worker is None:
@@ -188,10 +254,15 @@ class IndependentRecheck:
             if isinstance(result, str):
                 raise ValueError(result)
             with transaction(self.db):
-                summary = self._compare(state, now, *result)
+                candidate = reference_progress(summary, self._compare(state, now, *result))
+                if candidate['status'] != 'RETRY_PENDING' and (
+                        not _completed(candidate) or candidate['issues'] != _open_issues(self.db, self.wallet)
+                        or candidate['finalized_slot'] != result[0] or candidate['last_checked_at'] != now):
+                    raise ValueError('INVALID_REFERENCE')
                 self.db.execute("""UPDATE frank_reference_state SET anchor=?,ceiling=?,due=?,
                     failures=0,summary=? WHERE wallet=?""",
-                    (summary['through_slot'],result[0],summary['next_retry_at'],json.dumps(summary),self.wallet))
+                    (candidate['through_slot'],result[0],candidate['next_retry_at'],json.dumps(candidate),self.wallet))
+            return candidate
         except (TypeError, ValueError, sqlite3.IntegrityError) as exc:
             reason = str(exc) if str(exc).replace('_','').isalpha() else 'INVALID_REFERENCE'
             retry = now + min(3600,120 * 2**min(5,state['failures']))
