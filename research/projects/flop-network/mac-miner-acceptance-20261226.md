@@ -26,3 +26,7 @@ Official https://docs.flop.network/docs/testnet-vouchers (Dec17) has three separ
 
 ## 22:50 ICT — free HTTPS VERIFIED
 Owner configured correct official authtoken. Temporary controlled test of assigned fixed free HTTPS domain returned expected HTTP401 from loopback 8645, ngrok stayed online. Stopped probe and tunnel immediately, verified 8645/4040 released. No secrets or hostname in this public record. Public transport setup proved usable; miner still not registered or serving. Next official local GPU probe and sponsor lane.
+
+## 22:53 ICT — GPU measurement and first official sponsorship
+- Current official 0.1.885 gpu-probe local result verified_locally, exit0, Apple M4 Max, 346 steps, 55.848 seconds, 13.6 TFLOPS, worst row error0.001692926; success. The test signs no capacity or registration. Prior probe 12.8 TFLOPS.
+- Actual single official sponsor-request on independent local miner returned HTTP503 sponsor_rpc_budget / retry_later, retryAfterSeconds300. Provider explicitly says nothing reserved/sent; no registration or stake. Wait at least 300 seconds and retry same account once only (not a loop). No active public tunnel or serving worker.
