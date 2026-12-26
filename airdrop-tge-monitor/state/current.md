@@ -32,7 +32,7 @@ Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:0
 
 Latest exact Shard 3 partial terminal (Dot): runs/2026-12-26/110000-final.md (2026-12-26 11:00 ICT; 7 attempted, 0 full rights; Crusoe Dec17, Apptronik conditional LOI and separate private fund, Thalassa early lab, Fortytwo Router prices unchanged, 1X greeting, Aalo CFO prior/grant, RepublicX note unchanged; no matched rights/email; complete marker unchanged).
 
-Latest exact Shard 0 partial terminal (Dot): runs/2026-12-26/080000-final.md (2026-12-26 08:00 ICT; 8 attempted, 0 full rights; presale13,000.502998879 SOL unchanged, USD*7,046,039.652569, xONYC1,408,934.927679 xSOL314,831,468.018710 eHYUSD8,584,720.912777 pEHYUSD373,648.074473 aEHYUSD81,285.528552, treasury unchanged; Reflect recovery mode remains; no new personal payout/email; complete marker unchanged).
+Latest exact Shard 0 partial terminal (Dot): runs/2026-12-26/120000-final.md (2026-12-26 12:00 ICT; 8 attempted, 0 full rights; presale13,000.502998879 SOL unchanged, USD*7,046,039.652569 unchanged, xONYC1,408,476.433016 xSOL315,076,887.115465 eHYUSD8,584,720.912716 pEHYUSD373,648.074473 aEHYUSD81,285.528552, treasury unchanged; Reflect recovery mode; no matched payout/email; complete marker unchanged).
 
 Latest exact Shard 1 partial terminal (Dot): runs/2026-12-26/090000-final.md (2026-12-26 09:00 ICT; 6 attempted, 0 full rights; xONYC1,408,934.927679 xSOL314,833,502.654701 eHYUSD8,584,720.912716 pEHYUSD373,648.074473 aEHYUSD81,285.528552 treasury unchanged; Reflect recovery mode, Merkl independent USDe campaign remains LIVE; no new matched action/email; complete marker unchanged).
 
