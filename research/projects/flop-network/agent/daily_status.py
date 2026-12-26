@@ -224,7 +224,7 @@ def render(kv,mail,rows,errors,live):
     health=label(HEALTH,kv.get("scored_health"))
     err=kv.get("current_error")
     print("异常感知："+health+("；"+err if err else "")+("；会话记录读取失败 "+str(errors)+" 个" if errors else ""))
-    print("最近任务："+local_time(kv.get("last_scheduler_tick_utc"))+"；最近邮件："+("已确认送达" if mail=="SENT_VERIFIED" else mail))
+    print("最近任务："+local_time(kv.get("last_scheduler_tick_utc"))+"；最近邮件："+("已确认历史送达" if mail=="SENT_VERIFIED" else "仅本地记录，随加密日报汇总" if mail=="LOCAL_ONLY" else mail))
     if not live:print("提示：当前积分未能实时核实。")
 def digest_snapshot(kv, rows, errors, live, asof):
     """Minimal redacted status for the existing Crypto Daily publisher.

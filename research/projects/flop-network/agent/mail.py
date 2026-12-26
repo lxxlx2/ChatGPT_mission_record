@@ -130,7 +130,20 @@ def _pump_locked(conn, provider=None, *, max_items=12):
     """Never blindly resend uncertain Gmail sends; reconcile Sent first."""
     init(conn)
     if provider is None:
-        provider = provider_from_local()
+        # The user's sole FLOP notification is the private Crypto Daily Brief.
+        # Preserve immutable local receipts and historical verified/ambiguous
+        # deliveries; do not initialize Gmail or send any standalone message.
+        rows = conn.execute(
+            "SELECT mail_key FROM flop_mail WHERE status IN "
+            "('PENDING','CREDENTIAL_BLOCKED','RETRYABLE') AND gmail_id IS NULL"
+        ).fetchall()
+        conn.execute(
+            "UPDATE flop_mail SET status='LOCAL_ONLY',error_code=NULL "
+            "WHERE status IN ('PENDING','CREDENTIAL_BLOCKED','RETRYABLE') "
+            "AND gmail_id IS NULL"
+        )
+        conn.commit()
+        return {row[0]: 'LOCAL_ONLY' for row in rows}
     rows = conn.execute("""SELECT * FROM flop_mail WHERE status IN
         ('PENDING','CREDENTIAL_BLOCKED','SENDING','SENT_UNVERIFIED','RETRYABLE')
         AND mail_key NOT LIKE 'summary-%'
@@ -206,4 +219,5 @@ def mail_status(conn):
             'unverified':counts.get('SENT_UNVERIFIED',0),
             'blocked':counts.get('CREDENTIAL_BLOCKED',0),
             'failed':counts.get('PERMANENT_ERROR',0),
+            'local_only':counts.get('LOCAL_ONLY',0),
             'pending':counts.get('PENDING',0)+counts.get('SENDING',0)+counts.get('RETRYABLE',0)}

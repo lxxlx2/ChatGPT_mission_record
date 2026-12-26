@@ -82,6 +82,19 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(mail.pump(self.conn,provider),{})
         self.assertEqual(provider.count,1)
         self.assertEqual(mail.mail_status(self.conn)['sent_verified'],1)
+    def test_production_pump_archives_without_initializing_gmail(self):
+        mail.enqueue(self.conn,'error-local-123','[FLOP] 异常告警','Local diagnostic')
+        mail.enqueue(self.conn,'score-local-123','[FLOP] 计分','Local score receipt')
+        mail.enqueue(self.conn,'ambiguous-local-123','[FLOP] 不确定','Existing ambiguous receipt')
+        self.conn.execute("UPDATE flop_mail SET status='SENT_UNVERIFIED' WHERE mail_key='ambiguous-local-123'")
+        self.conn.commit()
+        with patch.object(mail,'provider_from_local',side_effect=AssertionError('Gmail must not initialize')):
+            result=mail.pump(self.conn)
+            self.assertEqual(result,{'error-local-123':'LOCAL_ONLY','score-local-123':'LOCAL_ONLY'})
+            self.assertEqual(mail.pump(self.conn),{})
+        self.assertEqual(mail.mail_status(self.conn)['local_only'],2)
+        self.assertEqual(mail.mail_status(self.conn)['unverified'],1)
+
     def test_ambiguous_sending_never_resends(self):
         mail.enqueue(self.conn,'error-new-TEST-123','[FLOP] 异常告警｜TEST','Error captured')
         self.conn.execute("UPDATE flop_mail SET status='SENDING' WHERE mail_key='error-new-TEST-123'")
