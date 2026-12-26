@@ -126,7 +126,7 @@
         "crypto-300-profit-mission/local-agent/mission_agent/signals/buy_admission.py"
       ],
       "acceptance": "Separate new source provenance from content identity with legacy digest replay. Ignore display-only changes without skipping rows. Validate Scanner health codes, timestamps and multi-leg admission separately.",
-      "progress": "Page cursors bind to membership, not presentation updates. Invalidate on movement across scopes, changed ledger, USD evidence or route identity schema. Legacy source_rpc is a constant, not proof of request origin. Old evidence is immutable."
+      "progress": "Page cursors bind to membership, not presentation updates. Invalidate on movement across scopes, changed ledger, USD evidence or route identity schema. Legacy source_rpc is a constant, not proof of request origin. Old evidence is immutable. The service health file uses ISO time, while SQLite wallet health and both coverage readers use numeric epochs. Migrate readers before changing that field. The 14,966-signature Frank snapshot has no populated top-level trade_legs, so mixed-direction validation needs independent fixtures and raw receipts."
     },
     {
       "id": "P1-4B",

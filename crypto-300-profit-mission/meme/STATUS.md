@@ -1,15 +1,17 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；本机 8766 于 12 月 26 日更新至 `6de5fab15`，Scanner 保持 `0d6718259`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；本机 8766 于 12 月 26 日更新至 `86b71cfc0`，Scanner 保持 `0d6718259`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
 
 ### 2026-12-26 本机 8766 验收
 
-- Dashboard 已从 `5bde11bea` 更新至 [`6de5fab15`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/6de5fab1572f6beeb146b99fb1f06727c36039f3)。Scanner 保持 `0d6718259`，进程未变。信号、通知队列、邮件内容和投递记录与更新前逐表摘要一致。
-- 首次实装验收缺少脚本导入路径，修正后又发现副本少一笔卖出。两次均已回退。比对早间与中午的两份账本，原有 14,948 条签名和 297 条交易不变，新增 18 条签名原件和 1 笔卖出。核对这笔的路由内收支、独立转出与钱包余额差后，按同一批数据复验。
+- Dashboard 最终运行 [`86b71cfc0`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/86b71cfc0ae9d9712767a3345d0d7198fbbdb134)。展开长小数原值时，时间和买卖动作保持单行。在 320、390、601、1360 像素四种宽度复测。与 `6de5fab15` 相比，运行文件只改样式及其版本参数。四种宽度的实装截图与隔离版逐字节相同。
+- 新增 18 条本地签名的已保存原件中，16 条未由该钱包签名且仅收币，1 条卖出，1 条只有 USDC 转出且未收到目标币。下午另核对 10 条新签名，均为 Frank 未签名的被动收币。这 28 条中没有发现应新增的买入行。这里核对的是已采集增量，上游是否漏采需要独立来源对账。
+- 第一轮将 Dashboard 从 `5bde11bea` 更新至 [`6de5fab15`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/6de5fab1572f6beeb146b99fb1f06727c36039f3)。Scanner 保持 `0d6718259`，进程未变。信号、通知队列、邮件内容和投递记录与更新前逐表摘要一致。
+- 前两次安装因验收脚本缺少导入路径、早间副本缺少新增卖出而自动回退。比对早间与中午的两份账本，原有 14,948 条签名和 297 条交易不变，新增 18 条签名原件和 1 笔卖出。核对这笔的路由内收支、独立转出与钱包余额差后，按同一批数据复验。
 - 无窗口 Chrome 在安装版逐笔核对 95 笔确认买入、48 笔待核和 99 笔卖出，65 个代币的 242 行明细与隔离副本一致。另从 6 枚币的 8 份保存报告核对 64 行持仓，33 份报告和 25 份检查点均保留。未向外部来源请求头像、叙事或 CA 数据。
-- 固定版本离线通过 4,214 项 Python、288 项 Node 和 4 组隔离 Chrome 验收。另在隔离账本和本地 HTTP 服务中同时打开确认页、待核页，写入一笔同秒买入并补一份分类凭证。30.02 秒后确认从 1 变 3，待核从 1 变 0，无手动刷新。真实新买入入列及应发邮件的时效仍需自然事件验证。整体验收仍为 `PARTIAL`。
+- 固定版本离线通过 4,214 项 Python、288 项 Node 和 4 组隔离 Chrome 验收。另在隔离账本和本地 HTTP 服务中同时打开确认页、待核页，写入一笔同秒买入并补一份分类凭证。30.02 秒后确认从 1 笔增至 3 笔，待核从 1 笔降为 0 笔，无手动刷新。真实新买入入列及应发邮件的时效仍需自然事件验证。整体验收仍为 `PARTIAL`。
 
 ### 2026-12-26 两份方案的核实与修复
 
