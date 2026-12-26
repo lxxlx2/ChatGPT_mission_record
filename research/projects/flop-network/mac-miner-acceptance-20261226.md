@@ -30,3 +30,6 @@ Owner configured correct official authtoken. Temporary controlled test of assign
 ## 22:53 ICT — GPU measurement and first official sponsorship
 - Current official 0.1.885 gpu-probe local result verified_locally, exit0, Apple M4 Max, 346 steps, 55.848 seconds, 13.6 TFLOPS, worst row error0.001692926; success. The test signs no capacity or registration. Prior probe 12.8 TFLOPS.
 - Actual single official sponsor-request on independent local miner returned HTTP503 sponsor_rpc_budget / retry_later, retryAfterSeconds300. Provider explicitly says nothing reserved/sent; no registration or stake. Wait at least 300 seconds and retry same account once only (not a loop). No active public tunnel or serving worker.
+
+## 22:58 ICT — one authorized sponsorship retry
+404 status explicitly "no sponsorship" before retry, prior receipt confirmed no reserve/send. After more than 300 seconds, repeated official sponsor request once using the same existing account. HTTP429 `auto_miner_cap_full`: 200 uncalibrated limit, new miner would be 201; retryAfterSeconds3600, provider explicitly confirms nothing reserved or sent. No further automated POST; no new key, no chain bond, no worker or permanent endpoint. Mac-specific review/operator grant remains possible; prepare a public access request for owner approval, without posting private details in this repository.
