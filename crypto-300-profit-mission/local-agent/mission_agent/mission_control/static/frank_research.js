@@ -6,6 +6,8 @@
   let next = null, lastBalance = null, busy = false, viewEpoch = 0;
   let sourceClock = null;
   const amount = value => formatMoney(value, {missing:'—'});
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString('zh-CN') : '—';
+  const usd = value => formatMoney(value, {prefix:'$',compact:true,missing:'—'});
   function priceLabel(mark, now) {
     if (!mark) return '未采集行情';
     const observed = Number(mark.observed_at);
@@ -13,10 +15,10 @@
     const age = now - observed;
     if (age > 60) return '参考价已过期';
     if (mark.status !== 'OK') return esc(mark.reason || '无价');
-    const price = formatUnitPrice(mark.price_usd, {missing:''});
+    const price = formatUnitPrice(mark.price_usd, {prefix:'$',missing:''});
     if (!price) return '—';
     return '<span title="' + esc(mark.price_usd) + ' USD/token">' + price +
-      ' USD/token（' + Math.floor(age) + '秒前）</span>';
+      '/枚（' + Math.floor(age) + '秒前）</span>';
   }
   function refreshAge() {
     if (!sourceClock) return;
@@ -87,24 +89,24 @@
     const time = Number.isFinite(observed) ? new Date(observed*1000).toLocaleString('zh-CN') : '未知';
     sourceClock = {observed, verified:p.current_balance_verified === true, prices:[]};
     refreshAge();
-    const programs = (p.programs || []).map(r => r.program_id.slice(0,8) + ' slot ' + r.slot + ' / ' + r.account_count + '账户').join('；');
+    const programs = (p.programs || []).map(r => r.program_id.slice(0,8) + ' slot ' + r.slot + ' / ' + count(r.account_count) + '账户').join('；');
     const failure = p.latest_refresh_attempt && p.latest_refresh_attempt.state === 'ERROR'
       ? '；最近刷新失败：' + JSON.stringify(p.latest_refresh_attempt.errors) : '';
-    el('summary').textContent = '余额快照 ' + time + '；总计 ' + p.account_count + '账户 / ' + p.mint_count +
-      ' Mint；本页 ' + p.returned + ' / 匹配 ' + p.total_matching + '；原生SOL ' + amount(p.native_sol?.ui_amount) + '；' + programs + failure;
+    el('summary').textContent = '余额快照 ' + time + '；总计 ' + count(p.account_count) + '账户 / ' + count(p.mint_count) +
+      ' Mint；本页 ' + count(p.returned) + ' / 匹配 ' + count(p.total_matching) + '；原生SOL ' + amount(p.native_sol?.ui_amount) + '；' + programs + failure;
     const now = Date.now()/1000;
     el('rows').innerHTML = p.rows.map((r,i) => {
       const mark = markets.get(r.mint);
       sourceClock.prices.push(mark);
       return '<tr><td><code>' + esc(r.mint) + '</code></td><td title="' + esc(r.ui_amount) + '">' + amount(r.ui_amount) + '</td><td>' +
-        esc(r.account_count) + '</td><td id="frank-source-price-' + i + '">' + priceLabel(mark,now) + '</td><td>' + esc(r.model_state) + ' / ' + esc(r.chain_state) + '</td></tr>';
+        esc(count(r.account_count)) + '</td><td id="frank-source-price-' + i + '">' + priceLabel(mark,now) + '</td><td>' + esc(r.model_state) + ' / ' + esc(r.chain_state) + '</td></tr>';
     }).join('') || '<tr><td colspan="5">该完整快照中没有匹配Mint；未发现开放账户不等于从未持有</td></tr>';
     // Capture valuation remains explicit about unpriced coverage; never display a
     // partial subtotal as the full wallet value.
-    if (p.valuation) el('summary').textContent += '；读取时估值 · 有价 ' + p.valuation.covered_positions +
-      ' / 无价 ' + p.valuation.unpriced_positions + '；已估值部分 ' + amount(p.valuation.priced_subtotal_usd) +
-      ' USD；非零Token合计 ' + (p.valuation.total_value_usd == null ? '未知（资料不完整）' : amount(p.valuation.total_value_usd) + ' USD') +
-      '；原生SOL参考估值 ' + amount(p.valuation.native_sol_valuation?.total_value_usd) + ' USD（单列，不作全钱包净值）';
+    if (p.valuation) el('summary').textContent += '；读取时估值 · 有价 ' + count(p.valuation.covered_positions) +
+      ' / 无价 ' + count(p.valuation.unpriced_positions) + '；已估值部分 ' + usd(p.valuation.priced_subtotal_usd) +
+      '；非零Token合计 ' + usd(p.valuation.total_value_usd) +
+      '；原生SOL参考估值 ' + usd(p.valuation.native_sol_valuation?.total_value_usd);
     const cards = document.getElementById('frank-intelligence-reload');
     if (cards) cards.click(); // Existing read-only analysis; no market/quote fetch.
   }

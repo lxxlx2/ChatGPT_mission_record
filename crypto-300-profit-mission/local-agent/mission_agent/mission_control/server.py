@@ -38,7 +38,7 @@ from .payment_evidence import latest_buy_payment_evidence
 from .wallet_watch import from_sqlite as read_frank_watchlist, annotate_known_ata_gaps
 from .wallet_inventory import InventoryEvidenceError, reconcile_watchlist
 from .wallet_d2_ingress import D2IngressError, query_d2
-from ..meme.ca_market_series import CAMarketSeries, PERIODS, report_pool
+from ..meme.ca_market_series import CAMarketSeries, report_pool
 from ..meme.token_avatar import DEX_IMAGE_HOST, TOKEN_AVATAR_IMAGE_POLICY, report_token_avatar, token_image_url
 from ..signals.buy_admission import qualification_path
 from .frank_buys import read_buys
@@ -109,6 +109,13 @@ def _origin_is_loopback(value: str | None) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+def _foreign_browser_request(headers):
+    if headers.get("Sec-Fetch-Site", "same-origin") not in {"same-origin", "none"}:
+        return True
+    origin, host = headers.get("Origin"), headers.get("Host")
+    return origin is not None and host is not None and origin != "http://" + host
 
 
 def _content_type_is_json(value: str | None) -> bool:
@@ -409,10 +416,18 @@ class ClusterJobManager:
                 raise ValueError("INVALID_CA_WALLET_BASE" if scope == "wallet" else "INVALID_CA_OVERVIEW_BASE")
             base, base_sha = saved
             query.update(query_scope=scope, base_job_id=base_job_id, base_report_sha256=base_sha)
-            if scope=="holders":
-                existing=self._scoped_child(base,base_sha,"holders")
-                if existing and (existing[0].get("holder_rankings") or {}).get("status")=="COMPLETE_SNAPSHOT":
-                    return self._restored_job(existing[0])
+            if scope in {"holders", "opening"}:
+                existing = self._scoped_child(base, base_sha, scope)
+                if existing:
+                    child = existing[0]
+                    flow = child.get("launch_flow") or {}
+                    if scope == "holders":
+                        reusable = (child.get("holder_rankings") or {}).get("status") == "COMPLETE_SNAPSHOT"
+                    else:
+                        reusable = (flow.get("status") == "OK" and
+                                    (flow.get("sniper_window") or {}).get("status") == "OK")
+                    if reusable:
+                        return self._restored_job(child)
             if scope == "wallet":
                 owner = self.validate_mint(owner)
                 ranked = (base.get("holder_rankings") or {}).get("owners") or []
@@ -792,7 +807,7 @@ class ClusterJobManager:
                 narrative_client=source_client("narrative_client", opts.get("collect_narrative")),
                 collect_narrative=opts.get("collect_narrative",False),
                 read_pool_vaults=opts.get("read_pool_vaults",False),
-                audit_holder_binary=scope not in {"opening","holders"} and opts.get("audit_holder_binary",False),
+                audit_holder_binary=opts.get("audit_holder_binary",False),
                 read_launch_identity=opts.get("read_launch_identity",False),
                 progress_callback=lambda stage,details:self._set_progress(job_id,stage,details),
                 **({"query_scope": scope, "focus_owner": query.get("focus_owner"),
@@ -1150,21 +1165,8 @@ class ClusterJobManager:
             return None
         return {"job_id":job_id,**self.ca_market_series.read_trades(mint,pool,peer,refresh=refresh=="1")}
 
-    def market_series(self, mint, job_id, pool, period, before=None, refresh=None):
-        if period not in PERIODS or not self._valid_job_id(job_id):
-            raise ValueError("INVALID_CA_MARKET_QUERY")
-        if (refresh is not None and (refresh != "1" or before is not None)
-                or before is not None and not re.fullmatch(r"[1-9][0-9]{0,9}", before)):
-            raise ValueError("INVALID_CA_MARKET_QUERY")
-        peer = self._market_pool_peer(mint,job_id,pool)
-        if not peer:
-            return None
-        paging={"before":int(before)} if before is not None else {}
-        if refresh == "1":
-            paging["refresh"] = True
-        return {"job_id":job_id,**self.ca_market_series.read(mint,pool,peer,period,**paging)}
-
     def latest(self, mint: str, job_id: str | None = None) -> dict | None:
+        from .ca_latest import select_report
         mint = self.validate_mint(mint)
         if job_id is not None:
             if not self._valid_job_id(job_id):
@@ -1172,32 +1174,7 @@ class ClusterJobManager:
             saved = self._saved_job_report(job_id)
             if saved is not None:
                 return saved if saved["mint"] == mint else None
-        path = self.report_root / mint / "latest.json"
-        if job_id is None and not path.is_file():
-            try:
-                overview_id = path.with_name("latest-overview-job.txt").read_text()
-                base = self._saved_job_report_with_digest(overview_id)
-                if base and base[0]["mint"] == mint and base[0].get("query_scope") == "overview":
-                    opening=self._opening_for_overview(base[0],base[1])
-                    holders=self._scoped_child(base[0],base[1],"holders")
-                    return opening or (holders[0] if holders else base[0])
-            except OSError:
-                pass
-            return None
-        if not path.is_file():
-            return None
-        try:
-            report = json.loads(path.read_text())
-            if not isinstance(report, dict) or report.get("mint") != mint:
-                return None
-            # A by-ID lookup must not silently substitute a newer job.
-            # Old ID-less cache stays readable with unverified identity.
-            if job_id is not None and report.get("ca_job_id") is not None:
-                return None
-            report.pop("execution_quote_30_usdc", None)
-            return report
-        except (OSError, ValueError):
-            return None
+        return select_report(self, mint, legacy_only=job_id is not None)
 
 class DashboardState:
     def __init__(self, production_root: Path, control_root: Path, *, usd_source=None, allow_usd_refresh=True):
@@ -1954,6 +1931,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._allowed_host():
             return self.send_error(421, "loopback Host required")
         path = urlparse(self.path).path
+        if path.startswith("/api/") and _foreign_browser_request(getattr(self, "headers", {})):
+            return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
         if path in {"/api/frank-buys", "/api/frank-buy-timeline"}:
             if not self._research_origin():
                 return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
@@ -2087,22 +2066,16 @@ class Handler(BaseHTTPRequestHandler):
             job_id = (query.get("job_id") or [""])[0]
             job = self.state.cluster_jobs.get(job_id)
             return self._json(job if job is not None else {"error":"CLUSTER_JOB_NOT_FOUND"}, 200 if job is not None else 404)
-        if path in {"/api/cluster-market-trades","/api/cluster-market-series"}:
+        if path == "/api/cluster-market-trades":
             if not self._research_origin():
                 return self._json({"error":"SAME_ORIGIN_READ_REQUIRED"},403)
-            trade_only = path == "/api/cluster-market-trades"
             required = {"job_id","mint","pool"}
             optional = {"refresh"}
-            if not trade_only:
-                required.add("period")
-                optional.add("before")
             try:
                 qs=parse_qs(urlparse(self.path).query,keep_blank_values=True,max_num_fields=len(required|optional))
                 if not required<=set(qs)<=required|optional or any(len(v)!=1 for v in qs.values()):
                     raise ValueError("INVALID_CA_MARKET_QUERY")
-                jobs = self.state.cluster_jobs
-                read = jobs.market_trades if trade_only else jobs.market_series
-                result=read(**{k:v[0] for k,v in qs.items()})
+                result=self.state.cluster_jobs.market_trades(**{k:v[0] for k,v in qs.items()})
             except ValueError:
                 return self._json({"error":"INVALID_CA_MARKET_QUERY"},400)
             return self._json(result if result is not None else {"error":"CA_REPORT_POOL_NOT_FOUND"},200 if result is not None else 404)
@@ -2150,7 +2123,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._allowed_host():
             return self.send_error(421, "loopback Host required")
-        if not _origin_is_loopback(self.headers.get("Origin")):
+        if not _origin_is_loopback(self.headers.get("Origin")) or _foreign_browser_request(self.headers):
             return self._json({"error":"CROSS_ORIGIN_POST_FORBIDDEN"},403)
         if not _content_type_is_json(self.headers.get("Content-Type")):
             return self._json({"error":"APPLICATION_JSON_REQUIRED"},415)
@@ -2180,9 +2153,12 @@ class Handler(BaseHTTPRequestHandler):
                 scoped = {key: body[key] for key in ("scope", "owner", "base_job_id") if key in body}
                 job = self.state.cluster_jobs.submit(body.get("mint",""), body.get("preset","standard"), **scoped)
         except ValueError as exc:
-            # Preserve only the known public CA validation code; never reflect
-            # arbitrary exception text, RPC details or internal paths.
-            error = "INVALID_SOLANA_CA" if str(exc) == "INVALID_SOLANA_CA" else "INVALID_CLUSTER_REQUEST"
+            # Never reflect arbitrary RPC details or internal paths.
+            public = {"INVALID_SOLANA_CA", "INVALID_CA_JOB_ID", "CA_JOB_ALREADY_DONE",
+                      "CA_JOB_NOT_RESUMABLE", "INVALID_CLUSTER_PRESET", "INVALID_CA_QUERY_SCOPE",
+                      "INVALID_CA_BASE_SCOPE", "INVALID_CA_WALLET_BASE", "INVALID_CA_OVERVIEW_BASE",
+                      "CA_WALLET_NOT_IN_BASE_REPORT", "UNEXPECTED_CA_WALLET_QUERY_FIELDS"}
+            error = str(exc) if str(exc) in public else "INVALID_CLUSTER_REQUEST"
             return self._json({"error":error},400)
         return self._json(job,202)
 

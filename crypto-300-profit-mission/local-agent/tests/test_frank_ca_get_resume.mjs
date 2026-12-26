@@ -373,3 +373,26 @@ test('parked A remains addressable after successful B completes; returning to A 
   assert.ok(h.calls.every(p=>!p.startsWith('POST:')));
   assert.equal(h.calls.at(-1),'/api/cluster-analysis?job_id='+id);
 });
+
+test('completed while paused reads the exact saved job once without reposting',async()=>{
+  const h=makeHarness([
+    {job_id:id,mint,status:'PAUSED',resume_available:true},
+    {job_id:id,mint,status:'DONE'},
+    {mint,ca_job_id:id,observed_at:1792708806},
+  ],null,{resumeScan:true,realCache:true});
+  h.elements('cluster-mint').value=mint;
+  h.context.clusterSetJob(id,mint);
+  await h.context.pollClusterJob(id);
+  const posts=[];
+  h.context.fetch=async(url,options)=>{
+    posts.push(JSON.parse(options.body));
+    return {ok:false,status:400,json:async()=>({error:'CA_JOB_ALREADY_DONE'})};
+  };
+  await h.listeners['cluster-resume-scan']();
+  assert.deepEqual(posts,[{mint,resume_job_id:id}]);
+  assert.deepEqual(h.calls,['/api/cluster-analysis?job_id='+id,'/api/cluster-analysis?job_id='+id,
+                           '/api/cluster-latest?mint='+mint+'&job_id='+id]);
+  assert.equal(h.rendered.length,1);
+  assert.equal(h.rendered[0].ca_job_id,id);
+  assert.equal(h.storage.has('mission-meme-cluster-pending-v1'),false);
+});

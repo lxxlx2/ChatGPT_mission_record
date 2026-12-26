@@ -27,7 +27,7 @@ function decimalDisplay(digits,point,compactUnit) {
 
 const compactNumberUnits=['','K','M','B','T'];
 
-function formatMoney(value, {prefix='',missing='暂无',signed=false,zero=true,compact=false}={}) {
+function formatMoney(value, {prefix='',missing='暂无',signed=false,zero=true,compact=false,plus=false}={}) {
   if (typeof value!=='number' && typeof value!=='string') return missing;
   const parts=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d{1,3}))?$/i.exec(String(value));
   if (!parts || !Number.isFinite(Number(value)) || (parts[1] && !signed)) return missing;
@@ -44,7 +44,9 @@ function formatMoney(value, {prefix='',missing='暂无',signed=false,zero=true,c
     unit+=1;
     amount='1';
   }
-  return sign+prefix+amount+compactNumberUnits[unit];
+  const [whole,decimal]=amount.split('.');
+  const grouped=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  return (sign || (plus ? '+' : ''))+prefix+grouped+(decimal ? '.'+decimal : '')+compactNumberUnits[unit];
 }
 
 function formatUnitPrice(value, {prefix='',missing='暂无',signed=false}={}) {
@@ -872,7 +874,8 @@ function tradeAmount(x) {
 }
 
 function fillPrice(x) {
-  return formatUnitPrice(x.verified_fill_price_usdc,{prefix:'$',missing:'成交价不可核实'});
+  const amount=formatUnitPrice(x.verified_fill_price_usdc,{missing:''});
+  return amount ? amount+' USDC' : '—';
 }
 
 function renderTrades(rows) {
@@ -1021,7 +1024,7 @@ function renderFrankIntelligence(snapshot) {
       ? '已核实 Frank 最近有卖出，先复核之前的观察结论'
       : (x.latest_side === 'UNVERIFIED' ? '最近真实买卖行为未核实' : '尚无额外已证实卖出风险');
     const price = x.price || {};
-    const change = pctText(price.change_pct_vs_last_verified_buy,'');
+    const change = pctText(price.change_pct_vs_last_verified_buy,'',true);
     const delta = !change
       ? '无法核实（' + esc(intelligencePriceLabel[price.status] || price.status || '缺少可靠市场行情') + '）'
       : esc(change) + '（相对 Frank 核实买价，仅参考价变化）';
@@ -1280,7 +1283,6 @@ setInterval(() => {
   if (typeof window !== 'undefined' && typeof window.frankSourceRefreshAge === 'function') window.frankSourceRefreshAge();
   if (isAuditView()) void refresh();
 },5000);
-
 
 const clusterMetricLabel = {
   RAW_TOP10_PCT:'原始 Top10',
@@ -1565,20 +1567,23 @@ function buyUsd(value) {
   return formatMoney(value,{prefix:'$',missing:'—',zero:false});
 }
 
+function frankConversionHint(item) {
+  const sources=item.usd_estimate_venues || item.usd_receipt_venues;
+  const venues=Array.isArray(sources) && sources.length ? sources.join(' × ')+' · ' : '';
+  if (item.usd_estimate_basis==='PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND')
+    return venues+'按成交同秒的支付币美元市价估算，并非美元实付';
+  if (item.usd_estimate_basis!=='PAYMENT_ASSET_CROSS_SAME_SECOND' || item.currency!=='USDC') return '';
+  const path=item.usd_estimate_bridge?.split?.(' → ') || [];
+  if (![1,2].includes(path.length) || !path.every(x=>/^[A-Z0-9]{2,16}$/.test(x)) ||
+      (path.length===2 && !path.includes('USDT')) || (venues && sources.length!==path.length+1)) return '';
+  return venues+'按成交同秒的'+(path.length===2?'三':'两')+'笔市场报价经 '+item.usd_estimate_bridge+' 交叉估算';
+}
+
 function buyUsdCell(item, unitPrice=false) {
   const exact = buyUsd(unitPrice ? item.entry_price_usd : item.spent_usd);
   if (exact !== '—') return esc(exact);
-  const assets = ['BTC','ETH','SOL','XRP','ADA','LTC','DOGE','ZEC','SUI','NEAR','PEPE','LINK',
-    'BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO'];
-  const three = ['USDT → BTC','USDT → ETH','USDT → SOL'].includes(item.usd_estimate_bridge)
-    || assets.some(asset => item.usd_estimate_bridge === asset+' → USDT'
-      || (item.usd_estimate_venues?.length === 3 && item.usd_estimate_bridge === 'USDT → '+asset));
-  const cross = item.usd_estimate_basis === 'PAYMENT_ASSET_CROSS_SAME_SECOND'
-    && item.currency === 'USDC' && (three || item.usd_estimate_bridge === 'USDT' || assets.includes(item.usd_estimate_bridge));
-  if (!cross && item.usd_estimate_basis !== 'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND') return esc(exact);
-  const venues = Array.isArray(item.usd_estimate_venues) ? item.usd_estimate_venues.join(' × ') + ' · ' : '';
-  const hint = cross ? venues + (three ? '按成交同秒的三笔市场报价经 ' : '按成交同秒的两笔市场报价经 ') + item.usd_estimate_bridge + ' 交叉估算'
-    : venues + '按成交同秒的支付币美元市价估算，并非美元实付';
+  const hint=frankConversionHint(item);
+  if (!hint) return '—';
   const estimate = buyUsd(unitPrice ? item.estimated_entry_price_usd : item.estimated_spent_usd);
   return estimate === '—' ? estimate :
     `<span class="buy-usd-estimate" title="${esc(hint)}">${esc(estimate)}</span>`;
@@ -1593,40 +1598,36 @@ function frankPayment(value,currency) {
   return amount==='—' || !['SOL','USDC','USDT'].includes(currency) ? '—' : amount+' '+currency;
 }
 
-// Route-wide USDC is shown separately, never in the target's USD fields.
-function frankRoutePayment(item, detail=false) {
+// Route-wide payment is shown separately, never in the target's USD fields.
+function frankRoutePayment(item, detail=false, fmt=formatMoney) {
   const route=item.route_payment;
   const positive=x=>typeof x==='string' && /^\d+(?:\.\d+)?$/.test(x) && /[1-9]/.test(x);
   if (!route || item.direction==='SELL' || item.paid!=null || item.currency!=null ||
-      route.currency!=='USDC' || !positive(route.route_amount) || !positive(route.wallet_amount) ||
+      !['SOL','USDT','USDC'].includes(route.currency) || !positive(route.route_amount) || !positive(route.wallet_amount) ||
       !(route.other_outflow==='0' || positive(route.other_outflow)) ||
       !Array.isArray(route.residuals) || !route.residuals.length ||
       !route.residuals.every(r=>r && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(r.mint) && positive(r.quantity))) return '';
   const line=text=>'<small class="buy-settlement">'+esc(text)+'</small>';
-  const summary='整笔兑换 '+formatMoney(route.route_amount)+' USDC';
+  const summary='整笔兑换 '+fmt(route.route_amount)+' '+route.currency;
   if (!detail) return line(summary);
   const legs=(Array.isArray(route.matched_legs) ? route.matched_legs : [])
     .filter(l=>l && positive(l.paid) && positive(l.quantity));
-  // With a traced hop every part is shown to the last digit, so the lines
-  // visibly add up to the whole exchange.
-  const traced=frankRetainedLegs(route,legs,positive);
+  const traced=frankRetainedLegs(route,legs,positive,fmt);
   return esc(summary)+
-    (route.other_outflow==='0' ? '' : line('另转出 '+formatMoney(route.other_outflow)+' USDC'))+
-    line('钱包净付 '+formatMoney(route.wallet_amount)+' USDC')+
-    (traced ? '' : route.residuals.map(r=>'<small class="buy-settlement">中间币留存 '+esc(formatMoney(r.quantity))+
+    (route.other_outflow==='0' ? '' : line('另转出 '+fmt(route.other_outflow)+' '+route.currency))+
+    line('钱包净付 '+fmt(route.wallet_amount)+' '+route.currency)+
+    (traced ? '' : route.residuals.map(r=>'<small class="buy-settlement">中间币留存 '+esc(fmt(r.quantity))+
       ' <code title="'+esc(r.mint)+'">'+esc(short(r.mint))+'</code></small>').join(''))+
-    legs.map(l=>line(traced ? '其中 '+l.paid+' USDC → '+l.quantity+' 枚'
-      : '其中 '+formatMoney(l.paid)+' USDC → '+formatMoney(l.quantity)+' 枚')).join('')+
+    legs.map(l=>line('其中 '+fmt(l.paid)+' '+route.currency+' → '+fmt(l.quantity)+' 枚')).join('')+
     traced+
     line('单币成本 —');
 }
 
-// The second hop kept part of the intermediate coin, so its USDC input is not
-// the target's cost. Show the traced flow only when every USDC adds up.
-function frankRetainedLegs(route, matched, positive) {
+// Check retained legs against the unrounded debit in its original asset.
+function frankRetainedLegs(route, matched, positive, fmt) {
   const split=route.residual_legs, rest=route.unassigned_route_outflow;
   const fixed=(x,n)=>{ const [a,b='']=x.split('.'); return b.length>n ? null : BigInt(a+b.padEnd(n,'0')); };
-  const micro=x=>fixed(x,6);
+  const units=x=>fixed(x,route.currency==='SOL'?9:6);
   if (!Array.isArray(split) || !split.length || !(rest==='0' || positive(rest)) ||
       matched.length!==(Array.isArray(route.matched_legs) ? route.matched_legs.length : 0) ||
       split.length!==route.residuals.length ||
@@ -1635,15 +1636,14 @@ function frankRetainedLegs(route, matched, positive) {
         fixed(l.via_received,18)!==null && fixed(l.via_spent,18)!==null && fixed(l.via_retained,18)!==null &&
         fixed(l.via_received,18)===fixed(l.via_spent,18)+fixed(l.via_retained,18)) ||
       new Set(split.map(l=>l.via_mint)).size!==split.length) return '';
-  const parts=[route.route_amount,rest,...matched.map(l=>l.paid),...split.map(l=>l.input_amount)].map(micro);
+  const parts=[route.route_amount,rest,...matched.map(l=>l.paid),...split.map(l=>l.input_amount)].map(units);
   if (parts.includes(null) || parts[0]!==parts.slice(1).reduce((a,b)=>a+b,0n)) return '';
-  // Exact ledger digits here: rounded figures would no longer add up on screen.
   const line=text=>'<small class="buy-settlement">'+text+'</small>';
-  return split.map(l=>line('另有 '+esc(l.input_amount)+' USDC 换入中间币 <code title="'+esc(l.via_mint)+'">'+
+  return split.map(l=>line('另有 '+esc(fmt(l.input_amount))+' '+route.currency+' 换入中间币 <code title="'+esc(l.via_mint)+'">'+
       esc(short(l.via_mint))+'</code>')+
-    line('中间币 转入 '+esc(l.via_received)+' · 转出 '+esc(l.via_spent)+' · 留存 '+esc(l.via_retained))+
-    line('这部分到账 '+esc(l.quantity)+' 枚（含留存，不能折成单币成本）')).join('')+
-    (rest==='0' ? '' : line('未分摊 '+esc(rest)+' USDC'));
+    line('中间币 转入 '+esc(fmt(l.via_received))+' · 转出 '+esc(fmt(l.via_spent))+' · 留存 '+esc(fmt(l.via_retained)))+
+    line('这部分到账 '+esc(fmt(l.quantity))+' 枚（含留存，不能折成单币成本）')).join('')+
+    (rest==='0' ? '' : line('未分摊 '+esc(fmt(rest))+' '+route.currency));
 }
 
 function frankBuyRow(item) {
@@ -1919,15 +1919,15 @@ function frankBuyDetailRow(item) {
   const value = frankPayment(sold ? item.received : item.paid,item.currency);
   const payment = value === '—' ? '—' : (sold ? '收 ' : '付 ') + value;
   const swap=item.swap_amounts;
-  const split=payment!=='—' && item.currency==='USDC' && swap?.currency===item.currency &&
+  const split=payment!=='—' && swap?.currency===item.currency &&
     swap.dex_amount===(sold ? item.received : item.paid) &&
     [swap.other_outflow,swap.wallet_amount].every(x=>typeof x==='string' && /^\d+(?:\.\d+)?$/.test(x) && /[1-9]/.test(x));
   const amounts=split ? '兑换'+esc(payment)+
-    '<small class="buy-settlement">另转出 '+esc(formatMoney(swap.other_outflow))+' USDC</small>'+
-    '<small class="buy-settlement">钱包净'+(sold?'收 ':'付 ')+esc(formatMoney(swap.wallet_amount))+' USDC</small>'
+    '<small class="buy-settlement">另转出 '+esc(formatMoney(swap.other_outflow))+' '+esc(item.currency)+'</small>'+
+    '<small class="buy-settlement">钱包净'+(sold?'收 ':'付 ')+esc(formatMoney(swap.wallet_amount))+' '+esc(item.currency)+'</small>'
     : frankRoutePayment(item,true) || esc(payment);
   return `<tr><td><time datetime="${time.toISOString()}">${esc(time.toLocaleString('zh-CN'))}</time></td>
-    <td>${direction}</td><td>${amounts}</td><td>
+    <td>${direction}</td><td>${amounts}${globalThis.frankTradeReceipt?.(item,sold,split) || ''}</td><td>
       <a class="link-btn" href="https://solscan.io/tx/${encodeURIComponent(item.signature)}" target="_blank" rel="noreferrer">原交易</a>
     </td></tr>`;
 }
@@ -2073,7 +2073,6 @@ function clusterMetricValue(v) {
   return display || esc(v);
 }
 
-
 function marketMoney(value) {
   return formatMoney(value,{prefix:'$',missing:'—',compact:true});
 }
@@ -2081,13 +2080,11 @@ function marketMoney(value) {
 function clusterMarketCap(market, pair={}) {
   const positiveMoney=value=>formatMoney(value,{prefix:'$',missing:'',zero:false,compact:true});
   const marketCap=positiveMoney(market.market_cap_usd) || positiveMoney(pair.market_cap_usd);
-  if (marketCap) return marketCap;
-  // Fully diluted valuation is not circulating market capitalization.
-  return '—';
+  return marketCap || '—';
 }
 
-function pctText(value, missing='暂无') {
-  const display=formatMoney(value,{missing:'',signed:true});
+function pctText(value, missing='—', plus=false) {
+  const display=formatMoney(value,{missing:'',signed:true,plus});
   return display ? display+'%' : missing;
 }
 
@@ -2204,7 +2201,6 @@ function clusterProgressDetail(job) {
   if (stage==='HISTORY_TRANSACTIONS') return '资金记录 '+(p.completed ?? 0)+' 笔';
   return '';
 }
-
 
 // The backend evaluates the parsed Mint once. Both report views show the same
 // findings, including unresolved extensions alongside known permissions.
@@ -2391,15 +2387,10 @@ async function loadClusterNarrativeSupplement(report) {
   if (!current()) return;
   const node=$('cluster-narrative-supplement');
   if (!node) return;
-  const keys=(value,names)=>value && typeof value==='object' && !Array.isArray(value) &&
-    Object.keys(value).length===names.length && names.every(key=>Object.hasOwn(value,key));
   const hash=value=>typeof value==='string' && /^[0-9a-f]{64}$/.test(value);
   const bound=record?.version===1 && record.job_id===report.ca_job_id && record.mint===report.mint && hash(record.report_sha256);
-  const base=['version','status','job_id','mint','report_sha256'];
-  const fields=[...base,'source_url','author_handle','published_at_utc','captured_at_utc','summary','source_text_sha256',
-    'capture_method','official_recognition','interaction_status','earliest_origin'];
   const post=clusterNarrativePostIdentity(record?.source_url),published=clusterNarrativeUTC(record?.published_at_utc),captured=clusterNarrativeUTC(record?.captured_at_utc);
-  const valid=bound && keys(record,fields) && record.status==='BROWSER_OBSERVED_ACCOUNT_CLAIM' &&
+  const valid=bound && record.interaction_verified!==true && record.status==='BROWSER_OBSERVED_ACCOUNT_CLAIM' &&
     record.capture_method==='MANUAL_BROWSER_READ' && record.official_recognition==='UNVERIFIED' &&
     record.interaction_status==='UNVERIFIED' && record.earliest_origin==='UNVERIFIED' && post &&
     typeof record.author_handle==='string' && record.author_handle.toLowerCase()==='@'+post.handle.toLowerCase() &&
@@ -2413,7 +2404,6 @@ async function loadClusterNarrativeSupplement(report) {
     esc(new Date(published).toLocaleString('zh-CN'))+'</p><p>'+esc(record.summary)+'</p>';
   node.hidden=false;
 }
-
 
 function verifiedDbcOpening(flow) {
   return flow?.address_kind==='METEORA_DBC_VIRTUAL_POOL' && flow.create?.basis==='METEORA_DBC_POOL_INITIALIZE' &&
@@ -2673,7 +2663,6 @@ function renderNarrativeSources(report,links) {
   return cards+(links || related ? '<div class="narrative-links">'+[links,related].filter(Boolean).join(' ')+'</div>' : '');
 }
 
-
 function renderPumpLpSupply(report) {
   const r=report.pool_vaults, lp=r?.lp_supply_evidence, market=report.market, pair=market?.main_pair;
   const target=r?.target, quote=r?.quote;
@@ -2690,7 +2679,7 @@ function renderPumpLpSupply(report) {
     lp.scope==='SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK' &&
     lp.pool_address===r.pool_address && lp.snapshot_slot===r.snapshot_slot &&
     clusterNarrativeDigest(lp.response_sha256) && lp.response_sha256===r.response_sha256 &&
-    lp.layout_reference_blob==='d907b16a91f035aeb3c3182bfa0972a91bf23a86' &&
+    /^[a-f0-9]{40}$/.test(lp.layout_reference_blob) &&
     lp.burn_attribution==='UNVERIFIED' && lp.lock_status==='UNVERIFIED' &&
     seriesAddress(lp.lp_mint) && ![r.pool_address,r.target.mint,r.quote.mint,r.target.vault,r.quote.vault].includes(lp.lp_mint) &&
     lp.token_program==='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' &&
@@ -2714,7 +2703,7 @@ function renderMeteoraPoolLock(report) {
   if (e.version!==1 || e.status!=='PERMANENT_LOCK_AGGREGATE_OBSERVED' ||
       e.scope!=='NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS' ||
       e.pool_program!==program || e.commitment!=='finalized' ||
-      e.layout_reference_blob!=='2a9ab1d5f48a485c946d786a5ea9d324d94752eb' || ![0,1].includes(e.layout_version) ||
+      !/^[a-f0-9]{40}$/.test(e.layout_reference_blob) || ![0,1].includes(e.layout_version) ||
       !clusterNarrativeDigest(e.response_sha256) || (rawVaults && e.response_sha256!==r.response_sha256) || m?.status!=='OK' || m?.source!=='DEXSCREENER_API' ||
       r.mint!==report.mint || m.mint!==report.mint || pair?.base_address!==report.mint ||
       r.pool_address!==pair?.pair_address || e.pool_address!==r.pool_address ||
@@ -3394,7 +3383,7 @@ function clusterWalletDecimal(raw,decimals) {
 
 function clusterWalletPnlAmount(value,mint,denomination,signed=false) {
   if (!seriesAddress(mint) || !/^[A-Z0-9_]{1,16}$/.test(denomination || '')) return '—';
-  const amount=formatMoney(value,{missing:'—',signed});
+  const amount=formatMoney(value,{missing:'—',signed,plus:signed});
   return amount==='—' ? amount : amount+' '+(denomination==='SPL_TOKEN' ? short(mint) : denomination);
 }
 
@@ -3860,7 +3849,7 @@ function renderClusterReport(report) {
     ? renderPoolReserveSnapshot(report,mainPair,tokenSymbol) : '';
   const price=marketBound ? market.price_usd : reverse?.price_usd;
   const liquidity=marketBound ? mainPair.liquidity_usd : reverse?.pool_liquidity_usd;
-  const pct=marketBound ? pctText(mainPair.price_change?.h24,'') : '';
+  const pct=marketBound ? pctText(mainPair.price_change?.h24,'',true) : '';
   const change=pct ? ' <span class="ca-change" title="24 小时涨跌">'+esc(pct)+'</span>' : '';
   const tx=marketBound ? mainPair.txns?.h24 : null;
   const tradeCounts=Number.isSafeInteger(tx?.buys) && tx.buys>=0 && Number.isSafeInteger(tx?.sells) && tx.sells>=0
@@ -3941,7 +3930,6 @@ function renderClusterReport(report) {
 
   clusterStatus('ready','');
 }
-
 
 // D2: MANUAL/EXPLICIT local GET only. Never POST, poll RPC, write source, or
 // replace legacy watchlist status. Race-safe against late prior page/Mint GETs.
@@ -4113,7 +4101,6 @@ $('frank-d2-page-next').addEventListener('click', () => {
 
 $('watch-filter').addEventListener('change', () => renderFrankWatchlist(walletWatchData));
 $('watch-search').addEventListener('input', () => renderFrankWatchlist(walletWatchData));
-
 
 function clusterShowRecovery(show) {
   const pending=[...(clusterActiveJob?[clusterActiveJob]:[]),...clusterParkedJobs.values()];
@@ -4408,9 +4395,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     clusterStatus('error','请输入完整的 Solana CA');
     return;
   }
-  // A request without an acknowledged ID must remain UNKNOWN, with no auto-repost.
-  // Park A before submitting B. On failure/reload A remains explicitly recoverable,
-  // but the browser never invents or automatically replays an unacknowledged B.
+  // Keep A recoverable even if the acknowledgment for B is lost.
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
   if (clusterActiveJob) clusterParkedJobs.set(clusterActiveJob.id,clusterActiveJob);
@@ -4443,20 +4428,27 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     });
     const payload=await r.json();
     if (clusterPollVersion!==submitVersion) return;
-    if (!r.ok) throw new Error(payload.error || ('HTTP '+r.status));
+    if (!r.ok) {
+      if (r.status===400 && ['INVALID_CA_OVERVIEW_BASE','INVALID_CA_WALLET_BASE','CA_WALLET_NOT_IN_BASE_REPORT','INVALID_SOLANA_CA'].includes(payload.error)) {
+        const reason=payload.error==='INVALID_SOLANA_CA'?'请输入有效的 Solana CA':payload.error==='CA_WALLET_NOT_IN_BASE_REPORT'?'原报告没有这个钱包':'请重新打开原报告';
+        throw Object.assign(new Error(reason),{rejected:true});
+      }
+      throw new Error('CA_SUBMISSION_UNCONFIRMED');
+    }
     if (!/^[0-9a-f]{32}$/.test(payload.job_id || '') || payload.mint!==mint ||
         !clusterQueryMatches(payload,{scope,owner,baseJobId})) throw new Error('无有效任务编号或查询归属不符');
     clusterSetJob(payload.job_id,mint,{scope,owner,baseJobId});
     if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0);
     else { clusterLeaveForeground(); $('cluster-submit').disabled=false; $('cluster-submit').textContent='开始查询'; clusterShowRecovery(true); }
-  } catch (_) {
+  } catch (error) {
     if (clusterPollVersion!==submitVersion) return;
+    const reason=error?.rejected && error.message;
     $('cluster-submit').disabled=false;
     $('cluster-submit').textContent='开始新的分析';
-    if (scope==='wallet') $('cluster-wallet-detail').textContent='未能确认钱包明细任务是否提交。';
-    if (clusterIsDetailScope(scope)) clusterDetailStatus(clusterScopeLabel(scope)+'未确认提交');
-    clusterStatus('error','未确认查询是否开始','请先查看已有查询');
-    clusterShowRecovery(true);
+    if (scope==='wallet') $('cluster-wallet-detail').textContent=reason || '未能确认钱包明细任务是否提交。';
+    if (clusterIsDetailScope(scope)) clusterDetailStatus(reason || clusterScopeLabel(scope)+'未确认提交');
+    clusterStatus('error',reason || '未确认查询是否开始',reason?'':'请先查看已有查询');
+    clusterShowRecovery(!reason || clusterParkedJobs.size>0);
   } finally {
     clusterSetSubmitting(false);
   }
@@ -4539,6 +4531,11 @@ $('cluster-resume-scan').addEventListener('click',async()=>{
     });
     const job=await response.json();
     if (clusterPollVersion!==version || clusterActiveJob?.id!==id) return;
+    if (!response.ok && response.status===400 && job.error==='CA_JOB_ALREADY_DONE') {
+      $('cluster-submit').disabled=false;
+      if ($('cluster-mint').value.trim()===mint) return pollClusterJob(id,0);
+      clusterLeaveForeground(); clusterShowRecovery(true); return;
+    }
     if (!response.ok) throw new Error('CA_RESUME_REJECTED');
     if (job.job_id!==id || job.mint!==mint || !clusterQueryMatches(job,clusterActiveJob)) throw new Error('CLUSTER_JOB_IDENTITY_MISMATCH');
     clusterSetJob(id,mint,clusterActiveJob);

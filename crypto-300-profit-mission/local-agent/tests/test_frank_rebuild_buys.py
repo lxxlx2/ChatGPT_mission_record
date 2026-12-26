@@ -54,6 +54,10 @@ def put(ledger, number, *, mint=MINT, kind="buy", at=AS_OF-1, person="frank", qu
         for side in ("preTokenBalances", "postTokenBalances"):
             raw["meta"][side][0]["mint"] = mint
             raw["meta"][side][1]["mint"] = quote
+            if quote == WSOL:
+                # Keep the original 0.5-unit movement in native lamports.
+                units = raw["meta"][side][1]["uiTokenAmount"]
+                units.update(amount=str(int(units["amount"]) * 1000), decimals=9)
         raw["meta"]["postTokenBalances"][0]["uiTokenAmount"]["amount"] = token_raw
         if kind == "failed":
             raw["meta"]["err"] = {"InstructionError": [0, {"Custom": 4}]}
@@ -1068,3 +1072,39 @@ def test_dashboard_imports_exact_category_receipts_without_manual_prefill(tmp_pa
     config(manual, exclude=True, as_of=now)
     assert dashboard.frank_buys()["rows"] == []
     assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+
+
+@pytest.mark.parametrize("scope,target", [("verified", MINT), ("pending", UNKNOWN)])
+def test_display_only_category_edits_keep_page_boundary_but_membership_change_rejects(tmp_path, scope, target):
+    db, cfg = tmp_path/"db", tmp_path/"qualification.json"
+    config(cfg)
+    ledger = Ledger(db)
+    try:
+        wanted = [put(ledger, i, mint=target) for i in range(1, 34)]
+        options = {"scope": scope, "as_of": AS_OF}
+        first = read_buys(db, cfg, **options)
+        cursor = first["next_cursor"]
+        assert cursor
+        records = json.loads(cfg.read_bytes())["records"]
+        records[0]["name"] = "Revised name"
+        records[0]["observed_at"] += 1
+        cfg.write_text(json.dumps({"version": 1, "records": records}))
+        if scope == "pending":
+            ledger.db.execute("CREATE TABLE buy_category_keyless_pending(mint TEXT, outcome TEXT, retry_at INTEGER)")
+            ledger.db.execute("INSERT INTO buy_category_keyless_pending VALUES(?, 'SOURCE_NO_RECORD', ?)",
+                              (target, AS_OF+30))
+            ledger.db.commit()
+        tail = read_buys(db, cfg, cursor=cursor, **options)
+        assert [r["signature"] for r in first["rows"] + tail["rows"]] == wanted[::-1]
+        assert tail["next_cursor"] is None
+        if scope == "pending":
+            assert all(row["pending_reason"] == "暂无收录，待补查" for row in tail["rows"])
+            records.append({**records[0], "mint": target})
+        else:
+            assert all(row["name"] == "Revised name" for row in tail["rows"])
+            records[0]["status"] = "EXCLUDED"
+        cfg.write_text(json.dumps({"version": 1, "records": records}))
+        with pytest.raises(ValueError, match="INVALID_OR_STALE_CURSOR"):
+            read_buys(db, cfg, cursor=cursor, **options)
+    finally:
+        ledger.db.close()

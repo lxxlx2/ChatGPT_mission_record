@@ -1,93 +1,53 @@
-# Frank 模块工程、数据与测试强制规范（Engineering Guardrails）
+# Frank 模块工程、数据与测试规范
 
-**状态：生效中（Frank 主线强制规范）**  
-**适用范围**：`crypto-300-profit-mission/`、`docs/frank-functional/`、`.github/workflows/frank-*` 及所有 Frank 相关前后端代码与测试。  
-**配套文档**：[AGENTS.md](../AGENTS.md) · [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md) · [HANDOFF_START_HERE.md](../crypto-300-profit-mission/meme/HANDOFF_START_HERE.md) · [FRANK_UI_DESIGN_GUIDE.md](FRANK_UI_DESIGN_GUIDE.md)
+适用 Frank 前后端代码、测试、工作流和交接文档。仓库交付与生产授权遵循 [AGENTS.md](../AGENTS.md) 和 [DEVELOPMENT_RULES.md](DEVELOPMENT_RULES.md)。界面与数字口径见[页面指南](FRANK_UI_DESIGN_GUIDE.md)。
 
----
+## 1. 分支与进度
 
-## 1. 分支、进度与文档“单点权威”制
+- 基于 `frank/mainline` 的最新固定 SHA 开发和验收。使用独立工作树时保留其他未提交改动。历史 `deploy/*` 和 `fix/*` 只用于追溯，不另建长期并行发布线。
+- 接手先读 [HANDOFF_START_HERE.md](../crypto-300-profit-mission/meme/HANDOFF_START_HERE.md) 和 [FRANK_FIX_BACKLOG.json](frank-functional/FRANK_FIX_BACKLOG.json)。修复后更新相应条目和 [STATUS.md](../crypto-300-profit-mission/meme/STATUS.md) 顶部摘要，区分代码、实测、本机 Dashboard 与 Scanner 各自版本。常规进度不再新建按日期命名的 Markdown。
+- 提交只含脱敏证据。私有原件、令牌、RPC 地址和生产日志留在本机。部署、重启、真实查询、通知和交易各按用户授权范围执行。更新本机 Dashboard 不自动包含 Scanner、服务器或邮件。
 
-1. **唯一集成分支：`frank/mainline`**
-   - Frank 所有新开发、Bug 修复、前端改版与规范迭代，**只允许基于远端 `frank/mainline` 最新固定 SHA 拉取短期主题分支**，经自测与审查通过后合并回 `frank/mainline` 并立即删除临时源分支。
-   - **严禁在同一天拉出多个平行的 `deploy/*`、`fix/*`、`design/*` 分支来回 cherry-pick**。历史遗留分支（如停在 12-21 的 `codex/frank-rebuild-spec-20261122`、12-22 的 `deploy/frank-*`）不再作为新功能开发基准。
-2. **唯一进度与待办入口**
-   - AI 接手前先读 [HANDOFF_START_HERE.md](../crypto-300-profit-mission/meme/HANDOFF_START_HERE.md) 和 [FRANK_FIX_BACKLOG.json](frank-functional/FRANK_FIX_BACKLOG.json)。
-   - 运行与历史基线唯一索引在 [STATUS.md](../crypto-300-profit-mission/meme/STATUS.md)。
-   - **禁止继续新建“按日期命名的零散进度/验收报告 Markdown”**（`docs/frank-functional/` 已有 59+ 份，只归档不新增）；任务状态变更直接更新 `FRANK_FIX_BACKLOG.json` 与 `STATUS.md` 顶部摘要，机器实测输出保留为 JSON Receipt 或 PR 描述。
+## 2. 代码复用与模块边界
 
----
+- `scripts/check_frank_governance.py` 检查 `app.js`、`cluster.py`、`server.py`、`styles.css` 和 `test_frank_ca_report_render.mjs` 的行数上限。新增功能按职责拆出，避免继续增加这些文件的体积。上限和存量重复代码清单以脚本为准。
+- 处理磁盘文件和严格 JSON 时复用 `signals/runtime_io.py` 的文件类型、路径、大小、编码与重复键检查。外部 RPC、DEX 和 HTTP 的内容由相应接口校验。不要在各业务模块复制底层读取逻辑。
+- 仅复用语义一致的逻辑。`wallet_cost_fifo.py` 的 Frank 账本与 `wallet_pnl.py` 的单币钱包回放有不同的证据范围。抽取公共计算前，分别回放同槽顺序、跨计价币和成本缺口，核对两条路径的原有结果。
+- `signals/registry.py` 的启用用户、`meme/registry.py` 的命名空间和 `signals/person_scope.py` 的只读分区各有约束。共享解析时保持启用权限与分区隔离，避免把只读分区接到通知链。
+- 移除废弃入口时同时验证相邻能力。例如下线 K 线路由时验证逐笔成交仍可按池读取。
 
-## 2. 架构边界与文件体积红线（防继续膨胀）
+## 3. 数据与接口
 
-1. **巨石文件“只减不增”棘轮锁**（由 `scripts/check_frank_governance.py` 自动检查）：
-   - `mission_control/static/app.js`（当前基线 4,707 行）
-   - `meme/cluster.py`（当前基线 3,345 行）
-   - `mission_control/server.py`（当前基线 2,225 行）
-   - `mission_control/static/styles.css`（当前基线 1,442 行）
-   - `tests/test_frank_ca_report_render.mjs`（当前基线 2,980 行）
-   - 任何新功能、新面板或复杂修复，不得继续堆高上述大文件行数；涉及修改大文件时须同步按领域拆出子模块（单文件目标 ≤ 400–600 行）。
-2. **禁止平行轮子（Single Source of Truth）**
-   - 新增工具前先检索既有模块。同一能力全仓只保留一套实现：
-     - **文件与严格 JSON 入界读取**：统一使用 [runtime_io.py](../crypto-300-profit-mission/local-agent/mission_agent/signals/runtime_io.py)，禁止继续在其他模块手写 `O_NONBLOCK` / `O_NOFOLLOW` / `S_ISREG` / `object_pairs_hook` 去重样板代码。
-     - **钱包 FIFO / PnL 核算**：须收敛 `wallet_cost_fifo.py` 与 `wallet_pnl.py` 为单一核心引擎。
-     - **人物/钱包注册表**：须收敛 `signals/registry.py`、`meme/registry.py`、`signals/person_scope.py` 的重复解析；业务层禁止新增硬编码 `person_id == 'frank'`。
-3. **死代码与废弃接口清理**
-   - 明确不再恢复的需求（如 K 线 `/api/cluster-market-series`、旧 30 美元默认询价等）在相关模块改动时须清理或显式标注废弃下线，不再背负维护成本。
+**交易证据。** 买入事实、付款归属、代币分类、通知资格分别判断。迟到的买入可提供只读分类线索，不触发历史信号或补发邮件。多币路由按可核的付款资产、精度和交易腿处理，不按单一币种字符串筛选。
 
----
+**时间和金额。** 同一字段保持明确的时区、单位和精度。成交同秒核对使用原成交时间，保留更精细的原始时间与槽位证据。旧接口、落盘原件和签名校验保持兼容。链上数量保留原始整数与精度，计算使用精确值。缺值与零、实付与折算、未请求与未核实分开表示。格式变更只影响展示，不能反写原始证据。
 
-## 3. 防御性编程与信任边界规范（禁内部过度自审）
+**身份与分页。** 区分交易身份、完整原件校验和分页结果范围。交易身份应独立于可轮换的 RPC 凭据。变更哈希字段前验证旧记录的读取、去重和恢复。分页需要保证当前用户、筛选范围和分类集合一致。若更新会改变哪些行入列，应使用一致快照或让列表重新同步，验证待核转确认、跨页无重漏后再移除旧绑定。
 
-必须明确区分 **“不可信外部输入边界”** 与 **“内部系统/同源前后端之间”**：
+**持仓与报告。** `overview`、`holders`、`opening`、`full` 可以省略未请求的维度。提供持仓排名的入口共用余额汇总、池储备、金库和特殊地址识别逻辑。跨页校验快照、去重并合并同钱包余额。缺供应量或时点不匹配时保留余额，占比留空。不能把固定页数、条数上限或样本排名当作全量结果。读取和续跑核对链、CA、任务与父报告，切换任务不丢进度。
 
-1. **外部边界（链上 RPC、DEX API、本地磁盘配置文件、HTTP 入口）**：
-   - 在边界函数统一完成大小限制、类型检查、编码检查、去重键检查与失败关闭（fail-closed），由 `signals/runtime_io.py` 统一承载，内部业务函数只消费验证后的结构化对象。
-2. **同源前后端之间（Python `server.py` ↔ 同源浏览器 `app.js`）**：
-   - **后端是唯一真值与语义校验权威；前端是纯渲染器。**
-   - **严禁**在前端 JS 中继续新增（且应逐步清理已有）：
-     - 精确 JSON 键总数锁死检查（如 `Object.keys(x).length === 15`）；
-     - 硬编码上游仓库 Git Commit / Blob SHA 常量（如 `'d907b16a...'`、`'2a9ab1d5...'`）；
-     - 同步后端的白名单常量数组（如 22 个桥接币种数组，应由后端直接返回显示元数据/文案）；
-     - 用 `BigInt` 复算后端已算好的业务份额并以“不一致”为由**静默 `return ''` / `return null` 吞掉整块数据**。
-   - 前端只保留三类保护：**XSS HTML 转义（`esc()`）**、**安全外链白名单（`https://`）**、**异常/未知枚举时的优雅降级展示（保留基础数据 + 显示未知状态提示，绝不悄悄消失）**。
-3. **内容哈希纯洁性**
-   - 用于交易身份、报告校验与分页游标绑定的哈希（`evidence_sha256`、`report_sha256`、cursor `binding`），**严禁包含运行时环境配置（如全局 `source_rpc` 字符串）或后台会随时间变化的完整缓存字典（如全量 `assets`/`reasons` 映射）**。
+## 4. 浏览器与后端职责
 
----
+后端校验证据和业务语义，前端负责安全渲染、格式化和交互状态。
 
-## 4. 统一 Data Schema 与作用域一致性规范
+- 前端不以 JSON 精确键数、固定 Git Blob SHA 或复制的币种清单作为展示条件。新增可选字段应兼容。未知状态或证据不足时，只留空受影响的字段，保留其他可核信息。
+- 保留安全外链过滤、文本转义、任务归属、数值类型和单位检查。不要因局部字段异常隐藏整份报告。
+- 旧报告中已舍为零的占比可用可核的原始余额和供应量恢复。替换这条兼容路径前，需验证旧报告的小额持仓、缺分母和时点不一致三种结果。保留精确整数运算，避免转成浮点数后丢失精度。
 
-1. **时间格式统一**：
-   - 内部计算与 SQLite 存储：统一整数 Unix epoch（秒）。
-   - HTTP JSON 响应与落盘 JSON 证据：统一 UTC RFC3339 `Z` 字符串（例如 `2026-12-22T12:00:00Z`），禁止同一接口混传 float epoch、int epoch、`+00:00` 与本地时间。
-2. **数值、美元与缺失状态统一**：
-   - 链上原始数量统一 `{ "raw": "<uint_str>", "decimals": <int> }`；
-   - 美元金额与估价逐步收敛为显式状态结构 `{ "value": "<decimal_str|null>", "status": "VERIFIED|ESTIMATED|UNAVAILABLE|NOT_REQUESTED", "reason": "<CODE|null>" }`，禁止混用 `null`、`"UNRESOLVED"`、`"PARTIAL"` 表达不同语义。
-3. **作用域子集完整性（Scope Parity）**：
-   - `overview` / `holders` / `opening` / `full` 只允许裁剪“**未请求的维度**”。
-   - 凡已请求并交付的维度（例如 `holders` 独立持仓快照中的 Top10 排除规则），必须经过与 `full` 完全一致的完整识别链（含 `pool_vault_snapshot` + `attach_pool_holder_roles` + `special_role_snapshot`），禁止派生入口绕开关键角色校验。
+## 5. 验收范围和交付证据
 
----
+先明确样本、独立预期和失败条件，再改实现。针对实际缺陷复现失败，用保存的原件核对修复结果，补足边界和异常分支。外部服务可以隔离或模拟，关键计算仍走真实实现。验证逐笔身份、总数和余额能发现数据遗漏，不能用模拟调用比例或对象键数替代这些检查。
 
-## 5. 测试与 CI 门禁规范
+`scripts/accept_frank_rebuild.py` 递归发现 `tests/` 下的 Python 与 JavaScript 测试，显式豁免的其他项目见 `EXEMPT_NON_FRANK_PYTHON_TESTS`。浏览器用例单独登记执行或由已登记的套件调用。交互和布局用真实浏览器，纯渲染函数可单独测，不扩充旧的 `node:vm` 假 DOM 脚本。
 
-1. **零漏跑原则（Zero Silent Skips）**：
-   - `scripts/accept_frank_rebuild.py` 自动发现并执行 `tests/test_*.py` 下所有非明确豁免测试（`EXEMPT_NON_FRANK_PYTHON_TESTS` 仅豁免 Monster/Price/Phase/Fomo 旧项目测试）；新增任何 `test_*.py` 自动进入离线门禁，不再受文件名前缀白名单限制。
-   - 全部浏览器 E2E 用例必须有归属登记（独立执行于 `_chrome()` 或明确聚合入口，且检测 Node `playwright` 而非 Python 包）。
-2. **CI 必须随主线触发**：
-   - `.github/workflows/frank-mainline-gate.yml` 在每次 `push` 到 `frank/mainline` 及相关 `PR` 时自动运行语法检查、治理棘轮校验与全量离线测试矩阵。
-3. **反对“自证式 Mock”和脆性测试**：
-   - 核心解析、分类、FIFO、持有者排除与路由归因逻辑必须以**纯函数 + 脱敏真实链上 Fixture** 测试为主；单个新测试文件若 >30% 用例依赖 `monkeypatch`/`MagicMock` 替换内部实现，须拆分或重写为真实协作者测试。
-   - 禁止在测试中写 `assert len(result) == N` 这类锁死键数、阻断 Schema 向后兼容演进的脆性断言。
-4. **淘汰 `node:vm` 假 DOM 扩张**：
-   - 停止向 `tests/test_frank_ca_report_render.mjs`（2,980 行假 DOM 沙盒）新增测试；新前端交互与视觉回归全部用真实 Chromium Playwright 测试，渲染纯函数抽为 ES Module 做轻量单元测试。
+在 `crypto-300-profit-mission/local-agent` 的干净固定提交上执行。主线工作流 [Frank Mainline Gate](../.github/workflows/frank-mainline-gate.yml) 分开运行离线与浏览器任务。
 
----
+```sh
+python -B scripts/check_frank_governance.py
+python -B scripts/accept_frank_rebuild.py --source-sha "$(git rev-parse HEAD)" --offline-fixtures-only
+python -B scripts/accept_frank_rebuild.py --source-sha "$(git rev-parse HEAD)" --isolated-chrome-only
+```
 
-## 6. 交付自检表（每次合入 `frank/mainline` 前）
-
-- [ ] `PYTHONPATH=. pytest -q tests/test_frank_governance.py`（或 `python scripts/check_frank_governance.py`）通过，棘轮计数只降不升；
-- [ ] `python scripts/accept_frank_rebuild.py --source-sha "$(git rev-parse HEAD)" --offline-fixtures-only` 全绿通过；
-- [ ] 如修改前端页面或样式，已通过相关真实 Chromium 浏览器用例验证桌面与移动端无横向溢出与报错；
-- [ ] 已同步更新 `docs/frank-functional/FRANK_FIX_BACKLOG.json` 对应任务状态及 `STATUS.md` 简要记录（严守 `NO_DEPLOY / NO_REAL_RPC / NO_MAIL` 未授权不动生产边界）。
+- 离线任务验证 Python 与 Node，浏览器专属用例在隔离任务中执行。后者分别检查 Node 和 Python Playwright 以及可运行的 Chrome 或 Chromium。缺少驱动或未运行的阶段按实际结果记录。
+- 保留固定 SHA、命令、各阶段结果、失败或未执行范围。`--allow-partial` 可能在结果为 `PARTIAL` 时返回零，需核对结果正文。
+- 原件回放、独立钱包区间、实源数据、本机部署后页面和自然邮件收件各有独立证据。离线与隔离浏览器通过仅覆盖执行过的场景，不能据此宣称全部实源已验或获得发布授权。

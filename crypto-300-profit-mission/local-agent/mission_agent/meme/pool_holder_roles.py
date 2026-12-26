@@ -110,3 +110,47 @@ def attach_pool_holder_roles(mint,ranks,pool):
     if model:model.update(status='INCOMPLETE_EVIDENCE',reason='POOL_HOLDER_SAME_SLOT_CONTRADICTION',effective_quote_per_target='UNRESOLVED')
     if market:market.update(status='UNAVAILABLE',reason='POOL_HOLDER_SAME_SLOT_CONTRADICTION',difference_indexer_minus_model=None,difference_pct_of_model=None)
     return out
+
+
+def withdraw_conflicting_shares(metrics, pool_roles, rows):
+    """Keep raw balances but withhold shares when validating observations conflict."""
+    if pool_roles.get("status") == "SAME_SLOT_CONTRADICTION":
+        withdrawn = pool_roles.setdefault("withdrawn_metrics", {})
+        withdrawn.setdefault("analysis_metrics_before_withdrawal", dict(metrics))
+    for name in metrics:
+        if name.endswith("_PCT"):
+            metrics[name] = "UNRESOLVED"
+    for row in rows:
+        row["supply_pct"] = "UNRESOLVED"
+
+
+def scoped_holder_report(base, scope, observed_at, ranks, vaults, pool_roles, special):
+    """Project fresh role evidence alongside the unchanged parent observation."""
+    from copy import deepcopy
+    from .pump_mayhem import MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
+
+    replaced = {"ca_job_id", "collection_checkpoint", "completed_at", "analysis_completeness",
+                "holder_rankings", "pool_vaults", "pool_holder_roles", "special_address_roles",
+                "launch_flow", "quick_check"}
+    report = deepcopy({key: value for key, value in base.items() if key not in replaced})
+    report.update(query_scope=scope, observed_at=observed_at, holder_rankings=ranks,
+                  pool_vaults=vaults, pool_holder_roles=pool_roles, special_address_roles=special)
+    rows = report.get("holders") or []
+    for row in rows:
+        if row["owner"] == MAYHEM_SOL_VAULT:
+            row.update(role=MAYHEM_VAULT_ROLE, role_source=MAYHEM_VAULT_ROLE_SOURCE)
+    report["metrics"].update(ranks.get("metrics") or {})
+    coverage = report["coverage"]
+    gaps = set(coverage.get("gaps") or ())
+    gaps.difference_update(("HOLDER_ENUMERATION_ON_DEMAND", "HOLDER_ENUMERATION_INCOMPLETE"))
+    if ranks.get("status") != "COMPLETE_SNAPSHOT":
+        gaps.add("HOLDER_ENUMERATION_INCOMPLETE")
+    contradiction = pool_roles.get("status") == "SAME_SLOT_CONTRADICTION"
+    if contradiction:
+        gaps.add("POOL_HOLDER_SAME_SLOT_CONTRADICTION")
+    if contradiction or coverage.get("top_account_context_errors"):
+        withdraw_conflicting_shares(report["metrics"], pool_roles, rows)
+    coverage.update(scope="CA_HOLDERS_ONLY" if scope == "holders" else "CA_OPENING_ONLY",
+                    snapshot_observed_at=coverage.get("snapshot_observed_at", base["observed_at"]),
+                    gaps=sorted(gaps))
+    return report

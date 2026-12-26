@@ -521,7 +521,6 @@ test('editing CA during historical GET still exposes the paused pending task',as
   assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
 });
 
-
 for(const action of ['history-invalid-ca','submit-invalid-ca']){
   test(action+' hides prior report/preview without a request or losing pending identity',async()=>{
     const h=harness();
@@ -704,7 +703,6 @@ for (const config of observedPanelConfigs) {
   });
 }
 
-
 test('CA has one visible query entry and no accuracy preset selector',()=>{
   const html=readFileSync(new URL('../mission_agent/mission_control/static/index.html',import.meta.url),'utf8');
   assert.doesNotMatch(html,/id="cluster-preset"|title="扫描深度"/);
@@ -728,14 +726,12 @@ test('CA submit requests an overview without reading a mode control',async()=>{
   assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
 });
 
-
 test('CA history progress and unknown stop reason never echo raw provider errors',()=>{
   const h=harness();
   assert.match(h.context.clusterProgressDetail({progress:{stage:'HISTORY_PAGE',phase:'holder',pages:2,signature_count:60}}),/历史交易/);
   h.context.renderClusterReport({...fixture,coverage:{...fixture.coverage,history_windows:[{owner:mint,phase:'holder',pages:1,stop_reason:'https://private.invalid/SECRET'}]}});
   assert.ok(!h.element('cluster-coverage').innerHTML.includes('SECRET'));
 });
-
 
 test('external page claims remain readable without exact CA recognition and escape publisher markup',()=>{
   const h=harness();const report=structuredClone(fixture);
@@ -1044,7 +1040,6 @@ test('DONE task cleanup does not discard its separately loaded browser supplemen
   assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
 });
 
-
 for(const secondsBeforeReport of [1,300,86400]) test('browser narrative retains a true read '+secondsBeforeReport+' seconds before the report',async()=>{
   const report=supplementReport(),record=supplementRecord(report,'READ_BEFORE_CHAIN_REPORT');
   record.captured_at_utc=new Date((report.observed_at-secondsBeforeReport)*1000).toISOString();
@@ -1084,7 +1079,6 @@ test('nonstandard token exchange first-buy amount is explicitly a net boundary o
     quote_amount_semantics:'NET_WALLET_PAIR_NOT_EXACT_FINAL_TARGET_COST'}});
   assert.match(html,/账户净交换量/);assert.match(html,/不等于精确买入成本/);
 });
-
 
 test('a sourced story belongs in the inline report disclosure and remains independent of exact CA recognition',()=>{
   const h=harness(), report=storyReport();
@@ -1181,7 +1175,7 @@ test('funding evidence displays verified payment legs grouped by the selected wa
   let html=render();
   assert.match(html,/本币买入资金/);
   assert.match(html,/1\.23 SOL 钱包净支出/);
-  assert.match(html,/9007199\.25 WSOL 可核对支付/);
+  assert.match(html,/9,007,199\.25 WSOL 可核对支付/);
   assert.match(html,/2\.5 USDC 钱包净交换量/);
   assert.match(html,/同一 slot 有多笔候选，首买顺序未核实/);
   assert.equal((html.match(/查看候选买入交易/g)||[]).length,2);
@@ -1452,17 +1446,17 @@ test('signed activity binds subsequent pages to the submitted filters and resets
 test('Frank money keeps every integer digit and rounds only the significant fraction',()=>{
   const {context}=harness();
   for (const [value,expected] of [
-    ['1000.002333','$1000.0023'], ['0.0049','$0.0049'], ['19.315','$19.32'],
+    ['1000.002333','$1,000.0023'], ['0.0049','$0.0049'], ['19.315','$19.32'],
     ['0.008319757381390525','$0.0083'], ['0.000000012345','$0.000000012'],
     [1.2345e-8,'$0.000000012'], ['1.344999999999999999','$1.34'],
-    ['1.345000000000000000','$1.35'], ['9999.9999','$10000'],
+    ['1.345000000000000000','$1.35'], ['9999.9999','$10,000'],
     ['-500.007654','-$500.0077'], ['500.0000','$500'], ['0','$0'], [null,'—'],
   ]) {
     assert.equal(context.formatMoney(value,{prefix:'$',signed:true,missing:'—'}),expected);
   }
   const row=context.frankBuyRow({mint,signature:mint,at:1792683606,
     spent_usd:'1000.002333',entry_price_usd:'0.0049'});
-  assert.match(row,/data-buy-usd>\$1000\.0023</);
+  assert.match(row,/data-buy-usd>\$1,000\.0023</);
   assert.match(row,/data-buy-usd>\$0\.0049</);
 });
 
@@ -1511,7 +1505,7 @@ test('CA and buy amounts preserve integer and fractional meaning end to end',asy
 
   const row=h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd:'1245.6379321',spent_usd:'19.315'});
   assert.match(row,/data-buy-usd>\$19\.32</);
-  assert.match(row,/data-buy-usd>\$1245\.64</);
+  assert.match(row,/data-buy-usd>\$1,245\.64</);
   assert.doesNotMatch(row,/1245\.6379321/);
   for (const entry_price_usd of ['1.349999999999999999','1.350000000000000001']) {
     assert.match(h.context.frankBuyRow({mint,signature:mint,at,entry_price_usd}),/data-buy-usd>\$1\.35</);
@@ -1528,8 +1522,8 @@ test('CA and buy amounts preserve integer and fractional meaning end to end',asy
   h.element('cluster-series-panel').open=true;
   await h.context.loadClusterTrades();
   const trades=h.element('cluster-series-trades').innerHTML;
-  assert.match(trades,/<td>\$1000\.0023<\/td><td>\$0\.000000012<\/td>/);
-  assert.match(trades,/币量<\/summary><span>8300\.12<\/span>/);
+  assert.match(trades,/<td>\$1,000\.0023<\/td><td>\$0\.000000012<\/td>/);
+  assert.match(trades,/币量<\/summary><span>8,300\.12<\/span>/);
   assert.doesNotMatch(trades,/0\.000000012345|本池近期交易者/);
   assert.equal(JSON.stringify(rows),original);
 });
@@ -1873,9 +1867,9 @@ test('selected pool shows both finalized token reserves separately from market l
     return h.element('cluster-market').innerHTML;
   };
   const archived=render();
-  assert.match(archived,/data-pool-reserves.*链上储备.*408268367\.91 DEMO \/ 98\.12 WSOL.*槽位 101/);
+  assert.match(archived,/data-pool-reserves.*链上储备.*408,268,367\.91 DEMO \/ 98\.12 WSOL.*槽位 101/);
   assert.doesNotMatch(archived,/\$|USD/);
-  assert.match(render(reserve,{...market,chain:'solana'}),/408268367\.91 DEMO \/ 98\.12 WSOL/);
+  assert.match(render(reserve,{...market,chain:'solana'}),/408,268,367\.91 DEMO \/ 98\.12 WSOL/);
   assert.match(h.element('cluster-summary').innerHTML,/\$24\.52K/);
   assert.doesNotMatch(render(reserve,{...market,chain:'ethereum'}),/data-pool-reserves/);
   for (const wrong of [
@@ -1928,12 +1922,12 @@ test('opening buyers show only verified sale evidence in a separate cell',()=>{
   };
   const single=render([evidence,evidence,{signature:different,slot:99,token_raw:'0'},
     {signature:'https://unsafe.invalid',slot:99,token_raw:'5000000'}]);
-  assert.match(single,/<td>当前余额减少<\/td><td class="ca-opening-sale">1000\.0023 · /);
+  assert.match(single,/<td>当前余额减少<\/td><td class="ca-opening-sale">1,000\.0023 · /);
   assert.match(single,new RegExp('https://solscan.io/tx/'+first+'[^>]*>1 笔'));
   assert.match(single,/<td>当前余额减少<\/td><td class="ca-opening-sale">—<\/td>/);
   assert.doesNotMatch(single,/unsafe/);
   const multiple=render([evidence,{signature:second,slot:101,token_raw:'1234000'}]);
-  assert.match(multiple,/<td class="ca-opening-sale">1001\.24 · <details class="trade-proof"><summary>2 笔<\/summary>/);
+  assert.match(multiple,/<td class="ca-opening-sale">1,001\.24 · <details class="trade-proof"><summary>2 笔<\/summary>/);
   assert.ok(multiple.includes('https://solscan.io/tx/'+second));
   assert.doesNotMatch(render([{...evidence,slot:0}]),/https:\/\/solscan\.io\/tx\//);
 });
@@ -1962,7 +1956,6 @@ test('focused wallet ATA evidence shows bounded history with closure and never l
     assert.equal(h.context.renderCanonicalAtaHistory(out),'');
   }
 });
-
 
 test('throttled holder rankings display a sample without leaking internal errors',()=>{
   const h=harness(), r=structuredClone(fixture);
@@ -2388,7 +2381,7 @@ test('holder valuation multiplies exact raw units before formatting, and require
   ]) {
     const missing=render({...base,market:{...base.market,...patch}});
     assert.match(missing,/<td>—<\/td><td>0\.049%<\/td>/);
-    assert.match(missing,/<td>9007199254740992 枚<\/td><\/tr>/);
+    assert.match(missing,/<td>9,007,199,254,740,992 枚<\/td><\/tr>/);
     assert.doesNotMatch(missing,/\$\d|≈/);
   }
   for (const decimals of [undefined,-1,256,'0']) {
@@ -2410,7 +2403,6 @@ test('saved positive holder balances whose stored share is zero retain small per
   h.context.renderClusterReport({...sample,supply_raw:null});
   assert.doesNotMatch(h.element('cluster-holders').innerHTML,/%/);
 });
-
 
 // Only synthetic profiles are used here. Each of the three render paths must
 // surface the same findings, even when unrelated launch counts are absent.
@@ -2507,7 +2499,7 @@ test('a partial follow-up keeps the verified opening table and its observation t
   assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 个地址/);
   assert.match(el.innerHTML,/狙击<\/dt><dd>8 个地址/);
   assert.equal((el.innerHTML.match(/开盘快照/g)||[]).length,2);
-  assert.match(h.element('cluster-launch-buyers').innerHTML,/12845/);
+  assert.match(h.element('cluster-launch-buyers').innerHTML,/12,845/);
   const fresh={status:'PARTIAL',sniper_window:{status:'OK',verified_count:0},summary:{snipers:{count:0}}};
   h.context.renderClusterOpening({...report,launch_flow:fresh});
   assert.match(el.innerHTML,/开盘买家<\/dt><dd>27 个地址/);
@@ -2516,7 +2508,7 @@ test('a partial follow-up keeps the verified opening table and its observation t
   for (const different of [{mint:'9'.repeat(32)},{ca_job_id:jobId}]) {
     h.context.renderClusterOpening({...report,overview_opening:{...saved,...different}});
     assert.match(el.innerHTML,/开盘买家<\/dt><dd>无数据/);
-    assert.doesNotMatch(h.element('cluster-launch-buyers').innerHTML,/12845/);
+    assert.doesNotMatch(h.element('cluster-launch-buyers').innerHTML,/12,845/);
   }
   const old={...saved};
   delete old.mint;
@@ -2707,7 +2699,7 @@ test('Frank cross conversion names the bridge and leaves unknown routes empty', 
   const item = {currency:'USDC', estimated_spent_usd:'1000.002333',
     estimated_entry_price_usd:'0.000042839', usd_estimate_bridge:'ETH',
     usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND'};
-  assert.match(context.buyUsdCell(item),/同秒.*ETH.*交叉估算.*\$1000\.0023</);
+  assert.match(context.buyUsdCell(item),/同秒.*ETH.*交叉估算.*\$1,000\.0023</);
   assert.match(context.buyUsdCell(item,true),/\$0\.000043</);
   assert.equal(context.buyUsdCell({...item,usd_estimate_bridge:'unknown'}),'—');
   assert.equal(context.buyUsdCell({...item,currency:'SOL'}),'—');
@@ -2759,11 +2751,11 @@ test('Frank keeps a route-wide payment separate from the unpriced target',()=>{
   const list=context.frankBuyRow(row), detail=context.frankBuyDetailRow(row);
   assert.equal((list.match(/data-buy-usd>—</g)||[]).length,2);
   for (const html of [list,detail]) {
-    assert.match(html,/整笔兑换 1000\.0023 USDC/);
+    assert.match(html,/整笔兑换 1,000\.0023 USDC/);
     assert.doesNotMatch(html,/手续费|≈\$/);
   }
   assert.match(detail,/另转出 0\.018 USDC/);
-  assert.match(detail,/钱包净付 1000\.02 USDC/);
+  assert.match(detail,/钱包净付 1,000\.02 USDC/);
   assert.match(detail,/中间币留存/);
   assert.match(detail,/0\.0078/);
   assert.match(detail,/单币成本/);
@@ -2785,21 +2777,22 @@ test('Frank shows a retained hop as traced flow and never as the cost of the tar
   const list=context.frankBuyRow(row), detail=context.frankBuyDetailRow(row);
   assert.equal((list.match(/data-buy-usd>—</g)||[]).length,2);
   assert.doesNotMatch(list,/换入中间币|未分摊/);
-  assert.match(detail,/其中 680\.029832 USDC → 746449\.507882 枚</);
+  assert.match(detail,/其中 680\.03 USDC → 746,449\.51 枚.*另有 4,298\.23 USDC.*未分摊 1\.49 USDC/);
+  assert.doesNotMatch(detail,/680\.029832|4298\.226243|1\.493925/);
+  const raw=context.frankRoutePayment(row,true,x=>x);
+  assert.match(raw,/其中 680\.029832 USDC → 746449\.507882 枚</);
   assert.doesNotMatch(detail,/中间币留存 0\.17 /);
-  // The amounts on screen are the ledger's and sum to the whole exchange.
-  const usdc=[...detail.matchAll(/(?:其中|另有|未分摊) ([0-9.]+) USDC/g)].map(m=>Math.round(Number(m[1])*1e6));
+  const usdc=[...raw.matchAll(/(?:其中|另有|未分摊) ([0-9.]+) USDC/g)].map(m=>Math.round(Number(m[1])*1e6));
   assert.equal(usdc.length,3);
   assert.equal(usdc.reduce((a,b)=>a+b,0),4979750000);
-  assert.match(detail,/另有 4298\.226243 USDC 换入中间币/);
-  assert.match(detail,/转入 18\.627688 · 转出 18\.452909 · 留存 0\.174779</);
-  assert.match(detail,/这部分到账 4566055\.36498 枚（含留存，不能折成单币成本）/);
-  assert.match(detail,/未分摊 1\.493925 USDC/);
-  assert.match(detail,/单币成本 —/);
+  assert.match(raw,/另有 4298\.226243 USDC 换入中间币/);
+  assert.match(raw,/转入 18\.627688 · 转出 18\.452909 · 留存 0\.174779</);
+  assert.match(raw,/这部分到账 4566055\.36498 枚（含留存，不能折成单币成本）/);
+  assert.match(raw,/未分摊 1\.493925 USDC/);
+  assert.match(raw,/单币成本 —/);
   assert.doesNotMatch(detail,/手续费|≈\$|\$\d/);
   const shown=change=>context.frankBuyDetailRow({...row,route_payment:{...route,...change}});
   const leg=route.residual_legs[0];
-  // Anything that fails to add up falls back to the earlier receipt.
   for (const change of [
     {unassigned_route_outflow:'1.493926'}, {unassigned_route_outflow:undefined}, {unassigned_route_outflow:'-1'},
     {residual_legs:[]}, {residual_legs:[{...leg,via_spent:'18.4'}]}, {residual_legs:[{...leg,quantity:'0'}]},
@@ -2837,7 +2830,7 @@ test('additional spot markets show the same-second estimate on amount and price'
       estimated_entry_price_usd:'0.00004877',usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',
       usd_estimate_bridge:asset,usd_estimate_venues:[source,'Coinbase']};
     const cell=context.buyUsdCell(row);
-    assert.match(cell,/\$1000\.0023/);
+    assert.match(cell,/\$1,000\.0023/);
     assert.ok(cell.includes(source+' × Coinbase') && cell.includes(asset+' 交叉估算'));
     assert.match(context.buyUsdCell(row,true),/\$0\.000049/);
     assert.equal(context.buyUsdCell({...row,usd_estimate_bridge:'USDT → '+asset}),'—');
@@ -2859,7 +2852,7 @@ test('independent spot conversions display in both USD fields only with the corr
   for (const asset of ['ZEC','SUI','NEAR','PEPE','LINK','BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO','XRP','LTC']) {
     const row={currency:'USDC',paid:'1',estimated_spent_usd:'1000.002333',estimated_entry_price_usd:'0.00004877',
       usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:asset,usd_estimate_venues:['Binance','Coinbase']};
-    assert.match(context.buyUsdCell(row),/\$1000\.0023/);
+    assert.match(context.buyUsdCell(row),/\$1,000\.0023/);
     row.usd_estimate_bridge='USDT → '+asset;
     assert.equal(context.buyUsdCell(row),'—');
     row.usd_estimate_venues=['Binance','Binance','Kraken'];
@@ -2875,11 +2868,10 @@ test('Frank identifies the direct USD spot venue without inventing a bridge or a
   for (const unit of [false,true]) {
     const html=context.buyUsdCell(item,unit);
     assert.match(html,/Binance · 按成交同秒的支付币美元市价估算，并非美元实付/);
-    assert.match(html,unit ? /\$0\.000046/ : /\$1000\.0023/);
+    assert.match(html,unit ? /\$0\.000046/ : /\$1,000\.0023/);
     assert.doesNotMatch(html,/交叉估算|null/);
   }
 });
-
 
 test('opening report with bound pool exposes on-demand trades just like full and overview',()=>{
   const h=harness();
@@ -2891,7 +2883,6 @@ test('opening report with bound pool exposes on-demand trades just like full and
   h.context.renderClusterReport({...report,query_scope:'wallet'});
   assert.equal(h.element('cluster-series-panel').hidden,true);
 });
-
 
 test('resume receipt for A arriving after input switches to B is preserved without rendering A or polling in B',async()=>{
   const receipt=deferred();
@@ -2977,4 +2968,12 @@ test('linked profile exact statement is not promoted to independent official rec
   h.context.renderClusterReport(report);
   assert.match(h.element('cluster-story').innerHTML,/CA 认领<\/strong> <span>未核实/);
   assert.doesNotMatch(h.element('cluster-story').innerHTML,/声明原帖/);
+});
+
+test('rejected wallet base is distinct from uncertain submission and cannot trigger an automatic retry',async()=>{
+  const h=harness({initialMint:mint});
+  h.setResponse(async()=>({ok:false,status:400,json:async()=>({error:'INVALID_CA_WALLET_BASE'})}));
+  await h.context.clusterStartQuery({mint,scope:'wallet',owner:mint,baseJobId:jobId});
+  assert.equal(h.element('cluster-wallet-detail').textContent,'请重新打开原报告');
+  assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
 });

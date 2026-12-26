@@ -118,9 +118,9 @@ def _traced(monkeypatch):
     monkeypatch.setattr(route_module, "_residual_legs", lambda *a: seen.append(a) or real(*a))
     _check(_replay(_retained()))
     monkeypatch.undo()
-    by_call, covered, target, precision, owner, inner, vaults, retained = seen[0]
+    by_call, covered, target, precision, owner, inner, vaults, retained, quote = seen[0]
     return [copy.deepcopy(dict(by_call)), set(covered), target, dict(precision), dict(owner),
-            copy.deepcopy(inner), Counter(vaults), dict(retained)]
+            copy.deepcopy(inner), Counter(vaults), dict(retained), quote]
 
 
 @pytest.mark.parametrize("fault", [
@@ -130,7 +130,8 @@ def _traced(monkeypatch):
 ])
 def test_each_trace_condition_alone_withholds_the_retained_leg(monkeypatch, fault):
     args = _traced(monkeypatch)
-    by_call, covered, target, _, owner, inner, vaults, retained = args
+    by_call, covered, target, _, owner, inner, vaults, retained, quote = args
+    assert quote == USDC
     assert route_module._residual_legs(*args)
     first, last = sorted(set(by_call) - covered)
     pay, credit = by_call[first]

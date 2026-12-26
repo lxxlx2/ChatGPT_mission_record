@@ -143,7 +143,7 @@ assert(html.includes('历史模型判断：不跟'));
 assert(html.includes('Frank模型仓位：仓位不明'));
 assert(html.includes('历史记录，非当前链上余额'));
 assert(html.includes('Frank 最近一次买入支付（历史）'));
-assert(html.includes('15000 USDC'));
+assert(html.includes('15,000 USDC'));
 assert(html.includes('最近动作：卖出'));
 assert(!html.includes('当前跟单结论：“可跟”'));
 assert(!html.includes('近期来源信号（仅观察）'));
@@ -177,19 +177,19 @@ function rendered(fields) {
 }
 const direct=rendered({latest_buy_original_quote_quantity:'15000',
   latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
-assert(direct.includes('15000 USDC') && !direct.includes('未确认'));
+assert(direct.startsWith('15,000 USDC<') && !direct.includes('未确认'));
 assert(direct.includes('已识别买入时间：'));
 const multi=rendered({latest_buy_original_quote_quantity:'10000',
   latest_buy_amount_predicate:'UNDETERMINED',latest_buy_amount_predicate_reason:'COMPOSITE_QUOTE_LEGS'});
-assert(multi.includes('未确认（已识别资金腿：10000 USDC'));
+assert(multi.includes('未确认（已识别资金腿：10,000 USDC'));
 assert(multi.includes('复合报价可能含其他资金腿'));
 const routed=rendered({latest_buy_original_quote_quantity:'2500',
   latest_buy_amount_predicate:'UNDETERMINED',latest_buy_amount_predicate_reason:'ROUTED_RESIDUAL_ASSETS'});
-assert(routed.includes('未确认（已识别资金腿：2500 USDC'));
+assert(routed.includes('未确认（已识别资金腿：2,500 USDC'));
 assert(routed.includes('最终目标成本不可核实'));
 const fallback=rendered({latest_buy_original_quote_quantity:'',
   latest_buy_quote_quantity:'7000',latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
-assert(fallback.includes('7000 USDC') && !fallback.includes('暂无'));
+assert(fallback.startsWith('7,000 USDC<') && !fallback.includes('暂无'));
 const missing=rendered({latest_buy_original_quote_quantity:null,
   latest_buy_quote_quantity:null,latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
 assert(missing.includes('未确认（原始支付数据不足）') && !missing.includes('0 USDC'));

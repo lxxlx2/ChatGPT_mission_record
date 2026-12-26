@@ -13,7 +13,7 @@ import stat
 
 from .archived_wallet_facts import read_archived_trade
 from .frank_category_index import read_index
-from .frank_swap_amounts import has_external_target_transfer, has_external_usdc_transfer, prove_swap_amounts
+from .frank_swap_amounts import has_external_target_transfer, has_external_quote_transfer, prove_swap_amounts
 from .wallet_activity import connect
 from .wallet_activity_paging import _source
 from ..meme.market_parity import number
@@ -21,17 +21,18 @@ from ..signals.buy_admission import (
     EXCLUDED_MINTS, _units, effective_qualification, exact_mint, needs_archive_replay, prove_buy, qualification, signed_swap_evidence,
 )
 from ..signals.category_evidence import _CONFLICT, merge_category_assets
-from ..signals.classifier import USDT
+from ..signals.classifier import USDT, event_trades
 from ..signals.historical_usd_tick import observe_usd_tick
 from ..signals.person_scope import PersonWalletScope
 from ..signals.policy import USDC
 from ..signals.reconciliation import _unique_pairs
-from ..signals.route_buy import route_buy
+from ..signals.route_buy import QUOTE_UNITS, route_buy
 
 
 _TRADE_IDENTITY = ("wallet", "signature", "slot", "block_time", "raw_hash", "mint")
 _QUOTE_ASSET = {"SOL": "SOL", "USDC": USDC, "USDT": USDT}
 _QUOTE_SYMBOL = {asset: symbol for symbol, asset in _QUOTE_ASSET.items()}
+_QUOTE_DECIMALS = {symbol: dp for symbol, dp in QUOTE_UNITS.values()}
 _SELL_SIDES = {"SELL", "EXIT", "SELL_POSITION_UNRESOLVED"}
 _MAX_USD_EVIDENCE_BYTES = 4 * 1024 * 1024
 
@@ -165,7 +166,7 @@ def _buy_usd(item, identity, observations, captures):
     return {"spent_usd": prices[0], "entry_price_usd": prices[1]}
 
 
-def _add_usd_supplements(source, items, observations, captures, *, refresh):
+def _add_usd_supplements(source, items, observations, captures, *, refresh, receipt_venues=None):
     # Only admitted facts on this page can contribute a public asset and second.
     # Preserve explicit legacy conflicts and leave proven-but-unpriced legs blank.
     keys = tuple(dict.fromkeys(
@@ -235,10 +236,16 @@ def _add_usd_supplements(source, items, observations, captures, *, refresh):
                     mark_conflict(key)
                     continue
                 captures[key] = (state["bridge"], state["fraction"])
+                if receipt_venues is not None:
+                    receipt_venues[key] = ["Kraken", "Kraken"]
             continue
         rate = number(state.get("usd_per_quote_unit"))
         if rate is not None and Decimal(rate) > 0:
             captures[key] = Decimal(rate)
+            venue = {"KRAKEN_SPOT_POST_TRADE": "Kraken", "binance_us": "Binance US",
+                     "bitfinex": "Bitfinex"}.get(state.get("source"))
+            if venue and receipt_venues is not None:
+                receipt_venues[key] = [venue]
     return refresh_info
 
 
@@ -252,9 +259,9 @@ def _decode(cursor, binding):
             raise ValueError()
         values = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
         version, source, cutoff, rowmax, sigmax, at, rowid = values
-        if version != 2 or source != binding or any(
+        if version != 4 or source != binding or any(
                 type(n) is not int or not 0 <= n < 2**63 for n in (cutoff, rowmax, sigmax, at)
-        ) or not 0 < at <= cutoff or type(rowid) is not int or not rowid or not -(2**63) < rowid <= rowmax:
+        ) or not 0 < at <= cutoff or type(rowid) is not int or not rowid or not -(2**94) < rowid <= rowmax:
             raise ValueError()
         return cutoff, rowmax, sigmax, at, rowid
     except (TypeError, ValueError):
@@ -263,13 +270,13 @@ def _decode(cursor, binding):
 
 def _decode_usd_page(cursor, scope, as_of):
     try:
-        if not re.fullmatch(r"usd\.[A-Za-z0-9_-]{1,1024}", cursor):
+        if not re.fullmatch(r"usd\.[A-Za-z0-9_-]{1,1536}", cursor):
             raise ValueError()
         encoded = cursor[4:]
         binding, cutoff, ids = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
         if (binding != scope or type(cutoff) is not int or not 0 < cutoff <= as_of
                 or not isinstance(ids, list) or not 1 <= len(ids) <= 30
-                or any(type(value) is not int or not 0 < abs(value) < 2**63 for value in ids)
+                or any(type(value) is not int or not value or not -(2**94) < value < 2**63 for value in ids)
                 or len(set(ids)) != len(ids)):
             raise ValueError()
         return cutoff, ids
@@ -300,6 +307,20 @@ def _sale_fact(event, *, mint, wallet, signature, slot, block_time, raw_hash):
             "currency": currency if received else None, "direction": "SELL"}
 
 
+def _quote_units_match(event, item):
+    """Check the actual quote legs, including older grouped buys of one mint."""
+    indices = item.get("leg_indices") or [item.get("leg_index")]
+    if not isinstance(indices, list):
+        return False
+    legs = [leg for leg in event_trades(event)
+            if leg.get("mint") == item["mint"] and leg.get("leg_index") in indices]
+    currency = item["currency"]
+    return len(legs) == len(indices) and all(
+        leg.get("quote_asset") == _QUOTE_ASSET[currency]
+        and leg.get("quote_decimals") == _QUOTE_DECIMALS[currency] for leg in legs
+    )
+
+
 def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, timeline, allow_replay):
     if identity["mint"] in EXCLUDED_MINTS:
         return None
@@ -313,12 +334,12 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
     legacy = missing and needs_archive_replay(event, identity, direction=direction)
     # Only the read-only projection can refine a single swap's consideration.
     # Keep the original admission decision and all independently identified legs.
-    check_swap = (item is not None and "leg_index" not in item and "leg_indices" not in item
-                  and item["currency"] in (None, "USDC"))
+    check_swap = item is not None and "leg_index" not in item and "leg_indices" not in item
     field = "received" if is_sale else "paid"
-    external_transfer = check_swap and has_external_usdc_transfer(event)
+    external_transfer = check_swap and has_external_quote_transfer(event)
     external_target = has_external_target_transfer(event, identity["mint"])
-    if allow_replay and archive_root is not None and (legacy or check_swap):
+    replay_swap = check_swap and (external_transfer or external_target or item["currency"] in (None, "USDC"))
+    if allow_replay and archive_root is not None and (legacy or replay_swap):
         original, replay = read_archived_trade(
             archive_root, {"sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
                            "at": row["block_time"], "raw_sha256": row["raw_hash"]},
@@ -326,9 +347,9 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
         )
         verified = (_sale_fact(replay, **identity) if is_sale else
                     prove_buy(replay, **identity, allow_unpriced=True))
-        if legacy:
-            item = verified or item
-        external_transfer = external_transfer or has_external_usdc_transfer(replay)
+        if legacy and verified:
+            item, event = verified, replay
+        external_transfer = external_transfer or has_external_quote_transfer(replay)
         external_target = external_target or has_external_target_transfer(replay, identity["mint"])
         if (verified and item and verified["quantity"] == item["quantity"]
                 and "leg_index" not in verified and "leg_indices" not in verified):
@@ -348,8 +369,12 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
     if item and "swap_amounts" not in item and "leg_index" not in item and "leg_indices" not in item:
         if external_target:
             item["quantity"] = None
-        if external_target or (external_transfer and item["currency"] == "USDC"):
+        if external_target or external_transfer:
             item[field] = item["currency"] = None
+    # The ledger can still prove the trade even when its quote scale is
+    # inconsistent. Never convert that raw amount or feed it into USD lookup.
+    if item and item["currency"] and "swap_amounts" not in item and not _quote_units_match(event, item):
+        item[field] = item["currency"] = None
     if timeline and item is not None and not is_sale:
         item["direction"] = "BUY"
         if row["side"] == "REENTRY":
@@ -366,27 +391,27 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
     """
     if not sigmax:
         return
+    # Restrict signatures before expanding late legs. One archived transaction
+    # may have several, but no other wallet or timestamp can shift its identity.
+    # JSON arrays fit within SQLite's 31-bit text size. Pack that ordinal and
+    # the 63-bit signature rowid in Python rather than overflowing SQLite.
     records = db.execute("""
-        WITH projections AS (
-            -- Assign one stable negative key per original (or per late leg).
-            -- Apply the date and Mint filters *after* numbering so the same
-            -- leg keeps its key across page, price and timeline requests.
-            SELECT s.rowid AS source_id, leg.key AS leg_number,
-                   -row_number() OVER (ORDER BY s.rowid,leg.key DESC) AS trade_id
-            FROM signatures s LEFT JOIN json_each(
-                CASE WHEN s.alert_reason='LATE_ACTIVE_TRADE_REVIEW' AND json_valid(s.body)
-                     THEN json_extract(s.body,'$.late_trade_evidence.trade_legs') END
-            ) leg WHERE s.rowid<=?
-        )
-        SELECT p.trade_id,p.leg_number,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
-        FROM projections p JOIN signatures s ON s.rowid=p.source_id
-        WHERE s.person_id='frank' AND s.block_time BETWEEN ? AND ?
-          AND instr(s.body, 'UNKNOWN_NEEDS_REVIEW')
-          AND (instr(s.body, ?) OR s.alert_reason='LATE_ACTIVE_TRADE_REVIEW')
+        SELECT s.rowid AS source_id,leg.key AS leg_number,
+               s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
+        FROM signatures s LEFT JOIN json_each(
+            CASE WHEN s.alert_reason='LATE_ACTIVE_TRADE_REVIEW' AND json_valid(s.body)
+            THEN json_extract(s.body,'$.late_trade_evidence.trade_legs') END
+        ) leg
+        WHERE s.person_id='frank' AND s.block_time BETWEEN ? AND ? AND s.rowid<=?
+          AND CASE WHEN json_valid(s.body) THEN json_extract(s.body,'$.classification') END='UNKNOWN_NEEDS_REVIEW'
           AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.signature=s.signature AND t.wallet=s.wallet)
-        ORDER BY s.block_time DESC,p.trade_id DESC
-    """, (sigmax, start, cutoff, USDC))
+        ORDER BY s.block_time DESC,s.rowid ASC,leg.key DESC
+    """, (start, min(cutoff, boundary[0]) if boundary else cutoff, sigmax))
     for row in records:
+        n = row["leg_number"]
+        if n is not None and type(n) is not int:
+            continue
+        row = dict(row, trade_id=(n or 0) - (row["source_id"] << 31))
         if boundary and (row["block_time"], row["trade_id"]) >= boundary:
             continue
         if row_ids is not None and row["trade_id"] not in row_ids:
@@ -412,7 +437,6 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
             if event.get("late_trade_evidence") != {key: replay.get(key) for key in fields}:
                 continue
             legs = replay.get("trade_legs")
-            n = row["leg_number"]
             if n is None:
                 leg = replay.get("trade")
             elif isinstance(legs, list) and type(n) is int and 0 <= n < len(legs):
@@ -504,7 +528,15 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                 })
         if missing_base and not assets and not pending:
             return {"status": "QUALIFICATION_UNAVAILABLE", "rows": [], "next_cursor": None}
-        inputs = (source, days, mint, sorted(assets.items()), archive_root, legacy_archive_root, evidence_sha)
+        # Only membership can move a row across a page boundary. Display names,
+        # source timestamps and retry labels may change between adjacent reads.
+        # Bind the cursor to the exact same inclusion/exclusion set used by SQL.
+        if pending:
+            members = EXCLUDED_MINTS | {m for m, a in assets.items() if a.status != "PENDING"}
+        else:
+            members = {m for m, a in assets.items() if a.status == "VERIFIED_MEME"}
+        membership = sorted(members if mint is None else members.intersection({mint}))
+        inputs = (source, days, mint, scope, membership, archive_root, legacy_archive_root, evidence_sha)
         if pending:
             if history_projection:
                 # Only the background reader requests these internal fields. A
@@ -518,7 +550,6 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             for address, receipt in index.items():
                 if receipt.status == "PENDING" and reasons.get(address) in (None, "分类源暂无收录"):
                     reasons[address] = "未标注 Meme"
-            inputs += ("pending", sorted(reasons.items()))
         if timeline:
             inputs += ("single-mint-timeline",)
         if person_scope is not None:
@@ -527,7 +558,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         if refresh_usd and usd_source is not None:
             # A price refresh rechecks the visible trades even if a new buy or
             # a new qualification has since changed the ordinary page order.
-            refresh_scope = (source, days, mint, qualifications, archive_root, legacy_archive_root, person_scope)
+            refresh_scope = ("v4", source, days, mint, qualifications, archive_root, legacy_archive_root, person_scope)
             usd_scope = hashlib.sha256(repr(refresh_scope).encode()).hexdigest()
         joined = " FROM trades t JOIN signatures s ON s.wallet=t.wallet AND s.signature=t.signature WHERE "
         if person_scope is None:
@@ -542,9 +573,9 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                   if archive_root is not None and person_scope is None else 0)
         if refresh_usd and usd_source is not None and isinstance(cursor, str) and cursor.startswith("usd."):
             cutoff, row_ids = _decode_usd_page(cursor, usd_scope, as_of)
-            rowmax = max(row_ids)
+            rowmax = max(0, max(row_ids))
             where.append("t.rowid IN (SELECT value FROM json_each(?))")
-            params.append(json.dumps(row_ids))
+            params.append(json.dumps([key for key in row_ids if key > 0]))
         elif cursor is not None:
             cutoff, rowmax, high, at, rowid = _decode(cursor, binding)
             sigmax = min(sigmax, high)
@@ -552,7 +583,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             if cutoff > as_of:
                 raise ValueError("INVALID_OR_STALE_CURSOR")
             where.append("(s.block_time,t.rowid)<(?,?)")
-            params.extend([at, rowid])
+            params.extend([at, max(0, rowid)])
         else:
             cutoff = as_of
             if person_scope is None:
@@ -566,12 +597,9 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
         if mint is not None:
             where.append("t.mint=?")
             params.append(mint)
-        if pending:
-            where.append("t.mint NOT IN (SELECT value FROM json_each(?))")
-            params.append(json.dumps(sorted(EXCLUDED_MINTS | {m for m, a in assets.items() if a.status != "PENDING"})))
-        else:
-            where.append("t.mint IN (SELECT value FROM json_each(?))")
-            params.append(json.dumps([m for m, a in assets.items() if a.status == "VERIFIED_MEME"]))
+        operator = "NOT IN" if pending else "IN"
+        where.append(f"t.mint {operator} (SELECT value FROM json_each(?))")
+        params.append(json.dumps(membership))
         records = db.execute(
             "SELECT t.rowid AS trade_id,t.mint,t.side,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body, "
             "CASE WHEN json_valid(t.body) THEN json_extract(t.body,'$.leg_index') END AS leg_index "
@@ -609,7 +637,7 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
                                           "CONFLICT" if asset and asset.source == _CONFLICT else
                                           "RECHECK" if item["mint"] in index else "LOOKUP")
             if len(items) == 30:
-                next_cursor = _encode([2, binding, cutoff, rowmax, sigmax, last["block_time"], last["trade_id"]])
+                next_cursor = _encode([4, binding, cutoff, rowmax, sigmax, last["block_time"], last["trade_id"]])
                 break
             if not timeline and not history_projection:
                 # A stable opaque row key is shared by both scope projections,
@@ -623,13 +651,18 @@ def read_buys(database, qualifications, *, as_of, days="7", mint=None, cursor=No
             items.append((item, identity))
             last = row
     buys = [(item, identity) for item, identity in items if item.get("direction") != "SELL"]
+    receipt_venues = {key: ["Kraken"] for key, rate in captures.items() if rate is not None}
     refresh_info = _add_usd_supplements(
-        usd_source, buys, observations, captures, refresh=refresh_usd,
+        usd_source, buys, observations, captures, refresh=refresh_usd, receipt_venues=receipt_venues,
     ) if usd_source is not None else {}
     if refresh_info.get("usd_pending"):
         refresh_info["usd_refresh_cursor"] = "usd." + _encode([usd_scope, cutoff, visible_ids])
     rows = [item if item.get("direction") == "SELL" else
             {**item, **_buy_usd(item, identity, observations, captures)} for item, identity in items]
+    for row in rows:
+        venues = receipt_venues.get((row.get("currency"), row["at"]))
+        if venues and row.get("estimated_spent_usd") and not row.get("usd_estimate_venues"):
+            row["usd_receipt_venues"] = venues
     return {"status": "LOCAL_EVIDENCE_ONLY", "as_of": cutoff, "rows": rows, "next_cursor": next_cursor,
             **({"scope": "pending"} if pending else {}),
             **({"list_refresh_supported": True} if not timeline and not history_projection else {}), **refresh_info}

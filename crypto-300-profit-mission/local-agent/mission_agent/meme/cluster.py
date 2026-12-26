@@ -2293,8 +2293,8 @@ class WalletClusterAnalyzer:
             for row in binary.get("owners") or []:row["supply_pct"]="UNRESOLVED"
         return holder_rankings
 
-    def _holder_snapshot(self,token_profile,market):
-        supply,decimals,holders=self.holders()
+    def _holder_snapshot(self,token_profile,market,*,bound_sample=None):
+        supply,decimals,holders=self.holders() if bound_sample is None else bound_sample
         self._history_decimals=decimals
         holder_rankings=self._checked_holder_ranks(token_profile,supply,decimals)
         pool_vaults=self.pool_vault_snapshot(market)
@@ -2419,11 +2419,10 @@ class WalletClusterAnalyzer:
         return flow,quick_check
 
     def _opening_report(self):
-        # Read only a mint-filtered holder snapshot and its verified launch
-        # curve. Existing identity, market and narrative observations stay dated
-        # to the bound overview. No owner history discovery is needed here.
+        # Retain the overview's market and largest-account sample. Neither
+        # scoped query requires a personal wallet history scan.
         base=self.opening_base
-        (profile,launch,_,_,supply,decimals,holders,bound_rankings,_,pool_roles,_)=self._bound_snapshot(base)
+        (profile,launch,market,_,supply,decimals,holders,ranks,vaults,pool_roles,special)=self._bound_snapshot(base)
         from .launch_identity import PUMP_PROGRAM,pump_bonding_curve_address
         pump=launch.get("pump") or {}
         if (pump.get("status")=="VERIFIED_CHAIN_STATE" and pump.get("program")==PUMP_PROGRAM
@@ -2433,45 +2432,25 @@ class WalletClusterAnalyzer:
         # A holders child is independently published and SHA-bound to its
         # overview. An opening child of that report is historical to that
         # exact holder snapshot, not a request to enumerate it again.
-        reuse_ranks=base.get("query_scope")=="holders"
-        holder_rankings=bound_rankings if reuse_ranks else self._checked_holder_ranks(profile,supply,decimals)
-        from .special_roles import apply_sufficient_top10
-        apply_sufficient_top10(holder_rankings)
-        holders_only=self.query_scope=="holders"
-        if not holders_only:
-            flow,quick_check=self._opening_overview(launch,holder_rankings,pool_roles,supply)
-            self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
-        report=deepcopy(base)
-        for row in report.get("holders") or []:
-            if row["owner"] == MAYHEM_SOL_VAULT:
-                row.update(role=MAYHEM_VAULT_ROLE,role_source=MAYHEM_VAULT_ROLE_SOURCE)
-        for key in ("ca_job_id","collection_checkpoint","completed_at","analysis_completeness"):
-            report.pop(key,None)
-        coverage=report["coverage"]
-        gaps=set(coverage.get("gaps") or ())
-        gaps.discard("HOLDER_ENUMERATION_ON_DEMAND")
-        if holder_rankings.get("status")!="COMPLETE_SNAPSHOT":
-            gaps.add("HOLDER_ENUMERATION_INCOMPLETE")
+        if base.get("query_scope")!="holders":
+            _,_,_,ranks,vaults,pool_roles,special=self._holder_snapshot(
+                profile,market,bound_sample=(supply,decimals,holders))
         else:
-            gaps.discard("HOLDER_ENUMERATION_INCOMPLETE")
-        if not holders_only:
-            gaps.discard("LAUNCH_FLOW_ON_DEMAND")
+            from .special_roles import apply_sufficient_top10
+            apply_sufficient_top10(ranks)
+        self._apply_protocol_history_exclusions(special,vaults,pool_roles)
+        if self.query_scope=="opening":
+            flow,quick_check=self._opening_overview(launch,ranks,pool_roles,supply)
+            self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
+        from .pool_holder_roles import scoped_holder_report
+        report=scoped_holder_report(base,self.query_scope,time.time(),ranks,vaults,pool_roles,special)
+        if self.query_scope=="opening":
+            report.update(launch_flow=flow,quick_check=quick_check)
+            gaps=set(report["coverage"]["gaps"])
+            gaps.difference_update(("LAUNCH_FLOW_ON_DEMAND","LAUNCH_FLOW_INCOMPLETE"))
             if flow.get("status")!="OK":
                 gaps.add("LAUNCH_FLOW_INCOMPLETE")
-            else:
-                gaps.discard("LAUNCH_FLOW_INCOMPLETE")
-        coverage.update(scope="CA_HOLDERS_ONLY" if holders_only else "CA_OPENING_ONLY",
-                        snapshot_observed_at=coverage.get("snapshot_observed_at",base["observed_at"]),
-                        gaps=sorted(gaps))
-        report["metrics"].update(holder_rankings.get("metrics") or {})
-        report.update(query_scope=self.query_scope,observed_at=time.time(),holder_rankings=holder_rankings)
-        if holders_only:
-            # Scope is precisely the holder source, no inherited launch result
-            # may masquerade as a newly requested opening observation.
-            report.pop("launch_flow",None)
-            report.pop("quick_check",None)
-        else:
-            report.update(launch_flow=flow,quick_check=quick_check)
+            report["coverage"]["gaps"]=sorted(gaps)
         return report
 
     def analyze(self):
@@ -2923,12 +2902,9 @@ class WalletClusterAnalyzer:
                         (getattr(self.rpc,"endpoint_calls",{}) or {}).items()}
         endpoint_failures={safe_rpc_label(k):v for k,v in
                            (getattr(self.rpc,"endpoint_failures",{}) or {}).items()}
-        if pool_holder_roles.get("status")=="SAME_SLOT_CONTRADICTION":
-            pool_holder_roles.setdefault("withdrawn_metrics",{})["analysis_metrics_before_withdrawal"]=dict(metrics)
-        if pool_holder_roles.get("status")=="SAME_SLOT_CONTRADICTION" or self._top_account_context_errors:
-            for key in metrics:
-                if key.endswith("_PCT"):metrics[key]="UNRESOLVED"
-            for group in relation_groups+control_groups+execution_groups:group["supply_pct"]="UNRESOLVED"
+        if sample_conflict:
+            from .pool_holder_roles import withdraw_conflicting_shares
+            withdraw_conflicting_shares(metrics,pool_holder_roles,relation_groups+control_groups+execution_groups)
         avatar = report_token_avatar(self.mint, token_profile, market, narrative)
         report = {
             **({"token_avatar":avatar} if avatar else {}),

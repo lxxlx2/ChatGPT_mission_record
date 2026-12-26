@@ -35,14 +35,13 @@ ALLOWED_INLINE_BOUNDARY_IO = frozenset({
 
 # Over-defensive client patterns in app.js (ratcheted: counts may decrease to 0, never increase).
 APP_JS_OVERDEFENSE_LIMITS = {
-    "exact_key_length_lock": (re.compile(r"Object\.keys\([^)]+\)\.length==="), 1),
-    "upstream_pump_blob_sha": (re.compile(r"d907b16a91f035aeb3c3182bfa0972a91bf23a86"), 1),
-    "upstream_meteora_blob_sha": (re.compile(r"2a9ab1d5f48a485c946d786a5ea9d324d94752eb"), 1),
-    "hardcoded_bridge_asset_list": (re.compile(r"const assets=\['BTC','ETH','SOL'|const assets = \['BTC','ETH','SOL'"), 1),
+    "exact_key_length_lock": (re.compile(r"Object\.keys\([^)]+\)\.length==="), 0),
+    "upstream_pump_blob_sha": (re.compile(r"d907b16a91f035aeb3c3182bfa0972a91bf23a86"), 0),
+    "upstream_meteora_blob_sha": (re.compile(r"2a9ab1d5f48a485c946d786a5ea9d324d94752eb"), 0),
+    "hardcoded_bridge_asset_list": (re.compile(r"const assets=\['BTC','ETH','SOL'|const assets = \['BTC','ETH','SOL'"), 0),
 }
 
 ALLOWED_EXACT_LEN_TEST_ASSERTIONS = frozenset({
-    "tests/test_narrative_supplement.py",
 })
 
 VALID_BACKLOG_STATUSES = frozenset({"OPEN", "IN_PROGRESS", "DONE", "DEFERRED"})
@@ -63,19 +62,25 @@ def check_governance():
     accept = _load_accept_module()
 
     # 1. Zero skipped test_*.py or test_*.*js files outside explicit exemptions.
-    top_py = {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.py")}
+    all_py = {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_*.py")}
     covered_py = set(accept.PYTHON_TESTS)
     exempt_py = set(accept.EXEMPT_NON_FRANK_PYTHON_TESTS)
-    untracked_py = sorted(top_py - covered_py - exempt_py)
+    untracked_py = sorted(all_py - covered_py - exempt_py)
+    missing_py = sorted(covered_py - all_py)
+    if missing_py:
+        errors.append(f"MISSING_PYTHON_TESTS:{missing_py}")
     if untracked_py:
         errors.append(f"UNTRACKED_PYTHON_TESTS:{untracked_py}")
     overlap_py = sorted(covered_py & exempt_py)
     if overlap_py:
         errors.append(f"OVERLAPPING_EXEMPT_PYTHON_TESTS:{overlap_py}")
 
-    all_js = {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.*js")}
+    all_js = {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_*.*js")}
     covered_js = set(accept.NODE_TESTS) | set(accept.CHROME_TESTS) | set(accept.BUNDLED_IN_REBUILD_CHROME_TESTS)
     untracked_js = sorted(all_js - covered_js)
+    missing_js = sorted(covered_js - all_js)
+    if missing_js:
+        errors.append(f"MISSING_JS_TESTS:{missing_js}")
     if untracked_js:
         errors.append(f"UNTRACKED_JS_TESTS:{untracked_js}")
 

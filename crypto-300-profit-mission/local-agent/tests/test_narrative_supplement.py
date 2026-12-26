@@ -90,7 +90,9 @@ def request(saved, query=None):
 def test_recorded_claim_has_exact_fixed_scope_and_original_raw_digest(saved):
     write_note(saved)
     result = read_note(saved)
-    assert len(result) == 15
+    assert {"version", "status", "job_id", "mint", "report_sha256", "source_url", "author_handle",
+            "published_at_utc", "captured_at_utc", "summary", "source_text_sha256", "capture_method",
+            "official_recognition", "interaction_status", "earliest_origin"} <= result.keys()
     assert result['status'] == 'BROWSER_OBSERVED_ACCOUNT_CLAIM'
     assert result['capture_method'] == 'MANUAL_BROWSER_READ'
     for key in ('official_recognition', 'interaction_status', 'earliest_origin'):

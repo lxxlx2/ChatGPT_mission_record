@@ -86,7 +86,13 @@ def test_email_template_has_all_required_fields_and_raw_quote(tmp_path):
         'signature':s['latest_buy_signature'],'quote_asset':'SOL','quote_quantity':'7.123',
         'amount_predicate':'UNDETERMINED','amount_predicate_reason':'NON_USDC_QUOTE',
     }]
-    assert '7.123 SOL' in content(s)['body']
+    summary, audit = content(s)['body'].split('\n审计信息\n')
+    assert 'BUY 7.12 SOL（仅为观察到的 quote 流出；最终目标成本未确认）' in summary
+    assert '累计观察 quote 流出 7.12 SOL' in summary
+    assert '7.123 SOL' not in summary
+    assert 'latest_quote_amount_raw_quantity: 7.123' in audit.splitlines()
+    assert 'latest_quote_observed_amount: 7.123' in audit.splitlines()
+    assert 'quote_asset: SOL' in audit.splitlines()
 
 def test_wrong_sent_subject_or_marker_or_content_cannot_verify(tmp_path):
     l,e,o,sid=setup(tmp_path);p=Provider();o.drain(p);r=o.row(sid);message=dict(p.messages['gmail-1']);raw=base64.urlsafe_b64decode(message['raw']).replace(b'X-Frank-Signal-ID:',b'X-Wrong-Signal-ID:');message['raw']=base64.urlsafe_b64encode(raw).decode()

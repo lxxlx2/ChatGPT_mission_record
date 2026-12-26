@@ -36,10 +36,12 @@ def test_gate_keeps_regressions_and_collects_domain_suites():
         "tests/test_frank_runtime_io.py",
     ):
         assert active in runner.PYTHON_TESTS
-    top_py = {f"tests/{path.name}" for path in (runner.ROOT / "tests").glob("test_*.py")}
-    assert top_py <= set(runner.PYTHON_TESTS) | set(runner.EXEMPT_NON_FRANK_PYTHON_TESTS)
+    all_py = {path.relative_to(runner.ROOT).as_posix()
+              for path in (runner.ROOT / "tests").rglob("test_*.py")}
+    assert all_py <= set(runner.PYTHON_TESTS) | set(runner.EXEMPT_NON_FRANK_PYTHON_TESTS)
     assert set(runner.PYTHON_TESTS).isdisjoint(runner.EXEMPT_NON_FRANK_PYTHON_TESTS)
-    all_js = {f"tests/{path.name}" for path in (runner.ROOT / "tests").glob("test_*.*js")}
+    all_js = {path.relative_to(runner.ROOT).as_posix()
+              for path in (runner.ROOT / "tests").rglob("test_*.*js")}
     accounted_js = set(runner.NODE_TESTS) | set(runner.CHROME_TESTS) | set(runner.BUNDLED_IN_REBUILD_CHROME_TESTS)
     assert all_js == accounted_js
     for suite in (runner.PYTHON_TESTS, runner.NODE_TESTS, runner.CHROME_TESTS, runner.BUNDLED_IN_REBUILD_CHROME_TESTS):
@@ -86,6 +88,10 @@ def test_ci_fixture_verdict_separates_other_phases(
 @pytest.mark.parametrize("flags", [
     ["--offline-fixtures-only", "--require-ca-wallet-replay"],
     ["--offline-fixtures-only", "--chrome"],
+    ["--offline-fixtures-only", "--isolated-chrome-only"],
+    ["--isolated-chrome-only", "--chrome"],
+    ["--isolated-chrome-only", "--require-wallet-window"],
+    ["--isolated-chrome-only", "--allow-partial"],
     ["--offline-fixtures-only", "--max-index-p95-seconds", "22"],
     ["--offline-fixtures-only", "--ca-wallet-replay-manifest", "fresh.json"],
     ["--offline-fixtures-only", "--allow-partial"],
@@ -140,3 +146,49 @@ def test_history_worker_browser_failure_fails_chrome_gate(monkeypatch):
         "tests/test_frank_parallel_ca_browser.cjs",
         "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
     ])
+
+
+def test_research_replay_is_required_and_browser_modules_are_actually_loaded():
+    assert "tests/research/test_frank_git_real_transfer_replay.py" in runner.REQUIRED_PYTHON_TESTS
+    assert runner._fixture_env()["FRANK_EXPECT_REAL_GIT_REPLAY"] == "1"
+    body = (runner.ROOT / "tests/test_frank_rebuild_browser.cjs").read_text()
+    for suite in runner.BUNDLED_IN_REBUILD_CHROME_TESTS:
+        assert f"await require('./{suite.removeprefix('tests/')}')(chrome)" in body
+
+
+def test_fixture_gate_rejects_a_silent_skip_in_a_passing_suite(tmp_path):
+    suite = tmp_path / "test_new_evidence.py"
+    suite.write_text("import pytest\ndef test_ok(): pass\ndef test_evidence(): pytest.skip('no archive')\n")
+    outcome = runner._pytest(str(suite))
+    assert (outcome["status"], outcome["exit_code"]) == ("FAIL", 1)
+
+
+@pytest.mark.parametrize(("status", "intact", "expected_code"), [
+    ("PASS", True, 0), ("FAIL", True, 1), ("BLOCKED", True, 1), ("PASS", False, 1),
+])
+def test_chrome_job_checks_source_both_times_and_never_releases(monkeypatch, capsys, status, intact, expected_code):
+    revisions = iter((True, intact))
+    monkeypatch.setattr(runner, "_assert_revision", lambda _: next(revisions))
+    monkeypatch.setattr(runner, "_chrome", lambda: {"status": status})
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Chrome-only job started an unrelated phase")
+
+    for phase in ("_wallet", "_pytest", "_run", "replay_wallet_trades"):
+        monkeypatch.setattr(runner, phase, unexpected)
+    code, result = invoke(capsys, "--isolated-chrome-only")
+    assert code == expected_code
+    assert result["isolated_chrome"]["status"] == status
+    assert result["source_intact"] == intact
+    assert result["status"] == ("PASS" if code == 0 else "FAIL")
+    assert result["overall_acceptance"] == ("PARTIAL" if code == 0 else "FAIL")
+    assert result["release"]["status"] == "NO_GO"
+    assert set(result["not_run"]) == {
+        "isolated_python", "isolated_node", "ca_wallet_replay", "supplied_wallet_window",
+        "live_ca_freshness_and_latency", "real_recipient_delivery",
+    }
+
+
+def test_missing_chrome_executable_is_not_a_passing_gate(tmp_path, monkeypatch):
+    monkeypatch.setenv("FRANK_CHROME", str(tmp_path / "absent"))
+    assert runner._chrome() == {"status": "BLOCKED", "reason": "LOCAL_CHROME_REQUIRED"}

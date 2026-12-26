@@ -296,15 +296,17 @@
       '报价 ID ' + body.quote_id,
       '来源 ' + refs.source,
       '来源时间 ' + time(body.observed_at),
+      ...(ok ? ['原始价格影响 ' + body.price_impact_pct + '%'] : []),
       '有效期至 ' + time(body.expires_at),
       '请求摘要 ' + refs.request_sha256,
       '响应摘要 ' + refs.response_sha256,
     ];
+    const impact = formatMoney(body.price_impact_pct, {signed:true, missing:''});
     const amounts = [
-      '输入 ' + body.in_amount_raw + ' 原始单位 · ' + body.input_mint,
-      '输出 ' + body.out_amount_raw + ' 原始单位 · ' + body.output_mint,
-      '最小输出 ' + body.other_amount_threshold_raw + ' 原始单位',
-      '滑点 ' + body.slippage_bps + ' 基点 · 价格影响 ' + body.price_impact_pct + '%',
+      '输入 ' + formatMoney(body.in_amount_raw) + ' 原始单位 · ' + body.input_mint,
+      '输出 ' + formatMoney(body.out_amount_raw) + ' 原始单位 · ' + body.output_mint,
+      '最小输出 ' + formatMoney(body.other_amount_threshold_raw) + ' 原始单位',
+      '滑点 ' + body.slippage_bps + ' 基点 · 价格影响 ' + (impact ? impact + '%' : '—'),
     ];
     const routes = body.route_plan.map(hop => {
       if (!mint.test(hop?.amm_key ?? '') || !mint.test(hop.input_mint ?? '') ||

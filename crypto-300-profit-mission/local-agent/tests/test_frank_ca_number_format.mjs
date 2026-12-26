@@ -35,7 +35,7 @@ test('market aggregates choose a compact unit and round to two significant fract
   for (const [value,expected] of cases) assert.equal(context.marketMoney(value),expected);
 });
 
-test('市值 prefers sourced market cap and labels the valuation fallback',()=>{
+test('市值 prefers sourced market cap and leaves FDV-only data blank',()=>{
   const {clusterMarketCap} = context;
   assert.equal(clusterMarketCap({market_cap_usd:'100640',fdv_usd:'1200000'}),'$100.64K');
   assert.equal(clusterMarketCap({fdv_usd:'1200000'},{market_cap_usd:'3456'}),'$3.46K');
@@ -46,13 +46,17 @@ test('市值 prefers sourced market cap and labels the valuation fallback',()=>{
 
 test('prices, percentages, and token quantities preserve magnitude and source precision',()=>{
   assert.equal(context.formatUnitPrice('0.000000012345',{prefix:'$'}),'$0.000000012');
-  assert.equal(context.pctText('1000.002333'),'1000.0023%');
+  assert.equal(context.pctText('1000.002333'),'1,000.0023%');
   assert.equal(context.pctText('-0.00098765'),'-0.00099%');
   assert.equal(context.pctText('1.344999999999999999'),'1.34%');
   assert.equal(context.pctText('1.345000000000000000'),'1.35%');
   assert.equal(context.pctText('0'),'0%');
+  assert.equal(context.pctText('0','—',true),'0%');
+  assert.equal(context.pctText('0.00004631','—',true),'+0.000046%');
+  assert.equal(context.formatTokenQuantity('1',255),'0.'+'0'.repeat(254)+'1');
+  assert.equal(context.formatTokenQuantity('1',256),'未知');
   assert.equal(context.pctText('UNRESOLVED','—'),'—');
-  assert.equal(context.formatTokenQuantity('9007199254740993002333',6),'9007199254740993.0023');
+  assert.equal(context.formatTokenQuantity('9007199254740993002333',6),'9,007,199,254,740,993.0023');
   assert.equal(context.formatTokenQuantity('42800',9),'0.000043');
   assert.equal(context.formatTokenQuantity('0',9),'0');
   assert.equal(context.formatTokenQuantity('1',19),'0.0000000000000000001');

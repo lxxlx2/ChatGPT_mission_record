@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+const app = fs.readFileSync(new URL('../mission_agent/mission_control/static/app.js', import.meta.url), 'utf8');
+const formatters = app.slice(app.indexOf('function decimalDisplay'), app.indexOf('const short'));
 const script = fs.readFileSync(new URL(
   '../mission_agent/mission_control/static/frank_risk_and_quote.js', import.meta.url), 'utf8');
 const mint = '3'.repeat(43);
@@ -34,7 +36,7 @@ function browser(backend) {
     if (!elements.has(key)) elements.set(key, element());
     return elements.get(key);
   }
-  vm.runInNewContext(script, {
+  vm.runInNewContext(formatters + '\n' + script, {
     document: {getElementById: get, createElement: element, addEventListener() {}},
     URLSearchParams, AbortController, Intl,
     Date: class extends Date { static now() { return now * 1000; } },
@@ -66,7 +68,7 @@ test('quote requires a manually entered raw amount and expires without a new req
     assert.deepEqual(body, {mint, input_mint: input, input_amount_raw: '271', slippage_bps: 48});
     return {status: 'OK', quote_id: hash, input: body, input_mint: input,
       output_mint: mint, in_amount_raw: '271', out_amount_raw: '912', other_amount_threshold_raw: '900',
-      slippage_bps: 48, price_impact_pct: '0.2', observed_at: time, expires_at: time+30,
+      slippage_bps: 48, price_impact_pct: '0.000045998', observed_at: time, expires_at: time+30,
       route_plan: [{amm_key: input, input_mint: input, output_mint: mint,
         in_amount_raw: '271', out_amount_raw: '912'}], route_exists: true,
       source_ref: {source: 'JUPITER_OFFICIAL', request_sha256: hash, response_sha256: hash}};
@@ -81,6 +83,9 @@ test('quote requires a manually entered raw amount and expires without a new req
   await settle();
   assert.match(b.q('status').textContent, /当前路由参考/);
   assert.equal(b.q('details').children.length, 3);
+  const [amounts,,source] = b.q('details').children;
+  assert.match(amounts.children.at(-1).textContent,/价格影响 0\.000046%$/);
+  assert.ok(source.children.some(x=>x.textContent==='原始价格影响 0.000045998%'));
   b.advance(30);
   assert.match(b.q('status').textContent, /已过期/);
   assert.equal(b.q('details').children.length, 0);

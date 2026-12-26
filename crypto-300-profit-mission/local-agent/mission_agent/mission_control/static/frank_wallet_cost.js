@@ -16,7 +16,7 @@
   const mintPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
   const integerPattern = /^-?(?:0|[1-9][0-9]*)$/;
   const decimalPattern = /^-?[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$/i;
-  const unknown = '未知';
+  const unknown = '—';
   const timeFormat = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23',
   });
@@ -51,10 +51,11 @@
   const number = value => typeof value === 'string' && integerPattern.test(value);
   const decimals = value => Number.isInteger(value) && value >= 0 && value <= 255;
   const labelCount = value => count(value) ? countFormat.format(value) : unknown;
-  const dollar = value => typeof value === 'string' && decimalPattern.test(value) ? value + ' USD' : unknown;
+  const dollar = (value, compact = false) => typeof value === 'string' && decimalPattern.test(value)
+    ? formatMoney(value, {prefix:'$', compact, missing:unknown}) : unknown;
   const reasonText = (reason, fallback = '尚无可核实证据') => reasons.get(reason) ?? fallback;
 
-  function raw(value, places) {
+  function exactRaw(value, places) {
     if (!number(value) || !decimals(places)) return unknown;
     if (places === 0) return value;
     const negative = value.startsWith('-');
@@ -64,16 +65,39 @@
     return (negative ? '-' : '') + whole + (part ? '.' + part : '');
   }
 
-  function money(values) {
+  function raw(value, places) {
+    return formatMoney(exactRaw(value, places), {signed:true, missing:unknown});
+  }
+
+  // Generate enough fractional digits for a single final round in formatMoney.
+  // Keep exact integer arithmetic even for FIFO fractions and very small tokens.
+  function ratio(value) {
+    const n = BigInt(value.raw_numerator);
+    const d = BigInt(value.raw_denominator) * 10n ** BigInt(value.decimals);
+    const magnitude = n < 0n ? -n : n;
+    const rest = magnitude % d;
+    if (!rest) return String(n / d);
+    const places = d.toString().length - rest.toString().length + 3;
+    const digits = String(rest * 10n ** BigInt(places) / d).padStart(places, '0');
+    return (n < 0n ? '-' : '') + String(magnitude / d) + '.' + digits;
+  }
+
+  function money(values, plus = false, exact = false) {
     const rendered = list(values).flatMap(value => {
       if (!value || !number(value.raw_numerator) || typeof value.raw_denominator !== 'string' ||
           !/^[1-9][0-9]*$/.test(value.raw_denominator) || !decimals(value.decimals)) return [];
       const denomination = ['USD', 'USDC', 'USDT', 'SOL', 'WSOL'].includes(value.denomination)
         ? value.denomination : mintPattern.test(value.mint ?? '') ? value.mint : '';
       if (!denomination) return [];
-      if (value.raw_denominator === '1') return [raw(value.raw_numerator, value.decimals) + ' ' + denomination];
-      const scaled = value.decimals ? ' × 10^-' + value.decimals : '';
-      return [value.raw_numerator + '/' + value.raw_denominator + scaled + ' ' + denomination];
+      if (exact) {
+        const scaled = value.decimals ? ' × 10^-' + value.decimals : '';
+        const source = value.raw_denominator === '1' ? exactRaw(value.raw_numerator, value.decimals)
+          : value.raw_numerator + '/' + value.raw_denominator + scaled;
+        return [source + ' ' + denomination];
+      }
+      const usd = denomination === 'USD';
+      const shown = formatMoney(ratio(value), {prefix:usd ? '$' : '', plus, signed:true, missing:unknown});
+      return shown === unknown ? [] : [shown + (usd ? '' : ' ' + denomination)];
     });
     return rendered.length ? rendered.join(' · ') : unknown;
   }
@@ -109,7 +133,7 @@
       addLines(item, [
         '卖出 ' + quantity(event.quantity_raw) + ' · 成本与收入已覆盖 ' + quantity(event.covered_quantity_raw),
         '原币成本 ' + money(event.costs) + ' · 收入 ' + money(event.proceeds),
-        '覆盖部分盈亏 ' + money(event.partial_pnl) + ' · 本笔全部盈亏 ' + money(event.pnl),
+        '覆盖部分盈亏 ' + money(event.partial_pnl, true) + ' · 本笔全部盈亏 ' + money(event.pnl, true),
       ]);
       if (event.reason) item.appendChild(node('p', reasonText(event.reason)));
       return item;
@@ -138,17 +162,17 @@
     const sales = asset.realized_summary ?? {};
     addLines(realized, [
       '卖出数量 ' + quantity(sales.sold_quantity_raw) + ' · 已覆盖 ' + quantity(sales.covered_quantity_raw),
-      '覆盖部分 ' + money(sales.partial_pnl),
-      '全部卖出盈亏 ' + money(sales.pnl),
+      '覆盖部分 ' + money(sales.partial_pnl, true),
+      '全部卖出盈亏 ' + money(sales.pnl, true),
     ]);
     if (list(asset.realized).length > 0) realized.appendChild(saleDetails(asset));
 
     const valuation = node('td');
     const quote = asset.valuation;
-    if (quote?.status === 'PRICED' && dollar(quote.value_usd) !== unknown) {
+    if (quote?.status === 'PRICED' && dollar(quote.value_usd, true) !== unknown) {
       const source = quote.source === 'DEXSCREENER_API' ? 'DexScreener' : '本机已捕获行情';
       addLines(valuation, [
-        '索引余额参考价值 ' + dollar(quote.value_usd),
+        '索引余额参考价值 ' + dollar(quote.value_usd, true),
         '参考价 ' + dollar(quote.price_usd) + '/代币',
         source + ' · 观测于 ' + time(quote.observed_at),
         '有效期至 ' + time(quote.expires_at),
@@ -158,15 +182,32 @@
     }
     const uncovered = list(asset.covered_unrealized_pnl);
     addLines(valuation, [
-      '覆盖部分未实现盈亏 ' + money(uncovered),
-      '整仓未实现盈亏 ' + money(asset.unrealized_pnl),
+      '覆盖部分未实现盈亏 ' + money(uncovered, true),
+      '整仓未实现盈亏 ' + money(asset.unrealized_pnl, true),
     ]);
     for (const entry of uncovered) {
       if (entry?.covered_quantity_raw != null) {
-        valuation.appendChild(node('p', money([entry]) + ' · 覆盖 ' + quantity(entry.covered_quantity_raw)));
+        valuation.appendChild(node('p', money([entry], true) + ' · 覆盖 ' + quantity(entry.covered_quantity_raw)));
       }
     }
 
+    // Expose the saved numerators and scales only on explicit expansion.
+    costs.appendChild(details('原值', [asset], () => {
+      const proof = node('div');
+      addLines(proof, [
+        '索引余额 ' + exactRaw(asset.quantity_raw, asset.decimals),
+        '剩余成本 ' + money(asset.remaining_costs, false, true),
+        '已实现（覆盖部分） ' + money(sales.partial_pnl, false, true),
+        '已实现 ' + money(sales.pnl, false, true),
+        '未实现（覆盖部分） ' + money(uncovered, false, true),
+        '未实现 ' + money(asset.unrealized_pnl, false, true),
+      ]);
+      if (quote?.status === 'PRICED' && dollar(quote.value_usd) !== unknown) {
+        proof.appendChild(node('p', '价值 $' + quote.value_usd));
+        if (dollar(quote.price_usd) !== unknown) proof.appendChild(node('p', '单价 $' + quote.price_usd));
+      }
+      return proof;
+    }));
     const movements = node('td');
     movements.appendChild(details('成本批次', list(asset.lots), lot => {
       const item = node('div');
@@ -174,6 +215,7 @@
         '开仓 ' + quantity(lot.quantity_raw) + ' · 剩余 ' + quantity(lot.remaining_quantity_raw),
         '原币成本 ' + money(lot.costs) + ' · 剩余成本 ' + money(lot.remaining_costs),
       ]);
+      item.title = money(lot.costs, false, true) + ' · ' + money(lot.remaining_costs, false, true);
       if (count(lot.slot)) item.appendChild(node('p', 'Slot ' + lot.slot));
       if (lot.reason) item.appendChild(node('p', reasonText(lot.reason)));
       return item;
@@ -200,7 +242,7 @@
     const hasUnpricedCount = Array.isArray(value.unpriced_mints) &&
       value.unpriced_mints.every(mint => typeof mint === 'string' && mintPattern.test(mint));
     const unpriced = hasUnpricedCount ? value.unpriced_mints : [];
-    const partialValue = value.covered_positions > 0 ? dollar(value.partial_value_usd) : unknown;
+    const partialValue = value.covered_positions > 0 ? dollar(value.partial_value_usd, true) : unknown;
     addLines(summary, [
       '事实截止 ' + time(result.as_of) + ' · 账本生成于 ' + time(result.created_at),
       '已核实网络费 ' + lamports(fees.network_fee_lamports) +
@@ -211,7 +253,7 @@
         ' · 已核实租金退款 ' + lamports(fees.rent_refunded_lamports),
       '已估值 Mint ' + labelCount(value.covered_positions) + ' 个 · 未估值 Mint ' +
         (hasUnpricedCount ? labelCount(unpriced.length) + ' 个' : unknown),
-      '已估值部分 ' + partialValue + ' · 整钱包价值 ' + dollar(value.full_wallet_value_usd),
+      '已估值部分 ' + partialValue + ' · 整钱包价值 ' + dollar(value.full_wallet_value_usd, true),
       '估值时点 ' + time(value.as_of) + ' · 行情最大允许年龄 ' + labelCount(value.max_age_seconds) + ' 秒',
     ]);
     if (unpriced.length) summary.appendChild(details('未估值 Mint', unpriced.map(mint => ({mint})),

@@ -126,7 +126,7 @@ def test_opening_scope_only_reads_bound_launch_and_mint_ranks(monkeypatch, rank_
         "metrics": {"GLOBAL_OWNER_TOP10_PCT": "100.0000"} if rank_status == "COMPLETE_SNAPSHOT" else {},
     })
     for method in ("_identity_and_narrative", "_prepare_owner_account_history", "_scan_owner_history",
-                   "_scan_funding", "pool_vault_snapshot", "special_role_snapshot"):
+                   "_scan_funding", "holders", "market_snapshot"):
         setattr(opening, method, Mock(side_effect=AssertionError(method)))
 
     collect = Mock(return_value={
@@ -137,6 +137,8 @@ def test_opening_scope_only_reads_bound_launch_and_mint_ranks(monkeypatch, rank_
 
     assert report["query_scope"] == "opening"
     assert report["coverage"]["scope"] == "CA_OPENING_ONLY"
+    assert report["pool_vaults"]["status"] == "NOT_REQUESTED"
+    assert report["special_address_roles"]["status"] == "NOT_REQUESTED"
     assert report["coverage"]["snapshot_observed_at"] == base["observed_at"]
     assert report["coverage"]["history_windows"] == []
     assert "collection_checkpoint" not in report and "ca_job_id" not in report
@@ -173,7 +175,7 @@ def test_opening_scope_requires_exact_completed_overview_and_is_saved_separately
             if scope == "opening":
                 base = self.kwargs["opening_base"]
                 assert base["query_scope"] == "overview" and base["mint"] == self.mint
-                assert not self.kwargs["audit_holder_binary"]
+                assert self.kwargs["audit_holder_binary"] and self.kwargs["read_pool_vaults"]
             return {"schema_version": 2, "source": "SOLANA_FINALIZED_JSON_RPC", "mint": self.mint,
                     "observed_at": 200, "coverage": {}, "holders": [],
                     "metrics": {}, "assessment": {}, "token_profile": {}, "limitations": []}
@@ -871,6 +873,8 @@ def test_holders_job_survives_failed_opening_and_is_reused_from_bound_overview(t
         def analyze(self):
             scope=self.kw["query_scope"]
             seen.append(scope)
+            if scope in {"holders","opening"}:
+                assert self.kw["audit_holder_binary"] and self.kw["read_pool_vaults"]
             if scope=="opening":
                 assert self.kw["opening_base"]["query_scope"]=="holders"
                 raise RPCJobBudgetExceeded("RPC_JOB_WIRE_BUDGET_EXHAUSTED")

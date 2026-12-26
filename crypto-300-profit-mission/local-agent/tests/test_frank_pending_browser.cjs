@@ -62,7 +62,7 @@ module.exports = async function testPendingScope(chrome) {
     assert.deepEqual(requests,[{path:'/api/frank-buys', query:{days:'all',scope:'pending'}, refresh:undefined}]);
     assert.equal(await waiting.getAttribute('aria-pressed'),'true');
     assert.equal(await rows.first().locator('.buy-token-detail').textContent(),'222222…22222');
-    assert.match(await rows.first().innerText(),/1000\.0023 USDC/);
+    assert.match(await rows.first().innerText(),/1,000\.0023 USDC/);
     assert.match(await rows.first().innerText(),/暂无收录，待补查/);
     assert.equal(await rows.locator('[data-cluster-ca],[data-buy-usd]').count(),0);
     assert.equal(await rows.getByRole('link',{name:'原交易'}).getAttribute('href'),'https://solscan.io/tx/'+buy.signature);
@@ -78,10 +78,23 @@ module.exports = async function testPendingScope(chrome) {
     }
     const originLink=rows.first().getByRole('link',{name:'原交易'});
     await originLink.hover();
-    assert.equal(await originLink.evaluate(el=>getComputedStyle(el).color),'rgb(23, 75, 78)');
+    const link = await originLink.evaluate(el=>{
+      const {color,backgroundColor,opacity,fontSize}=getComputedStyle(el);
+      return {color,backgroundColor,opacity,fontSize};
+    });
+    const luminance=rgb=>rgb.map(x=>x/255).reduce((sum,value,i)=>
+      sum+[0.2126,0.7152,0.0722][i]*(value<=0.04045 ? value/12.92 : ((value+0.055)/1.055)**2.4),0);
+    const contrast=(ink,surface)=>(luminance(surface)+.05)/(luminance(ink)+.05);
+    assert.equal(link.opacity,'1');
+    assert.ok(parseFloat(link.fontSize)>=13);
+    assert.match(link.color,/^rgb\(/);
+    assert.match(link.backgroundColor,/^rgb\(/);
+    // Keep the actual text at least as readable as the previous hover state.
+    assert.ok(contrast(link.color.match(/\d+/g),link.backgroundColor.match(/\d+/g))>=
+      contrast([23,75,78],[245,246,243]),JSON.stringify(link));
     await rows.first().locator('.buy-token-detail').click();
     await history.first().waitFor();
-    assert.match(await history.first().innerText(),/付 1000\.0023 USDC/);
+    assert.match(await history.first().innerText(),/付 1,000\.0023 USDC/);
     await page.locator('#frank-buy-detail-more').click();
     await history.nth(1).waitFor();
     assert.match(await history.nth(1).innerText(),/收 0\.000046 USDC/);

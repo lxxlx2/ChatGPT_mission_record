@@ -171,7 +171,7 @@ def test_dashboard_read_is_bound_to_report_scope_and_same_origin(tmp_path):
     def read(*args, **kwargs):
         seen.append((args, kwargs))
         return {"pool":args[1]}
-    jobs.ca_market_series=SimpleNamespace(read=read)
+    jobs.ca_market_series=SimpleNamespace(read_trades=read)
     saved={"mint":MINT,"ca_job_id":JOB,"query_scope":"overview","token_profile":PROFILE,"market":MARKET}
     jobs.latest=lambda *args,**kwargs:saved
     handler=Handler.__new__(Handler)
@@ -179,15 +179,17 @@ def test_dashboard_read_is_bound_to_report_scope_and_same_origin(tmp_path):
     handler._research_origin=lambda:False
     handler._json=lambda value,code=200:(value,code)
     handler.state=SimpleNamespace(cluster_jobs=jobs)
-    handler.path=f"/api/cluster-market-series?job_id={JOB}&mint={MINT}&pool={POOL}&period=5m"
+    handler.path=f"/api/cluster-market-trades?job_id={JOB}&mint={MINT}&pool={POOL}"
     assert handler.do_GET()[1]==403
     handler._research_origin=lambda:True
     assert handler.do_GET()==({"job_id":JOB,"pool":POOL},200)
-    assert seen==[((MINT,POOL,PEER,"5m"),{})]
+    assert seen==[((MINT,POOL,PEER),{"refresh":False})]
     base_path=handler.path
     handler.path+="&before=1796000000"
+    assert handler.do_GET()[1]==400 and len(seen)==1
+    handler.path=base_path+"&refresh=1"
     assert handler.do_GET()[1]==200
-    assert seen[-1]==((MINT,POOL,PEER,"5m"),{"before":1796000000})
+    assert seen[-1]==((MINT,POOL,PEER),{"refresh":True})
     handler.path=base_path+"&before=not-a-timestamp"
     assert handler.do_GET()[1]==400
     handler.path=base_path
@@ -278,14 +280,14 @@ def test_explicit_market_refresh_uses_source_boundary_and_preserves_prior_observ
 def test_market_refresh_http_parameter_is_explicit_and_disallowed_for_historical_pages(tmp_path):
     jobs = ClusterJobManager(tmp_path)
     calls = []
-    jobs.ca_market_series = SimpleNamespace(read=lambda *args, **kw: calls.append((args, kw)) or {})
+    jobs.ca_market_series = SimpleNamespace(read_trades=lambda *args, **kw: calls.append((args, kw)) or {})
     jobs.latest = lambda *_a, **_k: {"mint": MINT, "ca_job_id": JOB, "query_scope": "overview",
                                     "token_profile": PROFILE, "market": MARKET}
     handler = Handler.__new__(Handler)
     handler._allowed_host = handler._research_origin = lambda: True
     handler._json = lambda value, code=200: code
     handler.state = SimpleNamespace(cluster_jobs=jobs)
-    base = f"/api/cluster-market-series?job_id={JOB}&mint={MINT}&pool={POOL}&period=5m"
+    base = f"/api/cluster-market-trades?job_id={JOB}&mint={MINT}&pool={POOL}"
     try:
         for suffix in ("&refresh=0", "&refresh=", "&refresh=1&refresh=1", "&refresh=1&before=1796000000"):
             handler.path = base + suffix
@@ -293,7 +295,7 @@ def test_market_refresh_http_parameter_is_explicit_and_disallowed_for_historical
         assert calls == []
         handler.path = base + "&refresh=1"
         assert handler.do_GET() == 200
-        assert calls == [((MINT, POOL, PEER, "5m"), {"refresh": True})]
+        assert calls == [((MINT, POOL, PEER), {"refresh": True})]
     finally:
         jobs.shutdown()
 

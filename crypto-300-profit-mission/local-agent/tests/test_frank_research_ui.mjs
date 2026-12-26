@@ -58,7 +58,7 @@ test('explicit balance refresh posts once; subsequent status, market and positio
   assert.equal(b.calls[0].path,'/api/frank-balance-refresh');
   assert.ok(b.calls.slice(1).every(c=>c.opts.headers['X-Frank-Research-Read']==='1'));
   assert.match(b.get('frank-source-rows').innerHTML,/18446744073709551615\.123/);
-  assert.match(b.get('frank-source-rows').innerHTML,/>18446744073709551615\.12<\/td>/);
+  assert.match(b.get('frank-source-rows').innerHTML,/>18,446,744,073,709,551,615\.12<\/td>/);
   assert.match(b.get('frank-source-summary').textContent,/75/);
   assert.equal(b.calls.some(c=>/quote|cluster-analysis/.test(c.path)),false);
 });
@@ -68,7 +68,7 @@ test('signals refresh explicitly selects signals; USD is never labelled USDC',as
   b.get('frank-source-signals').click(); await wait();
   assert.equal(JSON.parse(b.calls[0].opts.body).scope,'signals');
   assert.match(b.get('frank-source-rows').innerHTML,/0\.123 USD\/token/);
-  assert.match(b.get('frank-source-rows').innerHTML,/>0\.12 USD\/token/);
+  assert.match(b.get('frank-source-rows').innerHTML,/>\$0\.12\/枚/);
   assert.doesNotMatch(b.get('frank-source-rows').innerHTML,/USDC/);
 });
 test('next page stays reachable and all market pages are consumed without total cap',async()=>{
@@ -77,7 +77,7 @@ test('next page stays reachable and all market pages are consumed without total 
     path.includes('cursor=m2')?{rows:[{mint:'mint-A',status:'OK',price_usd:'9',observed_at:Date.now()/1000}],next_cursor:null}:
       {rows:[],next_cursor:'m2'});
   b.get('frank-source-read').click(); await wait();
-  assert.match(b.get('frank-source-rows').innerHTML,/9 USD/);
+  assert.match(b.get('frank-source-rows').innerHTML,/>\$9\/枚/);
   assert.equal(b.get('frank-source-next').disabled,false);
   b.get('frank-source-next').click(); await wait();
   assert.ok(b.calls.some(c=>c.path==='/api/frank-positions?limit=100&cursor=p2'));
@@ -93,13 +93,13 @@ test('wallet prices and balances expire independently on the dashboard clock, wi
         total_value_usd:null,native_sol_valuation:{total_value_usd:'123.4567'}}}:
     {rows:[{mint:'mint-A',status:'OK',price_usd:'0.000045998',observed_at:start}]},Clock);
   await b.get('frank-source-read').click();
-  assert.match(b.get('frank-source-rows').innerHTML,/>0\.000046 USD\/token/);
+  assert.match(b.get('frank-source-rows').innerHTML,/>\$0\.000046\/枚/);
   const summary=b.get('frank-source-summary').textContent;
-  assert.match(summary,/原生SOL 1000\.0023；/);
-  assert.match(summary,/读取时估值.*已估值部分 0\.000046 USD.*非零Token合计 未知.*参考估值 123\.46 USD/);
+  assert.match(summary,/原生SOL 1,000\.0023；/);
+  assert.match(summary,/读取时估值.*已估值部分 \$0\.000046.*非零Token合计 —.*参考估值 \$123\.46/);
   const count=b.calls.length;
   dt=60;b.tick();
-  assert.match(b.get('frank-source-price-0').innerHTML,/>0\.000046 USD\/token（60秒前）/);
+  assert.match(b.get('frank-source-price-0').innerHTML,/>\$0\.000046\/枚（60秒前）/);
   dt=60.001;b.tick();
   assert.equal(b.get('frank-source-price-0').innerHTML,'参考价已过期');
   dt=300;b.tick();

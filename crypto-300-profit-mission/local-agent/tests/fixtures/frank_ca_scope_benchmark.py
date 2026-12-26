@@ -101,17 +101,13 @@ def run_sample(root, *, parallel):
 
     def gecko_fixture(request, timeout):
         path = urlsplit(request.full_url).path
+        if "/ohlcv/" in path:
+            raise AssertionError("Chart requests are retired")
         with counter_guard:
-            calls["chart" if "/ohlcv/" in path else "trades"] += 1
+            calls["trades"] += 1
         if throttle.is_set():
             raise HTTPError(request.full_url, 429, "injected", {}, None)
-        if "/ohlcv/" in path:
-            payload = {"meta": {"base": {"address": TARGET}, "quote": {"address": PEER}},
-                       "data": {"type": "ohlcv_request_response", "attributes": {
-                           "ohlcv_list": [[int(time.time()) - 60, 1, 1, 1, 1, 1]],
-                       }}}
-        else:
-            payload = {"data": []}
+        payload = {"data": []}
         return io.BytesIO(json.dumps(payload).encode())
 
     def no_rpc(*_args, **_kwargs):
@@ -170,33 +166,30 @@ def run_sample(root, *, parallel):
                                             "http_requests": 2 + polls, "provider_calls": 0,
                                             "full_status_when_read": manager.get(full["job_id"])["status"]}}
 
-            def measure(pool, period, expected, expected_calls):
-                url = "/api/cluster-market-series?" + urlencode(
-                    {"mint": TARGET, "job_id": overview["job_id"], "pool": pool, "period": period}
+            def measure(pool, expected, expected_calls):
+                url = "/api/cluster-market-trades?" + urlencode(
+                    {"mint": TARGET, "job_id": overview["job_id"], "pool": pool}
                 )
                 prior = sum(calls.values())
                 started = CLOCK()
                 status, data = request(port, url)
                 end = elapsed(started)
-                states = tuple((data.get(k) or {}).get("status") for k in ("chart", "trades"))
+                states = data["trades"]["status"]
                 if (status != 200 or data.get("pool") != pool or data.get("mint") != TARGET
                         or data.get("job_id") != overview["job_id"] or states != expected
                         or sum(calls.values()) - prior != expected_calls):
                     raise RuntimeError("fixture market identity/status mismatch")
-                usable = any(bool((data.get(key) or {}).get("rows")) for key in ("chart", "trades"))
+                usable = bool(data["trades"].get("rows"))
                 return {"first_usable_ms": end if usable else None, "complete_ms": end,
                         "http_requests": 1, "provider_calls": sum(calls.values()) - prior,
-                        "chart": states[0], "trades": states[1],
-                        "chart_reason": data["chart"].get("reason"),
-                        "trades_reason": data["trades"].get("reason")}
+                        "trades": states, "trades_reason": data["trades"].get("reason")}
 
-            both = ("OK", "OK")
-            rows["market_cold"] = measure(FIRST, "5m", both, 2)
-            rows["market_warm"] = measure(FIRST, "5m", both, 0)
-            rows["market_switch_pool"] = measure(SECOND, "5m", both, 2)
+            rows["market_cold"] = measure(FIRST, "OK", 1)
+            rows["market_warm"] = measure(FIRST, "OK", 0)
+            rows["market_switch_pool"] = measure(SECOND, "OK", 1)
             throttle.set()
-            rows["market_throttle"] = measure(THIRD, "5m", ("UNAVAILABLE", "UNAVAILABLE"), 1)
-            if (rows["market_throttle"]["chart_reason"], rows["market_throttle"]["trades_reason"]) != ("HTTP_429", "RATE_LIMIT"):
+            rows["market_throttle"] = measure(THIRD, "UNAVAILABLE", 1)
+            if rows["market_throttle"]["trades_reason"] != "HTTP_429":
                 raise RuntimeError("fixture throttle was not observed")
             return rows
         finally:

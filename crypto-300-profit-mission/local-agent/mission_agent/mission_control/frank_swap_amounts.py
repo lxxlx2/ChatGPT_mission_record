@@ -1,4 +1,4 @@
-"""Separate one signed swap's USDC leg from independent wallet transfers.
+"""Separate one signed swap's quote leg from independent wallet transfers.
 
 This projection is read-only. It never supplies a scanner admission, a fee
 attribution or a conversion to USD. All arithmetic uses raw integer units.
@@ -13,6 +13,7 @@ from ..meme.fomo_crosschain import SOL_ROUTERS
 from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, valid_pubkey
 from ..signals.buy_admission import EXCLUDED_MINTS, _units, signed_swap_evidence
 from ..signals.policy import USDC
+from ..signals.route_buy import QUOTE_UNITS
 
 
 def _flow_groups(event, mint):
@@ -28,12 +29,23 @@ def _flow_groups(event, mint):
     return groups
 
 
-def has_external_usdc_transfer(event):
+def _external_quote(event, mint):
     """An inner transfer under a separate program is not part of the swap."""
-    quote = _flow_groups(event, USDC)
+    quote = _flow_groups(event, mint)
     trade = event.get("trade") if isinstance(event, dict) else None
     target = _flow_groups(event, trade.get("mint")) if isinstance(trade, dict) else set()
     return None in quote or len(quote) > 1 or bool(quote and target and quote != target)
+
+
+def has_external_usdc_transfer(event):
+    return _external_quote(event, USDC)
+
+
+def has_external_quote_transfer(event):
+    trade = event.get("trade") if isinstance(event, dict) else None
+    asset = trade.get("quote_asset") if isinstance(trade, dict) else None
+    mint = WSOL if asset == "SOL" else asset
+    return isinstance(mint, str) and mint in QUOTE_UNITS and _external_quote(event, mint)
 
 
 def has_external_target_transfer(event, mint):
@@ -63,8 +75,8 @@ def _balances(rows, names):
         decimals = units["decimals"]
         _require(account not in balances and valid_pubkey(owner) and valid_pubkey(mint)
                  and program in PROGRAMS and type(decimals) is int and 0 <= decimals <= 255)
-        if mint == USDC:
-            _require((program, decimals) == (LEGACY_TOKEN_PROGRAM, 6))
+        if mint in QUOTE_UNITS:
+            _require((program, decimals) == (LEGACY_TOKEN_PROGRAM, QUOTE_UNITS[mint][1]))
         balances[account] = ((mint, owner, program, decimals), _raw(units["amount"]))
     return balances
 
@@ -90,6 +102,9 @@ def _instructions(outer, inner):
 
 
 def _split(tx, trade, mint, wallet, direction):
+    quote = WSOL if trade["quote_asset"] == "SOL" else trade["quote_asset"]
+    symbol, dp = QUOTE_UNITS[quote]
+    _require(trade["quote_decimals"] == dp)
     meta, message = tx["meta"], tx["transaction"]["message"]
     keys = message["accountKeys"]
     names = [key["pubkey"] for key in keys]
@@ -155,8 +170,8 @@ def _split(tx, trade, mint, wallet, direction):
         account, delta = (src, -raw) if owner == wallet else (dst, raw)
         changes[account] += delta
         if not inner:
-            _require(i > route and asset in (USDC, mint) and delta < 0 and dst not in route_accounts)
-            if asset == USDC:
+            _require(i > route and asset in (quote, mint) and delta < 0 and dst not in route_accounts)
+            if asset == quote:
                 other += raw
             else:
                 _require(decimals == trade["token_decimals"])
@@ -166,7 +181,7 @@ def _split(tx, trade, mint, wallet, direction):
         if asset == mint:
             _require(delta * side > 0 and decimals == trade["token_decimals"])
             target += delta
-        elif asset == USDC:
+        elif asset == quote:
             dex += delta
         else:
             # No pre-existing intermediate inventory may fund the route.
@@ -177,15 +192,15 @@ def _split(tx, trade, mint, wallet, direction):
             continue
         _require((a in before or a in opened) and (a in after or a in closed))
         delta = (after[a][1] if a in after else 0) - (before[a][1] if a in before else 0)
-        _require(changes[a] == delta and (asset in (mint, USDC) or delta == 0))
+        _require(changes[a] == delta and (asset in (mint, quote) or delta == 0))
     net = dex - other
     _require(target * side > 0 and (target - target_outflow) * side == _raw(trade["token_amount_raw"]) > 0
              and dex * side < 0
              and -net * side == _raw(trade["quote_amount_raw"]) > 0
-             and trade["quote_legs"] == [{"asset": USDC, "raw_delta": str(net), "decimals": 6}])
-    result = {"currency": "USDC", "instruction_index": route,
-              "dex_amount": _units(str(abs(dex)), 6), "wallet_amount": _units(str(abs(net)), 6),
-              "other_outflow": _units(str(other), 6) if other else "0"}
+             and trade["quote_legs"] == [{"asset": trade["quote_asset"], "raw_delta": str(net), "decimals": dp}])
+    result = {"currency": symbol, "instruction_index": route,
+              "dex_amount": _units(str(abs(dex)), dp), "wallet_amount": _units(str(abs(net)), dp),
+              "other_outflow": _units(str(other), dp) if other else "0"}
     if target_outflow:
         result["dex_quantity"] = _units(str(abs(target)), trade["token_decimals"])
         result["other_token_outflow"] = _units(str(target_outflow), trade["token_decimals"])
@@ -193,7 +208,7 @@ def _split(tx, trade, mint, wallet, direction):
 
 
 def prove_swap_amounts(tx, event, *, mint, wallet, signature, slot, block_time, raw_hash, direction):
-    """Return positive USDC magnitudes for one archive-bound swap, else None."""
+    """Return positive quote magnitudes for one archive-bound swap, else None."""
     try:
         if not signed_swap_evidence(event, wallet=wallet, signature=signature, slot=slot,
                                     block_time=block_time, raw_hash=raw_hash):
@@ -201,7 +216,7 @@ def prove_swap_amounts(tx, event, *, mint, wallet, signature, slot, block_time, 
         trade = event["trade"]
         if (not valid_pubkey(mint) or mint in EXCLUDED_MINTS or direction not in ("BUY", "SELL")
                 or event.get("trade_legs") is not None or trade["mint"] != mint or trade["direction"] != direction
-                or trade["quote_asset"] != USDC or trade["quote_decimals"] != 6 or trade.get("quote_normalization")
+                or trade.get("quote_normalization")
                 or tx["transaction"]["signatures"][0] != signature or tx["slot"] != slot or tx["blockTime"] != block_time):
             return None
         raw = json.dumps(tx, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()

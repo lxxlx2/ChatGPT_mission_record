@@ -7,11 +7,12 @@ are created or persisted here.
 from __future__ import annotations
 
 import base64,email,json,re,shutil,subprocess
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from email import policy as mime_policy
 from email.message import EmailMessage
 
+from ..frank_display import display_number
 from ..hashing import digest
 from ..signals.gmail import CredentialBlocked,RetryableError,PermanentError,AmbiguousSend
 from .db import ControlDB,utc
@@ -122,51 +123,9 @@ def _asset(value):
     if value in {"SOL",WSOL_MINT}:return "SOL"
     return str(value or "未知资产")
 
-def _display(value,suffix=""):
-    return "暂无" if value in (None,"") else str(value)+suffix
-
-
-def _readable_number(value, *, decimal_places=None, significant_digits=None,
-                     grouping=False, trim=False):
-    """Format display only. Never feed rounded values back into policy/metrics."""
-    if value in (None, ""):
-        return "暂无"
-    try:
-        amount=Decimal(str(value))
-        if not amount.is_finite() or abs(amount.adjusted()) > 36:
-            return "暂无"
-        places=(max(0, significant_digits - amount.adjusted() - 1)
-                if significant_digits is not None and amount else decimal_places or 0)
-        with localcontext() as ctx:
-            ctx.prec=max(40,len(amount.as_tuple().digits)+abs(amount.adjusted())+places+5)
-            amount=amount.quantize(Decimal(1).scaleb(-places),rounding=ROUND_HALF_UP)
-        shown=format(amount,",f" if grouping else "f")
-        if trim and "." in shown:
-            shown=shown.rstrip("0").rstrip(".")
-        return "0" if shown in {"-0","-0.00"} else shown
-    except (InvalidOperation, ValueError, TypeError, OverflowError):
-        return "暂无"
-
-
 def _payment_display(value, asset):
-    if value in (None, ""):
-        return "暂无"
-    symbol=_asset(asset)
-    places=2 if symbol=="USDC" else 4 if symbol=="SOL" else 6
-    shown=_readable_number(value,decimal_places=places,
-                           grouping=symbol=="USDC",trim=symbol!="USDC")
-    return "暂无" if shown=="暂无" else shown+" "+symbol
-
-
-def _compact_price(value):
-    """Human-facing small-price display; decision calculations remain unrounded."""
-    try:
-        raw=Decimal(str(value))
-        if raw.is_finite() and 0<abs(raw)<Decimal("0.00001"):
-            return format(raw,".2E").replace("E-0","e-").replace("E+0","e+").replace("E","e")
-    except (ValueError,TypeError,InvalidOperation):
-        return "暂无"
-    return _readable_number(value,significant_digits=4,trim=True)
+    shown = display_number(value)
+    return shown if shown == "—" else shown + " " + _asset(asset)
 
 
 def render(event:dict)->dict:
@@ -190,17 +149,21 @@ def render(event:dict)->dict:
         "ROUTE_EVIDENCE_UNVERIFIED":"交易路线证据不足",
         "NON_USDC_QUOTE":"非 USDC 报价尚未确认完整成本",
     }.get(inputs.get("latest_buy_amount_predicate_reason"),"完整支付成本缺少验证")
-    if observed_payment=="暂无":
+    if observed_payment=="—":
         payment="未确认（原始支付数据不足）"
     elif not verified:
         payment="未确认（已识别资金腿："+observed_payment+"；"+reason+"，不代表完整支付）"
     else:
         payment=observed_payment
         if inputs.get("latest_buy_quote_was_normalized") and inputs.get("latest_buy_usdc_equivalent") not in (None,""):
-            payment += " ≈ "+_readable_number(inputs.get("latest_buy_usdc_equivalent"),decimal_places=2,grouping=True)+" USDC（事件时间换算）"
+            converted = display_number(inputs.get("latest_buy_usdc_equivalent"))
+            if converted != "—":
+                payment += " · " + converted + " USDC（事件时间换算）"
     frank_price=metrics.get("frank_latest_buy_price_usdc") or inputs.get("latest_buy_price_usdc")
     exec_price=metrics.get("execution_price_usdc") or quote.get("execution_price_usdc")
-    impact=metrics.get("price_impact_pct") or quote.get("price_impact_pct")
+    impact=metrics.get("price_impact_pct")
+    if impact in (None, ""):
+        impact=quote.get("price_impact_pct")
     deviation=metrics.get("price_deviation_pct")
     reasons="；".join(REASON_ZH.get(x,x) for x in (body.get("reasons") or [])) or "无额外说明"
     missing="；".join(MISSING_ZH.get(x,x) for x in (body.get("missing") or [])) or "无"
@@ -227,13 +190,13 @@ def render(event:dict)->dict:
     if decision in {"NO_BUY","WAIT"}:
         lines.append("当前跟单结论不支持立即买入。")
     if frank_price not in (None,""):
-        lines.append("Frank 参考买价："+_compact_price(frank_price)+" USDC")
+        lines.append("Frank 参考买价："+display_number(frank_price)+" USDC")
     if exec_price not in (None,""):
-        lines.append("指定金额的参考报价（不代表实际成交）："+_compact_price(exec_price)+" USDC")
+        lines.append("指定金额的参考报价（不代表实际成交）："+display_number(exec_price)+" USDC")
     if deviation not in (None,""):
-        lines.append("相对 Frank 买价："+_readable_number(deviation,decimal_places=1)+"%")
+        lines.append("相对 Frank 买价："+display_number(deviation, plus=True)+"%")
     if impact not in (None,""):
-        lines.append("预计价格冲击："+_readable_number(impact,decimal_places=1)+"%")
+        lines.append("预计价格冲击："+display_number(impact)+"%")
     if missing!="无":
         lines.append("需要核实："+missing)
     if sig:

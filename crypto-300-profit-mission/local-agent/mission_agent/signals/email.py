@@ -1,7 +1,7 @@
 """Deterministic plain-text MULTIPLE presentation; no state, network or identity changes."""
 from datetime import datetime,timedelta,timezone
-from decimal import Decimal,InvalidOperation
 import json
+from ..frank_display import display_number
 from ..hashing import digest
 from .policy import USDC
 
@@ -32,15 +32,12 @@ def short(value):
     value=text(value)
     return value if len(value)<=14 else value[:8]+'…'+value[-6:]
 def amount(value):
-    if value is None or value=='':return UNAVAILABLE
-    try:
-        number=Decimal(str(value))
-        return format(number,',f') if number.is_finite() else UNAVAILABLE
-    except InvalidOperation:return text(value)
+    return display_number(value)
+
 def inline(value):return text(value).replace('\r',' ').replace('\n',' ')
 def unavailable(value):return value is None or str(value).lower() in ('','unavailable','unknown','undetermined')
 def quote_total(values):
-    if not values:return UNAVAILABLE
+    if not values:return '—'
     return '; '.join(amount(v)+' '+label(k) for k,v in sorted(values.items()))
 
 def buy_notice(fact):
@@ -109,7 +106,7 @@ def content(signal):
     else:body+=['完整历史仓位状态：'+text(p.get('lifetime_position'))]
     if unknown_cost:
         body+=['部分主动买入仅确认 quote 总流出，无法把全部金额归属于最终目标 Token；这些金额不作为已确认目标成本展示。']
-    body+=['USD 估值：暂无可靠数据' if unavailable(signal.get('usd')) else 'USD 估值：'+text(signal['usd']),'只有带已验证金额 provenance 的 quote 才参与模型金额比较；观察到的总流出与最终目标成本分开记录。','本邮件展示模型研究信号，不构成收益保证。']
+    body+=['USD 估值：暂无可靠数据' if unavailable(signal.get('usd')) else 'USD 估值：'+display_number(signal['usd'],prefix='$'),'只有带已验证金额 provenance 的 quote 才参与模型金额比较；观察到的总流出与最终目标成本分开记录。','本邮件展示模型研究信号，不构成收益保证。']
     mode=signal.get('delivery_mode')
     if mode is not None and mode!='LIVE':body+=['投递模式：'+text(mode)+'；不是当前实时交易。']
     # Whitelist audit fields. Never serialize the input object, environment or credentials.

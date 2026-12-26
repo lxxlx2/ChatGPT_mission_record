@@ -4,7 +4,7 @@ from pathlib import Path
 from ..hashing import digest
 from ..frank.archive import publish
 from .store import now
-from .email import buy_notice,timestamp,label
+from .email import amount,buy_notice,timestamp,label,quote_total
 from .buy_admission import MEME_SCOPE_BLOCKED
 
 JXA='''ObjC.import('AppKit');
@@ -47,8 +47,8 @@ class LocalNotifier:
             title, message = buy_notice(fact)
         else:
             title=signal.get('test_title') or ('Frank 多倍信号' if signal['signal_type']=='FRANK_MULTIPLE_SIGNAL' else 'Frank 建仓信号')
-            p=signal['position'];mint=signal['mint'];cumulative='; '.join(f'{v} {label(k)}' for k,v in sorted(p['gross_quote_spent'].items()))
-            message=f"{mint[:8]}…{mint[-6:]} | {signal['signal_type']} | buy_count={p['buy_count']} | latest={signal['latest_quote_amount']} {label(signal['quote_asset'])} | cumulative={cumulative} | {timestamp(signal['triggered_at'])}"
+            p=signal['position'];mint=signal['mint'];cumulative=quote_total(p['gross_quote_spent'])
+            message=f"{mint[:8]}…{mint[-6:]} | {signal['signal_type']} | buy_count={p['buy_count']} | latest={amount(signal['latest_quote_amount'])} {label(signal['quote_asset'])} | cumulative={cumulative} | {timestamp(signal['triggered_at'])}"
         binary=shutil.which('terminal-notifier')
         if binary:args=[binary,'-title',title,'-message',message,'-group',signal['signal_id']];mechanism='terminal-notifier-group'
         else:args=['/usr/bin/osascript','-l','JavaScript','-e',JXA,signal['signal_id'],title,message];mechanism='osascript-AppKit-identifier'

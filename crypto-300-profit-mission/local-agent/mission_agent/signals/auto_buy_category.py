@@ -1,11 +1,14 @@
 """Capture exact-Mint CoinGecko evidence in the Frank Scanner's ledger."""
+from collections import Counter
 import json
+import re
 import time
 
 from ..db.connection import transaction
 from .buy_admission import EXCLUDED_MINTS, exact_mint, prove_buy, qualification
 from .category_capture import _MAX_MINTS, capture
 from .category_evidence import _CONFLICT, _parse, read_category_evidence, read_scanner_category_evidence
+from .classifier import event_trades
 from .policy import BUY_DELIVERY_MAX_AGE_SECONDS
 
 _TERMINAL = {"VERIFIED_MEME", "EXCLUDED"}
@@ -23,6 +26,11 @@ _RECHECK_DELAYS = (4 * 3600, 12 * 3600, 86400, 3 * 86400, 7 * 86400)
 _KEYLESS_INTERVAL = 15
 _KEYLESS_SOURCE = "coingecko-keyless"
 _CATEGORY_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS buy_category_route_cursor(
+      id INTEGER PRIMARY KEY CHECK(id=1), signature_rowid INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO buy_category_route_cursor(id,signature_rowid)
+    SELECT 1,coalesce(max(rowid),0) FROM signatures;
     CREATE TABLE IF NOT EXISTS buy_category_auto(
       mint TEXT PRIMARY KEY, last_buy_slot INTEGER NOT NULL, attempted_buy_slot INTEGER,
       retry_at INTEGER, outcome TEXT, receipt TEXT
@@ -61,6 +69,82 @@ def _already_qualified(mint, manual, local, discovered):
                for asset in (local.get(mint), discovered.get(mint)))
 
 
+def _late_mints(event, row):
+    """Recover only classification candidates, never restore the ledger trade."""
+    original = event.get("late_trade_evidence")
+    if (not isinstance(original, dict) or row["alert_reason"] != "LATE_ACTIVE_TRADE_REVIEW"
+            or event.get("person_id") != row["person_id"]):
+        return
+    # Copy only fields explicitly isolated by Scanner._capture. An embedded
+    # event cannot override signer, transaction identity or balance evidence.
+    restored = {**event, **{k: original.get(k) for k in
+                            ("classification", "classification_reason", "trade", "trade_legs")}}
+    identity = {key: row[key] for key in ("wallet", "signature", "slot", "block_time", "raw_hash")}
+    balances = event["evidence"].get("token_balance_deltas")
+    if not isinstance(balances, list):
+        return
+    # Bind the restored target to the original wallet change too. Sum by
+    # Mint before comparing because one transaction can buy it several times.
+    changes, bought = Counter(), Counter()
+    for balance in balances:
+        if isinstance(balance, dict) and balance.get("wallet_owned") is True:
+            delta = balance.get("delta")
+            if (not isinstance(delta, str) or not re.fullmatch(r"-?[0-9]{1,30}", delta)
+                    or not exact_mint(balance.get("mint")) or type(balance.get("decimals")) is not int):
+                return
+            changes[balance["mint"], balance["decimals"]] += int(delta)
+    for leg in event_trades(restored):
+        if not isinstance(leg, dict) or not exact_mint(leg.get("mint")):
+            continue
+        mint = leg["mint"]
+        if prove_buy(restored, mint=mint, leg_index=leg.get("leg_index"), allow_unpriced=True, **identity):
+            bought[mint, leg["token_decimals"]] += int(leg["token_amount_raw"])
+    for key, amount in bought.items():
+        if amount == changes[key]:
+            yield key[0]
+
+
+def _signature_buys(db):
+    """Both modes consume new signature-only buys in the same transaction as their cursor."""
+    floor, latest = db.execute("""
+        SELECT signature_rowid,(SELECT coalesce(max(rowid),0) FROM signatures)
+        FROM buy_category_route_cursor WHERE id=1
+    """).fetchone()
+    if latest <= floor:
+        return
+    rows = db.execute("""
+        SELECT wallet,signature,slot,block_time,raw_hash,body,alert_reason,person_id FROM signatures
+        WHERE rowid>? AND rowid<=? AND person_id='frank'
+          AND (alert_reason='LATE_ACTIVE_TRADE_REVIEW' OR instr(body,'research_buy'))
+        ORDER BY rowid
+    """, (floor, latest))
+    for row in rows:
+        try:
+            event = json.loads(row["body"])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        evidence = event.get("evidence")
+        if (event.get("classification") != "UNKNOWN_NEEDS_REVIEW" or event.get("trade") or event.get("trade_legs")
+                or event.get("frank_is_signer") is not True or not isinstance(evidence, dict)
+                or evidence.get("wallet_is_signer") is not True or evidence.get("tx_err", False) is not None
+                or evidence.get("raw_transaction_sha256") != row["raw_hash"]
+                or any(s.get(key) != row[key] for s in (event, evidence)
+                       for key in ("wallet", "signature", "slot", "block_time"))):
+            continue
+        if event.get("classification_reason") == "LATE_ACTIVE_TRADE_REVIEW":
+            for mint in _late_mints(event, row):
+                yield mint, row["slot"], row["block_time"]
+            continue
+        fact = event.get("research_buy")
+        if (isinstance(fact, dict) and exact_mint(fact.get("mint")) and fact["mint"] not in EXCLUDED_MINTS
+                and fact.get("signature") == row["signature"] and fact.get("slot") == row["slot"]
+                and fact.get("at") == row["block_time"]):
+            yield fact["mint"], row["slot"], row["block_time"]
+    db.execute("UPDATE buy_category_route_cursor SET signature_rowid=? WHERE id=1", (latest,))
+
+
 class AutoBuyCategory:
     """Discover candidates from durable BUY rows, with a single Scanner-owned writer."""
 
@@ -91,6 +175,7 @@ class AutoBuyCategory:
               AND s.block_time BETWEEN 1 AND ? AND s.slot>=0 GROUP BY t.mint
         """, (at,)).fetchall()
         with transaction(self.db):
+            candidates.extend((mint, slot) for mint, slot, _ in _signature_buys(self.db))
             self.db.executemany("""
                 INSERT INTO buy_category_auto(mint,last_buy_slot) VALUES(?,?)
                 ON CONFLICT(mint) DO UPDATE SET last_buy_slot=excluded.last_buy_slot, recheck_round=0,
@@ -179,11 +264,6 @@ class KeylessBuyCategory:
             );
             INSERT OR IGNORE INTO buy_category_keyless_cursor(id,trade_rowid)
             SELECT 1,coalesce(max(rowid),0) FROM trades;
-            CREATE TABLE IF NOT EXISTS buy_category_route_cursor(
-              id INTEGER PRIMARY KEY CHECK(id=1), signature_rowid INTEGER NOT NULL
-            );
-            INSERT OR IGNORE INTO buy_category_route_cursor(id,signature_rowid)
-            SELECT 1,coalesce(max(rowid),0) FROM signatures;
         """)
         with transaction(db):
             columns = {row[1] for row in db.execute("PRAGMA table_info(buy_category_keyless_pending)")}
@@ -198,46 +278,20 @@ class KeylessBuyCategory:
                               WHERE retry_at IS NULL AND outcome=?""", [(status,) for status in _RETRY])
 
     def _discover_routes(self):
-        # Never rescan historical signatures on installation. An unindexed
-        # route has no model trade ID; zero cannot match a notification.
-        floor, latest = self.db.execute("""
-            SELECT signature_rowid,(SELECT coalesce(max(rowid),0) FROM signatures)
-            FROM buy_category_route_cursor WHERE id=1
-        """).fetchone()
-        if latest <= floor:
+        if not self.db.execute("""
+            SELECT 1 FROM signatures
+            WHERE rowid>(SELECT signature_rowid FROM buy_category_route_cursor WHERE id=1) LIMIT 1
+        """).fetchone():
             return
         with transaction(self.db):
-            rows = self.db.execute("""
-                SELECT wallet,signature,slot,block_time,raw_hash,body FROM signatures
-                WHERE rowid>? AND rowid<=? AND person_id='frank' AND instr(body,'research_buy')
-                ORDER BY rowid
-            """, (floor, latest))
-            for row in rows:
-                try:
-                    event = json.loads(row["body"])
-                except (ValueError, TypeError):
-                    continue
-                fact = event.get("research_buy") if isinstance(event, dict) else None
-                if not isinstance(fact, dict) or not exact_mint(fact.get("mint")) or fact["mint"] in EXCLUDED_MINTS:
-                    continue
-                evidence = event.get("evidence")
-                if (event.get("classification") != "UNKNOWN_NEEDS_REVIEW" or event.get("trade")
-                        or event.get("frank_is_signer") is not True or not isinstance(evidence, dict)
-                        or evidence.get("wallet_is_signer") is not True or evidence.get("tx_err", False) is not None
-                        or evidence.get("raw_transaction_sha256") != row["raw_hash"]
-                        or any(s.get(key) != row[key] for s in (event, evidence)
-                               for key in ("wallet", "signature", "slot", "block_time"))
-                        or fact.get("signature") != row["signature"] or fact.get("slot") != row["slot"]
-                        or fact.get("at") != row["block_time"]):
-                    continue
+            for mint, slot, block_time in _signature_buys(self.db):
                 self.db.execute("""
                     INSERT INTO buy_category_keyless_pending(mint,trade_rowid,buy_slot,block_time)
                     VALUES(?,0,?,?) ON CONFLICT(mint) DO UPDATE SET
                     buy_slot=excluded.buy_slot, block_time=excluded.block_time, trade_rowid=0,
                     outcome=NULL, retry_at=NULL, recheck_round=0
                     WHERE outcome IN ('SOURCE_NO_RECORD','PENDING') AND excluded.buy_slot>buy_slot
-                """, (fact["mint"], row["slot"], row["block_time"]))
-            self.db.execute("UPDATE buy_category_route_cursor SET signature_rowid=? WHERE id=1", (latest,))
+                """, (mint, slot, block_time))
 
     def _discover(self):
         self._discover_routes()
@@ -293,13 +347,18 @@ class KeylessBuyCategory:
             WHERE (outcome IS NULL OR outcome='REQUEST_RESERVED' OR retry_at<=?) AND block_time<=?
             ORDER BY recheck_round>0, coalesce(retry_at,block_time), trade_rowid
         """, (at, at)).fetchall()
-        if not waiting:
-            return {"status": "CURRENT", "requests": 0}
         backoff = self.db.execute(
             "SELECT retry_at FROM buy_category_source_state WHERE key=?", (_KEYLESS_SOURCE,)
         ).fetchone()
-        if backoff and backoff[0] > at:
+        # A single rate-limited mint isn't due yet. Still report the source
+        # cooldown across restarts, without reporting routine pacing as a 429.
+        if backoff and backoff[0] > at and (waiting or self.db.execute("""
+            SELECT 1 FROM buy_category_keyless_pending
+            WHERE outcome='SOURCE_RATE_LIMIT' AND retry_at>? LIMIT 1
+        """, (at,)).fetchone()):
             return {"status": "SOURCE_BACKOFF", "requests": 0}
+        if not waiting:
+            return {"status": "CURRENT", "requests": 0}
         local = read_category_evidence(self.receipt_path, at)
         manual = _manual_qualification(self.manual_path, at)
         for mint, slot, recheck_round in waiting:

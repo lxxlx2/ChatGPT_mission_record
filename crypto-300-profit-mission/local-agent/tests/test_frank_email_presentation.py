@@ -38,9 +38,9 @@ def test_unknown_inventory_and_amount_remain_unknown(signal):
     signal['latest_quote_amount']=None
     signal['latest_quote_observed_amount']=None
     body=content(signal)['body']
-    assert '当前观察库存：UNAVAILABLE token' in body
+    assert '当前观察库存：— token' in body
     assert 'USD 估值：暂无可靠数据' in body
-    assert 'BUY UNAVAILABLE USDC' in body
+    assert 'BUY — USDC' in body
 
 def test_long_mint_and_signatures_are_shortened_only_in_overview(signal):
     signal['mint']='m'*8+'middle'*40+'x'*6
@@ -107,9 +107,9 @@ def test_non_usdc_quote_remains_original_asset_without_usd_conversion(signal):
         'amount_predicate_reason':'NON_USDC_QUOTE',
     }]
     body=content(signal)['body']
-    assert 'BUY 7.123 SOL（仅为观察到的 quote 流出；最终目标成本未确认）' in body
-    assert '累计观察 quote 流出 8.456 SOL' in body
-    assert '累计已确认投入 UNAVAILABLE' in body
+    assert 'BUY 7.12 SOL（仅为观察到的 quote 流出；最终目标成本未确认）' in body
+    assert '累计观察 quote 流出 8.46 SOL' in body
+    assert '累计已确认投入 —' in body
     assert 'USD 估值：暂无可靠数据' in body
 
 def test_existing_durable_content_is_not_rewritten_by_presentation(signal,tmp_path):
@@ -154,3 +154,25 @@ def test_front_contains_complete_ca_times_scope_and_stage_name_explanation(signa
     assert '仅代表本轮已观察主动交易序列，不代表 Frank 的完整历史持仓。' in first
     assert '不代表价格将上涨数倍。' in first
     assert '连续买入 3 次' not in first
+
+
+@pytest.mark.parametrize(('value','expected'), [
+    ('1000.002333', '1,000.0023'), ('0.0000000012345', '0.0000000012'),
+    ('-19.315', '-19.32'), ('-0.00', '0'), ('9999.999', '10,000'),
+    ('1.34499999999999999999999999999999999999999999', '1.34'),
+    ('18446744073709551615.000001234', '18,446,744,073,709,551,615.0000012'),
+    (None, '—'), ('NaN', '—'), ('1_2', '—'), ('Infinity', '—'),
+])
+def test_display_only_decimal_rounding(value, expected):
+    from mission_agent.frank_display import display_number
+    assert display_number(value) == expected
+
+
+def test_verified_buy_message_preserves_native_units_and_fact():
+    from mission_agent.signals.email import buy_notice
+    fact = dict(name="Coin", at=1700000000, quantity="11001.23456", paid="1000.002333", currency="USDC")
+    original = fact.copy()
+    subject, summary = buy_notice(fact)
+    assert subject == "Frank 买入 Coin"
+    assert summary.endswith("买入 11,001.23 枚 · 支付 1,000.0023 USDC")
+    assert fact == original and "≈" not in summary and "$" not in summary

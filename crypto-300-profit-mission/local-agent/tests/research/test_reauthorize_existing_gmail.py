@@ -115,6 +115,8 @@ class SafeReauthTests(unittest.TestCase):
             credential.write_text(json.dumps({"client_id": "id", "client_secret": "secret", "refresh_token": "old"}))
             (prod / "gmail-existing-source.json").write_text(json.dumps({"existing_oauth_file": str(credential), "recipient": "user@example.com"}))
             with mock.patch.object(mod, "CLIENT_PATH", runner):
+                # Make the synthetic failure case independent of the test runner's umask.
+                os.chmod(credential, 0o644)
                 with self.assertRaisesRegex(mod.RecoveryError, "CREDENTIAL_FILE_PERMISSIONS_TOO_BROAD"):
                     mod.existing_config()
                 os.chmod(credential, 0o600)

@@ -51,6 +51,8 @@ REQUIRED_PYTHON_TESTS = (
     "tests/test_meme_historical_accounts.py", "tests/test_meme_transaction_batch.py",
     "tests/test_mission_control_dashboard.py", "tests/test_meme_ca_trader_ui.py",
     "tests/research/test_frank_dashboard_priority_layout.py",
+    "tests/research/test_frank_git_real_transfer_replay.py",
+    "tests/test_frank_ca_holder_role_parity.py",
     "tests/test_ca_unlimited_free_jobs.py", "tests/test_dashboard_http_burst.py",
     "tests/test_frank_notification_audit.py", "tests/test_meme_historical_account_scan.py",
     "tests/test_meme_independent_check_lifecycle.py", "tests/test_meme_independent_full_accounts.py",
@@ -81,15 +83,17 @@ EXEMPT_NON_FRANK_PYTHON_TESTS = frozenset({
 })
 PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
     path.relative_to(ROOT).as_posix()
-    for path in (ROOT / "tests").glob("test_*.py")
+    for path in (ROOT / "tests").rglob("test_*.py")
     if path.relative_to(ROOT).as_posix() not in EXEMPT_NON_FRANK_PYTHON_TESTS
 }))
 # The real-browser suites run separately with --chrome and an isolated profile.
-CHROME_TESTS = (
-    "tests/test_frank_rebuild_browser.cjs",
-    "tests/test_frank_parallel_ca_browser.cjs",
-    "tests/test_frank_ca_browser.mjs",
-)
+CHROME_PYTHON_TEST = "tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca"
+CHROME_NODE_PHASES = {
+    "intercepted_assets": "tests/test_frank_rebuild_browser.cjs",
+    "ca_worker": "tests/test_frank_parallel_ca_browser.cjs",
+    "ca_history_worker": "tests/test_frank_ca_browser.mjs",
+}
+CHROME_TESTS = tuple(CHROME_NODE_PHASES.values())
 # Executed inside tests/test_frank_rebuild_browser.cjs via require().
 BUNDLED_IN_REBUILD_CHROME_TESTS = (
     "tests/test_frank_live_list_browser.cjs",
@@ -99,7 +103,9 @@ NODE_TESTS = tuple(sorted({
     "tests/test_frank_ca_get_resume.mjs", "tests/test_frank_ca_report_render.mjs",
     "tests/test_frank_ca_number_format.mjs", "tests/test_frank_f01_failure_state.cjs",
     "tests/test_frank_f01_source_only.cjs",
-} | {path.relative_to(ROOT).as_posix() for path in (ROOT / "tests").glob("test_frank_*_ui.mjs")}))
+} | {path.relative_to(ROOT).as_posix() for path in (ROOT / "tests").rglob("test_*.*js")
+     if not path.stem.endswith("_browser")
+     and path.relative_to(ROOT).as_posix() not in CHROME_TESTS + BUNDLED_IN_REBUILD_CHROME_TESTS}))
 
 # Tests can bind and use their own temporary loopback endpoints. Never contact
 # the installed Dashboard or a data provider from the Python acceptance process.
@@ -135,7 +141,28 @@ def local_fixture_only(event, args):
 
 sys.addaudithook(local_fixture_only)
 import pytest
-raise SystemExit(pytest.main(sys.argv[1:]))
+
+class RequiredCases:
+    def __init__(self):
+        self.deselected = []
+        self.skipped = []
+
+    def pytest_deselected(self, items):
+        self.deselected.extend(item.nodeid for item in items)
+
+    def pytest_runtest_logreport(self, report):
+        if report.skipped:
+            self.skipped.append(report.nodeid)
+
+    pytest_collectreport = pytest_runtest_logreport
+
+cases = RequiredCases()
+status = pytest.main(sys.argv[1:], plugins=[cases])
+expected = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--deselect=")]
+if not status and (cases.skipped or cases.deselected != expected):
+    print("UNEXPECTED_TEST_OMISSION", cases.skipped, cases.deselected, file=sys.stderr)
+    status = 1
+raise SystemExit(status)
 """
 
 
@@ -169,7 +196,8 @@ def _fixture_env():
     env = {key: os.environ[key] for key in (
         "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ", "FRANK_PLAYWRIGHT_MODULE",
     ) if key in os.environ}
-    env.update(NO_PROXY="*", no_proxy="*", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    env.update(NO_PROXY="*", no_proxy="*", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+               FRANK_EXPECT_REAL_GIT_REPLAY="1")
     return env
 
 
@@ -194,10 +222,9 @@ def _has_node_playwright():
 
 
 def _chrome():
-    binary = Path(os.environ.get(
-        "FRANK_CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    ))
-    if not binary.is_file():
+    binary = Path(os.environ.get("FRANK_CHROME") or os.environ.get("FRANK_TEST_CHROMIUM")
+                  or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    if not binary.is_file() or not os.access(binary, os.X_OK):
         return {"status": "BLOCKED", "reason": "LOCAL_CHROME_REQUIRED"}
     has_node_pw = _has_node_playwright()
     has_python_pw = importlib.util.find_spec("playwright") is not None
@@ -206,15 +233,14 @@ def _chrome():
     env = {**_fixture_env(), "FRANK_CHROME": str(binary), "FRANK_TEST_CHROMIUM": str(binary),
            "FRANK_PYTHON": sys.executable}
     blocked_node = {"status": "BLOCKED", "reason": "NODE_PLAYWRIGHT_REQUIRED"}
-    web = _run(("node", "tests/test_frank_rebuild_browser.cjs"), env=env) if has_node_pw else blocked_node
-    http = (
-        _pytest("tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca", env=env)
-        if has_python_pw
+    phases = {
+        phase: _run(("node", path), env=env) if has_node_pw else blocked_node
+        for phase, path in CHROME_NODE_PHASES.items()
+    }
+    phases["local_http"] = (
+        _pytest(CHROME_PYTHON_TEST, env=env) if has_python_pw
         else {"status": "BLOCKED", "reason": "PYTHON_PLAYWRIGHT_REQUIRED"}
     )
-    ca = _run(("node", "tests/test_frank_parallel_ca_browser.cjs"), env=env) if has_node_pw else blocked_node
-    history = _run(("node", "tests/test_frank_ca_browser.mjs"), env=env) if has_node_pw else blocked_node
-    phases = {"intercepted_assets": web, "local_http": http, "ca_worker": ca, "ca_history_worker": history}
     if any(phase["status"] == "FAIL" for phase in phases.values()):
         status = "FAIL"
     elif all(phase["status"] == "PASS" for phase in phases.values()):
@@ -252,8 +278,11 @@ def _wallet(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-sha", required=True)
-    parser.add_argument("--offline-fixtures-only", action="store_true",
+    scoped = parser.add_mutually_exclusive_group()
+    scoped.add_argument("--offline-fixtures-only", action="store_true",
                         help="Run and score only the Python and Node fixture suites")
+    scoped.add_argument("--isolated-chrome-only", action="store_true",
+                        help="Require the isolated browser fixtures without rerunning the offline job")
     parser.add_argument("--allow-partial", action="store_true",
                         help="Exit zero after required offline checks; does not indicate release approval")
     parser.add_argument("--chrome", action="store_true", help="Require isolated Chrome with local Playwright")
@@ -283,14 +312,15 @@ def main(argv=None):
     window = (args.snapshot, args.snapshot_sha256, args.reference,
               args.reference_sha256, args.scanner_source_id)
     qualification = (args.qualifications, args.qualifications_sha256, args.qualification_as_of)
-    if args.offline_fixtures_only and (
+    scoped_only = args.offline_fixtures_only or args.isolated_chrome_only
+    if scoped_only and (
         args.allow_partial or args.chrome or args.require_wallet_window or args.require_ca_wallet_replay
         or any(value is not None for value in (*window, *qualification, args.ca_wallet_replay_manifest,
                                                args.buy_archive_root, args.buy_legacy_archive_root,
                                                args.max_index_p95_seconds))
         or args.ca_wallet_replay_mode != "complete"
     ):
-        parser.error("--offline-fixtures-only runs just the Python and Node fixture suites")
+        parser.error("a single-phase gate cannot include other acceptance requirements")
     if args.ca_wallet_replay_mode == "targeted" and (
         args.ca_wallet_replay_manifest is None or args.require_ca_wallet_replay
     ):
@@ -311,18 +341,24 @@ def main(argv=None):
                           "release": {"status": "NO_GO"}}))
         return 1
 
-    python = _pytest("--deselect=tests/test_frank_rebuild_buys.py::test_browser_default_entry_filters_and_prefills_ca",
-                     *PYTHON_TESTS)
-    node = _run(("node", "--test", *NODE_TESTS), env=_fixture_env())
-    if args.offline_fixtures_only:
+    if args.isolated_chrome_only:
+        phases = {"isolated_chrome": _chrome()}
+        scope = "ISOLATED_CHROME_FIXTURES"
+        omitted = ["isolated_python", "isolated_node"]
+    else:
+        python = _pytest(f"--deselect={CHROME_PYTHON_TEST}", *PYTHON_TESTS)
+        node = _run(("node", "--test", *NODE_TESTS), env=_fixture_env())
+        phases = {"isolated_python": python, "isolated_node": node}
+        scope = "OFFLINE_PYTHON_AND_NODE_FIXTURES"
+        omitted = ["isolated_chrome"]
+    if scoped_only:
         intact = _assert_revision(args.source_sha)
-        passed = intact and python["status"] == node["status"] == "PASS"
+        passed = intact and all(phase["status"] == "PASS" for phase in phases.values())
         print(json.dumps({
-            "status": "PASS" if passed else "FAIL", "gate_scope": "OFFLINE_PYTHON_AND_NODE_FIXTURES",
+            "status": "PASS" if passed else "FAIL", "gate_scope": scope,
             "overall_acceptance": "PARTIAL" if passed else "FAIL",
-            "source_sha": args.source_sha, "source_intact": intact,
-            "isolated_python": python, "isolated_node": node,
-            "not_run": ["ca_wallet_replay", "supplied_wallet_window", "isolated_chrome",
+            "source_sha": args.source_sha, "source_intact": intact, **phases,
+            "not_run": [*omitted, "ca_wallet_replay", "supplied_wallet_window",
                         "live_ca_freshness_and_latency", "real_recipient_delivery"],
             "release": {"status": "NO_GO", "reason": "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"},
         }, sort_keys=True))

@@ -203,8 +203,8 @@ def test_mission_control_email_mobile_readable_amounts_keep_full_ca(tmp_path):
     rendered=render({"body":body})
     assert f"\n{mint}\n" in rendered["body"]
     assert "Frank 最近一次买入支付（历史）：40,300.82 USDC" in rendered["body"]
-    assert "Frank 参考买价：0.06282 USDC" in rendered["body"]
-    assert "预计价格冲击：0.1%" in rendered["body"]
+    assert "Frank 参考买价：0.063 USDC" in rendered["body"]
+    assert "预计价格冲击：0.12%" in rendered["body"]
     assert "Decision ID：" not in rendered["body"]
 
 
@@ -213,7 +213,7 @@ def test_mission_control_email_tiny_prices_remain_nonzero(tmp_path):
     e=event(db)
     body=json.loads(e["body"]) if isinstance(e["body"],str) else e["body"]
     body["metrics"]["frank_latest_buy_price_usdc"]="0.00000000123456789"
-    assert "Frank 参考买价：1.23e-9 USDC" in render({"body":body})["body"]
+    assert "Frank 参考买价：0.0000000012 USDC" in render({"body":body})["body"]
 
 
 
@@ -234,7 +234,7 @@ def test_non_actionable_multiple_with_latest_sell_does_not_present_historical_pa
     assert "历史观察模式：多次强加仓（历史模型记录）" in content["body"]
     assert "结论：不跟" in content["body"]
     assert "Frank 最近已识别动作：卖出  |  Frank 模型仓位：仓位不明" in content["body"]
-    assert "Frank 最近一次买入支付（历史）：15,000.00 USDC" in content["body"]
+    assert "Frank 最近一次买入支付（历史）：15,000 USDC" in content["body"]
     assert "不代表当前持仓市值、持有金额或全部建仓成本" in content["body"]
     assert "最新已识别动作是卖出或退出" in content["body"]
     assert "当前跟单结论不支持立即买入" in content["body"]
@@ -270,7 +270,7 @@ def test_composite_routed_and_legacy_amounts_never_claim_complete_payment(tmp_pa
     line=next(l for l in rendered.splitlines() if l.startswith("Frank 最近一次买入支付（历史）："))
     assert line.startswith("Frank 最近一次买入支付（历史）：未确认（已识别资金腿：")
     assert expected in line and "不代表完整支付" in line
-    assert f"{int(quantity):,}.00 USDC" in line
+    assert f"{int(quantity):,} USDC" in line
     db.close()
 
 
@@ -800,3 +800,23 @@ def test_joint_old_policy_uncertain_gmail_receipt_remains_unmodified(tmp_path):
     assert row["receipt"]=="frozen-receipt"
     assert provider.sent==[]
     db.close()
+
+
+def test_historical_equivalent_preserves_both_units_and_zero_impact(tmp_path):
+    db = ControlDB(tmp_path / "mission-control.sqlite")
+    body = json.loads(event(db)["body"])
+    db.close()
+    body["inputs"].update(
+        latest_buy_original_quote_asset="SOL",
+        latest_buy_original_quote_quantity="0.0000045987",
+        latest_buy_quote_was_normalized=True,
+        latest_buy_amount_predicate="SOL_EVENT_TIME_USDC_VERIFIED",
+        latest_buy_usdc_equivalent="0.00091974",
+    )
+    body["inputs"].setdefault("quote", {})["price_impact_pct"] = "5.3"
+    body["metrics"].update(price_impact_pct=0, price_deviation_pct="0.003515")
+    message = render({"body": body})["body"]
+    assert "0.0000046 SOL · 0.00092 USDC（事件时间换算）" in message
+    assert "相对 Frank 买价：+0.0035%" in message
+    assert "预计价格冲击：0%" in message
+    assert "≈" not in message

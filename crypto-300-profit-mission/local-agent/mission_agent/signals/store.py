@@ -50,6 +50,7 @@ class Ledger:
         self.db=connect(path)
         self.db.executescript('''
         CREATE TABLE IF NOT EXISTS signatures(wallet TEXT,signature TEXT,person_id TEXT,slot INTEGER,block_time INTEGER,seen_at TEXT,classified_at TEXT,raw_hash TEXT,raw_reference TEXT,body TEXT,alert_state TEXT NOT NULL,alert_reason TEXT NOT NULL,PRIMARY KEY(wallet,signature));
+        CREATE INDEX IF NOT EXISTS signatures_person_time ON signatures(person_id,block_time DESC);
         CREATE TABLE IF NOT EXISTS cursors(wallet TEXT PRIMARY KEY,signature TEXT,slot INTEGER,updated_at TEXT);
         CREATE TABLE IF NOT EXISTS positions(person_id TEXT,mint TEXT,body TEXT,PRIMARY KEY(person_id,mint));
         CREATE TABLE IF NOT EXISTS trades(wallet TEXT,signature TEXT,mint TEXT,episode_id TEXT,block_time INTEGER,side TEXT,body TEXT);

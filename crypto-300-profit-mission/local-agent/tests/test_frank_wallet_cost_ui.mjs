@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+const app = fs.readFileSync(new URL('../mission_agent/mission_control/static/app.js', import.meta.url), 'utf8');
+const formatters = app.slice(app.indexOf('function decimalDisplay'), app.indexOf('const short'));
 const code = fs.readFileSync(new URL(
   '../mission_agent/mission_control/static/frank_wallet_cost.js', import.meta.url), 'utf8');
 const run = 'a'.repeat(32);
@@ -47,7 +49,7 @@ function browser(backend) {
     return elements.get(id);
   };
   const e = name => get('frank-cost-' + name);
-  vm.runInNewContext(code, {
+  vm.runInNewContext(formatters + '\n' + code, {
     document: {getElementById: get, createElement: tag => new Element(tag)},
     fetch: async (url, options) => {
       const request = new URL(url, 'http://127.0.0.1:8766');
@@ -137,24 +139,30 @@ test('large exact quantities, original currencies and unknown total are visible 
   await settle();
 
   const text = b.e('rows').textContent;
-  assert.match(text, /索引余额 18446744073709551615\.000001/);
-  assert.match(text, /4500001\/3 × 10\^-6 USDC/);
-  assert.match(text, /覆盖部分 3\.265 USDC · -0\.01 WSOL/);
-  assert.match(text, /全部卖出盈亏 未知/);
-  assert.match(text, /整仓未实现盈亏 未知/);
+  assert.match(text, /索引余额 18,446,744,073,709,551,615\.000001/);
+  assert.match(text, /1\.5 USDC/);
+  assert.doesNotMatch(text, /4500001\/3/);
+  const source = b.e('rows').children[0].children[2].children[2];
+  source.open = true;
+  source.dispatch('toggle');
+  assert.match(source.textContent, /4500001\/3 × 10\^-6 USDC/);
+  assert.match(text, /覆盖部分 \+3\.27 USDC · -0\.01 WSOL/);
+  assert.match(text, /全部卖出盈亏 —/);
+  assert.match(text, /整仓未实现盈亏 —/);
   assert.match(text, /DexScreener · 观测于/);
   assert.match(text, /有效期至/);
   const summary = b.e('summary').textContent;
-  assert.match(summary, /已核实初始注资 0\.00203928 SOL · 已核实关户转回 0\.00418 SOL/);
-  assert.match(summary, /已核实租金支出 未知 · 已核实租金退款 未知/);
-  assert.match(summary, /已估值部分 6\.01 USD · 整钱包价值 未知/);
+  assert.match(summary, /已核实初始注资 0\.002 SOL · 已核实关户转回 0\.0042 SOL/);
+  assert.match(summary, /已核实租金支出 — · 已核实租金退款 —/);
+  assert.match(summary, /已估值部分 \$6\.01 · 整钱包价值 —/);
 
   const row = b.e('rows').children[0];
   const lots = row.children[5].children[0];
-  assert.doesNotMatch(lots.textContent, /1\.234567 USDC/);
+  assert.doesNotMatch(lots.textContent, /1\.23 USDC/);
   lots.open = true;
   lots.dispatch('toggle');
-  assert.match(lots.textContent, /1\.234567 USDC/);
+  assert.match(lots.textContent, /1\.23 USDC/);
+  assert.match(lots.children[1].title, /1\.234567 USDC/);
 });
 
 test('unpriced balance keeps stale reason and unknown value even if backend subtotal is zero', async () => {
@@ -164,8 +172,8 @@ test('unpriced balance keeps stale reason and unknown value even if backend subt
   b.e('read').click();
   await settle();
   assert.match(b.e('rows').textContent, /参考估值未知 · 已捕获的报价过期/);
-  assert.match(b.e('summary').textContent, /已估值部分 未知 · 整钱包价值 未知/);
-  assert.doesNotMatch(b.e('summary').textContent, /0 USD/);
+  assert.match(b.e('summary').textContent, /已估值部分 — · 整钱包价值 —/);
+  assert.doesNotMatch(b.e('summary').textContent, /\$0|0 USD/);
 });
 
 test('editing a filter aborts an old read and fences a delayed result', async () => {
@@ -214,3 +222,21 @@ test('view rejects a different response run or mint after explicit selection', a
   assert.equal(b.e('next').disabled, true);
 });
 
+
+test('display keeps FIFO ratios exact until rounding, zero distinct from missing, marks use separate units',async()=>{
+  const row = asset();
+  row.remaining_costs = [money('SOL','4','3',12),money('USDC','4000009332','4',6)];
+  row.valuation = {...row.valuation, value_usd:'1290034.7',price_usd:'0.000000049518'};
+  row.realized_summary.pnl = [money('USD','-470','8',2),money('SOL','0','3',0)];
+  row.unrealized_pnl = [money('USD','1235','1',3),money('USDC','3','0',6)];
+  const b = browser(()=>basis([row]));
+  b.e('read').click();
+  await settle();
+  const text = b.e('rows').textContent;
+  assert.match(text,/0\.0000000000013 SOL · 1,000\.0023 USDC/);
+  assert.match(text,/全部卖出盈亏 -\$0\.59 · 0 SOL/);
+  assert.match(text,/整仓未实现盈亏 \+\$1\.24/);
+  assert.match(text,/参考价值 \$1\.29M/);
+  assert.match(text,/参考价 \$0\.00000005\/代币/);
+  assert.doesNotMatch(text,/≈|NaN|Infinity|3\/0/);
+});

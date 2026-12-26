@@ -103,6 +103,11 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
             currency:'USDC',dex_amount:'1000.002333',other_outflow:'0.000167',wallet_amount:'1000.0025'}},
           {...buy,direction:'SELL',received:'4',swap_amounts:{
             currency:'USDC',dex_amount:'4',other_outflow:'0.25',wallet_amount:'3.75'}},
+          {...buy,direction:'BUY',currency:'SOL',paid:'0.01',swap_amounts:{
+            currency:'SOL',dex_amount:'0.01',other_outflow:'0.000075001',wallet_amount:'0.010075001'}},
+          {...buy,direction:'BUY',currency:null,paid:null,route_payment:{
+            currency:'USDT',route_amount:'10',other_outflow:'0.075001',wallet_amount:'10.075001',
+            residuals:[{mint:peer,quantity:'0.007831'}],matched_legs:[{paid:'4.203',quantity:'2.444979'}]}},
           {...buy,direction:'SELL',received:null},
         ]});
       }
@@ -157,9 +162,20 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     assert.deepEqual(await twin.locator('.buy-usd-estimate').allTextContents(),['$96.5','$19.3']);
     assert.equal(await page.locator('#frank-buy-rows tr').count(),5);
     // The presentation-only theme must be visible on the real rendered DOM.
-    assert.equal(await page.locator('.buy-ledger').evaluate(el=>getComputedStyle(el).borderRadius),'16px');
+    assert.equal(await page.locator('.buy-ledger').evaluate(el=>getComputedStyle(el).borderRadius),'12px');
     assert.equal(await page.locator('.workspace-bar .view-tab.active').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
-    assert.equal(await page.locator('#frank-buy-filter .primary-btn').evaluate(el=>getComputedStyle(el).borderRadius),'999px');
+    assert.equal(await page.locator('#frank-buy-filter .primary-btn').evaluate(el=>getComputedStyle(el).borderRadius),'8px');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundImage),'none');
+    assert.equal(await page.locator('.workspace-bar h1').evaluate(el=>getComputedStyle(el,'::before').content),'none');
+    const checkFigures = async cells=>{
+      assert.ok(await cells.count()>0);
+      assert.ok(await cells.evaluateAll(els=>els.every(el=>{
+        const css=getComputedStyle(el);
+        return css.textAlign==='right' && css.fontVariantNumeric.includes('tabular-nums') &&
+          ['400','500','600'].includes(css.fontWeight) && parseFloat(css.fontSize)>=13;
+      })));
+    };
+    await checkFigures(page.locator('.buy-table .buy-value'));
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.locator('#frank-buy-filter .primary-btn').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -173,13 +189,20 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.locator('#frank-buy-rows .buy-token-detail').first().click();
     const swaps=page.locator('#frank-buy-detail-rows tr');
     await swaps.last().waitFor();
-    assert.equal(await swaps.count(),3);
-    assert.match(await swaps.nth(0).innerText(),/兑换付 1000\.0023 USDC\s+另转出 0\.00017 USDC\s+钱包净付 1000\.0025 USDC/);
+    assert.equal(await swaps.count(),5);
+    assert.match(await swaps.nth(0).innerText(),/兑换付 1,000\.0023 USDC\s+另转出 0\.00017 USDC\s+钱包净付 1,000\.0025 USDC/);
     assert.match(await swaps.nth(1).innerText(),/兑换收 4 USDC\s+另转出 0\.25 USDC\s+钱包净收 3\.75 USDC/);
+    assert.match(await swaps.nth(2).innerText(),/兑换付 0\.01 SOL\s+另转出 0\.000075 SOL\s+钱包净付 0\.01 SOL/);
+    const retained=await swaps.nth(3).innerText();
+    assert.match(retained,/整笔兑换 10 USDT[\s\S]*钱包净付 10\.075 USDT[\s\S]*其中 4\.2 USDT → 2\.44 枚[\s\S]*单币成本 —/);
+    assert.doesNotMatch(retained,/USDC|\$/);
     assert.equal(await swaps.last().locator('td').nth(2).innerText(),'—');
+    await checkFigures(page.locator('#frank-buy-detail-table :is(th,td):nth-child(3)'));
     for (const width of [320,390,1390]) {
       await page.setViewportSize({width,height:844});
       assert.ok(await page.locator('#frank-buy-detail').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      assert.ok(await swaps.evaluateAll(els=>els.every(el=>[...el.cells].every(cell=>cell.scrollWidth<=cell.clientWidth+1))));
+      if(width!==320) await captureStyle(width===390?'buy-detail-mobile':'buy-detail-desktop');
     }
     await page.locator('#frank-buy-detail-close').click();
     await page.setViewportSize({width:1390,height:930});
@@ -398,7 +421,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await require('./test_frank_pending_browser.cjs')(chrome);
     await require('./test_frank_live_list_browser.cjs')(chrome);
     console.log(JSON.stringify({chrome:chrome.version(),evidence:'synthetic browser requests intercepted, no TCP listener',
-      cult_presentation:'PASS',reduced_motion:'PASS',frank_pending_scope:'PASS',non_pump_no_pump_link:'PASS',ca_notes_no_shift:'PASS',usd_original_row_updated:'PASS',
+      workspace_presentation:'PASS',reduced_motion:'PASS',frank_pending_scope:'PASS',non_pump_no_pump_link:'PASS',ca_notes_no_shift:'PASS',usd_original_row_updated:'PASS',
       unique_ca:2,frank_default:'PASS',usd_124_second_auto_recovery:'PASS',usd_estimate_label:'PASS',trade_on_demand_no_charts:'PASS',avatar_binding:'PASS',history_popover:'PASS',A_B_A:'PASS',narrative_popover:'PASS',manual_history_only:'PASS',default_folds_without_source:'PASS',installed_translation_only:'PASS',market_GET:marketRequests.length,mobile_320_390:'PASS',landscape_740x350:'PASS',control_label_alignment:'PASS',compact_ca_risk:'PASS',arrow_size_contrast:'PASS',keyboard_focus:'PASS',external_or_POST:0,page_errors:0}));
   } finally { await chrome.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
