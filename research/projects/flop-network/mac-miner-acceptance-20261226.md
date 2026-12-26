@@ -23,3 +23,6 @@ Official https://docs.flop.network/docs/testnet-vouchers (Dec17) has three separ
 - Separate local-only miner account created using official account tool; signer and encrypted keystore permissions 0600, random encryption password in Mac Keychain; no public address or secret recorded here. No registration or spend. This supersedes earlier no-local-account statement only.
 - Official checkpoint layout populated with APFS cloned original files (12 matching file entries); official Python 3.12 venv exact pinned packages installed from cache. No runtime process started.
 - ngrok authentication issue remains pending owner recopy; no permanent tunnel or miner started. Next: verify HTTPS then request reviewed sponsorship via official route and await admission approval.
+
+## 22:50 ICT — free HTTPS VERIFIED
+Owner configured correct official authtoken. Temporary controlled test of assigned fixed free HTTPS domain returned expected HTTP401 from loopback 8645, ngrok stayed online. Stopped probe and tunnel immediately, verified 8645/4040 released. No secrets or hostname in this public record. Public transport setup proved usable; miner still not registered or serving. Next official local GPU probe and sponsor lane.
