@@ -1,10 +1,14 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 26 日本机 8766 和 Scanner 均为 `730ef171b`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 27 日本机 8766 和 Scanner 均为 `431855036`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
 
 ### 2026-12-27　同币卖出与独立对账
+
+- 本机 8766 和 Scanner 已更新到 [`431855036`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/43185503653738fb8f6c61922c3e6cdefb4539f2)。从停机游标接续，两次轮询正常，无源码漂移。实装后再次读取全部同币明细，与独立清单和候选版逐笔一致。两个服务都切换后再核三个漏单币的数量差额，均已归零。
+- 实装回读有 15,028 条签名、298 条交易账本记录。独立参照覆盖 990 条，覆盖内无未处理差异。在冻结副本中用已有的 983 条独立记录检验双表同时漏采和重启。18 条信号、23 条发件记录、5 条邮件内容和 5 条投递记录的逐表摘要均未变化。未重查旧 CA，未发送测试邮件或补发邮件，未部署服务器。
+- 本机与[同一提交的远端工作流](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52007095255)均通过 4,352 项 Python、288 项 Node、5 组浏览器验收。单独运行的两项 Python 浏览器用例也都已执行。统一脚本仍将全项目验收列为部分完成，实源时效和自然收件不能从这些结果推断。
 
 - 从两处原件核对冻结账本的 15,021 条签名。492 条由 Frank 签名，含 12 条失败。独立核对转账指令、账户余额和兑换内外的资金变化，找到 7 条未入交易表的卖出。3 条对应列表中的代币，另 4 条在列表范围外。两条中间币残留未计作新买入。只读还原不修改历史仓位、信号或邮件。
 - 以原件独立生成的预期明细为基准，旧版少 3 条。候选版隔离 Chrome 核对 65 枚币、143 条买入和 102 条卖出，旧 242 条逐字段保留。对账工具按签名、币、槽位、时间、方向、指令和金额核对。覆盖保存的账本范围，无法证明更早未归档的交易。
