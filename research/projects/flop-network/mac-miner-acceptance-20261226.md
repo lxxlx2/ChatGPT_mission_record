@@ -1,0 +1,20 @@
+# FLOP Testnet Apple Silicon Miner — 2026-12-26
+Status: LOCAL_MODEL_QUALIFIED; PUBLIC_TUNNEL_AUTH_PENDING; NOT_REGISTERED; NO_REWARD. This is a sanitized research/acceptance record; wallet identity, endpoint hostname, auth tokens, personal paths and passwords are not recorded in this public repository.
+
+## Official release and actual hardware
+- Official pack: https://flop.network/releases/cli/miner-pack-testnet-20261226-v0.1.885/README.md (runtime 1014058, worker 0.1.885). SHA256 confirmed: `1f3b00592c9b9714d5a09c26d28e5345f174c0b9ce44790f3e00613c21c92d23`.
+- 128 GB is the default Qwen4 requirement only, not a universal Mac floor. Official smaller registered models now supported.
+- Existing M4 Max 48 GiB machine, macOS 27.3.1, prior local MLX calibration 12.8 TFLOPS on Dec15. Current MLX recommended working set 37.44 GiB.
+- Reused original BF16 Qwen/Qwen3-1.7B checkpoint (~4.06 GB weights), revision `70d244cc86ccca08cf5af4e1e306ecf908b1ad5e`, root `0x263622e42364eb7f21c7442027822c67cb37bb424232eff0803a0e9394e7d087`, policy `0x863c99fbfccf08487842655a10f1994e3c5f1f6f70f0fc9370285d7f912d8d9f`. Official live route confirmed.
+- Isolated pinned Python 3.12, MLX 0.33.0, official MLX-LM revision; reused original model without modifying the Agent. Node 26.15.1 installed for the miner; Agent retains Node 24.18.0.
+
+## Real official acceptance
+2026-12-26T15:38:43Z: official `mlx_service.py --check` returned exit 0, event `qualified`, model Qwen3-1.7B, full 40,960-token window in **28.2 seconds** under official 120-second threshold. Entire check 45.82s. No signer, paid session, service or port remained. Agent dashboard independently returned health response. Local-only acceptance is not chain-funded capacity or a settled miner reward.
+
+## Public endpoint and actual blockers
+- Official docs https://docs.flop.network/docs/run-miner?network=testnet require stable publicly reachable HTTPS forwarding only to localhost worker port 8645, never backend 8000. Reviewed sponsorship applies to Mac. Existing hardware and model sufficient for the local official check but this exact release has no prior verified small-Mac serving history.
+- Free ngrok account authorized and stable dev domain assigned. CLI 3.39.17 installed. Owner configured the local token. The first temporary empty-response public connection attempt at 15:46Z was rejected by ngrok with ERR_NGROK_105 (invalid authtoken format); stopped and released 8645 and 4040. No live miner or public personal service exposure. Recopy genuine token before a new controlled check.
+- General sponsor automatic_full at 15:36:26Z; separate Mac review still required. No miner key/account, grant, on-chain registration, cap, actual independent work or reward yet. Next: verify actual HTTPS, create separate local miner account with protected key material, obtain reviewed sponsorship, execute official calibration/worker setup, verify incoming independently paid work and finalized voucher records. Do not start permanent proxy/worker before prerequisites.
+
+## Rewards
+Official https://docs.flop.network/docs/testnet-vouchers (Dec17) has three separate instruments: Agent, MinerInferenceFee, MinerBlockReward. Inference tariff caps at verified G_n × 0.00000002; miner receives at most tariff net of inference fees, 85% current spot split. Same-account channels mint no inference vouchers. Free-broker-associated Agent and miner inference vouchers are excluded from distribution. Verified independent paid work and eligible block rewards are separate. Miner block vouchers are not tariff capped and miner allocation has 25% liquidity at claim under current terms, balance earns-to-unlock; conversion depends on final campaign rules. No earnings or market value guarantee.
