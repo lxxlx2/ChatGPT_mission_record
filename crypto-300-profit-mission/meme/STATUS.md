@@ -1,8 +1,16 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；线上 8766 部署版本 `5bde11bea`、Scanner `0d6718259`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 22 日的 8766 版本 `5bde11bea`、Scanner `0d6718259`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
+
+### 2026-12-26 两份方案的核实与修复
+
+- 以 `frank/mainline` 的 `838dc4133` 为基线。持仓与开盘共用池、金库、特殊角色判定。优先读取较新的报告根，派生报告按父任务与摘要匹配，已完成的狙击窗口可复用。续跑与任务切换按具体任务处理。移除 K 线 HTTP 入口，保留按需逐笔。
+- 迟到买入只排分类，独立于持仓、信号与通知。没有历史补发。路由按 SOL、USDC、USDT 各自单位核实，拆分不清或单位冲突时保留买卖事实，金额留空。分类名称和重试原因变化可继续翻页，列表归属改变时重新核对。
+- 真实数据副本核对 95 笔已确认、48 笔待核、98 笔同币卖出。已确认中 53 笔能折算美元，40 笔缺有效同秒价，2 笔缺独立付款。无迟到待核正例。保存的 33 份报告覆盖 7 枚币，前十视图共 284 行，154 行有金额、40 行有占比。禁止把报告份数当独立币种数。
+- 已修漏发现子目录、Chrome 驱动检查和测试遗漏。单项检查通过只覆盖对应范围。验收与部署记录单列。分类和补价的 5 处读取改用共享入口。旧证据哈希、不同口径的成本及地址登记暂按原定义保留。
+- 其余缺口和复验条件在 [Frank 待办](../../docs/frank-functional/FRANK_FIX_BACKLOG.json)。本轮未进行新 CA 实源查询、历史重采、邮件发送或服务器部署。
 
 ### 2026-12-22 19:57 主线第二轮实现
 

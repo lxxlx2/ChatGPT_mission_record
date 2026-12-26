@@ -5,7 +5,6 @@ from decimal import Decimal
 from fractions import Fraction
 import hashlib
 from http.client import HTTPException
-import json
 import logging
 import os
 from pathlib import Path
@@ -20,7 +19,7 @@ from urllib.request import Request, build_opener
 from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, SPOT_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
                                             bridge_url, capture_url, observe_bridge_tick, observe_usd_tick,
                                             observe_spot_dollar, spot_dollar_urls)
-from ..signals.reconciliation import _unique_pairs
+from ..signals.runtime_io import parse_unique_json
 from .frank_usd_source import _NoRedirects, _read_response, _retry_after
 
 DIRECTORY = 'frank-public-coverage-v1'
@@ -114,7 +113,8 @@ def interpret(venue, second, raw):
             return tick['reason']
         field = 'quote_per_base' if provider == 'Kraken' and asset != 'USDT' else 'usd_per_quote_unit'
         return _amount(tick.get(field))
-    rows = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_pairs)
+    rows = parse_unique_json(raw, parse_float=Decimal, require_dict=False,
+                             duplicate_error=(ValueError, "duplicate JSON key"))
     if provider == 'Deribit':
         if (not isinstance(rows, dict) or rows.get('jsonrpc') != '2.0' or rows.get('testnet') is not False
                 or 'error' in rows or not isinstance(rows.get('result'), dict)):

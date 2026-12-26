@@ -21,7 +21,7 @@ from ..db.connection import connect, transaction
 from ..signals.buy_admission import EXCLUDED_MINTS, exact_mint
 from ..signals.category_capture import _open, _retry_after
 from ..signals.category_evidence import _CONFLICT, _MAX_RESPONSE_BYTES, read_scanner_category_evidence
-from ..signals.reconciliation import _unique_pairs
+from ..signals.runtime_io import parse_unique_json
 from .frank_category_index import DIRECTORY, HISTORY_NAME, detail_url, match_directory, parse_detail
 from .wallet_activity import connect as read_only
 
@@ -110,7 +110,7 @@ def _map_directory(db, raw, observed_at, now):
     pending = [r[0] for r in db.execute("""
         SELECT mint FROM history_queue WHERE active AND retry_at<=?
         AND (coin_id IS NULL OR directory_at<=? OR directory_at>?)""", (now, now - _DAY, now))]
-    matches = match_directory(json.loads(raw, object_pairs_hook=_unique_pairs), pending)
+    matches = match_directory(parse_unique_json(raw, require_dict=False, duplicate_error=(ValueError, "duplicate JSON key")), pending)
     for mint in pending:
         db.execute("""UPDATE history_queue SET coin_id=?,directory_at=?,outcome=?,
                       retry_at=CASE WHEN ? THEN retry_at ELSE ? END WHERE mint=?""",

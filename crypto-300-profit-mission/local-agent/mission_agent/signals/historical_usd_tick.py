@@ -6,11 +6,11 @@ A market print is a payment-asset conversion, never that buy's fiat fill.
 from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
-import json
 import re
 from urllib.parse import urlencode
 
-from .reconciliation import _object, _unique_pairs
+from .reconciliation import _object
+from .runtime_io import parse_unique_json
 
 _BASE = "https://api.kraken.com/0/public/PostTrade"
 _ASSETS = frozenset({"SOL", "USDC", "USDT"})
@@ -100,7 +100,8 @@ def observe_spot_dollar(asset, second, *, url, raw, bounds=None):
     if venue is None or not isinstance(raw, bytes) or len(raw) > _MAX_CAPTURE:
         return {"status": "UNAVAILABLE", "reason": "CAPTURE_INVALID"}
     try:
-        rows = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_pairs)
+        rows = parse_unique_json(raw, parse_float=Decimal, require_dict=False,
+                             duplicate_error=(ValueError, "duplicate JSON key"))
         if not isinstance(rows, list):
             raise ValueError
         if len(rows) >= _COUNT and bounds is None:

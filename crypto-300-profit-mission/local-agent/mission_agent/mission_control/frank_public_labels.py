@@ -24,7 +24,7 @@ from urllib.request import Request
 from ..signals.buy_admission import Asset, EXCLUDED_MINTS, exact_mint
 from ..signals.category_capture import _open, _retry_after
 from ..signals.category_evidence import _CONFLICT, _regular_file, merge_category_assets
-from ..signals.reconciliation import _unique_pairs
+from ..signals.runtime_io import parse_unique_json
 
 _DAY = 86400
 _LIMIT = 8 * 1024 * 1024
@@ -61,7 +61,7 @@ def _addresses(row):
 
 
 def _validate(key, raw):
-    data = json.loads(raw, object_pairs_hook=_unique_pairs)
+    data = parse_unique_json(raw, require_dict=False, duplicate_error=(ValueError, "duplicate JSON key"))
     if key in _PAPRIKA:
         if not isinstance(data, list) or not data or not all(
                 isinstance(row.get("id"), str) and row["id"] for row in data):
@@ -115,7 +115,7 @@ def _record(key, raw, now):
 def _decode(stem, raw):
     # Key by complete bytes. Replacing or corrupting any capture invalidates
     # the cache even on filesystems with coarse modification timestamps.
-    records = json.loads(raw, object_pairs_hook=_unique_pairs)
+    records = parse_unique_json(raw, require_dict=False, duplicate_error=(ValueError, "duplicate JSON key"))
     if not isinstance(records, dict) or set(records) != (set(_PAPRIKA) if stem == "cp" else {stem}):
         raise ValueError("INVALID_CATALOGUE_CONTENTS")
     result = {}

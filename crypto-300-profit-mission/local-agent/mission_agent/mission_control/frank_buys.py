@@ -6,10 +6,8 @@ import hashlib
 from fractions import Fraction
 from heapq import merge
 import json
-import os
 import re
 import sqlite3
-import stat
 
 from .archived_wallet_facts import read_archived_trade
 from .frank_category_index import read_index
@@ -25,7 +23,7 @@ from ..signals.classifier import USDT, event_trades
 from ..signals.historical_usd_tick import observe_usd_tick
 from ..signals.person_scope import PersonWalletScope
 from ..signals.policy import USDC
-from ..signals.reconciliation import _unique_pairs
+from ..signals.runtime_io import parse_unique_json, read_regular_file_bytes
 from ..signals.route_buy import QUOTE_UNITS, route_buy
 
 
@@ -57,19 +55,10 @@ def _read_usd_evidence(path):
     """Index explicitly supplied USD observation records once per request."""
     if path is None:
         return {}, {}, None
-    def open_regular(local_path, flags):
-        fd = os.open(local_path, flags | os.O_NONBLOCK)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            os.close(fd)
-            raise OSError("USD_EVIDENCE_FILE_REQUIRED")
-        return fd
-
     try:
-        with open(path, "rb", opener=open_regular) as source:
-            raw = source.read(_MAX_USD_EVIDENCE_BYTES + 1)
-        if len(raw) > _MAX_USD_EVIDENCE_BYTES:
-            return {}, {}, None
-        document = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_pairs)
+        raw = read_regular_file_bytes(path, max_bytes=_MAX_USD_EVIDENCE_BYTES, nofollow=False,
+                                      file_error=(OSError, "USD_EVIDENCE_FILE_REQUIRED"))
+        document = parse_unique_json(raw, parse_float=Decimal)
     except (OSError, ValueError, InvalidOperation, RecursionError):
         return {}, {}, None
     if (not isinstance(document, dict) or type(document.get("version")) is not int

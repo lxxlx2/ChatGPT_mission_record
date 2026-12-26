@@ -196,7 +196,14 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const retained=await swaps.nth(3).innerText();
     assert.match(retained,/整笔兑换 10 USDT[\s\S]*钱包净付 10\.075 USDT[\s\S]*其中 4\.2 USDT → 2\.44 枚[\s\S]*单币成本 —/);
     assert.doesNotMatch(retained,/USDC|\$/);
-    assert.equal(await swaps.last().locator('td').nth(2).innerText(),'—');
+    const missing=swaps.last().locator('td').nth(2);
+    assert.equal(await missing.innerText(),'—\n原值');
+    assert.deepEqual(await missing.locator('dt').allTextContents(),['卖出数量']);
+    assert.deepEqual(await missing.locator('dd').allTextContents(),[buy.quantity+' 枚']);
+    const receipt=swaps.first().locator('details.trade-raw');
+    await receipt.locator('summary').click();
+    assert.deepEqual(await receipt.locator('dd').allInnerTexts(),
+      ['1000.002333 USDC','0.000167 USDC','1000.0025 USDC',buy.quantity+' 枚','120.125 USD','0.0000001234 USD/枚']);
     await checkFigures(page.locator('#frank-buy-detail-table :is(th,td):nth-child(3)'));
     for (const width of [320,390,1390]) {
       await page.setViewportSize({width,height:844});

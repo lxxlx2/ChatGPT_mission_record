@@ -21,16 +21,11 @@ ALLOWED_INLINE_BOUNDARY_IO = frozenset({
     "mission_agent/hashing.py",
     "mission_agent/signals/runtime_io.py",
     "mission_agent/mission_control/archived_wallet_facts.py",
-    "mission_agent/mission_control/frank_buys.py",
-    "mission_agent/mission_control/frank_category_history.py",
-    "mission_agent/mission_control/frank_public_labels.py",
-    "mission_agent/mission_control/frank_public_markets.py",
     "mission_agent/mission_control/frank_quote.py",
     "mission_agent/mission_control/frank_usd_source.py",
     "mission_agent/mission_control/server.py",
     "mission_agent/mission_control/wallet_refresh.py",
     "mission_agent/mission_control/watch_metadata.py",
-    "mission_agent/signals/historical_usd_tick.py",
 })
 
 # Over-defensive client patterns in app.js (ratcheted: counts may decrease to 0, never increase).
