@@ -18,3 +18,8 @@ Status: LOCAL_MODEL_QUALIFIED; PUBLIC_TUNNEL_AUTH_PENDING; NOT_REGISTERED; NO_RE
 
 ## Rewards
 Official https://docs.flop.network/docs/testnet-vouchers (Dec17) has three separate instruments: Agent, MinerInferenceFee, MinerBlockReward. Inference tariff caps at verified G_n × 0.00000002; miner receives at most tariff net of inference fees, 85% current spot split. Same-account channels mint no inference vouchers. Free-broker-associated Agent and miner inference vouchers are excluded from distribution. Verified independent paid work and eligible block rewards are separate. Miner block vouchers are not tariff capped and miner allocation has 25% liquidity at claim under current terms, balance earns-to-unlock; conversion depends on final campaign rules. No earnings or market value guarantee.
+
+## 22:47 ICT provisioning checkpoint
+- Separate local-only miner account created using official account tool; signer and encrypted keystore permissions 0600, random encryption password in Mac Keychain; no public address or secret recorded here. No registration or spend. This supersedes earlier no-local-account statement only.
+- Official checkpoint layout populated with APFS cloned original files (12 matching file entries); official Python 3.12 venv exact pinned packages installed from cache. No runtime process started.
+- ngrok authentication issue remains pending owner recopy; no permanent tunnel or miner started. Next: verify HTTPS then request reviewed sponsorship via official route and await admission approval.
