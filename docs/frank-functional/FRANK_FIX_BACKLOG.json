@@ -68,10 +68,11 @@
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/signals/scanner.py",
         "crypto-300-profit-mission/local-agent/mission_agent/signals/auto_buy_category.py",
-        "crypto-300-profit-mission/local-agent/tests/test_frank_late_category.py"
+        "crypto-300-profit-mission/local-agent/tests/test_frank_late_category.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_category_history.py"
       ],
       "acceptance": "Late active buys schedule category lookup in AutoBuyCategory/KeylessBuyCategory without waking notification outbox",
-      "progress": "Both category paths discover new proven late buys using the durable signature cursor. No retroactive signal or mail. Candidate code only for Scanner, not installed. Snapshot has zero late-review rows, so no live positive event was verified."
+      "progress": "Installed 730ef171b on Scanner and Dashboard. Both classification queues resume late buys past a legacy cursor. Replayed two original purchases and category receipts under simulated late arrival, restart and rate limit. No historical notifications. No natural late example in the live snapshot."
     },
     {
       "id": "P0-3",
@@ -123,10 +124,18 @@
         "crypto-300-profit-mission/local-agent/mission_agent/frank/parser.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_buys.py",
         "crypto-300-profit-mission/local-agent/mission_agent/signals/scanner.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/signals/buy_admission.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/buy_admission.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/scan_health.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/classifier.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/engine.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/model_recovery.py",
+        "crypto-300-profit-mission/local-agent/scripts/frank_local_signal_service.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_collection_health.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_legs.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_projection.py"
       ],
       "acceptance": "Separate new source provenance from content identity with legacy digest replay. Ignore display-only changes without skipping rows. Validate Scanner health codes, timestamps and multi-leg admission separately.",
-      "progress": "Page cursors bind to membership, not presentation updates. Invalidate on movement across scopes, changed ledger, USD evidence or route identity schema. Legacy source_rpc is a constant, not proof of request origin. Old evidence is immutable. The service health file uses ISO time, while SQLite wallet health and both coverage readers use numeric epochs. Migrate readers before changing that field. The 14,966-signature Frank snapshot has no populated top-level trade_legs, so mixed-direction validation needs independent fixtures and raw receipts."
+      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility."
     },
     {
       "id": "P1-4B",
