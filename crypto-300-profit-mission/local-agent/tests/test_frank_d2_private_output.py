@@ -122,11 +122,18 @@ class PrivateOutputPlacementTests(unittest.TestCase):
                        "PRIVATE_PREVIEW_SYMLINK_FORBIDDEN")
 
     def test_macos_tmp_alias_policy_is_explicit(self):
-        # If /tmp is a symlink (normal macOS), the CLI must reject the alias.
-        if not Path("/tmp").is_symlink():
-            self.skipTest("/tmp not a symlink on this runner")
-        candidate = Path("/tmp") / self.root.name / "alias-preview.html"
-        self._rejected(candidate, "PRIVATE_PREVIEW_SYMLINK_FORBIDDEN")
+        # Exercise a real alias even on hosts where /tmp is a normal directory.
+        target = self.root / "canonical-tmp"
+        target.mkdir(mode=0o700)
+        alias = self.root / "tmp"
+        alias.symlink_to(target, target_is_directory=True)
+        self.assertTrue(alias.is_symlink())
+        self._rejected(alias / self.root.name / "alias-preview.html",
+                       "PRIVATE_PREVIEW_SYMLINK_FORBIDDEN")
+        self.assertFalse((target / self.root.name).exists())
+        if Path("/tmp").is_symlink():
+            candidate = Path("/tmp") / self.root.name / "alias-preview.html"
+            self._rejected(candidate, "PRIVATE_PREVIEW_SYMLINK_FORBIDDEN")
 
 
 if __name__ == "__main__":
