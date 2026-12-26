@@ -660,14 +660,14 @@ body:has(#cluster-view.active) main { max-width: 1368px; padding-top: 20px; }
 .buy-detail-table { width: 100%; border-collapse: collapse; }
 .buy-detail-table :is(th,td) {
   padding: 9px 12px;
-  text-align: left;
-  vertical-align: top;
+  text-align: left; vertical-align: top;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .buy-detail-table th { background: var(--panel2); color: var(--muted); font-size: 13px; }
 .buy-settlement { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+#frank-buy-detail-table :is(th,td):not(:nth-child(3)) { white-space: nowrap; }
 #frank-buy-detail-table :is(th,td):nth-child(3) { text-align: right; }
 #frank-buy-detail-table :is(th,td):last-child { text-align: center; }
 #frank-buy-detail-table .link-btn { min-height: 32px; padding: 4px 8px; }

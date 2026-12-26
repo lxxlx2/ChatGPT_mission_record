@@ -7,7 +7,7 @@ module.exports = async function testPendingScope(chrome) {
   const origin = 'http://127.0.0.254:8766';
   const assets = join(__dirname, '../mission_agent/mission_control/static');
   const mint = '2'.repeat(32), second = '3'.repeat(32);
-  const buy = {at:1792683600, mint, signature:'2'.repeat(64), direction:'BUY',
+  const buy = {at:1792683600, mint, signature:'2'.repeat(64), direction:'BUY', quantity:'123456.789012',
     paid:'1000.002333', currency:'USDC', name:null, pending_reason:'暂无收录，待补查'};
   const sale = {...buy, signature:'3'.repeat(64), direction:'SELL', received:'0.000046332'};
   const unknown = {...buy, mint:second, signature:'4'.repeat(64), name:'<未分类>',
@@ -40,7 +40,7 @@ module.exports = async function testPendingScope(chrome) {
       }
       if (path==='/api/frank-buy-timeline') {
         return respond({...pending, mint, ...(query.cursor==='history' ? {rows:[sale]} :
-          {rows:[buy],next_cursor:'history'})});
+          {rows:[{...buy,entry_price_usd:'0.00081357913579135791357913579135791357913579135791357'}],next_cursor:'history'})});
       }
       if (path==='/api/frank-watch-metadata') return respond({rows:[{mint,revision:0}]});
     }
@@ -100,6 +100,19 @@ module.exports = async function testPendingScope(chrome) {
     assert.match(await history.nth(1).innerText(),/收 0\.000046 USDC/);
     assert.deepEqual(requests.filter(x=>x.path==='/api/frank-buy-timeline').map(x=>x.query),
       [{scope:'pending',mint},{scope:'pending',mint,cursor:'history'}]);
+    await history.first().locator('.trade-raw summary').click();
+    for (const width of [1360, 601, 390, 320]) {
+      await page.setViewportSize({width,height:810});
+      const box=page.locator('#frank-buy-detail');
+      assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1), 'receipt exceeds dialog at '+width);
+      const wrapped=await history.evaluateAll(trs=>trs.flatMap(tr=>[...tr.cells].slice(0,2)).some(cell=>{
+        const range=document.createRange();
+        range.selectNodeContents(cell.querySelector('time') || cell);
+        return range.getClientRects().length>1;
+      }));
+      assert.equal(wrapped,false,'timestamp or direction wrapped at '+width);
+    }
+    await page.setViewportSize({width:1300,height:780});
     await page.keyboard.press('Escape');
     await days.selectOption('30');
     await search.fill(second);

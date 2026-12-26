@@ -161,7 +161,7 @@
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/frank_receipt.js"
       ],
       "acceptance": "Single clean theme without 3-layer CSS overrides or diagonal stripes; app.js modularized below ratchet ceiling; Playwright desktop+mobile visual checks pass",
-      "progress": "Removed striped background, simplified styles, added tabular number alignment and on-demand transaction originals. Keep two main views, floating narrative and distinct denominators. Further CSS and JS extraction pending."
+      "progress": "Removed striped background, simplified styles, added tabular number alignment and on-demand transaction originals. Keep two main views, floating narrative and distinct denominators. Check expanded long receipts at 320, 390, 601 and 1360 pixels. Time and action stay on one line while the precise value may wrap. Further CSS and JS extraction pending."
     },
     {
       "id": "P2-1",
