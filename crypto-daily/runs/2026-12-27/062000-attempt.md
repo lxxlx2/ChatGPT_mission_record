@@ -1,0 +1,2 @@
+# Ordinary crypto collector attempt
+scheduled_for: 2026-12-26T23:20:00Z; started_at: 2026-12-26T23:16:44.226Z; planned_shard2 fallback, last_two_complete_shards UNESTABLISHED, backlog [0,1,2]. Current runtime/collector/report/acceptance/ruleset/pipeline/security/shared policies and 00:20/03:20 actual finals read. Wait for actual cutoff before market close sampling; cross-domain, deep institutional/macro/derivatives/security, beneficiary/rights/CEX and durable research/terminal remain. No mail/App or private FLOP data.
