@@ -2,12 +2,12 @@
   "schema": "CRYPTO_DAILY_EDITORIAL_CI_RECEIPT_V1",
   "report_date": "2026-12-26",
   "manifest_path": "crypto-daily/delivery-pending/2026-12-26.json",
-  "manifest_blob_sha": "a5cec211a6e80edbc321a4c4f1f539fd3bf1f8d8",
+  "manifest_blob_sha": "c71b359addf93222e3125cfebb2e9040068c1511",
   "rules_blob_sha": "2ed51528d230508ae4e0015762b1d60c9d72e299",
   "editorial_gate_blob_sha": "07f192328414802f9e78aa5c642f3a464d147aa7",
-  "git_trigger_commit": "f5b277e29dddd1b459e89193f4762278d3815896",
+  "git_trigger_commit": "02890a6457040c5a87add36d9030a556d2e5b42b",
   "status": "EDITORIAL_QA_PASS",
-  "validated_at": "2026-12-26T01:30:32.230Z",
+  "validated_at": "2026-12-26T02:06:27.843Z",
   "metrics": {
     "discovery_completeness": "PARTIAL",
     "unverified_lanes": [
@@ -23,10 +23,10 @@
     "required_lane_count": 18,
     "blank_sections": 1,
     "headings": 13,
-    "numbered_items": 35,
+    "numbered_items": 37,
     "highlight_count": 4,
-    "source_lanes": 19,
-    "event_count": 31
+    "source_lanes": 21,
+    "event_count": 33
   },
   "warnings": [
     "SOURCE_GAP:onchain",
