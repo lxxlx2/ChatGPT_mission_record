@@ -10,10 +10,11 @@ from collections import Counter
 
 from ..frank.parser import DEX_PROGRAMS, WSOL
 from ..meme.fomo_crosschain import SOL_ROUTERS
+from ..meme.historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
 from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, TOKEN_2022_PROGRAM, valid_pubkey
 from ..signals.buy_admission import EXCLUDED_MINTS, _units, signed_swap_evidence
 from ..signals.policy import USDC
-from ..signals.route_buy import QUOTE_UNITS
+from ..signals.route_buy import QUOTE_UNITS, SYSTEM
 
 
 def _flow_groups(event, mint):
@@ -81,7 +82,21 @@ def _balances(rows, names):
     return balances
 
 
-def _instructions(outer, inner):
+_JUPITER = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+
+
+def _check_setup(ix, swap, keys, before, after, wallet):
+    """Accept only an inert Jupiter account preamble for an existing account."""
+    payer, addr, owner, asset, ata, system, token, end = ix["accounts"]
+    _require(ix["programId"] == swap["programId"] == _JUPITER and ix.get("data") == "ExB52vNjYms"
+             and "parsed" not in ix and payer == end == keys[0]["pubkey"] and keys[0]["signer"] is True
+             and (owner, ata, system) == (wallet, ASSOCIATED_TOKEN_PROGRAM, SYSTEM)
+             and addr in swap["accounts"] and set(ix["accounts"]) <= {k["pubkey"] for k in keys}
+             and addr == canonical_token_account(owner, asset, token)
+             and before[addr][0][:3] == after[addr][0][:3] == (asset, wallet, token))
+
+
+def _instructions(outer, inner, keys, before, after, wallet):
     groups = {}
     for group in inner:
         index = group["index"]
@@ -91,8 +106,11 @@ def _instructions(outer, inner):
     # must be nested under the same recognized swap or routing instruction.
     indices = [i for i, ix in enumerate(outer) if ix["programId"] in DEX_PROGRAMS
                or any(row["programId"] in DEX_PROGRAMS for row in groups.get(i, ()))]
-    _require(len(indices) == 1)
-    index = indices[0]
+    _require(indices)
+    index = indices[-1]
+    for setup in indices[:-1]:
+        _require(not groups.get(setup))
+        _check_setup(outer[setup], outer[index], keys, before, after, wallet)
     _require(outer[index]["programId"] in DEX_PROGRAMS | SOL_ROUTERS)
     sequence = []
     for i, ix in enumerate(outer):
@@ -134,6 +152,31 @@ def _check_net_hop(account, transfers, before, after, wallet):
     _require(low == high)
 
 
+def _check_router_wrap(account, sequence, route, route_accounts, wallet, before, after, meta, names):
+    """Prove a third-party native pass-through without pricing it as wallet SOL."""
+    (asset, owner, program, decimals), tokens = before[account]
+    _require((asset, program, decimals) == (WSOL, LEGACY_TOKEN_PROGRAM, 9)
+             and owner != wallet and {owner, account} <= route_accounts and before[account] == after[account])
+    index = names.index(account)
+    reserve = meta["preBalances"][index]
+    _require(type(reserve) is int and reserve > tokens and reserve == meta["postBalances"][index])
+    moves = []
+    for i, inner, ix in sequence:
+        info = ix.get("parsed", {}).get("info", {})
+        if isinstance(info, dict) and account in (info.get("source"), info.get("destination"), info.get("account")):
+            _require(i == route and inner)
+            moves.append((ix["programId"], ix["parsed"]["type"], info))
+    (system, transfer, funding), (token, sync, wrapped), (spl, kind, debit) = moves
+    paid = funding["lamports"]
+    _require((system, transfer, token, sync) == (SYSTEM, "transfer", program, "syncNative")
+             and type(paid) is int and paid > 0 and funding["destination"] == wrapped["account"] == account
+             and funding["source"] in route_accounts and funding["source"] not in (account, wallet)
+             and spl == program and kind in ("transfer", "transferChecked")
+             and debit["source"] == account and debit["destination"] in route_accounts
+             and debit["authority"] == owner and before[debit["destination"]][0][1] != wallet
+             and _raw((debit["tokenAmount"] if kind == "transferChecked" else debit)["amount"]) == paid)
+
+
 def _split(tx, trade, mint, wallet, direction):
     quote = WSOL if trade["quote_asset"] == "SOL" else trade["quote_asset"]
     symbol, dp = QUOTE_UNITS[quote]
@@ -149,7 +192,7 @@ def _split(tx, trade, mint, wallet, direction):
         _require(accounts.setdefault(a, identity) == identity)
 
     outer = message["instructions"]
-    route, sequence = _instructions(outer, meta["innerInstructions"])
+    route, sequence = _instructions(outer, meta["innerInstructions"], keys, before, after, wallet)
     route_accounts = set(outer[route]["accounts"])
     _require(wallet in route_accounts and route_accounts <= set(names))
     # A created and closed WSOL account can be absent from both state vectors.
@@ -176,6 +219,10 @@ def _split(tx, trade, mint, wallet, direction):
                 accounts[account] = (WSOL, wallet, program, 9)
             _require(accounts[account][:3] == (info["mint"], info["owner"], program))
             continue
+        if kind == "syncNative":
+            _require(program == LEGACY_TOKEN_PROGRAM and WSOL not in (quote, mint))
+            _check_router_wrap(info["account"], sequence, route, route_accounts, wallet, before, after, meta, names)
+            continue
         if kind == "closeAccount":
             account = info["account"]
             _require(account in opened and account not in after and account not in closed
@@ -201,7 +248,12 @@ def _split(tx, trade, mint, wallet, direction):
             hops.setdefault(asset, []).append((src, dst, raw) if checked else None)
         if owner != wallet and dest_owner != wallet:
             continue
-        _require(owner != dest_owner and raw > 0)
+        _require(owner != dest_owner)
+        if not raw:
+            # Only a checked, independently authorized zero debit after settlement.
+            _require(not inner and i > route and kind == "transferChecked" and owner == wallet
+                     and info.get("authority") == wallet and asset == quote and dst not in route_accounts)
+            continue
         if owner == wallet:
             _require(info.get("authority") == wallet or (
                 info.get("multisigAuthority") == wallet and wallet in info.get("signers", [])))

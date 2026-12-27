@@ -260,3 +260,151 @@ def test_checked_intermediate_with_two_reconciled_net_credits(fault):
     else:
         assert amounts == dict(currency="USDC", instruction_index=0, dex_amount="9.9998",
                                route_inflow="10", route_outflow="0.0002", other_outflow="0", wallet_amount="9.9998")
+
+
+def _jupiter_setup_sale(count):
+    from mission_agent.meme.fomo_crosschain import SOL_ROUTERS
+    from mission_agent.meme.historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
+    from mission_agent.signals.route_buy import SYSTEM
+
+    tx = original("SELL")
+    msg, meta = tx["transaction"]["message"], tx["meta"]
+    router = next(p for p in SOL_ROUTERS if p.startswith("JUP6"))
+    payer = _b58(b"p" * 32)
+    # The fee payer and monitored signer can differ.
+    msg["accountKeys"].insert(0, dict(pubkey=payer, signer=True))
+    tx["transaction"]["signatures"].append(_b58(b"g" * 64))
+    for name in (MINT, USDC, SYSTEM, ASSOCIATED_TOKEN_PROGRAM, router):
+        if not any(k["pubkey"] == name for k in msg["accountKeys"]):
+            msg["accountKeys"].append(dict(pubkey=name, signer=False))
+    for side in ("pre", "post"):
+        for row in meta[side+"TokenBalances"]:
+            row["accountIndex"] += 1
+        meta[side+"Balances"] = [10_000] * len(msg["accountKeys"])
+    meta["postBalances"][0] -= meta["fee"]
+    route = msg["instructions"][0]
+    route["programId"] = router
+    setup = []
+    for key, mint in ((CASH, USDC), (OUTPUT, MINT))[:count]:
+        setup.append(dict(programId=router, data="ExB52vNjYms",
+                          accounts=[payer, key, WALLET, mint, ASSOCIATED_TOKEN_PROGRAM,
+                                    SYSTEM, LEGACY_TOKEN_PROGRAM, payer]))
+    msg["instructions"][:0] = setup
+    meta["innerInstructions"][0]["index"] = count
+    raw = json.dumps(tx)
+    for key, mint in ((CASH, USDC), (OUTPUT, MINT)):
+        raw = raw.replace(key, canonical_token_account(WALLET, mint, LEGACY_TOKEN_PROGRAM))
+    return json.loads(raw)
+
+
+@pytest.mark.parametrize("fault", [None, "several", "data", "authority", "payer", "tail", "program", "mint",
+                                   "token", "system", "cpi", "post", "owner_changed", "missing_before"])
+def test_jupiter_setup_is_not_a_second_trade_only_with_bound_existing_ata(fault):
+    count = 2 if fault == "several" else 1
+    tx = _jupiter_setup_sale(count)
+    msg, meta = tx["transaction"]["message"], tx["meta"]
+    setup = msg["instructions"][0]
+    if fault == "data":
+        setup["data"] += "a"
+    elif fault == "authority":
+        setup["accounts"][2] = POOL
+    elif fault == "payer":
+        setup["accounts"][0] = setup["accounts"][-1] = WALLET
+    elif fault == "tail":
+        setup["accounts"][-1] = WALLET
+    elif fault == "program":
+        setup["accounts"][4] = LEGACY_TOKEN_PROGRAM
+    elif fault == "mint":
+        setup["accounts"][3] = MINT
+    elif fault == "token":
+        setup["accounts"][6] = setup["accounts"][4]
+    elif fault == "system":
+        setup["accounts"][5] = LEGACY_TOKEN_PROGRAM
+    elif fault == "cpi":
+        meta["innerInstructions"].insert(0, dict(index=0, instructions=[
+            dict(programId=LEGACY_TOKEN_PROGRAM, parsed={"type": "getAccountDataSize"})]))
+    elif fault == "post":
+        msg["instructions"][:2] = msg["instructions"][1::-1]
+        meta["innerInstructions"][0]["index"] = 0
+    elif fault == "owner_changed":
+        meta["postTokenBalances"][1]["owner"] = POOL
+    elif fault == "missing_before":
+        meta["preTokenBalances"].pop(1)
+    amounts = prove(tx, "SELL")
+    if fault not in (None, "several"):
+        assert amounts is None
+    else:
+        assert amounts == dict(currency="USDC", instruction_index=count, dex_amount="10",
+                               wallet_amount="9.924999", other_outflow="0.075001")
+
+
+@pytest.mark.parametrize("fault", [None, "authority", "mint", "precision", "nonzero"])
+def test_zero_checked_quote_debit_still_requires_full_evidence(fault):
+    tx = original("SELL")
+    zero = transfer(CASH, OTHER, USDC, 0, WALLET)
+    tx["transaction"]["message"]["instructions"].append(zero)
+    info = zero["parsed"]["info"]
+    if fault == "authority":
+        info["authority"] = POOL
+    elif fault == "mint":
+        info["mint"] = USDT
+    elif fault == "precision":
+        info["tokenAmount"]["decimals"] = 9
+    elif fault == "nonzero":
+        info["tokenAmount"]["amount"] = "1"
+    amounts = prove(tx, "SELL")
+    if fault:
+        assert amounts is None
+    else:
+        assert amounts == dict(currency="USDC", instruction_index=0, dex_amount="10",
+                               wallet_amount="9.924999", other_outflow="0.075001")
+
+
+@pytest.mark.parametrize("fault", [
+    None, "wallet", "mint", "outside", "missing", "reserve", "negative", "zero",
+    "value", "reverse", "wallet_funds", "wrong_authority", "no_debit",
+])
+def test_non_wallet_wsol_sync_is_bound_to_route_and_native_reserve(fault):
+    from mission_agent.signals.route_buy import SYSTEM
+
+    tx = original("SELL", extra=0)
+    msg, meta = tx["transaction"]["message"], tx["meta"]
+    account, downstream = _b58(b"w" * 32), _b58(b"d" * 32)
+    index = len(msg["accountKeys"])
+    added = [account, downstream, POOL, RECIPIENT, SYSTEM]
+    msg["accountKeys"].extend(dict(pubkey=key, signer=False) for key in added)
+    msg["instructions"][0]["accounts"].extend(added[1:] if fault == "outside" else added)
+    wrap = dict(programId=SYSTEM, stackHeight=2, parsed=dict(type="transfer", info={
+        "source": WALLET if fault == "wallet_funds" else POOL,
+        "destination": account, "lamports": 50_000}))
+    sync = dict(programId=LEGACY_TOKEN_PROGRAM, stackHeight=2,
+                parsed=dict(type="syncNative", info={"account": account}))
+    debit = dict(programId=LEGACY_TOKEN_PROGRAM, stackHeight=3, parsed=dict(type="transfer", info={
+        "source": account, "destination": downstream,
+        "amount": "49999" if fault == "value" else "50000",
+        "authority": RECIPIENT if fault == "wrong_authority" else POOL}))
+    steps = [sync, wrap] if fault == "reverse" else [wrap, sync]
+    if fault != "no_debit":
+        steps += [dict(programId=DEX, stackHeight=2, accounts=[account, downstream, POOL]), debit]
+    meta["innerInstructions"][0]["instructions"][1:1] = steps
+    reserve = {"negative": -1, "zero": 0}.get(fault, 2_039_280)
+    for side in ("pre", "post"):
+        vault = 1_000_000 + (50_000 if side == "post" else 0)
+        meta[side+"Balances"].extend([
+            700_000 + reserve + int(fault == "reserve" and side == "post"),
+            vault + 2_039_280, 800_000, 0, 0])
+        meta[side+"TokenBalances"].append(dict(
+            accountIndex=index+1, owner=RECIPIENT, mint=WSOL, programId=LEGACY_TOKEN_PROGRAM,
+            uiTokenAmount={"decimals": 9, "amount": str(vault)}))
+        if fault == "missing" and side == "pre":
+            continue
+        meta[side+"TokenBalances"].append(dict(
+            accountIndex=index, owner=WALLET if fault == "wallet" else POOL,
+            mint=HOP if fault == "mint" else WSOL, programId=LEGACY_TOKEN_PROGRAM,
+            uiTokenAmount={"decimals": 9, "amount": "700000"}))
+    amounts = prove(tx, "SELL")
+    if fault:
+        assert amounts is None
+    else:
+        assert amounts == dict(currency="USDC", instruction_index=0, dex_amount="10",
+                               wallet_amount="10", other_outflow="0")

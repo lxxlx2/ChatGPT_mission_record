@@ -8,6 +8,10 @@ function clusterValidDigest(value) {
   return typeof value==='string' && /^[0-9a-f]{64}$/.test(value);
 }
 
+function clusterHolderRetry(report) {
+  return report?.query_scope==='full' && report.can_recover_holders===true && clusterValidDigest(report.saved_report_sha256);
+}
+
 function clusterRecoveredAt(report) {
   const slot=report.holder_recovery?.requested_slot, at=report.coverage?.snapshot_observed_at;
   if(report.query_scope==='holders' && Number.isSafeInteger(slot) && slot>0 &&
@@ -271,5 +275,5 @@ async function clusterFindFull(mint,baseJobId) {
 
 function clusterFullStatus(historical) {
   clusterStatus('ready',clusterReportTitle(clusterVisibleReport,historical),
-    historical?clusterKnownTime(clusterReportAt(clusterVisibleReport)):'');
+    historical?clusterReportTime(clusterVisibleReport):'');
 }

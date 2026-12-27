@@ -4449,10 +4449,6 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
   }
 }
 
-function clusterHolderRetry(report) {
-  return report?.query_scope==='full' && report.can_recover_holders===true && clusterValidDigest(report.saved_report_sha256);
-}
-
 function clusterStartDetail(scope) {
   const report=clusterVisibleReport;
   const eligible=scope==='holders' ? report?.query_scope==='overview' || clusterHolderRetry(report) : scope==='opening' ? ['overview','holders'].includes(report?.query_scope)
