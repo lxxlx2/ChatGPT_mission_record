@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/030000-final.md (2026-12-27 03:00 ICT; commit 7f43fd7603bf7aa17d70bc36b1234096dc9acf04; 7 attempted, 0 full rights; Crusoe unchanged Dec17 contract, Apptronik conditional LOI, Thalassa early lab, Fortytwo Laser Blue original benchmark/product confirmed, no financing; 1X unchanged, Aalo Dec10 grant, rTTOK contingent note, Hylo/Reflect recovery unchanged; no matched action/email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/070000-final.md (2026-12-27 07:00 ICT; commit cfd6e45e97812d9ed82d51dd1fa41db4d0827bdf; 7 attempted, 0 full rights; Crusoe Dec17 contract, Apptronik conditional LOI, Thalassa early lab, Fortytwo Laser Blue/Architect unchanged, 1X greeting, Aalo Dec10 grant, rTTOK contingent note, Hylo/Reflect recovery unchanged; no matched action/email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-27/040000-final.md (2026-12-27 04:00 ICT; commit d1d408c377144427476a767bb97840b0efb6ec4c; 8 attempted, 0 full rights; presale13,000.502998879 SOL and USD*7,046,039.652569 unchanged; xONYC1,422,290.488425 xSOL315,435,607.456333 eHYUSD8,584,720.911228 pEHYUSD373,648.074473 aEHYUSD81,285.528552 treasury unchanged; Reflect recovery mode, Perena conflicting fee documents, no matched action/email; complete marker unchanged).
 
