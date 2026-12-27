@@ -2,7 +2,7 @@
   "version": 1,
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope.",
   "items": [
     {
@@ -30,7 +30,7 @@
         ".github/workflows/frank-mainline-gate.yml"
       ],
       "acceptance": "No active Frank test_*.py skipped; accept_frank_rebuild.py --offline-fixtures-only passes; CI runs on frank/mainline and PRs",
-      "progress": "Recursive discovery covers nested research tests. Browser-only job checks both Playwright drivers. A missing phase or unexpected skip cannot produce a complete result. A scoped pass does not assert live acceptance. Two open lists now exercise pending-to-verified movement and a concurrent same-second buy through an isolated SQLite ledger, HTTP and Chrome. Pinned the compatible Linux image and require a real symlink rejection on Linux and macOS. The separate original-to-timeline check compares each signed leg and amounts against a frozen reference independent of the projection. The old 242 rows failed with 3 missing, the candidate matched all 245."
+      "progress": "Recursive discovery covers nested research tests. Browser-only job checks both Playwright drivers. A missing phase or unexpected skip cannot produce a complete result. A scoped pass does not assert live acceptance. Two open lists now exercise pending-to-verified movement and a concurrent same-second buy through an isolated SQLite ledger, HTTP and Chrome. Pinned the compatible Linux image and require a real symlink rejection on Linux and macOS. The separate original-to-timeline check compares each signed leg and amounts against a frozen reference independent of the projection. The old 242 rows failed with 3 missing, the candidate matched all 245. 2026-12-28. Required suite inventory and executed Python and Node tests are checked separately. Frozen timeline verification requires a digest and expected size. The local 245-row timeline and archived V1 replay across 15,115 signatures matched. Live mail receipt remains unverified."
     },
     {
       "id": "P1-4A",
@@ -124,7 +124,7 @@
         "crypto-300-profit-mission/local-agent/tests/test_frank_parallel_ca_browser.cjs"
       ],
       "acceptance": "An exact job read never substitutes a mint result. Compare the original root times across full and overview, keep verified openings in the same family and recover only on explicit resume. Preserve legacy reads and the trades-only HTTP endpoint.",
-      "progress": "Dashboard a3b36cd2f installed locally. 02bab318f added exact historical reads, manual task selection, and scoped holder and opening reuse. Full diligence now resolves the direct parent ID, original digest and preset before joining a worker, reading a committed report, or continuing the selected journal. Confirmed 4 read-only visits on 8766 across 3 saved reports. A copied full journal retained 120 reads across two test key changes and a process exit, then consumed only its original missing cursor. All 91 source files stayed byte-identical. No live CA collection or email test."
+      "progress": "Dashboard a3b36cd2f installed locally. 02bab318f added exact historical reads, manual task selection, and scoped holder and opening reuse. Full diligence now resolves the direct parent ID, original digest and preset before joining a worker, reading a committed report, or continuing the selected journal. Confirmed 4 read-only visits on 8766 across 3 saved reports. A copied full journal retained 120 reads across two test key changes and a process exit, then consumed only its original missing cursor. All 91 source files stayed byte-identical. No live CA collection or email test. 2026-12-28. Manual first-page holder recovery is scoped to the failed request and its parent snapshot. The original 33 reports, markers and 25 checkpoints were preserved. Simulated recovery covered a transient outage, changed credentials, a different slot and late completion."
     },
     {
       "id": "P1-3",
@@ -146,7 +146,7 @@
         "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_projection.py"
       ],
       "acceptance": "Separate new source provenance from content identity with legacy digest replay. Ignore display-only changes without skipping rows. Validate Scanner health codes, timestamps and multi-leg admission separately.",
-      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility. Keep independent reference gaps through errors, retries and restart. Only a committed recheck over the relevant range clears them. Degrade unavailable references separately. Verify target balances per mint and withhold disputed quote amounts without losing sibling buys."
+      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility. Keep independent reference gaps through errors, retries and restart. Only a committed recheck over the relevant range clears them. Degrade unavailable references separately. Verify target balances per mint and withhold disputed quote amounts without losing sibling buys. 2026-12-28. Local Scanner and Dashboard now use f71c7f529. Stale and incomplete reference checks degrade collection health. The first observed automatic check covered 1077 durable references after installation. The projection reconciled 73 eligible two-way sales in the wider saved archive, including 56 visible sales, and 13 further one-way sales outside the visible set. Unresolved provenance and compatibility work remains separate."
     },
     {
       "id": "P1-4B",
