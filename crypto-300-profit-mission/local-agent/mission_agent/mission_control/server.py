@@ -125,7 +125,13 @@ def _content_type_is_json(value: str | None) -> bool:
 
 def _decode_json_object(raw: bytes) -> dict:
     from ..signals.runtime_io import parse_unique_json
-    return parse_unique_json(raw, reject_nonfinite=True)
+    try:
+        value = parse_unique_json(raw, require_dict=False, reject_nonfinite=True)
+    except ValueError as exc:
+        raise ValueError("INVALID_JSON") from exc
+    if not isinstance(value, dict):
+        raise ValueError("JSON_OBJECT_REQUIRED")
+    return value
 
 
 def _atomic_write_text(path: Path, text_value: str):

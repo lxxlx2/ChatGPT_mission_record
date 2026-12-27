@@ -491,10 +491,10 @@ class CheckpointRPC:
             # timeline. Keep nonessential failures (e.g. supply) independent.
             history = method in {'getTokenAccountsByOwner', 'getSignaturesForAddress', 'getTransaction'}
             transient = str(exc) in {
-                'HTTP_408', 'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
+                'HTTP_403', 'HTTP_408', 'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
                 'RPC_RATE_LIMITED', 'TimeoutError', 'URLError', 'OSError',
             }
-            if fresh and (continuation or str(exc) in {'HTTP_401', 'HTTP_403'} or (history and transient)):
+            if fresh and (continuation or str(exc) == 'HTTP_401' or (history and transient)):
                 # invoke() has already committed the terminal source error.
                 # A best-effort analyzer must not turn this into a DONE report.
                 self.checkpoint.fault = 'CA_CHECKPOINT_SOURCE_INTERRUPTED'
