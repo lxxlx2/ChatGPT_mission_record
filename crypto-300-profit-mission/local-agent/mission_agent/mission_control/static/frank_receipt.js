@@ -8,7 +8,7 @@ function frankTradeReceipt(item,sold,split) {
   const route=frankRoutePayment(item,true,x=>x);
   if (!route && ['USDC','USDT','SOL'].includes(item.currency)) {
     const swap=item.swap_amounts;
-    if (sold && swap?.route_inflow && swap.route_outflow) {
+    if (swap?.route_inflow && swap.route_outflow) {
       line('路由内转入',swap.route_inflow,item.currency);
       line('路由内转出',swap.route_outflow,item.currency);
     }

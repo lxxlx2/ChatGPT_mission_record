@@ -71,11 +71,17 @@ def insert(db, event, *, wallet=WALLET, person="frank", classification="PASSIVE_
         db.execute("INSERT INTO v1_seen VALUES(?,?)", (wallet, sig))
 
 
-def emit(db, event, *, stage="PRECONFIRM", channel="local", valid_digest=True):
-    body = {"signal_id": "d" * 64, "person_id": "frank", "signal_type": ACCUM,
-            "stage": stage, "policy_hash": POLICY, "triggering_signature": event["signature"]}
+def positive(mint=OTHER, episode="e" * 64):
+    return {"type": ACCUM, "mint": mint, "episode_id": episode, "stage": "PRECONFIRM", "channels": ["local"]}
+
+
+def emit(db, event, *, stage="PRECONFIRM", channel="local", valid_digest=True, mint=OTHER, episode="e" * 64):
+    identity = dict(person_id="frank", signal_type=ACCUM, mint=mint, episode_id=episode,
+                    stage=stage, policy_id="FRANK_LOCAL_SIGNAL_V1", policy_hash=POLICY)
+    body = dict(identity, signal_id=digest(identity), triggering_signature=event["signature"],
+                latest_trade_signature=event["signature"])
     db.execute("INSERT INTO signals VALUES(?,?,?,?,?,?,?,?,?)",
-               (body["signal_id"], "frank", "fixture", "episode", ACCUM, stage, "1000",
+               (body["signal_id"], "frank", mint, episode, ACCUM, stage, "1000",
                 digest(body) if valid_digest else "e" * 64, json.dumps(body)))
     if channel is not None:
         db.execute("INSERT INTO outbox(signal_id,channel,status,receipt) VALUES(?,?,'COMMAND_ACCEPTED',?)",
@@ -102,7 +108,7 @@ def run(tmp_path, db, manifest):
 
 def test_bounded_match_and_recipient_delivery_still_unknown(tmp_path, db):
     event = tx(classification="ACTIVE_TRADE", expectation_sha256="f" * 64,
-               expected_signals=[{"type": ACCUM, "channels": ["local"]}])
+               expected_signals=[positive()])
     insert(db, event, classification="ACTIVE_TRADE")
     emit(db, event)
     result = run(tmp_path, db, reference(event))
@@ -159,7 +165,7 @@ def test_known_label_disagreement_and_duplicate_model_marker_are_visible(tmp_pat
 @pytest.mark.parametrize(("channel", "expected_outbox"), [(None, "MISSING"), ("gmail", "MISSING"), ("local", "MATCH")])
 def test_signal_type_and_expected_queue_channel_are_separate(tmp_path, db, channel, expected_outbox):
     event = tx(classification="ACTIVE_TRADE", expectation_sha256="f" * 64,
-               expected_signals=[{"type": ACCUM, "channels": ["local"]}])
+               expected_signals=[positive()])
     insert(db, event, classification="ACTIVE_TRADE")
     emit(db, event, channel=channel)
     result = run(tmp_path, db, reference(event))
@@ -168,7 +174,7 @@ def test_signal_type_and_expected_queue_channel_are_separate(tmp_path, db, chann
 
 
 def test_expected_signal_gap_and_explicitly_no_signal_have_different_states(tmp_path, db):
-    first = tx(expectation_sha256="f" * 64, expected_signals=[{"type": ACCUM, "channels": ["local"]}])
+    first = tx(expectation_sha256="f" * 64, expected_signals=[positive()])
     second = tx("3", expectation_sha256="f" * 64, expected_signals=[])
     insert(db, first, classification="ACTIVE_TRADE")
     insert(db, second)
@@ -178,7 +184,7 @@ def test_expected_signal_gap_and_explicitly_no_signal_have_different_states(tmp_
 
 
 def test_unrecognized_outbox_value_is_unknown_without_echoing_ledger_content(tmp_path, db):
-    event = tx(expectation_sha256="f" * 64, expected_signals=[{"type": ACCUM, "channels": ["local"]}])
+    event = tx(expectation_sha256="f" * 64, expected_signals=[positive()])
     insert(db, event)
     emit(db, event)
     db.execute("UPDATE outbox SET status=?", ("private malformed row",))
@@ -198,7 +204,7 @@ def test_policy_must_match_even_for_an_independently_expected_absence(tmp_path, 
 
 
 def test_signal_trigger_shared_by_two_wallets_cannot_be_attributed(tmp_path, db):
-    event = tx(expectation_sha256="f" * 64, expected_signals=[{"type": ACCUM, "channels": ["local"]}])
+    event = tx(expectation_sha256="f" * 64, expected_signals=[positive()])
     insert(db, event)
     insert(db, event, wallet=OTHER)
     emit(db, event)
@@ -214,7 +220,7 @@ def test_signal_trigger_shared_by_two_wallets_cannot_be_attributed(tmp_path, db)
     ({"transactions": [tx(), tx()]}, "REFERENCE_DUPLICATE_SIGNATURE"),
     ({"transactions": [tx(slot=106)]}, "REFERENCE_TRANSACTION_OUT_OF_SCOPE"),
     ({"transactions": [tx(classification="ACTIVE_TRADE")]}, "REFERENCE_EXPECTATION_SHA256_REQUIRED"),
-    ({"transactions": [tx(expected_signals=[{"type": ACCUM, "channels": ["local", "local"]}])]}, "REFERENCE_SIGNAL_INVALID"),
+    ({"transactions": [tx(expected_signals=[dict(positive(), channels=["local", "local"])])]}, "REFERENCE_SIGNAL_INVALID"),
 ])
 def test_bad_reference_is_rejected(tmp_path, db, changes, reason):
     args = inputs(tmp_path, db, reference(tx(), **changes))
@@ -253,3 +259,47 @@ def test_cli_stdout_omits_identities_and_private_output_is_exclusive(tmp_path, d
     before = checksum(report)
     assert main(args) == 2
     assert checksum(report) == before
+
+
+def test_distinct_mints_share_a_trigger_but_never_an_outbox(tmp_path, db):
+    second = "1" * 31 + "4"
+    event = tx(classification="ACTIVE_TRADE", expectation_sha256="f" * 64,
+               expected_signals=[positive(), positive(second, "a" * 64)])
+    insert(db, event, classification="ACTIVE_TRADE")
+    emit(db, event)
+    emit(db, event, mint=second, episode="a" * 64)
+    result = run(tmp_path, db, reference(event))
+    assert result["status"] == "MATCHED_WITHIN_SUPPLIED_WINDOW"
+    assert len({item["signal_id"] for item in result["rows"][0]["channels"]}) == 2
+    db.execute("DELETE FROM outbox WHERE signal_id IN (SELECT signal_id FROM signals WHERE mint=?)", (second,))
+    assert run(tmp_path, db, reference(event))["stages"]["outbox"]["MISSING"] == 1
+
+
+@pytest.mark.parametrize("changes", [{"mint": WALLET}, {"episode": "c" * 64}, {"stage": "OTHER"},
+                                      {"valid_digest": False}])
+def test_signal_trigger_and_type_alone_are_insufficient(tmp_path, db, changes):
+    event = tx(expectation_sha256="f" * 64, expected_signals=[positive()])
+    insert(db, event, classification="ACTIVE_TRADE")
+    emit(db, event, **changes)
+    assert run(tmp_path, db, reference(event))["stages"]["signal"]["CONFLICT"] == 1
+
+
+@pytest.mark.parametrize("invalid", [
+    [{"type": ACCUM, "channels": ["local"]}], [positive(), positive()],
+    [dict(positive(), channels=["gmail"])], [dict(positive(), stage="SUSPECTED_CONVICTION")],
+    [dict(positive(), episode_id=None)], [dict(positive(), mint="not a mint")],
+])
+def test_incomplete_or_duplicate_expectations_are_rejected(tmp_path, db, invalid):
+    event = tx(expectation_sha256="f" * 64, expected_signals=invalid)
+    with pytest.raises(ReconciliationError, match="REFERENCE_SIGNAL_INVALID"):
+        run(tmp_path, db, reference(event))
+
+
+def test_conflicting_signed_trigger_does_not_hide_a_signal(tmp_path, db):
+    event = tx(expectation_sha256="f" * 64, expected_signals=[])
+    insert(db, event)
+    emit(db, event)
+    body = json.loads(db.execute("SELECT body FROM signals").fetchone()[0])
+    body["triggering_signature"] = signature("8")
+    db.execute("UPDATE signals SET body=?, content_hash=?", (json.dumps(body), digest(body)))
+    assert run(tmp_path, db, reference(event))["stages"]["signal"]["CONFLICT"] == 1

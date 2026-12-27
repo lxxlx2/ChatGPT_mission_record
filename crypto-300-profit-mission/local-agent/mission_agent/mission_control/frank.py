@@ -137,7 +137,7 @@ class FrankReader:
                 db.close()
         except (OSError, ValueError, sqlite3.Error):
             db_ok = False
-        gap = collection_gap(health)
+        gap = collection_gap(health, now=now)
         if not alive:
             status, reason = "OFFLINE", "PID_NOT_ALIVE"
         elif age is None and gap and poll_epoch(health.get("last_failure_at")) is not None and (
@@ -166,8 +166,8 @@ class FrankReader:
         try:
             runtime = self.runtime(now)
             live = runtime.get("status") == "LIVE"
-            if runtime.get("status") == "DEGRADED" and (gap := collection_gap(runtime)):
-                return "UNKNOWN" if gap == "REFERENCE_UNAVAILABLE" else "CATCHING_UP"
+            if runtime.get("status") == "DEGRADED" and (gap := collection_gap(runtime, now=now)):
+                return "UNKNOWN" if gap in ("REFERENCE_UNAVAILABLE", "REFERENCE_STALE") else "CATCHING_UP"
             if not live:
                 return "UNKNOWN"
             db = open_production_ro(self.database)
@@ -187,7 +187,7 @@ class FrankReader:
                         return "UNKNOWN"
                     observed_at = poll_epoch(observation.get("last_successful_poll"))
                     if observed_at is not None and 0 <= now - observed_at <= age_limit and (
-                            observation.get("status") in ("RUNNING_WITH_GAPS", "RETRY_PENDING") or collection_gap(observation)):
+                            observation.get("status") in ("RUNNING_WITH_GAPS", "RETRY_PENDING") or collection_gap(observation, now=now)):
                         return "CATCHING_UP"
                     if (observation.get("status") != "RUNNING" or observed_at is None
                             or not 0 <= now - observed_at <= age_limit

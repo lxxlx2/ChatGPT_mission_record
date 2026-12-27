@@ -1,7 +1,14 @@
 """Shared Scanner health vocabulary. Never put provider text into health records."""
 from datetime import datetime, timezone
+import time
 
 from ..frank.rpc import RPCFailure
+
+
+# Independent comparisons run every ten minutes. Allow three 30 s Scanner
+# polls for scheduling and committing an in-flight window, never indefinitely.
+REFERENCE_INTERVAL = 600
+REFERENCE_GRACE = 90
 
 
 _CHAIN_CODES = frozenset("""
@@ -51,7 +58,27 @@ def poll_iso(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).isoformat()
 
 
-def collection_gap(health):
+def _reference_gap(reference, now):
+    if not isinstance(reference, dict):
+        return 'REFERENCE_UNAVAILABLE'
+    if reference.get('reason') == 'REFERENCE_TIMEOUT':
+        return 'REFERENCE_STALE'
+    if (reference.get('status') not in ('MATCHED', 'CHECKING')
+            or reference.get('reason') or reference.get('issues') != {}):
+        return 'REFERENCE_UNAVAILABLE'
+    last = poll_epoch(reference.get('last_checked_at'))
+    if last is None or last > now:
+        return 'REFERENCE_UNAVAILABLE'
+    due = poll_epoch(reference.get('next_retry_at', last + REFERENCE_INTERVAL))
+    if due is None:
+        return 'REFERENCE_UNAVAILABLE'
+    # A corrupt future retry or a new primary heartbeat cannot extend coverage.
+    if now > min(last + REFERENCE_INTERVAL, due) + REFERENCE_GRACE:
+        return 'REFERENCE_STALE'
+    return None
+
+
+def collection_gap(health, *, now=None):
     """A model may run past a finalized failed transaction before its raw arrives."""
     def positive(key):
         return type(health.get(key)) is int and health[key] > 0
@@ -72,12 +99,5 @@ def collection_gap(health):
     if positive('lag_seconds') or positive('model_unprocessed'):
         return 'CATCHING_UP'
     if 'independent_recheck' in health:
-        # Routine background refreshes keep the last good observation visible.
-        if isinstance(reference, dict) and reference.get('issues') == {}:
-            if reference.get('status') == 'MATCHED':
-                return None
-            if (reference.get('status') == 'CHECKING' and not reference.get('reason')
-                    and poll_epoch(reference.get('last_checked_at')) is not None):
-                return None
-        return 'REFERENCE_UNAVAILABLE'
+        return _reference_gap(reference, time.time() if now is None else now)
     return None

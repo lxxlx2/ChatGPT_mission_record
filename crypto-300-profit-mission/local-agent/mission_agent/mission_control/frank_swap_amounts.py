@@ -10,7 +10,7 @@ from collections import Counter
 
 from ..frank.parser import DEX_PROGRAMS, WSOL
 from ..meme.fomo_crosschain import SOL_ROUTERS
-from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, valid_pubkey
+from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, TOKEN_2022_PROGRAM, valid_pubkey
 from ..signals.buy_admission import EXCLUDED_MINTS, _units, signed_swap_evidence
 from ..signals.policy import USDC
 from ..signals.route_buy import QUOTE_UNITS
@@ -101,6 +101,39 @@ def _instructions(outer, inner):
     return index, sequence
 
 
+def quote_movements(inflow, outflow, decimals):
+    """Expose both directions only for a two-way settlement, in original units."""
+    if not inflow or not outflow:
+        return {}
+    amounts = {"route_inflow": _units(str(inflow), decimals),
+               "route_outflow": _units(str(outflow), decimals)}
+    _require(all(amounts.values()))
+    return amounts
+
+
+def _check_net_hop(account, transfers, before, after, wallet):
+    """A checked Token-2022 pass-through may credit less than the instruction.
+
+    Require two independent, exactly reconciled receiver balances consistent
+    with the same integral basis-point rate. Never adjust the target or quote.
+    """
+    (src, via, sent), (debit, dst, spent) = transfers
+    _require(via == debit == account and len({src, via, dst}) == 3
+             and all(key in before and key in after for key in (src, via, dst)))
+    _require(before[src][0][1] != wallet and before[dst][0][1] != wallet
+             and before[src][1] - after[src][1] == sent and before[via][1] == after[via][1])
+    received = after[dst][1] - before[dst][1]
+    _require(0 < received < spent < sent)
+    # Each receiver loses ceil(amount * bps / 10000) raw units. Intersect
+    # the two integer ranges, rejecting ambiguous or conflicting evidence.
+    low, high = 1, 9999
+    for amount, net in ((sent, spent), (spent, received)):
+        difference = amount - net
+        low = max(low, (difference - 1) * 10000 // amount + 1)
+        high = min(high, difference * 10000 // amount)
+    _require(low == high)
+
+
 def _split(tx, trade, mint, wallet, direction):
     quote = WSOL if trade["quote_asset"] == "SOL" else trade["quote_asset"]
     symbol, dp = QUOTE_UNITS[quote]
@@ -123,7 +156,8 @@ def _split(tx, trade, mint, wallet, direction):
     # Require explicit initialization, wallet ownership, closure, and zero net.
     opened, closed = set(), set()
     changes = Counter()
-    dex = target = other = target_outflow = 0
+    hops = {}
+    quote_in = quote_out = target = other = target_outflow = 0
     side = 1 if direction == "BUY" else -1
     for i, inner, ix in sequence:
         program = ix["programId"]
@@ -161,6 +195,10 @@ def _split(tx, trade, mint, wallet, direction):
             raw = _raw(units["amount"])
         else:
             raw = _raw(info["amount"])
+        if asset not in (mint, quote) and program == TOKEN_2022_PROGRAM:
+            checked = (kind == "transferChecked" and inner and i == route
+                       and info.get("authority") == owner and {src, dst} <= route_accounts)
+            hops.setdefault(asset, []).append((src, dst, raw) if checked else None)
         if owner != wallet and dest_owner != wallet:
             continue
         _require(owner != dest_owner and raw > 0)
@@ -182,7 +220,10 @@ def _split(tx, trade, mint, wallet, direction):
             _require(delta * side > 0 and decimals == trade["token_decimals"])
             target += delta
         elif asset == quote:
-            dex += delta
+            if delta > 0:
+                quote_in += delta
+            else:
+                quote_out -= delta
         else:
             # No pre-existing intermediate inventory may fund the route.
             _require(changes[account] >= 0)
@@ -192,7 +233,11 @@ def _split(tx, trade, mint, wallet, direction):
             continue
         _require((a in before or a in opened) and (a in after or a in closed))
         delta = (after[a][1] if a in after else 0) - (before[a][1] if a in before else 0)
-        _require(changes[a] == delta and (asset in (mint, quote) or delta == 0))
+        if asset not in (mint, quote) and delta == 0 and changes[a] > 0:
+            _check_net_hop(a, hops.get(asset, ()), before, after, wallet)
+        else:
+            _require(changes[a] == delta and (asset in (mint, quote) or delta == 0))
+    dex = quote_in - quote_out
     net = dex - other
     _require(target * side > 0 and (target - target_outflow) * side == _raw(trade["token_amount_raw"]) > 0
              and dex * side < 0
@@ -201,6 +246,7 @@ def _split(tx, trade, mint, wallet, direction):
     result = {"currency": symbol, "instruction_index": route,
               "dex_amount": _units(str(abs(dex)), dp), "wallet_amount": _units(str(abs(net)), dp),
               "other_outflow": _units(str(other), dp) if other else "0"}
+    result.update(quote_movements(quote_in, quote_out, dp))
     if target_outflow:
         result["dex_quantity"] = _units(str(abs(target)), trade["token_decimals"])
         result["other_token_outflow"] = _units(str(target_outflow), trade["token_decimals"])

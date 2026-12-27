@@ -333,7 +333,10 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
     field = "received" if is_sale else "paid"
     external_transfer = check_swap and has_external_quote_transfer(event)
     external_target = has_external_target_transfer(event, identity["mint"])
-    replay_swap = check_swap and (external_transfer or external_target or item["currency"] in (None, "USDC"))
+    # A quote credit and debit can cancel within the same route. Neither
+    # external-transfer flags nor a specific quote symbol detect that case.
+    replay_swap = check_swap and (external_transfer or external_target or item["currency"] is None
+                                  or item["currency"] in _QUOTE_ASSET)
     if allow_replay and archive_root is not None and (legacy or replay_swap):
         original, replay = read_archived_trade(
             archive_root, {"sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],

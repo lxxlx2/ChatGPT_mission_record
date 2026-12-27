@@ -69,3 +69,14 @@ test('a matching ID alone cannot validate a contradictory prior opening',()=>{
   for (const wrong of [{holder_job_id:opening},{holder_report_sha256:holderDigest},
     {base_job_id:opening},{base_job_id:id},{ancestor_overview_id:base}]) assert.equal(prior({...proof,...wrong}),null);
 });
+
+test('a recovered snapshot keeps its original time only for the requested slot',()=>{
+  const report={query_scope:'holders',observed_at:1800000000,holder_recovery:{requested_slot:710},
+    holder_rankings:{snapshot_slot:710},coverage:{snapshot_observed_at:1790000040}};
+  assert.equal(tasks.clusterReportAt(report),1790000040);
+  for (const change of [{query_scope:'overview'},{holder_rankings:{snapshot_slot:711}},
+      {holder_recovery:null},{coverage:{snapshot_observed_at:0}},{coverage:{}}]) {
+    assert.equal(tasks.clusterRecoveredAt({...report,...change}),null);
+    assert.equal(tasks.clusterReportAt({...report,...change}),1800000000);
+  }
+});

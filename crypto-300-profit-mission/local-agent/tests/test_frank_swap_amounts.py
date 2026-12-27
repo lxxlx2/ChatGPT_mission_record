@@ -7,7 +7,7 @@ import pytest
 from mission_agent.frank.parser import DEX_PROGRAMS, WSOL
 from mission_agent.meme.holder_ranks import LEGACY_TOKEN_PROGRAM, _b58
 from mission_agent.mission_control.frank_swap_amounts import has_external_usdc_transfer, prove_swap_amounts
-from mission_agent.signals.classifier import classify
+from mission_agent.signals.classifier import USDT, classify
 from mission_agent.signals.policy import USDC
 
 
@@ -184,3 +184,79 @@ def test_original_binding_and_targets_cannot_be_substituted():
     assert prove_swap_amounts(tx, event, mint=MINT, signature=SIGNATURE, slot=312, wallet=WALLET,
                               block_time=1796190000, direction="BUY",
                               raw_hash=event["evidence"]["raw_transaction_sha256"]) is None
+
+
+@pytest.mark.parametrize("direction", ["BUY", "SELL"])
+@pytest.mark.parametrize("asset,symbol,dp", [(USDC, "USDC", 6), (WSOL, "SOL", 9),
+                                            (USDT, "USDT", 6)])
+@pytest.mark.parametrize("outer", [0, 75001])
+def test_internal_round_trip_separate_from_outer_transfers(direction, asset, symbol, dp, outer):
+    # Add two opposite movements while keeping the net settlement unchanged.
+    tx = original(direction, extra=outer)
+    meta = tx["meta"]
+    inner = meta["innerInstructions"][0]["instructions"]
+    inner.extend([transfer(CASH, POOL_CASH, USDC, 21001, WALLET),
+                  transfer(POOL_CASH, CASH, USDC, 21001, POOL)])
+    for side in ("preTokenBalances", "postTokenBalances"):
+        for row in meta[side]:
+            if row["mint"] == USDC:
+                row["mint"] = asset
+                row["uiTokenAmount"]["decimals"] = dp
+    for ix in inner + tx["transaction"]["message"]["instructions"][1:]:
+        info = ix["parsed"]["info"]
+        if info["mint"] == USDC:
+            info["mint"] = asset
+            info["tokenAmount"]["decimals"] = dp
+    amounts = prove(tx, direction)
+    assert amounts and amounts["currency"] == symbol
+    small, large = ("0.021001", "10.021001") if dp == 6 else ("0.000021001", "0.010021001")
+    assert (amounts["route_inflow"], amounts["route_outflow"]) == (
+        (large, small) if direction == "SELL" else (small, large))
+    assert amounts["dex_amount"] == ("10" if dp == 6 else "0.01")
+    assert amounts["other_outflow"] == (("0.075001" if dp == 6 else "0.000075001") if outer else "0")
+    inner[-1]["parsed"]["info"]["tokenAmount"]["amount"] = "21000"
+    assert prove(tx, direction) is None
+
+
+@pytest.mark.parametrize("fault", [None, "legacy", "inventory", "vault", "unrelated", "debit", "wrong_quote"])
+def test_checked_intermediate_with_two_reconciled_net_credits(fault):
+    """The quote has two directions. A Token-2022 hop receives net of withholding."""
+    from mission_agent.meme.holder_ranks import TOKEN_2022_PROGRAM
+    tx = original("SELL", extra=0)
+    meta, msg = tx["meta"], tx["transaction"]["message"]
+    program = LEGACY_TOKEN_PROGRAM if fault == "legacy" else TOKEN_2022_PROGRAM
+    second = _b58(b"y"*32)
+    msg["accountKeys"].append(dict(pubkey=second, signer=False))
+    msg["instructions"][0]["accounts"].extend([second, OTHER])
+    inner = meta["innerInstructions"][0]["instructions"]
+    inner[1:3] = [transfer(INTERMEDIATE, VIA, HOP, 600_000, POOL),
+                  transfer(VIA, second, HOP, 588_000, WALLET)]
+    for ix in inner[1:3]:
+        ix["programId"] = program
+    inner.append(transfer(CASH, OTHER, USDC, 200, WALLET))
+    for key in ("pre", "post"):
+        meta[key+"Balances"].append(0)
+        rows = meta[key+"TokenBalances"]
+        rows[2]["programId"] = rows[5]["programId"] = program
+        rows.append(dict(rows[5], accountIndex=len(msg["accountKeys"])-1,
+                         uiTokenAmount=dict(decimals=6, amount="0" if key == "pre" else "576240")))
+    after = meta["postTokenBalances"]
+    after[1]["uiTokenAmount"]["amount"] = "24999800"
+    after[5]["uiTokenAmount"]["amount"] = "400000"
+    after[6]["uiTokenAmount"]["amount"] = "200"
+    if fault == "inventory":
+        after[2]["uiTokenAmount"]["amount"] = "1"
+    elif fault == "vault":
+        after[7]["uiTokenAmount"]["amount"] = "576241"
+    elif fault == "unrelated":
+        after[5]["uiTokenAmount"]["amount"] = "399999"
+    elif fault == "debit":
+        inner[1], inner[2] = inner[2], inner[1]
+    elif fault == "wrong_quote":
+        after[1]["uiTokenAmount"]["amount"] = "24999799"
+    amounts = prove(tx, "SELL")
+    if fault:
+        assert amounts is None
+    else:
+        assert amounts == dict(currency="USDC", instruction_index=0, dex_amount="9.9998",
+                               route_inflow="10", route_outflow="0.0002", other_outflow="0", wallet_amount="9.9998")

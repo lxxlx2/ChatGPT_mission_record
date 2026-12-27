@@ -8,6 +8,17 @@ function clusterValidDigest(value) {
   return typeof value==='string' && /^[0-9a-f]{64}$/.test(value);
 }
 
+function clusterRecoveredAt(report) {
+  const slot=report.holder_recovery?.requested_slot, at=report.coverage?.snapshot_observed_at;
+  if(report.query_scope==='holders' && Number.isSafeInteger(slot) && slot>0 &&
+    slot===report.holder_rankings?.snapshot_slot && Number.isFinite(at) && at>0) return at;
+  return null;
+}
+
+function clusterReportAt(report) {
+  return clusterRecoveredAt(report) ?? report.observed_at;
+}
+
 function clusterSolana(record) {
   return !!record && (record.chain===undefined || ['solana','Solana','SOLANA'].includes(record.chain)) &&
     (record.network===undefined || ['mainnet','mainnet-beta','solana-mainnet'].includes(record.network));
@@ -187,7 +198,7 @@ function clusterOpenDirectoryTask(row) {
 function clusterRememberReport(report) {
   // Navigation hints only: never persist report contents or trust this as DONE.
   const {name}=caDisplayIdentity(report.mint,report.launch_identity?.metadata,report.market);
-  const row={id:report.ca_job_id,mint:report.mint,observed_at:report.observed_at,...clusterTaskBinding(report),
+  const row={id:report.ca_job_id,mint:report.mint,observed_at:clusterReportAt(report),...clusterTaskBinding(report),
     name:name==='名称未核实'?'':name.slice(0,120)};
   try {
     localStorage.setItem(CLUSTER_REPORTS_KEY,JSON.stringify(
@@ -260,5 +271,5 @@ async function clusterFindFull(mint,baseJobId) {
 
 function clusterFullStatus(historical) {
   clusterStatus('ready',clusterReportTitle(clusterVisibleReport,historical),
-    historical?clusterKnownTime(clusterVisibleReport.observed_at):'');
+    historical?clusterKnownTime(clusterReportAt(clusterVisibleReport)):'');
 }

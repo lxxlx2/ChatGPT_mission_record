@@ -392,7 +392,7 @@ def _read_indexed_positive_accounts(mint,program,decimals,supply,slot,rpc,*,max_
     return (slot, list(by_address.values()), digest), len(page_hashes), resolution
 
 
-def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=None,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None,top10_roles_only=False):
+def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_resolver,*,normalization_declared=False,max_accounts=None,special_roles=DEFAULT_SPECIAL,expected_top_accounts=None,largest_slot=None,owner_reader=None,supply_recheck=None,mint_authority_slot=None,top10_roles_only=False,allow_index=True):
     if type(supply) is not int or not 0<=supply<=2**64-1 or type(decimals) is not int or not 0<=decimals<=255:raise HolderRankSourceError('SUPPLY_INVALID')
     if not valid_pubkey(mint) or program not in PROGRAMS:
         raise HolderRankSourceError('IDENTITY_INVALID')
@@ -405,7 +405,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
     # The largest-account receipt can anchor a paginated balance read when
     # supply is unavailable. It does not establish a supply or a complete rank.
     index_slot = supply_slot if supply > 0 else (largest_slot if expected_top_accounts else None)
-    if _slot(index_slot) and getattr(rpc,'supports_indexed_holder_snapshot',False) is True:
+    if allow_index and _slot(index_slot) and getattr(rpc,'supports_indexed_holder_snapshot',False) is True:
         try:
             indexed,page_count,resolution=_read_indexed_positive_accounts(mint,program,decimals,supply,index_slot,rpc,max_accounts=max_accounts)
             if largest_slot==index_slot and expected_top_accounts is not None:
@@ -524,3 +524,24 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             'total_raw':str(total),'supply_raw':str(supply),'decimals':decimals,
             'normalization_complete':role_complete,'owner_metadata_reason':role_reason,'metrics':metrics,'owners':owners,
             'accounts':sorted(accounts,key=lambda r:r['token_account'])}
+
+
+def bound_largest(base, slot):
+    """Only a validated largest-account receipt may anchor a saved sample."""
+    receipt = base.get("largest_account_sample")
+    if (not _slot(slot) or not isinstance(receipt, dict)
+            or receipt.get("source") != "SOLANA_FINALIZED_GET_TOKEN_LARGEST_ACCOUNTS"
+            or receipt.get("slot") != slot or receipt.get("mint") != base.get("mint")
+            or receipt.get("decimals") != base.get("decimals")
+            or not isinstance(receipt.get("accounts"), list)):
+        return None
+    amounts = {}
+    for row in receipt["accounts"]:
+        if not isinstance(row, dict):
+            return None
+        key, amount = row.get("token_account"), row.get("raw")
+        if (not valid_pubkey(key) or key in amounts or not isinstance(amount, str)
+                or not amount.isascii() or not amount.isdecimal() or len(amount) > 20 or int(amount) >= 2**64):
+            return None
+        amounts[key] = int(amount)
+    return amounts or None

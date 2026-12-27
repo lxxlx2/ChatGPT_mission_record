@@ -82,16 +82,20 @@ def _reference(data, scanner_source_id):
         if signals is not None and (not isinstance(signals, list)
                                     or not _matches(SHA256, data.get("policy_sha256"))):
             raise ReconciliationError("REFERENCE_SIGNAL_POLICY_SHA256_REQUIRED")
-        signal_types = set()
+        identities = set()
         for signal in signals or []:
             if not isinstance(signal, dict) or not isinstance(signal.get("type"), str):
                 raise ReconciliationError("REFERENCE_SIGNAL_INVALID")
             name, channels = signal["type"], signal.get("channels")
-            if (name not in SIGNAL_TYPES or name in signal_types
+            mint, episode, stage = signal.get("mint"), signal.get("episode_id"), signal.get("stage")
+            identity = (name, mint, episode, stage)
+            required = {"local", "gmail"} if name == "FRANK_MULTIPLE_SIGNAL" else {"local"}
+            if (name not in SIGNAL_TYPES or stage != SIGNAL_TYPES[name]
+                    or not _base58_size(mint, 32) or not _matches(SHA256, episode) or identity in identities
                     or not isinstance(channels, list) or any(not isinstance(c, str) or c not in CHANNELS for c in channels)
-                    or len(channels) != len(set(channels))):
+                    or len(channels) != len(set(channels)) or (channels and set(channels) != required)):
                 raise ReconciliationError("REFERENCE_SIGNAL_INVALID")
-            signal_types.add(name)
+            identities.add(identity)
         if (classification is not None or signals is not None) and not _matches(SHA256, tx.get("expectation_sha256")):
             raise ReconciliationError("REFERENCE_EXPECTATION_SHA256_REQUIRED")
     return data
@@ -178,31 +182,35 @@ def _signals(db, person_id, tx, snapshot_signals, bad_unbound_signals, policy_sh
     actual = {}
     for row, body in linked:
         name = row["signal_type"]
-        if (name not in SIGNAL_TYPES or not _matches(SHA256, row["signal_id"])
-                or body.get("signal_type") != name or body.get("person_id") != person_id
-                or body.get("signal_id") != row["signal_id"] or body.get("policy_hash") != policy_sha256
-                or body.get("stage") != SIGNAL_TYPES[name] or body["stage"] != row["stage"]
+        mint, episode, stage = row["mint"], row["episode_id"], row["stage"]
+        identity = (name, mint, episode, stage)
+        bound = dict(policy_id="FRANK_LOCAL_SIGNAL_V1", policy_hash=policy_sha256,
+                     person_id=person_id, mint=mint, episode_id=episode, signal_type=name, stage=stage)
+        if (name not in SIGNAL_TYPES or stage != SIGNAL_TYPES[name] or row["person_id"] != person_id
+                or not _base58_size(mint, 32) or not _matches(SHA256, episode)
+                or any(body.get(k) != value for k, value in bound.items())
+                or body.get("signal_id") != row["signal_id"] or digest(bound) != row["signal_id"]
+                or body.get("triggering_signature") != signature or body.get("latest_trade_signature") != signature
                 or digest(body) != row["content_hash"]):
             conflict = _state("CONFLICT", "SIGNAL_IDENTITY_POLICY_OR_DIGEST_MISMATCH")
             return conflict, held, []
-        if name in actual:
-            duplicate = _state("DUPLICATE", "MULTIPLE_SIGNALS_FOR_SAME_TRIGGER_AND_TYPE")
+        if identity in actual:
+            duplicate = _state("DUPLICATE", "MULTIPLE_SIGNALS_FOR_SAME_TRIGGER_AND_IDENTITY")
             return duplicate, held, []
-        actual[name] = row["signal_id"]
-    expected_by_type = {item["type"]: item["channels"] for item in expected}
-    if actual.keys() - expected_by_type.keys():
-        return _state("CONFLICT", "UNEXPECTED_SIGNAL_TYPE"), held, []
-    if bad_unbound_signals and actual.keys() != expected_by_type.keys():
+        actual[identity] = row["signal_id"]
+    expected_channels = {(item["type"], item["mint"], item["episode_id"], item["stage"]): item["channels"]
+                         for item in expected}
+    if actual.keys() - expected_channels.keys():
+        return _state("CONFLICT", "UNEXPECTED_SIGNAL_IDENTITY"), held, []
+    if bad_unbound_signals:
         return held, held, []
     if not expected:
-        if bad_unbound_signals:
-            return held, held, []
         absent = _state("NOT_EXPECTED", "NO_SIGNAL_PER_INDEPENDENT_EXPECTATION")
         return absent, absent, []
-    if actual.keys() != expected_by_type.keys():
+    if actual.keys() != expected_channels.keys():
         return _state("MISSING", "EXPECTED_SIGNAL_NOT_RECORDED"), held, []
-    matched = _state("MATCH", "EXPECTED_SIGNAL_TYPES_AND_POLICY_MATCHED")
-    return matched, held, {actual[name]: channels for name, channels in expected_by_type.items()}
+    matched = _state("MATCH", "EXPECTED_SIGNAL_IDENTITIES_AND_POLICY_MATCHED")
+    return matched, held, {actual[name]: channels for name, channels in expected_channels.items()}
 
 
 def _outbox(db, expected_channels, tables, fallback):
@@ -286,13 +294,18 @@ def _audit(db, reference):
     snapshot_signals, bad_unbound_signals = None, False
     if "signals" in tables:
         snapshot_signals = defaultdict(list)
-        for row in db.execute("SELECT signal_id,signal_type,stage,content_hash,body FROM signals WHERE person_id=?",
-                              (person,)):
-            body = _object(row["body"], canonical=True)
-            signature = body and (body.get("triggering_signature") or body.get("latest_trade_signature"))
-            if not _base58_size(signature, 64):
+        # Check both trigger fields. A forged first field must not hide an
+        # unexpected signal from a negative transaction in the supplied window.
+        for row in db.execute("SELECT * FROM signals"):
+            body = _object(row["body"], canonical=True) or {}
+            if row["person_id"] != person and body.get("person_id") != person:
+                continue
+            keys = {value for field in ("triggering_signature", "latest_trade_signature")
+                    if _base58_size(value := body.get(field), 64)}
+            if not keys or not {"mint", "episode_id"}.issubset(row.keys()):
                 bad_unbound_signals = True
-            elif signature in expected:
+                continue
+            for signature in keys.intersection(expected):
                 snapshot_signals[signature].append((row, body))
     ledger_policy = None
     if "v1_meta" in tables:

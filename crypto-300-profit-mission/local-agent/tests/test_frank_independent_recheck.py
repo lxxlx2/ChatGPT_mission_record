@@ -389,8 +389,161 @@ def test_two_gaps_then_sqlite_failure_restart_and_progressive_repair(ledger, tmp
             reference = health['independent_recheck']
             assert reference['last_checked_at'] == now+1
             assert reference['issues'] == ({'missing_both': count} if count else {})
-            assert collection_gap(health) == ('REFERENCE_GAP' if count else None)
+            assert collection_gap(health, now=now+1) == ('REFERENCE_GAP' if count else None)
         assert reference['status'] == 'MATCHED'
         assert not reopened.db.execute('SELECT 1 FROM outbox').fetchall()
     finally:
         reopened.db.close()
+
+
+def test_historical_mutations_reviewed_locally_during_rpc_failure_and_restart(ledger):
+    db = ledger.db
+    for n in range(3,8):
+        local(db,row(n))
+    initial = cycle(create(ledger, Source([row(n) for n in range(7,0,-1)])))
+    assert initial['checked'] == initial['reference'] == 6
+    db.execute('UPDATE signature_detections SET block_time=block_time+1 WHERE slot=2')
+    db.execute('UPDATE signatures SET block_time=block_time+1 WHERE slot=3')
+    db.execute("UPDATE signatures SET raw_hash=? WHERE slot=4", ('b'*64,))
+    db.execute("UPDATE signature_detections SET state='RAW_PENDING' WHERE slot=5")
+    issues = dict(ledger_metadata=1, detection_metadata=1, ledger_evidence=1, detection_not_durable=1)
+    failure = cycle(create(ledger, Source(RPCFailure(429))), initial['next_retry_at'])
+    assert failure['issues'] == issues and failure['status'] == 'RETRY_PENDING'
+    assert failure['last_checked_at'] == initial['last_checked_at']
+    source = Source([row(7),row(6)], [row(7),row(6)])
+    job = create(ledger, source)
+    assert job.tick(failure['next_retry_at']-1)['issues'] == issues
+    damaged = cycle(job, failure['next_retry_at'])
+    assert damaged['issues'] == issues and damaged['checked'] == 6
+    assert damaged['reference'] == 1 and damaged['new'] == 0
+    db.execute('UPDATE signature_detections SET block_time=block_time-1 WHERE slot=2')
+    db.execute('UPDATE signatures SET block_time=block_time-1 WHERE slot=3')
+    db.execute('UPDATE signatures SET raw_hash=? WHERE slot=4', ('c'*64,))
+    db.execute("UPDATE signature_detections SET state='CLASSIFIED_DURABLE' WHERE slot=5")
+    assert cycle(job,damaged['next_retry_at'])['status'] == 'MATCHED'
+    assert source.before == [None, None]
+    assert db.execute('SELECT count(*) FROM frank_reference WHERE first_issue IS NOT NULL').fetchone()[0] == 4
+    assert not db.execute('SELECT 1 FROM outbox').fetchall()
+
+
+def test_late_local_only_in_old_window_and_reused_signature_not_silently_accepted(ledger):
+    local(ledger.db,row(6))
+    cycle(create(ledger, Source([row(6),row(2),row(1)])))
+    local(ledger.db,row(4),detection=False)
+    job = create(ledger, Source([row(6),row(5)], [row(2,8),row(6),row(5)]))
+    late = cycle(job,11000)
+    assert late['status'] == 'RETRY_PENDING' and late['issues'] == {'local_only':1}
+    changed = cycle(job,12000)
+    assert changed['reason'] == 'PUBLIC_IDENTITY_CHANGED'
+    assert changed['issues'] == late['issues'] and changed['through_slot'] == 6
+
+
+def test_hung_download_expires_and_retries_without_accepting_late_response(ledger):
+    from mission_agent.signals.independent_recheck import IDLE_TIMEOUT, saved_reference
+    from mission_agent.signals.scan_health import collection_gap
+
+    first = cycle(create(ledger, Source([row(3), row(2), row(1)])))
+    release, blocked = threading.Event(), threading.Event()
+
+    class Stalled(Source):
+        def call(self, method, params):
+            if method == 'getSlot' and not blocked.is_set():
+                blocked.set()
+                assert release.wait(5)
+                return 99
+            return super().call(method, params)
+
+    src = Stalled([row(3),row(2)])
+    job = create(ledger, src)
+    start = first['next_retry_at']
+    assert job.tick(start)['status'] == 'CHECKING'
+    stuck = job.worker
+    try:
+        assert blocked.wait(2)
+        assert job.tick(start+30)['issues'] == {'missing_both':1}
+        timed_out = job.tick(start+IDLE_TIMEOUT)
+        assert timed_out['reason'] == 'REFERENCE_TIMEOUT'
+        assert timed_out['last_checked_at'] == first['last_checked_at']
+        assert collection_gap(dict(independent_recheck=timed_out)) == 'REFERENCE_GAP'
+        assert saved_reference(ledger.db,WALLET) == timed_out
+        assert job.tick(timed_out['next_retry_at']-1) == timed_out
+        local(ledger.db,row(3))
+        recovered = cycle(job, timed_out['next_retry_at'])
+        assert recovered['status'] == 'MATCHED' and recovered['finalized_slot'] == 50
+    finally:
+        release.set()
+        stuck.join(2)
+    assert src.before == [None]
+    assert job.tick(recovered['next_retry_at']-1) == recovered
+    assert saved_reference(ledger.db,WALLET) == recovered
+
+
+def test_completed_download_left_unread_does_not_get_a_fresh_timestamp(ledger):
+    from mission_agent.signals.independent_recheck import IDLE_TIMEOUT
+    from mission_agent.signals.scan_health import collection_gap
+
+    job = create(ledger, Source([row(3),row(2),row(1)]))
+    assert job.tick(10000)['status'] == 'CHECKING'
+    job.worker.join(2)
+    assert not job.worker.is_alive()
+    delayed = job.tick(10000+IDLE_TIMEOUT+1)
+    assert delayed['reason'] == 'REFERENCE_TIMEOUT' and delayed['issues'] == {}
+    assert 'last_checked_at' not in delayed
+    assert collection_gap(dict(independent_recheck=delayed)) == 'REFERENCE_STALE'
+    assert not ledger.db.execute('SELECT 1 FROM frank_reference').fetchall()
+    resumed = create(ledger, Source([row(3),row(2),row(1)]))
+    assert resumed.tick(delayed['next_retry_at']-1) == delayed
+    result = cycle(resumed, delayed['next_retry_at'])
+    assert result['issues'] == {'missing_both':1}
+
+
+def test_long_multi_page_download_with_progress_not_cut_short(ledger):
+    from mission_agent.signals.independent_recheck import IDLE_TIMEOUT
+
+    ready = [threading.Event() for _ in range(3)]
+    advance = [threading.Event() for _ in ready]
+
+    class Slow(Source):
+        def call(self, method, params):
+            if method == 'getSignaturesForAddress':
+                i = len(self.before)
+                ready[i].set()
+                assert advance[i].wait(5)
+            return super().call(method,params)
+
+    job = create(ledger, Slow([row(4)], [row(3)], [row(2),row(1)]))
+    now = 10000
+    job.tick(now)
+    try:
+        for i in range(len(advance)):
+            assert ready[i].wait(2)
+            now += IDLE_TIMEOUT-30
+            assert job.tick(now)['status'] == 'CHECKING'
+            advance[i].set()
+        job.worker.join(2)
+        result = job.tick(now+1)
+        assert result['issues'] == {'missing_both':2} and result['checked'] == 3
+    finally:
+        for event in advance:
+            event.set()
+
+
+@pytest.mark.parametrize('status,field', [
+    ('DIFFERENCES', 'last_checked_at'),
+    ('RETRY_PENDING', 'last_checked_at'),
+    ('RETRY_PENDING', 'finalized_slot'),
+])
+def test_impossible_prior_window_cannot_pin_a_recovered_scanner(ledger, status, field):
+    """The next scheduled check cannot predate the previous completed comparison."""
+    first = cycle(create(ledger, Source([row(3), row(2), row(1)])))
+    broken = dict(first, status=status)
+    broken[field] += 86400
+    ledger.db.execute('UPDATE frank_reference_state SET summary=?', (json.dumps(broken),))
+    restarted = create(ledger, Source([row(3), row(2)]))
+    pending = restarted.tick(10001)
+    assert pending['status'] == 'RETRY_PENDING' and pending['issues'] == {'missing_both': 1}
+    local(ledger.db, row(3))
+    result = cycle(restarted, first['next_retry_at'])
+    assert result['status'] == 'MATCHED' and result['issues'] == {}
+    assert result['last_checked_at'] == first['next_retry_at']
+    assert result['through_slot'] == first['through_slot']

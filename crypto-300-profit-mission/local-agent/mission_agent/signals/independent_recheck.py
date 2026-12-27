@@ -9,9 +9,11 @@ from ..db.connection import transaction
 from ..frank.rpc import RPC, SolanaRPC
 from .reconciliation import SHA256, _base58_size, _matches, _object, _slot
 from .scanner_recheck import SETTLE_SECONDS
+from .scan_health import REFERENCE_INTERVAL as INTERVAL
 
 PUBLIC = urlsplit(RPC).hostname
-INTERVAL = 600
+# RPC retries can take just over 120 s. Bound inactivity, not page count.
+IDLE_TIMEOUT = 180
 
 
 def _window(rpc, wallet, floor, limit):
@@ -94,6 +96,11 @@ def _completed(summary):
 def _summary(db, state):
     # Only the transactional columns schedule attempts and define the overlap.
     summary = _object(state['summary']) or {}
+    # A corrupt timestamp or slot in the optional summary must not hold every
+    # later comparison behind an impossible high-water mark after a restart.
+    for field, limit in (('last_checked_at', state['due']), ('finalized_slot', state['ceiling'])):
+        if not _slot(summary.get(field)) or summary[field] > limit:
+            summary.pop(field, None)
     issues = _open_issues(db, state['wallet'])
     complete = (_completed(summary) and summary['issues'] == issues
                 and summary['through_slot'] == state['anchor']
@@ -144,6 +151,32 @@ def reference_progress(previous, current):
     return result
 
 
+class _Download(threading.Thread):
+    """A late transport response can only populate its own discarded result."""
+    def __init__(self, rpc, wallet, anchor, size, now):
+        super().__init__(daemon=True)
+        self.rpc, self.args = rpc, (wallet, anchor, size)
+        self.started = self.poll_time = self.last_progress = now
+        self.cancelled = threading.Event()
+        self.result = 'SOURCE_UNAVAILABLE'
+
+    def call(self, method, params):
+        if self.cancelled.is_set():
+            raise TimeoutError
+        reply = self.rpc.call(method, params)
+        # Stamp progress against the most recent Scanner poll. Discovering
+        # a completed request hours later must not give it a fresh timestamp.
+        self.last_progress = self.poll_time
+        return reply
+
+    def run(self):
+        try:
+            self.result = _window(self, *self.args)
+        except Exception as exc:
+            # Transport messages can contain credentials. Never publish the message.
+            self.result = type(exc).__name__
+
+
 class IndependentRecheck:
     """Only the scanner thread touches SQLite. Network failures are isolated from polling."""
     def __init__(self, db, wallet, start, primary, *, rpc=None):
@@ -152,8 +185,8 @@ class IndependentRecheck:
             raise ValueError('DISTINCT_SOURCE_REQUIRED')
         if not _slot(start) or not start:
             raise ValueError('AUDITED_ANCHOR_REQUIRED')
-        self.db, self.wallet, self.rpc = db, wallet, rpc or SolanaRPC(endpoint=RPC)
-        self.worker = None
+        self.db, self.wallet, self.rpc = db, wallet, rpc
+        self.worker = self.retired = None
         with transaction(db):
             db.execute("""CREATE TABLE IF NOT EXISTS frank_reference_state(
                 wallet TEXT PRIMARY KEY, seed INTEGER, anchor INTEGER, ceiling INTEGER,
@@ -171,65 +204,60 @@ class IndependentRecheck:
         return self.db.execute('SELECT * FROM frank_reference_state WHERE wallet=?',
                                (self.wallet,)).fetchone()
 
-    def _compare(self, state, now, ceiling, rows):
-        db, wallet, anchor = self.db, self.wallet, state['anchor']
-        if ceiling < state['ceiling']:
-            raise ValueError('SOURCE_BEHIND')
-        # Reject a partial public list. Neither local table defines the expected set.
+    def _review(self, state, now, ceiling, rows):
+        """Compare the full durable set locally even when the public window is tiny."""
+        db, wallet = self.db, self.wallet
+        checks = dict(rows or {})
+        prior = {}
+        for old in db.execute("""SELECT signature,slot,block_time,tx_index,tx_err,issue
+                                 FROM frank_reference WHERE wallet=?""", (wallet,)):
+            sig, ref = old[0], old[1:5]
+            if rows is not None:
+                if ref[0] >= state['anchor'] and rows.get(sig) != ref:
+                    raise ValueError('PUBLIC_OVERLAP_CHANGED')
+                if sig in rows and rows[sig] != ref:
+                    raise ValueError('PUBLIC_IDENTITY_CHANGED')
+            checks[sig] = ref
+            prior[sig] = old['issue']
         local_only = set()
-        for table in ('signatures','signature_detections'):
-            local_only.update(sig for sig, in db.execute(
-                f'SELECT signature FROM {table} WHERE wallet=? AND slot BETWEEN ? AND ?',
-                (wallet,anchor,ceiling)) if sig not in rows)
-        # Revisit unresolved receipts and detect later deletion of an already matched row.
-        history = db.execute("""SELECT r.signature,r.slot,r.block_time,r.tx_index,r.tx_err,r.issue
-             FROM frank_reference r LEFT JOIN signatures s USING(wallet,signature)
-             LEFT JOIN signature_detections d USING(wallet,signature)
-             WHERE r.wallet=? AND (r.slot>=? OR r.issue IS NOT NULL
-               OR s.signature IS NULL OR d.signature IS NULL)""", (wallet,anchor))
-        checks, unresolved = rows.copy(), {}
-        for old in history:
-            sig = old[0]
-            if old[1] >= anchor and rows.get(sig) != old[1:5]:
-                raise ValueError('PUBLIC_OVERLAP_CHANGED')
-            checks[sig] = old[1:5]
-            if local_only and old['issue']:
-                unresolved[sig] = old['issue']
+        if rows is not None:
+            for table in ('signatures','signature_detections'):
+                local_only.update(sig for sig, in db.execute(
+                    f'SELECT signature FROM {table} WHERE wallet=? AND slot BETWEEN ? AND ?',
+                    (wallet,state['seed'],ceiling)) if sig not in checks)
         issues = Counter()
         added = 0
         for sig, ref in checks.items():
-            problem = unresolved.get(sig) or _issue(db, wallet, sig, ref)
+            # A disputed window can expose new local damage but cannot certify repairs.
+            problem = _issue(db, wallet, sig, ref)
+            if rows is None or local_only:
+                problem = prior.get(sig) or problem
             if problem:
                 issues[problem] += 1
-            inserted = db.execute("""INSERT INTO frank_reference VALUES(?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(wallet,signature) DO NOTHING""",
-                (wallet,sig,*ref,problem,problem,now)).rowcount
-            if not inserted:
-                changed = db.execute("""UPDATE frank_reference SET issue=?,first_issue=coalesce(first_issue,?)
-                    WHERE wallet=? AND signature=? AND slot=? AND block_time=? AND tx_index=? AND tx_err=?""",
-                    (problem,problem,wallet,sig,*ref)).rowcount
-                if changed != 1:
-                    raise ValueError('PUBLIC_IDENTITY_CHANGED')
-            elif ref[0] > state['seed']:
-                added += 1
+            if sig not in prior:
+                db.execute('INSERT INTO frank_reference VALUES(?,?,?,?,?,?,?,?,?)',
+                           (wallet,sig,*ref,problem,problem,now))
+                added += ref[0] > state['seed']
+            elif prior[sig] != problem:
+                db.execute("""UPDATE frank_reference SET issue=?,first_issue=coalesce(first_issue,?)
+                              WHERE wallet=? AND signature=?""", (problem,problem,wallet,sig))
+        if local_only:
+            issues['local_only'] = len(local_only)
+        return dict(issues), added, len(checks)
+
+    def _compare(self, state, now, ceiling, rows):
+        anchor = state['anchor']
+        if ceiling < state['ceiling']:
+            raise ValueError('SOURCE_BEHIND')
+        issues, added, checked = self._review(state, now, ceiling, rows)
         # Keep the newest unsettled slots in the following scan even if both tables are idle.
         head = max([anchor] + [slot for slot,at,_,_ in rows.values() if at <= now-SETTLE_SECONDS])
-        if local_only:
-            # Record independently observed gaps even while the source is missing
-            # other local rows, but never certify the disputed interval.
-            issues['local_only'] = len(local_only)
-            return dict(status='RETRY_PENDING', issues=dict(issues), through_slot=anchor,
-                        source=PUBLIC, reason='LOCAL_ONLY', next_retry_at=now+INTERVAL)
-        return dict(status='DIFFERENCES' if issues else 'MATCHED', issues=dict(issues),
-                    reference=len(rows), new=added, last_checked_at=now, finalized_slot=ceiling,
+        if issues.get('local_only'):
+            return dict(status='RETRY_PENDING', issues=issues, through_slot=anchor,
+                        checked=checked, source=PUBLIC, reason='LOCAL_ONLY', next_retry_at=now+INTERVAL)
+        return dict(status='DIFFERENCES' if issues else 'MATCHED', issues=issues,
+                    reference=len(rows), checked=checked, new=added, last_checked_at=now, finalized_slot=ceiling,
                     through_slot=head, source=PUBLIC, next_retry_at=now+INTERVAL)
-
-    def _fetch(self, anchor, size):
-        try:
-            self.result = _window(self.rpc, self.wallet, anchor, size)
-        except Exception as exc:
-            # Transport messages can contain credentials. Never publish the message.
-            self.result = type(exc).__name__
 
     def tick(self, now):
         now = int(now)
@@ -240,16 +268,29 @@ class IndependentRecheck:
         if self.worker is None:
             count = self.db.execute('SELECT count(*) FROM signatures WHERE wallet=? AND slot>=?',
                                     (self.wallet,state['anchor'])).fetchone()[0]
-            worker = threading.Thread(target=self._fetch,
-                args=(state['anchor'],min(1000,max(4,count+3))), daemon=True)
+            worker = _Download(self.rpc or SolanaRPC(endpoint=RPC), self.wallet, state['anchor'],
+                               min(1000,max(4,count+3)), now)
             worker.start()
             self.worker = worker
-        elif not self.worker.is_alive():
-            return self._finish(state, summary, now)
-        return dict(summary, status='CHECKING')
+        else:
+            worker = self.worker
+            if now - worker.last_progress >= IDLE_TIMEOUT or worker.cancelled.is_set():
+                worker.cancelled.set()
+                if worker.is_alive():
+                    # Permit a replacement while one timed-out socket drains,
+                    # without accumulating an unbounded number of blocked threads.
+                    if self.retired and self.retired.is_alive():
+                        return dict(summary, status='RETRY_PENDING', reason='REFERENCE_TIMEOUT',
+                                    check_started_at=worker.started)
+                    self.retired = worker
+                return self._finish(state, summary, now, 'REFERENCE_TIMEOUT')
+            worker.poll_time = now
+            if not worker.is_alive():
+                return self._finish(state, summary, now, worker.result)
+        return dict(summary, status='CHECKING', check_started_at=worker.started)
 
-    def _finish(self, state, summary, now):
-        result, self.worker = self.result, None
+    def _finish(self, state, summary, now, result):
+        self.worker = None
         try:
             if isinstance(result, str):
                 raise ValueError(result)
@@ -266,7 +307,11 @@ class IndependentRecheck:
         except (TypeError, ValueError, sqlite3.IntegrityError) as exc:
             reason = str(exc) if str(exc).replace('_','').isalpha() else 'INVALID_REFERENCE'
             retry = now + min(3600,120 * 2**min(5,state['failures']))
-            summary.update(status='RETRY_PENDING', reason=reason, next_retry_at=retry)
-            self.db.execute("""UPDATE frank_reference_state SET due=?,failures=failures+1,
-                            summary=? WHERE wallet=?""", (retry,json.dumps(summary),self.wallet))
+            with transaction(self.db):
+                issues, _, checked = self._review(state, now, state['ceiling'], None)
+                pending = dict(status='RETRY_PENDING', reason=reason, next_retry_at=retry,
+                               issues=issues, checked=checked, source=PUBLIC)
+                summary = reference_progress(summary, pending)
+                self.db.execute("""UPDATE frank_reference_state SET due=?,failures=failures+1,
+                                summary=? WHERE wallet=?""", (retry,json.dumps(summary),self.wallet))
         return summary

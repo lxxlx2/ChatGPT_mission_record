@@ -154,3 +154,30 @@ def scoped_holder_report(base, scope, observed_at, ranks, vaults, pool_roles, sp
                     snapshot_observed_at=coverage.get("snapshot_observed_at", base["observed_at"]),
                     gaps=sorted(gaps))
     return report
+
+
+def recovered_holder_report(base, ranks, now):
+    """Publish a holder-only observation, never reissue the parent's full report."""
+    request = base["_holder_retry"]
+    slot = ranks.get("snapshot_slot")
+    anchored = slot == request["requested_slot"]
+    if not anchored and slot is not None:
+        ranks.update(status="INCOMPLETE_EVIDENCE", reason="SUPPLY_UNAVAILABLE", supply_raw="0",
+                     supply_slot=None, supply_bracket=None, top20_reconciled=None, largest_slot=None)
+        ranks["metrics"] = {key: "UNRESOLVED" for key in ranks.get("metrics", {})}
+        for row in ranks.get("owners", []):
+            row["supply_pct"] = "UNRESOLVED"
+    keys = ("schema_version", "source", "chain", "network", "mint", "decimals")
+    result = {k: base[k] for k in keys if k in base}
+    coverage = {"scope": "CA_HOLDERS_ONLY", "snapshot_slots": {"holder_rankings": slot},
+                "gaps": [] if ranks.get("status") == "COMPLETE_SNAPSHOT" else ["HOLDER_ENUMERATION_INCOMPLETE"]}
+    result.update(query_scope="holders", observed_at=now, holder_rankings=ranks, holder_recovery=request,
+                  coverage=coverage, metrics=dict(ranks.get("metrics", {})), holders=[], limitations=[],
+                  assessment={}, token_profile={})
+    if anchored:
+        for k in ("supply_raw", "token_profile", "holders", "largest_account_sample", "market", "launch_identity"):
+            if k in base:
+                result[k] = base[k]
+        coverage["snapshot_observed_at"] = base["observed_at"]
+        coverage["snapshot_slots"] = {**base["coverage"]["snapshot_slots"], "holder_rankings": slot}
+    return result

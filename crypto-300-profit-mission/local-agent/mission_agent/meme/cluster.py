@@ -819,6 +819,8 @@ class WalletClusterAnalyzer:
             raise ValueError("UNEXPECTED_WALLET_SCOPE_INPUT")
         if query_scope in {"opening","holders"}:
             parents={"overview","holders"} if query_scope=="opening" else {"overview"}
+            if query_scope=="holders" and isinstance(opening_base,dict) and opening_base.get("_holder_retry"):
+                parents={"full"}
             if not isinstance(opening_base,dict) or opening_base.get("mint")!=mint or opening_base.get("query_scope") not in parents:
                 raise ValueError("OPENING_SCOPE_REQUIRES_BOUND_OVERVIEW")
         elif opening_base is not None:
@@ -1706,6 +1708,8 @@ class WalletClusterAnalyzer:
             elif profile_slot==supply_slot:
                 return {**base,"status":"INCOMPLETE_EVIDENCE","reason":"MINT_SUPPLY_SAME_SLOT_CONFLICT",
                         "supply_slot":supply_slot}
+        retry=(self.opening_base or {}).get("_holder_retry")
+        if retry:supply_slot,authority_slot=retry["requested_slot"],None
         cfg=(self.registry.get("tokens") or {}).get(self.mint) or {}
         normalized=cfg.get("normalization_complete",self.registry.get("normalization_complete",False)) is True
         try:
@@ -1716,7 +1720,8 @@ class WalletClusterAnalyzer:
                 expected_top_accounts=getattr(self,"_largest_account_snapshot",None),
                 largest_slot=self._snapshot_slots.get("largest_accounts"),owner_reader=self._rank_owner_accounts,
                 supply_recheck=lambda:self._supply_recheck(decimals),mint_authority_slot=authority_slot,
-                top10_roles_only=self.query_scope in {"opening","holders"})
+                top10_roles_only=self.query_scope in {"opening","holders"},
+                allow_index=not retry or retry["try_index"])
             if self.audit_holder_binary:
                 self._progress("HOLDER_BINARY",scanned=0)
                 try:
@@ -2367,6 +2372,9 @@ class WalletClusterAnalyzer:
         self._snapshot_slots=deepcopy(coverage.get("snapshot_slots") or {})
         self._top_account_context_errors=deepcopy(coverage.get("top_account_context_errors") or [])
         self._largest_accounts_source_error=coverage.get("largest_accounts_source_error")
+        if self.query_scope in {"holders","opening"}:
+            from .holder_ranks import bound_largest
+            self._largest_account_snapshot=bound_largest(base,self._snapshot_slots.get("largest_accounts"))
         self._raw_top10_snapshot_pct=(base.get("metrics") or {}).get("RAW_TOP10_PCT")
         holders=[Holder(r["token_account"],r["owner"],int(r["raw"]),decimals,r.get("role","UNRESOLVED"),
                         r.get("role_source","BOUND_REPORT"),r.get("account_program"))
@@ -2432,6 +2440,10 @@ class WalletClusterAnalyzer:
         # A holders child is independently published and SHA-bound to its
         # overview. An opening child of that report is historical to that
         # exact holder snapshot, not a request to enumerate it again.
+        if base.get("_holder_retry"):
+            from .pool_holder_roles import recovered_holder_report
+            ranks=self._checked_holder_ranks(profile,supply,decimals)
+            return recovered_holder_report(base,ranks,time.time())
         if base.get("query_scope")!="holders":
             _,_,_,ranks,vaults,pool_roles,special=self._holder_snapshot(
                 profile,market,bound_sample=(supply,decimals,holders))

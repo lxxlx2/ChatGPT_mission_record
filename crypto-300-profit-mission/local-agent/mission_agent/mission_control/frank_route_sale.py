@@ -17,7 +17,7 @@ from ..signals.buy_admission import EXCLUDED_MINTS, exact_mint, _units
 from ..signals.multi_buy_proof import _b58
 from ..signals.route_buy import QUOTE_UNITS, SYSTEM
 from .archived_wallet_facts import _instructions
-from .frank_swap_amounts import _balances, _raw, _require
+from .frank_swap_amounts import _balances, _raw, _require, quote_movements
 
 
 # Only for pool calls nested in a known router. These additional programs
@@ -287,8 +287,7 @@ def _sale(tx, event, mint):
     quantity = _units(str(sold), precision[mint][1])
     amounts = dict(instruction_index=route, currency=symbol, dex_amount=_units(str(settlement), dp),
                    other_outflow=_units(str(other), dp) if other else "0", wallet_amount=_units(str(net[quote]), dp))
-    if internal:
-        amounts.update(route_inflow=_units(str(gross), dp), route_outflow=_units(str(internal), dp))
+    amounts.update(quote_movements(gross, internal, dp))
     _require(quantity and amounts["dex_amount"] and amounts["other_outflow"] and amounts["wallet_amount"])
     return dict(mint=mint, signature=event["signature"], slot=event["slot"], at=event["block_time"],
                 direction="SELL", quantity=quantity, received=amounts["dex_amount"], currency=symbol,

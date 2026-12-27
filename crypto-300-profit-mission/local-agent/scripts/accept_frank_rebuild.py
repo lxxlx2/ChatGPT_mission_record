@@ -82,6 +82,12 @@ EXEMPT_NON_FRANK_PYTHON_TESTS = frozenset({
     "tests/test_price_forensics.py",
     "tests/test_price_v2.py",
 })
+# Discovery admits new suites. A separate, checked-in lower bound prevents
+# discovery and the caller from silently shrinking together on deletion.
+_INVENTORY = Path(__file__).with_name("frank_required_suites.txt").read_text().splitlines()
+REQUIRED_PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS).union(
+    path for path in _INVENTORY if path.endswith(".py")
+)))
 PYTHON_TESTS = tuple(sorted(set(REQUIRED_PYTHON_TESTS) | {
     path.relative_to(ROOT).as_posix()
     for path in (ROOT / "tests").rglob("test_*.py")
@@ -103,7 +109,7 @@ BUNDLED_IN_REBUILD_CHROME_TESTS = (
     "tests/test_frank_live_list_browser.cjs",
     "tests/test_frank_pending_browser.cjs",
 )
-NODE_TESTS = tuple(sorted({
+NODE_TESTS = tuple(sorted({path for path in _INVENTORY if path.endswith("js")} | {
     "tests/test_frank_ca_get_resume.mjs", "tests/test_frank_ca_report_render.mjs",
     "tests/test_frank_ca_number_format.mjs", "tests/test_frank_f01_failure_state.cjs",
     "tests/test_frank_f01_source_only.cjs",
@@ -151,6 +157,11 @@ class RequiredCases:
         self.deselected = []
         self.skipped = []
 
+    def pytest_collection_finish(self, session):
+        required = {arg for arg in sys.argv[1:] if arg.endswith(".py")}
+        received = {item.nodeid.split("::", 1)[0] for item in session.items}
+        self.skipped.extend(sorted(required - received))
+
     def pytest_deselected(self, items):
         self.deselected.extend(item.nodeid for item in items)
 
@@ -186,13 +197,32 @@ def _assert_revision(expected):
 
 def _run(command, *, env=None):
     started = time.monotonic()
+    tap = Path(command[0]).name == "node" and any(flag in command for flag in ("--test", "-e", "--eval"))
+    if tap:
+        command = (command[0], "--test-reporter=tap", *command[1:])
     try:
-        result = subprocess.run(command, cwd=ROOT, stdout=sys.stderr, env=env, timeout=240)
+        result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE if tap else sys.stderr,
+                                text=True, env=env, timeout=240)
     except subprocess.TimeoutExpired:
         return {"status": "FAIL", "reason": "ISOLATED_TEST_TIMEOUT"}
     except OSError:
         return {"status": "BLOCKED", "reason": "RUNNER_UNAVAILABLE"}
-    return {"status": "PASS" if result.returncode == 0 else "FAIL",
+    counts = {}
+    if tap:
+        sys.stderr.write(result.stdout)
+        # Node reports a file with no test definitions as one passing test.
+        files = {str(v) for v in command if str(v).endswith((".cjs", ".mjs", ".js"))}
+        files.update(str((ROOT / path).resolve()) for path in tuple(files))
+        titles = set(re.findall(r"^# Subtest: (.+)$", result.stdout, re.M))
+        for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo"):
+            matches = re.findall(rf"^# {key} ([0-9]+)$", result.stdout, re.M)
+            if len(matches) != 1:
+                return {"status": "FAIL", "reason": "INVALID_NODE_SUMMARY"}
+            counts[key] = int(matches[0])
+        if (files & titles or counts["tests"] == 0 or counts["pass"] != counts["tests"]
+                or any(counts[key] for key in ("fail", "cancelled", "skipped", "todo"))):
+            return {"status": "FAIL", "reason": "NODE_FAILURE_OR_OMISSION", **counts}
+    return {"status": "PASS" if result.returncode == 0 else "FAIL", **counts,
             "exit_code": result.returncode, "seconds": round(time.monotonic()-started, 3)}
 
 
@@ -309,13 +339,22 @@ def main(argv=None):
     parser.add_argument("--buy-legacy-archive-root", type=Path, help="Optional second trusted archive directory")
     parser.add_argument("--negative-window-page", type=Path,
                         help="Verify nontrade V1 exclusions against a saved finalized page and originals")
+    scoped.add_argument("--timeline-only", action="store_true")
+    parser.add_argument("--timeline-reference", type=Path)
+    parser.add_argument("--timeline-reference-sha256")
+    parser.add_argument("--timeline-count", type=int)
+    parser.add_argument("--timeline-rows", type=Path)
     args = parser.parse_args(argv)
+    inputs = (args.timeline_reference, args.timeline_reference_sha256, args.timeline_count, args.timeline_rows)
+    if args.timeline_only or any(v is not None for v in inputs):
+        if None in inputs or args.offline_fixtures_only or args.isolated_chrome_only:
+            parser.error("provide the complete frozen timeline and export in a compatible scope")
     if args.negative_window_page is not None and args.buy_archive_root is None:
         parser.error("negative window requires the receipt archive and pinned window")
     window = (args.snapshot, args.snapshot_sha256, args.reference,
               args.reference_sha256, args.scanner_source_id)
     qualification = (args.qualifications, args.qualifications_sha256, args.qualification_as_of)
-    scoped_only = args.offline_fixtures_only or args.isolated_chrome_only
+    scoped_only = args.offline_fixtures_only or args.isolated_chrome_only or args.timeline_only
     if scoped_only and (
         args.allow_partial or args.chrome or args.require_wallet_window or args.require_ca_wallet_replay
         or any(value is not None for value in (*window, *qualification, args.ca_wallet_replay_manifest,
@@ -344,7 +383,18 @@ def main(argv=None):
                           "release": {"status": "NO_GO"}}))
         return 1
 
-    if args.isolated_chrome_only:
+    timeline = {"status": "BLOCKED", "reason": "FROZEN_TIMELINE_REQUIRED"}
+    if args.timeline_reference is not None:
+        if __package__:
+            from .frank_timeline_audit import verify_window
+        else:
+            from frank_timeline_audit import verify_window
+        timeline = verify_window(*inputs)
+    if args.timeline_only:
+        phases = {"trade_timeline": timeline}
+        scope = "FROZEN_TRADE_TIMELINE"
+        omitted = ["isolated_python", "isolated_node", "isolated_chrome"]
+    elif args.isolated_chrome_only:
         phases = {"isolated_chrome": _chrome()}
         scope = "ISOLATED_CHROME_FIXTURES"
         omitted = ["isolated_python", "isolated_node"]
@@ -362,7 +412,7 @@ def main(argv=None):
         print(json.dumps({
             "status": "PASS" if passed else "FAIL", "gate_scope": scope,
             "overall_acceptance": "PARTIAL" if passed else "FAIL",
-            "source_sha": args.source_sha, "source_intact": intact, **phases,
+            "source_sha": args.source_sha, "source_intact": intact, "trade_timeline": timeline, **phases,
             "not_run": [*omitted, "ca_wallet_replay", "supplied_wallet_window",
                         "live_ca_freshness_and_latency", "real_recipient_delivery"],
             "release": {"status": "NO_GO", "reason": "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"},
@@ -394,7 +444,7 @@ def main(argv=None):
     failures = (not source_intact or any(row["status"] != "PASS" for row in (python, node))
                 or (args.chrome and chrome["status"] != "PASS")
                 or wallet["status"] in {"GAPS", "FAIL"} or sla["status"] == "FAIL"
-                or ca_replay["status"] == "FAIL")
+                or ca_replay["status"] == "FAIL" or timeline["status"] == "FAIL")
     required_evidence_missing = ((args.require_wallet_window and not (window_matched and wallet_has_expected_buy))
                                 or (args.require_ca_wallet_replay and ca_replay["status"] != "PASS")
                                 or ca_replay["status"] == "PARTIAL" or sla["status"] == "BLOCKED")
@@ -405,7 +455,7 @@ def main(argv=None):
         "gate_scope": "ISOLATED_FIXTURES_AND_OPTIONAL_OFFLINE_WALLET_WINDOW",
         "deployment": "NO_GO",
         "isolated_python": python, "isolated_node": node, "isolated_chrome": chrome,
-        "supplied_wallet_window": wallet, "wallet_index_sla": sla, "ca_wallet_replay": ca_replay,
+        "trade_timeline": timeline, "supplied_wallet_window": wallet, "wallet_index_sla": sla, "ca_wallet_replay": ca_replay,
         "live_ca_freshness_and_latency": {"status": "BLOCKED", "reason": "LIVE_MEASUREMENT_REQUIRED"},
         "real_recipient_delivery": {"status": "NOT_VERIFIED"},
         "release": {"status": "NO_GO", "reason": "OUTSIDE_OFFLINE_ACCEPTANCE_SCOPE"},

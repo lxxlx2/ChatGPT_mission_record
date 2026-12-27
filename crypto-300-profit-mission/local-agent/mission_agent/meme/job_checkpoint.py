@@ -20,6 +20,7 @@ import sqlite3
 import time
 
 from .cluster import RPCError, RPCJobBudgetExceeded
+from .holder_ranks import INDEXED_HOLDER_METHOD, valid_enumeration_query, valid_indexed_holder_query
 
 MAX_BYTES = 128 * 1024 * 1024
 MAX_ENTRIES = 10000
@@ -29,6 +30,29 @@ NONRECOVERABLE = {
     'CA_CHECKPOINT_PAYLOAD_INVALID', 'CA_CHECKPOINT_SIZE_LIMIT',
     'CA_CHECKPOINT_ERROR_TYPE_UNSUPPORTED',
 }
+
+
+_TRANSIENT = {
+    'HTTP_403', 'HTTP_408', 'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
+    'RPC_RATE_LIMITED', 'RPC_-32005', 'TimeoutError', 'URLError', 'OSError',
+}
+
+
+def _interrupted_index(entries, index, fallback):
+    """Only pair adjacent failed first pages for the same mint and slot."""
+    if index <= 0 or not valid_enumeration_query(fallback):
+        return False
+    previous = entries[index - 1]
+    request = previous['request']
+    if (previous['outcome'] != 'ERROR' or request['channel'] != 'rpc'
+            or request['operation'] != INDEXED_HOLDER_METHOD
+            or previous['response']['code'] not in _TRANSIENT):
+        return False
+    params = request['args'][0]
+    cfg = fallback[1]
+    return (valid_indexed_holder_query(params) and 'pageKey' not in params
+            and params['mint'] == cfg['filters'][-1]['memcmp']['bytes']
+            and cfg.get('minContextSlot', params['slot']) == params['slot'])
 
 
 class CheckpointError(RPCJobBudgetExceeded):
@@ -275,16 +299,24 @@ class JobCheckpoint:
                 self.meta['deadline_at'] = None if seconds is None else now + seconds
             else:
                 self.meta['resume_count'] += 1
-                # Retry only the terminal failed logical read after an explicit
-                # resume. Its original error stays in source_errors and all wire
-                # reservations remain spent. Earlier caught failures replay.
+                # Keep the successful prefix, source_errors and all wire reservations.
+                # The terminal holder read may have exhausted two alternative routes.
                 if 'retry_request' not in self.meta and self.entries and self.entries[-1]['outcome'] == 'ERROR':
                     last = self.entries.pop()
+                    request = last['request']
+                    if (request['channel'] == 'rpc' and request['operation'] == 'getProgramAccounts'
+                            and _interrupted_index(self.entries, len(self.entries), request['args'][0])):
+                        # Prefer the exact historical slot. When the fallback is
+                        # unsupported, remember that receipt across interruptions.
+                        if last['response']['code'] not in _TRANSIENT:
+                            self.meta['unavailable_holder_fallback'] = {
+                                'request': request, 'code': last['response']['code']}
+                        last = self.entries.pop()
                     if last['request']['channel'] == 'rpc':
                         # Keep the exact cursor and parameters bound until the
                         # retry is journalled, even across another interruption.
                         self.meta['retry_request'] = last['request']
-                    self.db.execute('DELETE FROM reads WHERE seq=?', (len(self.entries),))
+                    self.db.execute('DELETE FROM reads WHERE seq>=?', (len(self.entries),))
                     self.meta.update(entry_count=len(self.entries), head=last['previous_sha'])
             self.meta.update(status='RUNNING', last_saved_at=now)
             self._save_meta()
@@ -366,7 +398,7 @@ class JobCheckpoint:
                 raise
             except Exception as exc:
                 reason = str(exc)
-                safe = reason if re.fullmatch(r'(?:HTTP_[0-9]{3}|RPC_-?[0-9]+|RPC_RATE_LIMITED|RPC_ENVELOPE_INVALID|RPC_POOL_RESPONSE_LIMIT|RPC_HOLDER_RANK_RESPONSE_LIMIT)', reason) else 'RECORDED_SOURCE_ERROR'
+                safe = reason if reason in _TRANSIENT or re.fullmatch(r'(?:HTTP_[0-9]{3}|RPC_-?[0-9]+|RPC_RATE_LIMITED|RPC_ENVELOPE_INVALID|RPC_POOL_RESPONSE_LIMIT|RPC_HOLDER_RANK_RESPONSE_LIMIT)', reason) else 'RECORDED_SOURCE_ERROR'
                 self._append(request, 'ERROR', {'type': type(exc).__name__, 'code': safe}, started, transport_evidence)
                 source_error = exc
                 raise
@@ -479,7 +511,6 @@ class CheckpointRPC:
 
     @property
     def supports_indexed_holder_snapshot(self):
-        from .holder_ranks import INDEXED_HOLDER_METHOD
         if getattr(self.rpc,'supports_indexed_holder_snapshot',False) is not True:
             return False
         # An old checkpoint's next holder read stays on its saved route.
@@ -509,7 +540,18 @@ class CheckpointRPC:
         # Retain errors already followed by other reads in an older journal.
         # Only a failed new read can become the retry point for this run.
         fresh = self.checkpoint.index == len(self.checkpoint.entries)
+        fallback = method == 'getProgramAccounts' and valid_enumeration_query(params)
         try:
+            if fallback:
+                saved = self.checkpoint.meta.get('unavailable_holder_fallback')
+                if saved and saved['request'] == {
+                        'channel': 'rpc', 'operation': method, 'args': [params], 'kwargs': {'ttl': ttl}}:
+                    # The receipt remains in source_errors. No second wire read
+                    # or duplicate charge for an already unsupported fallback.
+                    if fresh and _interrupted_index(self.checkpoint.entries, self.checkpoint.index, params):
+                        self.checkpoint.fault = 'CA_CHECKPOINT_SOURCE_INTERRUPTED'
+                        raise CheckpointError(self.checkpoint.fault)
+                    raise RPCError(saved['code'])
             return self.checkpoint.invoke('rpc', method, [params], {'ttl': ttl}, read)
         except RPCJobBudgetExceeded:
             raise
@@ -521,11 +563,12 @@ class CheckpointRPC:
             # History and wallet balance reads are required for a complete
             # timeline. Keep nonessential failures (e.g. supply) independent.
             history = method in {'getTokenAccountsByOwner', 'getSignaturesForAddress', 'getTransaction'}
-            transient = str(exc) in {
-                'HTTP_403', 'HTTP_408', 'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
-                'RPC_RATE_LIMITED', 'TimeoutError', 'URLError', 'OSError',
-            }
-            if fresh and (continuation or str(exc) == 'HTTP_401' or (history and transient)):
+            transient = str(exc) in _TRANSIENT
+            # The index gets a chance to fall back before pausing. Pool
+            # discovery also uses GPA but is not a holder enumeration.
+            interrupted = fresh and fallback and (transient or _interrupted_index(
+                self.checkpoint.entries, self.checkpoint.index - 1, params))
+            if fresh and (continuation or str(exc) == 'HTTP_401' or (history and transient) or interrupted):
                 # invoke() has already committed the terminal source error.
                 # A best-effort analyzer must not turn this into a DONE report.
                 self.checkpoint.fault = 'CA_CHECKPOINT_SOURCE_INTERRUPTED'

@@ -4,7 +4,7 @@ from .ca_saved import done_marker, read_full_index, valid_network
 
 
 _PARENT_SCOPES = {
-    "holders": ("overview",),
+    "holders": ("overview", "full"),
     "opening": ("overview", "holders"),
     "full": ("overview", "holders", "opening"),
     "wallet": ("overview", "holders", "opening", "full"),
@@ -36,6 +36,15 @@ def _linked(child, parent, digest):
             or child["mint"] != parent["mint"] or child.get("base_job_id") != parent["ca_job_id"]
             or child.get("base_report_sha256") != digest):
         return False
+    if parent.get("holder_recovery") and scope != "wallet":
+        return False
+    if scope == "holders" and parent.get("query_scope", "full") == "full":
+        recovery = _fields(child.get("holder_recovery"))
+        slot = recovery.get("requested_slot")
+        return (type(slot) is int and slot > 0
+                and slot in (_fields(parent["coverage"].get("snapshot_slots")).get("supply"),
+                             _fields(parent.get("token_profile")).get("slot"))
+                and type(recovery.get("try_index")) is bool)
     if scope == "wallet":
         when = child["coverage"].get("snapshot_observed_at", parent["observed_at"])
         return valid_epoch_seconds(when) and when == parent["observed_at"]
@@ -79,6 +88,8 @@ def valid_lineage(manager, report):
 
 
 def valid_parent(manager, report, scope):
+    if report.get("holder_recovery") and scope != "wallet":
+        return False
     if report.get("query_scope", "full") not in _PARENT_SCOPES[scope]:
         return False
     return valid_lineage(manager, report) if scope == "wallet" else _root(manager, report) is not None

@@ -7,7 +7,11 @@ legs. It cannot certify upstream capture, category eligibility or delivery.
 """
 from collections import Counter
 from decimal import Decimal
+from fractions import Fraction
+import hashlib
 import re
+
+from mission_agent.signals.runtime_io import parse_unique_json
 
 
 def _number(text):
@@ -52,7 +56,21 @@ def _record(row, *, reference):
         elif (row.get("currency") != currency or row.get("received" if buy else "paid") is not None
               or _number(row["paid" if buy else "received"]) != dex):
             raise ValueError("ROW_SETTLEMENT_CONFLICT")
-    return key, qty, currency, dex, other, wallet, split
+    # A normal one-way route needs no extra display fields. Two-way
+    # flows must be present on both sides even if the net is unchanged.
+    credit, debit = ("gross_in", "internal_out") if reference else ("route_inflow", "route_outflow")
+    if (credit in amounts) != (debit in amounts):
+        raise ValueError("INCOMPLETE_ROUTE_AMOUNTS")
+    if credit in amounts:
+        incoming, outgoing = _number(amounts[credit]), _number(amounts[debit])
+    else:
+        incoming, outgoing = (0, dex) if buy else (dex, 0)
+    if reference:
+        signed = Fraction(incoming) - Fraction(outgoing)
+        side = -1 if buy else 1
+        if signed != side * Fraction(dex) or signed - Fraction(other) != side * Fraction(wallet):
+            raise ValueError("REFERENCE_SETTLEMENT_CONFLICT")
+    return key, qty, currency, dex, other, wallet, split, incoming, outgoing
 
 
 def compare_timeline(reference, rows):
@@ -65,3 +83,20 @@ def compare_timeline(reference, rows):
     return dict(status="PASS" if actual == expected else "FAIL",
                 expected=sum(expected.values()), observed=sum(actual.values()),
                 missing=sum((expected - actual).values()), unexpected=sum((actual - expected).values()))
+
+
+def verify_window(reference_path, reference_sha256, expected_count, actual_path):
+    """Bind the complete export to a separately frozen, independently annotated set."""
+    try:
+        raw = reference_path.read_bytes()
+        if not reference_sha256 or hashlib.sha256(raw).hexdigest() != reference_sha256:
+            raise ValueError("REFERENCE_HASH_MISMATCH")
+        expected = parse_unique_json(raw, require_dict=False, reject_nonfinite=True)
+        actual = parse_unique_json(actual_path.read_bytes(), require_dict=False, reject_nonfinite=True)
+        if (not isinstance(expected, list) or not isinstance(actual, list)
+                or type(expected_count) is not int or not expected_count or len(expected) != expected_count
+                or any("gross_in" not in r or "internal_out" not in r for r in expected)):
+            raise ValueError("INCOMPLETE_TIMELINE_WINDOW")
+        return {**compare_timeline(expected, actual), "reference_sha256": reference_sha256}
+    except (KeyError, TypeError, ValueError, OverflowError, OSError, RecursionError):
+        return {"status": "FAIL", "reason": "INVALID_TIMELINE_WINDOW"}

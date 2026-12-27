@@ -367,6 +367,12 @@ class ClusterJobManager:
         if (saved is None or saved[1] != query["base_report_sha256"] or saved[0]["mint"] != query["mint"]
                 or not valid_parent(self, saved[0], query.get("query_scope", "full"))):
             raise CheckpointError("CA_BASE_REPORT_CHANGED")
+        if query.get("query_scope") == "holders" and saved[0].get("query_scope") != "overview":
+            from .ca_holder_retry import recovery_plan
+            plan = recovery_plan(self, saved[0])
+            if not plan:
+                raise CheckpointError("CA_BASE_REPORT_CHANGED")
+            return {**saved[0], "_holder_retry": plan}
         return saved[0]
 
     def _scoped_child(self, parent, digest, scope):
@@ -387,7 +393,8 @@ class ClusterJobManager:
         if scope not in ("full", "overview", "wallet", "opening", "holders") or (scope != "full" and preset != "standard"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
         bound_full = scope == "full" and base_job_id is not None
-        if not bound_full and (base_report_sha256 is not None or full_job_id is not None):
+        recover = scope == "holders" and base_job_id is not None and base_report_sha256 is not None
+        if not bound_full and (not recover and base_report_sha256 is not None or full_job_id is not None):
             raise ValueError("INVALID_CA_BASE_SCOPE")
         if scope in {"wallet", "opening", "holders"} or base_job_id is not None:
             if scope == "overview" or (scope != "wallet" and owner is not None):
@@ -397,6 +404,8 @@ class ClusterJobManager:
             if not saved or saved[0]["mint"] != mint or not valid_parent(self, saved[0], scope):
                 raise ValueError("INVALID_CA_WALLET_BASE" if scope == "wallet" else "INVALID_CA_OVERVIEW_BASE")
             base, base_sha = saved
+            if scope == "holders" and (base.get("query_scope") != "overview") != recover:
+                raise ValueError("INVALID_CA_BASE_SCOPE")
             if base_report_sha256 is not None and base_sha != base_report_sha256:
                 raise ValueError("CA_BASE_REPORT_CHANGED")
             query.update(query_scope=scope, base_job_id=base_job_id, base_report_sha256=base_sha)
@@ -411,6 +420,10 @@ class ClusterJobManager:
             raise ValueError("UNEXPECTED_CA_WALLET_QUERY_FIELDS")
         with self.lock:
             self._prune_jobs_locked()
+            if recover:
+                from .ca_holder_retry import existing_child, pointer, recovery_plan
+                if not recovery_plan(self, base):raise ValueError("INVALID_CA_BASE_SCOPE")
+                if prior_job := existing_child(self, query, mint):return prior_job
             if bound_full:
                 from .ca_full import resolve, remember
                 existing = resolve(self, base, query, preset, full_job_id)
@@ -452,6 +465,7 @@ class ClusterJobManager:
                 prior = opening_snapshot(self, base, base_sha) if bound_full else None
                 JobCheckpoint.create(self.checkpoint_root, job, self._checkpoint_binding(preset, query),
                                      CLUSTER_RPC_JOB_BUDGETS[preset], opening_prior=prior)
+                if recover:_atomic_write_text(self.checkpoint_root / pointer(base_job_id), job_id)
                 if bound_full:
                     remember(self, _atomic_write_text, job)
             self.jobs[job_id] = job
@@ -1456,7 +1470,7 @@ class DashboardState:
             state = health.get("service_status")
             if state in ("MODEL_BLOCKED", "MODEL_WAITING"):
                 result["scanner_notice"] = "RAW_RETRY" if state == "MODEL_WAITING" else "MODEL_BLOCKED"
-            elif gap := collection_gap(health):
+            elif gap := collection_gap(health, now=now):
                 result["scanner_notice"] = gap
         return result
 
@@ -1874,9 +1888,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, UnicodeError, RecursionError):
             return self._json({"error": "INVALID_NOTIFICATION_QUERY"}, 400)
 
-    def _json(self, payload, status=200):
+    def _json(self, payload, status=200, *, recover_holders=False):
         data = json.dumps(payload, ensure_ascii=False, default=str).encode()
         self.send_response(status)
+        if recover_holders:self.send_header("X-Frank-Recover-Holders", "1")
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
@@ -2105,7 +2120,9 @@ class Handler(BaseHTTPRequestHandler):
                     saved = jobs._saved_job_report_with_digest(job_id)
                     report = None
                     if saved and saved[0]["mint"] == jobs.validate_mint(mint):
+                        from .ca_holder_retry import recovery_plan
                         report = {**saved[0], "saved_report_sha256": saved[1]}
+                        if recovery_plan(jobs, report):return self._json(saved_report_permissions(report), recover_holders=True)
                 else:
                     report = jobs.latest(mint, job_id=job_id)
             except ValueError:

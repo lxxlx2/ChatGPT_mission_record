@@ -227,3 +227,33 @@ def test_only_the_two_browser_cases_move_to_isolated_chrome(monkeypatch, capsys)
     assert sorted(cmd[-1] for cmd, _ in calls) == browser_cases
     for _, env in calls:
         assert env["FRANK_TEST_CHROMIUM"] == env["FRANK_CHROME"] == runner.sys.executable
+
+
+@pytest.mark.parametrize("body", [
+    "test.skip('no data',()=>{});", "test.todo('later');", "",
+    "test('ok',()=>{}); test.skip('missing',()=>{});",
+])
+def test_node_success_exit_does_not_mask_an_omission(tmp_path, body):
+    suite = tmp_path / 'test_omitted.cjs'
+    suite.write_text("const test = require('node:test');\n"+body)
+    assert runner._run(('node','--test',str(suite)),env=runner._fixture_env())["status"] == "FAIL"
+
+
+def test_independent_inventory_survives_a_shrinking_directory(monkeypatch):
+    import importlib
+    from pathlib import Path
+    from scripts import check_frank_governance as governance
+    filenames = {'test_frank_full_reuse.py', 'test_frank_late_category.py',
+                 'test_frank_ca_task_identity.mjs'}
+    walk = Path.rglob
+    with monkeypatch.context() as m:
+        m.setattr(Path, "rglob", lambda p, pattern: (q for q in walk(p, pattern) if q.name not in filenames))
+        try:
+            importlib.reload(runner)
+            m.setattr(governance, "_load_accept_module", lambda:runner)
+            errors = str(governance.check_governance())
+            for name in filenames:
+                assert name in errors
+        finally:
+            m.undo()
+            importlib.reload(runner)

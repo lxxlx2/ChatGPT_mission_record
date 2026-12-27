@@ -235,7 +235,15 @@ def test_browser_collection_gaps_and_repair(tmp_path):
                 submit.click()
                 expect(notice).to_contain_text('独立对账发现签名差异')
                 expect(rows).to_have_count(1)
-                health['independent_recheck'] = dict(status='MATCHED', issues={})
+                for status in ('CHECKING', 'MATCHED'):
+                    health['independent_recheck'] = dict(status=status, issues={},
+                        last_checked_at=int(time.time())-86400, next_retry_at=int(time.time())-43200)
+                    readback(production, health)
+                    assert page.request.get(origin + '/api/runtime').json()['runtime_reason'] == 'COLLECTION_REFERENCE_STALE'
+                    submit.click()
+                    expect(notice).to_contain_text('独立对账已超时')
+                    expect(rows).to_have_count(1)
+                health['independent_recheck'] = dict(status='MATCHED', issues={}, last_checked_at=int(time.time()))
                 readback(production, health)
                 assert page.request.get(origin + '/api/runtime').json()['status'] == 'LIVE'
                 submit.click()
@@ -258,7 +266,7 @@ def test_open_reference_issues_remain_visible_until_reconciled(tmp_path, state):
     runtime, coverage = readback(tmp_path, health)
     assert runtime['runtime_reason'] == 'COLLECTION_REFERENCE_GAP'
     assert runtime['status'] == 'DEGRADED' and coverage == 'CATCHING_UP'
-    health['independent_recheck'] = dict(status='MATCHED', issues={})
+    health['independent_recheck'] = dict(status='MATCHED', issues={}, last_checked_at=int(time.time()))
     assert readback(tmp_path, health)[1] == 'CAUGHT_UP'
     engine.db.close()
 
@@ -297,14 +305,15 @@ def test_reference_exception_retries_and_scope_bound_recovery(tmp_path):
         check(fail)
         check(lambda _: dict(status='CHECKING'))
         check(lambda _: dict(status='RETRY_PENDING', issues={}))
-        matched = dict(prior, status='MATCHED', issues={}, last_checked_at=2000)
+        checked = int(time.time())
+        matched = dict(prior, status='MATCHED', issues={}, last_checked_at=checked)
         for change in (dict(last_checked_at=999), dict(last_checked_at=1000), dict(through_slot=119),
                        dict(finalized_slot=149), dict(issues=None)):
             check(lambda _: dict(matched, **change))
-        independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: matched), health, 2000)
+        independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: matched), health, checked)
         runtime, coverage = readback(tmp_path, health)
         assert (runtime['status'], coverage) == ('LIVE', 'CAUGHT_UP')
-        independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: dict(matched, status='CHECKING')), health, 2600)
+        independent_tick(scanner, 2, SimpleNamespace(tick=lambda _: dict(matched, status='CHECKING')), health, checked+600)
         assert readback(tmp_path, health)[1] == 'CAUGHT_UP'
         assert not engine.db.execute('SELECT 1 FROM outbox').fetchall()
     finally:
@@ -326,5 +335,36 @@ def test_unverified_reference_is_unknown_without_inventing_a_poll_gap(tmp_path, 
         health.update(collection_status='POLL_FAILED', wallet_scan_failures=1)
         runtime, coverage = readback(tmp_path, health)
         assert (runtime['runtime_reason'], coverage) == ('COLLECTION_POLL_FAILED', 'CATCHING_UP')
+    finally:
+        engine.db.close()
+
+
+@pytest.mark.parametrize('state', ['MATCHED', 'CHECKING'])
+def test_reference_age_independent_of_fresh_primary_heartbeat(tmp_path, state):
+    from mission_agent.signals.scan_health import REFERENCE_INTERVAL, REFERENCE_GRACE
+
+    source = Stream()
+    source.trade(101, 0, 172, 36)
+    _, engine, health, _, poll = service(tmp_path, source)
+    try:
+        assert poll()
+        now = int(time.time())
+        ref = dict(status=state, issues={}, last_checked_at=now-REFERENCE_INTERVAL, next_retry_at=now)
+        health['independent_recheck'] = ref
+        assert readback(tmp_path, health)[1] == 'CAUGHT_UP'
+        for last, due in ((now-86400, now-43200), (now-86400, now+86400),
+                          (now-REFERENCE_INTERVAL, now-REFERENCE_GRACE-1)):
+            ref.update(last_checked_at=last, next_retry_at=due)
+            assert poll()
+            runtime, coverage = readback(tmp_path, health)
+            assert runtime['collection_status'] == 'CURRENT'
+            assert (runtime['status'], runtime['runtime_reason'], coverage) == (
+                'DEGRADED', 'COLLECTION_REFERENCE_STALE', 'UNKNOWN')
+        for invalid in (None, True, 'bad', now+900):
+            ref.update(last_checked_at=invalid, next_retry_at=now+600)
+            runtime, coverage = readback(tmp_path, health)
+            assert (runtime['runtime_reason'], coverage) == ('COLLECTION_REFERENCE_UNAVAILABLE','UNKNOWN')
+        ref.update(last_checked_at=now, next_retry_at=now+600)
+        assert readback(tmp_path, health)[1] == 'CAUGHT_UP'
     finally:
         engine.db.close()
