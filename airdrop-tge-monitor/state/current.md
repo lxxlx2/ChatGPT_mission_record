@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/110000-final.md (2026-12-27 11:00 ICT; commit 1e26a0ff951bc5c3a337f198bcab1a378aca4b4e; 7 attempted, 0 full rights; Crusoe Dec17 contract, Apptronik conditional LOI, Thalassa Dec3 event organizer receipt early stage, Fortytwo Laser Blue/Architect unchanged, 1X greeting, Aalo Dec10 grant, rTTOK contingent note, Hylo/Reflect recovery unchanged; no matched action/email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/150000-final.md (2026-12-27 15:00 ICT; commit 49af17e00327c3de70764fb32ddcf07aa6ef5171; 7 attempted, 0 matched/full rights; Crusoe Dec17 four-year deal, Apptronik conditional LOI, Thalassa early-stage, Fortytwo Dec25 model docs/retirements unchanged, 1X July9 product, Aalo Dec10 grant, rTTOK QLE terms unchanged, no qualifying action/email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-27/120000-final.md (2026-12-27 12:00 ICT; commit 6b6eb9ac5d4a306ef3ff2b349672e988a0bbb8b1; 8 attempted, 0 full rights; independent finalized publicnode slot486473738 supply USD*7,046,039.652569 xONYC1,425,677.302408 xSOL315,671,337.256459 eHYUSD8,584,720.911228 pEHYUSD373,648.074473, presale slot486473821 13,000.502998879 SOL; treasury source gap, fee conflict and recovery unchanged, no matched action/email; complete marker unchanged).
 
