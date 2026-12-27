@@ -36,3 +36,7 @@ Owner configured correct official authtoken. Temporary controlled test of assign
 
 ## 22:59 ICT — official review request submitted
 Owner explicitly approved publication of the public miner address, stable HTTPS hostname, device and local test/result details to the official issue tracker. Single official [access request #4536](https://github.com/flop-labs/network/issues/4536) opened and verified open. No credentials published. Wait for official review; no further automated sponsor POSTs, no permanent endpoint/worker while grant pending. The linked official issue is the sole location of the approved public identity/host; they are not duplicated here.
+
+## 2026-12-27 11:32 ICT — review follow-up
+- Official issue #4536 still open, 0 comments; no operator approval or grant verified. Latest direct `/limits` receipt 04:31:53Z: automatic lane open, 108/200 uncalibrated, 4,182/5,712 daily new sponsorships used. The general lane is not evidence of Mac-specific approval: the checksum-verified 0.1.885 pack still explicitly requires reviewed Mac sponsorship. The release README still reports no verified smaller-model Mac serving installation.
+- Address-specific sponsorship status GET could not be verified (HTTP404 without a confirmed status payload). No new sponsor POST, signing, registration, worker, tunnel, or paid service. Continue review watch; no reward or paid independent work confirmed.
