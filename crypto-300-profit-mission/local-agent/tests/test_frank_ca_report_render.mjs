@@ -1126,14 +1126,14 @@ test('first view shows source-bound interaction and requires exact Mint and sour
 
 test('overview and wallet are explicitly separate jobs and wallet details preserve the overview',async()=>{
   const owner='44444444444444444444444444444444';
-  const fullId='cccccccccccccccccccccccccccccccc';
-  const posts=[];
+  const fullId='cccccccccccccccccccccccccccccccc', base_report_sha256='f'.repeat(64), posts=[];
   const h=harness({responseFor:async(url,options)=>{
     if (options.method==='POST') {
       const body=JSON.parse(options.body);posts.push(body);
-      const binding=body.scope==='wallet' ? {focus_owner:owner,base_job_id:jobId} : {base_job_id:jobId};
+      const binding=body.scope==='wallet' ? {focus_owner:owner,base_job_id:jobId} : {base_job_id:jobId,base_report_sha256};
       return {ok:true,status:202,json:async()=>({mint,job_id:body.scope==='wallet'?secondJob:fullId,query_scope:body.scope,...binding})};
     }
+    if (url.startsWith('/api/cluster-full?')) return {ok:true,json:async()=>({job:null,base_report_sha256})};
     if (url.endsWith('job_id='+secondJob)) {
       const fields={mint,query_scope:'wallet',focus_owner:owner,base_job_id:jobId};
       return {ok:true,status:200,json:async()=>url.startsWith('/api/cluster-analysis') ?
@@ -1152,7 +1152,7 @@ test('overview and wallet are explicitly separate jobs and wallet details preser
   assert.match(h.element('cluster-wallet-detail').innerHTML,/1\.91/);
   assert.equal(h.element('cluster-summary').innerHTML,summary);
   await h.element('cluster-full-query').listeners.get('click')();
-  assert.deepEqual(posts[1],{mint,preset:'standard',scope:'full',base_job_id:jobId});
+  assert.deepEqual(posts[1],{mint,preset:'standard',scope:'full',base_job_id:jobId,base_report_sha256});
 });
 
 test('funding evidence displays verified payment legs grouped by the selected wallet and buy transaction',()=>{

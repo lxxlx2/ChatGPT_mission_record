@@ -108,6 +108,8 @@
       "status": "IN_PROGRESS",
       "title": "Fix server.py latest() report shadowing, scoped cache reuse, POST error codes, GET auth consistency, and remove cancelled routes",
       "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/ca_full.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_full_reuse.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/server.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/ca_latest.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/ca_history.py",
@@ -122,7 +124,7 @@
         "crypto-300-profit-mission/local-agent/tests/test_frank_parallel_ca_browser.cjs"
       ],
       "acceptance": "An exact job read never substitutes a mint result. Compare the original root times across full and overview, keep verified openings in the same family and recover only on explicit resume. Preserve legacy reads and the trades-only HTTP endpoint.",
-      "progress": "Dashboard 02bab318f installed locally. Restored 33 exact reports and preserved 25 checkpoints. Manual disk directory and exact report selection. Checked interrupted writes, scoped parent digests, late workers, late HTTP replies, partial opening retries and recovery after key rotation. Verified holder and opening results are reusable. Full report reuse on a new POST remains open. History reads never submit a new scan."
+      "progress": "Dashboard 02bab318f installed locally. Restored 33 exact reports and preserved 25 checkpoints. Manual disk directory and exact report selection. Checked interrupted writes, scoped parent digests, late workers, late HTTP replies, partial opening retries and recovery after key rotation. Verified holder and opening results are reusable. Candidate full reuse checks the direct parent, original digest and preset before exact-ID reads, joining a worker or resuming its journal. Full Chrome and deployment verification pending. History reads never submit a new scan."
     },
     {
       "id": "P1-3",

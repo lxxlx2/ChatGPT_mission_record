@@ -49,6 +49,9 @@ def main():
             scope = self.options["query_scope"]
             if self.mint not in (a, b):
                 raise AssertionError("unexpected fixture Mint")
+            if scope == "full":
+                with call_lock:
+                    calls["full"] += 1
             if self.mint == a and scope == "full":
                 if not release.wait(90):
                     raise TimeoutError("fixture stalled")
@@ -62,6 +65,9 @@ def main():
             report = {"schema_version": 2, "source": "SOLANA_FINALIZED_JSON_RPC", "mint": self.mint,
                       "observed_at": time.time(), "coverage": {}, "holders": [holder], "metrics": {},
                       "assessment": {}, "token_profile": profile, "limitations": [], "market": market, "decimals": 0}
+            if scope == "full":
+                # A saved read must display this observation, not the time of the click.
+                report["observed_at"] -= 3600
             if scope=="holders":
                 base=self.options["opening_base"]
                 assert base["query_scope"]=="overview" and base["mint"]==self.mint
@@ -103,7 +109,7 @@ def main():
 
         class Handler(server.Handler):
             state = dashboard
-            reads = {"/api/cluster-history", "/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series", "/api/cluster-market-trades"}
+            reads = {"/api/cluster-full", "/api/cluster-history", "/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series", "/api/cluster-market-trades"}
 
             def do_GET(self):
                 path = urlsplit(self.path).path
@@ -113,6 +119,9 @@ def main():
                 if path == "/__fixture/throttle":
                     throttle.set()
                     return self._json({"throttle": True})
+                if path == "/__fixture/full-runs":
+                    with call_lock:
+                        return self._json({"runs": calls["full"]})
                 if path == "/__fixture/counts":
                     with call_lock:
                         return self._json({key: calls[key] for key in ("chart", "trades")})

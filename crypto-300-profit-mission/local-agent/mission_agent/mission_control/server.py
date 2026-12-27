@@ -342,21 +342,24 @@ class ClusterJobManager:
         mint = self.validate_mint(mint)
         if not self._valid_job_id(job_id):raise ValueError("INVALID_CA_JOB_ID")
         with self.lock:
-            current = self.jobs.get(job_id)
-            if current and current["mint"] == mint and current["status"] in {"QUEUED", "RUNNING"}:
-                return self._public_job(current)
-            if self._saved_job_report(job_id) is not None:
-                raise ValueError("CA_JOB_ALREADY_DONE")
-            if current and current.get("future") is not None and not current["future"].done():
-                raise ValueError("CA_JOB_NOT_RESUMABLE")
-            paused = self._paused_job(job_id)
-            if paused is None or paused["mint"] != mint or not paused["resume_available"]:
-                raise ValueError("CA_JOB_NOT_RESUMABLE")
-            job = {**paused, "status": "QUEUED", "resume_available": False,
-                   "progress": {"stage": "QUEUED", "updated_at": time.time()}}
-            self.jobs[job_id] = job
-            self._queue_job_locked(job)
-            return self._public_job(job)
+            return self._resume_locked(job_id, mint)
+
+    def _resume_locked(self, job_id, mint, paused=None):
+        current = self.jobs.get(job_id)
+        if current and current["mint"] == mint and current["status"] in {"QUEUED", "RUNNING"}:
+            return self._public_job(current)
+        if self._saved_job_report(job_id) is not None:
+            raise ValueError("CA_JOB_ALREADY_DONE")
+        if current and current.get("future") is not None and not current["future"].done():
+            raise ValueError("CA_JOB_NOT_RESUMABLE")
+        paused = paused or self._paused_job(job_id)
+        if paused is None or paused["mint"] != mint or not paused["resume_available"]:
+            raise ValueError("CA_JOB_NOT_RESUMABLE")
+        job = {**paused, "status": "QUEUED", "resume_available": False,
+               "progress": {"stage": "QUEUED", "updated_at": time.time()}}
+        self.jobs[job_id] = job
+        self._queue_job_locked(job)
+        return self._public_job(job)
 
     def _query_base(self, query):
         from .ca_latest import valid_parent
@@ -374,7 +377,8 @@ class ClusterJobManager:
         from .ca_latest import opening_for_overview
         return opening_for_overview(self, overview, digest)
 
-    def submit(self, mint: str, preset: str = "standard", *, scope=None, owner=None, base_job_id=None) -> dict:
+    def submit(self, mint: str, preset: str = "standard", *, scope=None, owner=None, base_job_id=None,
+               base_report_sha256=None, full_job_id=None) -> dict:
         mint = self.validate_mint(mint)
         if not isinstance(preset, str) or preset not in CLUSTER_PRESETS:
             raise ValueError("INVALID_CLUSTER_PRESET")
@@ -382,6 +386,9 @@ class ClusterJobManager:
         scope = "full" if scope is None else scope
         if scope not in ("full", "overview", "wallet", "opening", "holders") or (scope != "full" and preset != "standard"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
+        bound_full = scope == "full" and base_job_id is not None
+        if not bound_full and (base_report_sha256 is not None or full_job_id is not None):
+            raise ValueError("INVALID_CA_BASE_SCOPE")
         if scope in {"wallet", "opening", "holders"} or base_job_id is not None:
             if scope == "overview" or (scope != "wallet" and owner is not None):
                 raise ValueError("INVALID_CA_BASE_SCOPE")
@@ -390,6 +397,8 @@ class ClusterJobManager:
             if not saved or saved[0]["mint"] != mint or not valid_parent(self, saved[0], scope):
                 raise ValueError("INVALID_CA_WALLET_BASE" if scope == "wallet" else "INVALID_CA_OVERVIEW_BASE")
             base, base_sha = saved
+            if base_report_sha256 is not None and base_sha != base_report_sha256:
+                raise ValueError("CA_BASE_REPORT_CHANGED")
             query.update(query_scope=scope, base_job_id=base_job_id, base_report_sha256=base_sha)
             if scope == "wallet":
                 owner = self.validate_mint(owner)
@@ -402,6 +411,13 @@ class ClusterJobManager:
             raise ValueError("UNEXPECTED_CA_WALLET_QUERY_FIELDS")
         with self.lock:
             self._prune_jobs_locked()
+            if bound_full:
+                from .ca_full import resolve, remember
+                existing = resolve(self, base, query, preset, full_job_id)
+                if existing:
+                    if existing["status"] == "PAUSED":
+                        return self._resume_locked(existing["job_id"], mint, existing)
+                    return existing
             for job in self.jobs.values():
                 if (job["mint"] == mint and job["preset"] == preset and _ca_query_fields(job) == query
                         and job["status"] in {"QUEUED", "RUNNING"}):
@@ -432,8 +448,12 @@ class ClusterJobManager:
             # Persist before acknowledging the POST or queuing any source work.
             if getattr(self, "checkpoint_root", None):
                 job["checkpoint_version"] = 1
+                from .ca_latest import opening_snapshot
+                prior = opening_snapshot(self, base, base_sha) if bound_full else None
                 JobCheckpoint.create(self.checkpoint_root, job, self._checkpoint_binding(preset, query),
-                                     CLUSTER_RPC_JOB_BUDGETS[preset])
+                                     CLUSTER_RPC_JOB_BUDGETS[preset], opening_prior=prior)
+                if bound_full:
+                    remember(self, _atomic_write_text, job)
             self.jobs[job_id] = job
             self._queue_job_locked(job)
             return self._public_job(job)
@@ -785,8 +805,11 @@ class ClusterJobManager:
             if query:
                 report.update(query)
             if scope == "full" and base_report is not None:
-                from .ca_latest import opening_snapshot
-                snapshot = opening_snapshot(self, base_report, query["base_report_sha256"])
+                # An earlier checkpoint without a pinned opening must never
+                # pick up a newer sibling that appeared during the interruption.
+                from .ca_latest import opening_fields
+                snapshot = (checkpoint.opening_prior if checkpoint and "opening_prior_sha256" in checkpoint.meta
+                            else opening_fields(base_report))
                 if snapshot is not None:
                     report["overview_opening"] = snapshot
             if checkpoint is not None:
@@ -2051,6 +2074,14 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self._json({"error": "INVALID_TOKEN_AVATAR_QUERY"}, 400)
             return self._json(result if result is not None else {"error": "CA_REPORT_NOT_FOUND"}, 200 if result is not None else 404)
+        if path == "/api/cluster-full":
+            if not self._research_origin():
+                return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
+            from .ca_full import lookup
+            try:
+                return self._json(lookup(self.state.cluster_jobs, urlparse(self.path).query))
+            except (ValueError, OSError):
+                return self._json({"error": "CA_JOB_NOT_RESUMABLE"}, 400)
         if path == "/api/cluster-history":
             if not self._research_origin():
                 return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
@@ -2069,7 +2100,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("INVALID_REPORT_QUERY")
                 mint = (query.get("mint") or [""])[0]
                 job_id = (query.get("job_id") or [None])[0]
-                report = self.state.cluster_jobs.latest(mint, job_id=job_id)
+                jobs = self.state.cluster_jobs
+                if job_id and self.headers.get("X-Frank-Report-Digest") == "1":
+                    saved = jobs._saved_job_report_with_digest(job_id)
+                    report = None
+                    if saved and saved[0]["mint"] == jobs.validate_mint(mint):
+                        report = {**saved[0], "saved_report_sha256": saved[1]}
+                else:
+                    report = jobs.latest(mint, job_id=job_id)
             except ValueError:
                 return self._json({"error":"INVALID_CLUSTER_REPORT_QUERY"},400)
             return self._json(saved_report_permissions(report) if report is not None else {"error":"CLUSTER_REPORT_NOT_FOUND"}, 200 if report is not None else 404)
@@ -2115,12 +2153,15 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("INVALID_CLUSTER_REQUEST")
                 job = self.state.cluster_jobs.resume(body["resume_job_id"], body.get("mint", ""))
             else:
-                scoped = {key: body[key] for key in ("scope", "owner", "base_job_id") if key in body}
+                scoped = {key: body[key] for key in ("scope", "owner", "base_job_id",
+                          "base_report_sha256", "full_job_id") if key in body}
+                if any(body.get(k) is None for k in ("base_report_sha256", "full_job_id") if k in body):
+                    raise ValueError("INVALID_CA_BASE_SCOPE")
                 job = self.state.cluster_jobs.submit(body.get("mint",""), body.get("preset","standard"), **scoped)
         except ValueError as exc:
             # Never reflect arbitrary RPC details or internal paths.
             public = {"INVALID_SOLANA_CA", "INVALID_CA_JOB_ID", "CA_JOB_ALREADY_DONE",
-                      "CA_JOB_NOT_RESUMABLE", "INVALID_CLUSTER_PRESET", "INVALID_CA_QUERY_SCOPE",
+                      "CA_JOB_NOT_RESUMABLE", "CA_BASE_REPORT_CHANGED", "INVALID_CLUSTER_PRESET", "INVALID_CA_QUERY_SCOPE",
                       "INVALID_CA_BASE_SCOPE", "INVALID_CA_WALLET_BASE", "INVALID_CA_OVERVIEW_BASE",
                       "CA_WALLET_NOT_IN_BASE_REPORT", "UNEXPECTED_CA_WALLET_QUERY_FIELDS"}
             error = str(exc) if str(exc) in public else "INVALID_CLUSTER_REQUEST"

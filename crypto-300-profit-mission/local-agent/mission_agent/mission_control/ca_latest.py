@@ -188,6 +188,12 @@ def opening_for_overview(manager, base, digest):
     return best[0] if best else None
 
 
+def opening_fields(prior):
+    if not isinstance(prior.get("launch_flow"), dict):
+        return None
+    return {key: prior.get(key) for key in ("ca_job_id", "mint", "observed_at", "launch_flow", "quick_check")}
+
+
 def opening_snapshot(manager, base, digest):
     """Keep the selected prior as a separate dated observation in a full analysis."""
     child = opening_for_overview(manager, base, digest)
@@ -203,9 +209,9 @@ def opening_snapshot(manager, base, digest):
     prior = base
     if child and isinstance(child.get("launch_flow"), dict) and _opening_quality(child) >= _opening_quality(base):
         prior = child
-    if not isinstance(prior.get("launch_flow"), dict):
+    snapshot = opening_fields(prior)
+    if snapshot is None:
         return None
-    snapshot = {key: prior.get(key) for key in ("ca_job_id", "mint", "observed_at", "launch_flow", "quick_check")}
     if prior is child:
         snapshot.update(base_job_id=child["base_job_id"], base_report_sha256=child["base_report_sha256"])
         if from_overview:

@@ -208,3 +208,57 @@ function clusterPersistPending() {
     else sessionStorage.removeItem(CLUSTER_PARKED_KEY);
   } catch (_) { /* Browsing still works without session storage. */ }
 }
+
+// Resolving the current parent is a read. Let a different selection cancel
+// this step, before any decision to start or resume a collector is made.
+let clusterFullLookupVersion=null;
+
+function clusterResumableFull() {
+  return clusterCanResumeScan() && clusterActiveJob.scope==='full' &&
+    clusterActiveJob.baseJobId===clusterVisibleReport?.ca_job_id;
+}
+
+async function clusterFindFull(mint,baseJobId) {
+  const report=clusterVisibleReport, version=clusterPollVersion;
+  if (clusterFullLookupVersion===version || !report || report.ca_job_id!==baseJobId ||
+      report.mint!==mint || $('cluster-mint').value.trim()!==mint) return;
+  const current=()=>clusterPollVersion===version && clusterVisibleReport===report &&
+    !clusterSubmitting && $('cluster-mint').value.trim()===mint;
+  const expectedId=clusterResumableFull()?clusterActiveJob.id:null;
+  clusterFullLookupVersion=version;
+  clusterRefreshDetailActions();
+  clusterDetailStatus('正在读取完整尽调…');
+  try {
+    const data=await get('/api/cluster-full?mint='+encodeURIComponent(mint)+'&base_job_id='+encodeURIComponent(baseJobId));
+    if (!current()) return;
+    const {job,base_report_sha256:baseReportSha256}=data;
+    if (!clusterValidDigest(baseReportSha256) ||
+        (report.saved_report_sha256!==undefined && report.saved_report_sha256!==baseReportSha256))
+      throw new Error('CA_BASE_REPORT_CHANGED');
+    if (job===null && !expectedId) return {baseReportSha256};
+    if (!clusterValidId(job?.job_id) || job.preset!=='standard' ||
+        !clusterQueryMatches(job,{id:expectedId,mint,scope:'full',baseJobId,baseReportSha256}))
+      throw new Error('CA_FULL_JOB_MISMATCH');
+    if (job.status==='PAUSED' && job.resume_available===true)
+      return {baseReportSha256,resumeId:job.job_id};
+    if (['DONE','RUNNING','QUEUED'].includes(job.status)) return {baseReportSha256,job};
+    throw new Error('CA_JOB_NOT_RESUMABLE');
+  } catch (error) {
+    if (current()) {
+      clusterDetailStatus('');
+      const message=error?.message==='CA_JOB_NOT_RESUMABLE'?'原尽调暂不能继续':
+        error?.message==='CA_BASE_REPORT_CHANGED'?'请重新打开原报告':'完整尽调读取失败，请重试';
+      clusterStatus('error',message);
+    }
+  } finally {
+    if (clusterFullLookupVersion===version) {
+      clusterFullLookupVersion=null;
+      clusterRefreshDetailActions();
+    }
+  }
+}
+
+function clusterFullStatus(historical) {
+  clusterStatus('ready',clusterReportTitle(clusterVisibleReport,historical),
+    historical?clusterKnownTime(clusterVisibleReport.observed_at):'');
+}

@@ -136,6 +136,68 @@ async function verifyTaskSelection(page, origin, mint) {
   console.log('PASS: same-CA selection, explicit continuation, delayed completion, exact reload and unbound legacy history');
 }
 
+// Open the saved parent through its recent shortcut. Use the response digest,
+// not the mint's latest pointer, to identify the only permissible child.
+async function selectParent(page, key) {
+  const loaded=page.waitForResponse(r=>r.url().includes('/api/cluster-latest?') &&
+    new URL(r.url()).searchParams.get('job_id')===key);
+  await page.locator('.workspace-history summary').click();
+  await page.locator('[data-cluster-report="'+key+'"]').click();
+  const report=await (await loaded).json();
+  assert.equal(report.ca_job_id,key);
+  assert.match(report.saved_report_sha256,/^[a-f0-9]{64}$/);
+  await page.locator('#cluster-full-query').waitFor();
+  return report;
+}
+
+async function lookupFull(page, parent) {
+  const pending=page.waitForResponse(r=>r.url().includes('/api/cluster-full?'));
+  await page.locator('#cluster-full-query').click();
+  const response=await pending;
+  assert.equal(response.request().method(),'GET');
+  assert.equal(response.status(),200);
+  const params=new URL(response.url()).searchParams;
+  assert.equal(params.get('mint'),parent.mint);
+  assert.equal(params.get('base_job_id'),parent.ca_job_id);
+  const result=await response.json();
+  assert.equal(result.base_report_sha256,parent.saved_report_sha256);
+  return result.job;
+}
+
+async function verifyFullLookupFailures(page, first, other) {
+  const button=page.locator('#cluster-full-query');
+  const parent=await selectParent(page,first.job_id);
+  const delayed='**/api/cluster-full?*';
+  // An unavailable lookup and a changed file are neither proof of absence
+  // nor permission to POST. Re-enable the button for a deliberate retry.
+  for (const reply of [{status:503,json:{}},
+      {json:{job:null,base_report_sha256:'0'.repeat(64)}}]) {
+    await page.route(delayed,route=>route.fulfill(reply),{times:1});
+    const lookup=page.waitForResponse(r=>r.url().includes('/api/cluster-full?'));
+    await button.click();
+    await (await lookup).finished();
+    await page.locator('#cluster-status.error').waitFor();
+    assert(await button.isEnabled());
+  }
+  // Two reports for one mint. A delayed miss from A may not submit new work
+  // once the user has selected B, even though the mint input still matches.
+  let capture;
+  const hold=new Promise(resolve=>{capture=resolve;});
+  await page.route(delayed,route=>capture(route),{times:1});
+  await button.click();
+  const route=await hold;
+  assert.equal(new URL(route.request().url()).searchParams.get('base_job_id'),parent.ca_job_id);
+  const selected=await selectParent(page,other.job_id);
+  assert.equal(selected.mint,parent.mint);
+  assert.notEqual(selected.ca_job_id,parent.ca_job_id);
+  const late=page.waitForResponse(r=>r.url()===route.request().url());
+  await route.fulfill({json:{job:null,base_report_sha256:parent.saved_report_sha256}});
+  await (await late).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert(await button.isEnabled());
+  assert.match(await page.locator('#cluster-status').innerText(),/历史报告/);
+}
+
 async function run() {
   const profile = mkdtempSync(join(tmpdir(), 'frank-parallel-ca-chrome-'));
   const child = spawn(process.env.FRANK_PYTHON || 'python3',
@@ -201,8 +263,16 @@ async function run() {
     assert.equal(await first.locator('#cluster-series-load').innerText(),'读取成交');
     await first.locator('#cluster-series-load').click();
     await first.locator('#cluster-series-trades').getByText(/当前范围没有可展示的成交.*不代表该时段没有成交/).waitFor();
+    const miss=first.waitForResponse(r=>r.url().includes('/api/cluster-full?'));
+    const start=first.waitForRequest(r=>r.method()==='POST');
     const full=await submit(first,first.locator('#cluster-full-query'),
       {mint:mint_a,query_scope:'full',base_job_id:overviewA.job_id});
+    const preflight=await (await miss).json();
+    assert.equal(preflight.job,null);
+    assert.match(preflight.base_report_sha256,/^[a-f0-9]{64}$/);
+    assert.equal(full.base_report_sha256,preflight.base_report_sha256);
+    assert.deepEqual((await start).postDataJSON(),{mint:mint_a,preset:'standard',scope:'full',
+      base_job_id:overviewA.job_id,base_report_sha256:preflight.base_report_sha256});
     await first.locator('#cluster-detail-status').getByText(/正在提交完整尽调|完整尽调进行中/).waitFor();
     assert(await first.locator('#cluster-summary').isVisible());
     assert(await first.locator('#cluster-full-query').isDisabled());
@@ -261,6 +331,15 @@ async function run() {
     assert.equal(requests.filter(request=>request.method==='POST').length,4);
     assert.deepEqual(denied,[]);
     assert.deepEqual(pages,[]);
+    const reuse=await pageFor(mint_a);
+    const parent=await selectParent(reuse,overviewA.job_id);
+    assert.equal(parent.saved_report_sha256,preflight.base_report_sha256);
+    const join=await lookupFull(reuse,parent);
+    assert.equal(join.job_id,full.job_id);
+    assert.equal(join.status,'RUNNING');
+    await reuse.locator('#cluster-detail-status').getByText(/完整尽调进行中/).waitFor();
+    assert.equal(requests.filter(x=>x.method==='POST').length,4);
+    await reuse.close();
     await read('/__fixture/release');
     await first.locator('#cluster-full-query-controls').waitFor({state:'hidden'});
     assert.equal((await read(jobPath(full.job_id))).status,'DONE');
@@ -268,6 +347,24 @@ async function run() {
     assert.equal(requests.filter(request=>request.method==='POST').length,4);
     assert.deepEqual(denied,[]);
     assert.deepEqual(pages,[]);
+    const saved=await pageFor(mint_a);
+    const sameParent=await selectParent(saved,overviewA.job_id);
+    const beforeReuse=requests.length;
+    const savedBody=saved.waitForResponse(r=>r.url().includes('/api/cluster-latest?'));
+    const hit=await lookupFull(saved,sameParent);
+    assert.equal(hit.status,'DONE');
+    assert.equal(hit.job_id,full.job_id);
+    const originalFull=await (await savedBody).json();
+    assert.equal(originalFull.ca_job_id,full.job_id);
+    assert.equal(originalFull.base_report_sha256,sameParent.saved_report_sha256);
+    await saved.locator('#cluster-status').getByText(/完整尽调历史报告/).waitFor();
+    const observed=await saved.evaluate(at=>new Date(at*1000).toLocaleString('zh-CN'),originalFull.observed_at);
+    assert.equal(await saved.locator('#cluster-status span').textContent(),observed);
+    assert.deepEqual(requests.slice(beforeReuse).filter(x=>x.path==='/api/cluster-latest')
+      .map(x=>new URLSearchParams(x.query).get('job_id')),[full.job_id]);
+    assert.ok(requests.slice(beforeReuse).every(x=>x.method==='GET'));
+    await saved.close();
+    console.log('PASS: full lookup reuses a running and a committed child without POST and preserves observation time');
     // Interrupt only the exact report GET. Browsing an older report in this
     // tab must not replace the pending job, even when another job has that CA.
     const interrupted=await pageFor(mint_b);
@@ -363,6 +460,12 @@ async function run() {
     assert.equal(requests.filter(x=>x.method==='POST').length,9);
     assert.deepEqual(denied,[]);assert.deepEqual(pages,[]);
     await scoped.close();
+    const staleLookup=await pageFor(mint_b);
+    await verifyFullLookupFailures(staleLookup,overviewB,sourceOverview);
+    assert.equal(requests.filter(x=>x.method==='POST').length,9);
+    assert.deepEqual(await read('/__fixture/full-runs'),{runs:1});
+    await staleLookup.close();
+    console.log('PASS: failed lookup, changed digest and delayed same-mint lookup cannot resubmit full analysis');
     // A different tab with no recent shortcuts can still select an exact
     // earlier task from disk. Filtering must never issue another query.
     const archive=await pageFor(mint_b);

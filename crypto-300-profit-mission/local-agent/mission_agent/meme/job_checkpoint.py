@@ -7,6 +7,7 @@ reads metadata; an explicit POST is required to resume.
 """
 from __future__ import annotations
 
+from contextlib import closing
 import fcntl
 import hashlib
 import json
@@ -96,28 +97,53 @@ class _ReadLog:
 
 
 class JobCheckpoint:
-    def __init__(self, root, job_id, *, readonly=False, clock=time.time):
+    @staticmethod
+    def _path(root, job_id):
         if not isinstance(job_id, str) or re.fullmatch(r'[0-9a-f]{32}', job_id) is None:
             raise CheckpointError('CA_CHECKPOINT_ID_INVALID')
+        path = root / (job_id + '.sqlite')
+        if root.is_symlink() or path.is_symlink():
+            raise CheckpointError('CA_CHECKPOINT_PATH_UNSAFE')
+        if not path.is_file():
+            raise FileNotFoundError('CA_CHECKPOINT_NOT_FOUND')
+        if root.stat().st_mode & 0o077 or path.stat().st_mode & 0o077:
+            raise CheckpointError('CA_CHECKPOINT_PERMISSIONS_UNSAFE')
+        return path
+
+    @staticmethod
+    def _metadata(db, job_id):
+        row = db.execute('SELECT body,sha FROM metadata WHERE id=1').fetchone()
+        if not row or not isinstance(row[0], str) or digest(row[0]) != row[1]:
+            raise CheckpointError('CA_CHECKPOINT_METADATA_INVALID')
+        meta = json.loads(row[0])
+        if not isinstance(meta, dict) or meta.get('version') != 1 or meta.get('job_id') != job_id:
+            raise CheckpointError('CA_CHECKPOINT_IDENTITY_INVALID')
+        return meta
+
+    @classmethod
+    def read_identity(cls, root, job_id):
+        """Discovery only. A resume must still verify the entire read chain."""
+        path = cls._path(Path(root), job_id)
+        with closing(sqlite3.connect(path.absolute().as_uri() + '?mode=ro', uri=True)) as db:
+            return cls._metadata(db, job_id)
+
+    def __init__(self, root, job_id, *, readonly=False, clock=time.time):
         self.root, self.job_id, self.clock = Path(root), job_id, clock
-        self.path = self.root / (job_id + '.sqlite')
+        self.path = self._path(self.root, job_id)
         self.readonly, self.lock_fd, self.replayed, self.index = readonly, None, 0, 0
         self.fault = None
-        if self.root.is_symlink() or self.path.is_symlink():
-            raise CheckpointError('CA_CHECKPOINT_PATH_UNSAFE')
-        if not self.path.is_file():
-            raise FileNotFoundError('CA_CHECKPOINT_NOT_FOUND')
-        if self.root.stat().st_mode & 0o077 or self.path.stat().st_mode & 0o077:
-            raise CheckpointError('CA_CHECKPOINT_PERMISSIONS_UNSAFE')
         try:
             self.db = sqlite3.connect(self.path.absolute().as_uri() + '?mode=ro', uri=True) if readonly else sqlite3.connect(self.path)
             self.db.execute('BEGIN')
-            row = self.db.execute('SELECT body,sha FROM metadata WHERE id=1').fetchone()
-            if not row or digest(row[0]) != row[1]:
-                raise CheckpointError('CA_CHECKPOINT_METADATA_INVALID')
-            self.meta = json.loads(row[0])
-            if self.meta.get('version') != 1 or self.meta.get('job_id') != job_id:
-                raise CheckpointError('CA_CHECKPOINT_IDENTITY_INVALID')
+            self.meta = self._metadata(self.db, job_id)
+            # This dated prior is optional, never a source of current balances.
+            # Keep it outside the frequently rewritten wire accounting row.
+            self.opening_prior = None
+            if 'opening_prior_sha256' in self.meta:
+                row = self.db.execute('SELECT body FROM opening_prior WHERE id=1').fetchone()
+                if not row or digest(row[0]) != self.meta['opening_prior_sha256']:
+                    raise CheckpointError('CA_CHECKPOINT_METADATA_INVALID')
+                self.opening_prior = json.loads(row[0])
             for key in ('wire_used', 'bytes_used', 'entry_count'):
                 if type(self.meta.get(key)) is not int or self.meta[key] < 0:
                     raise CheckpointError('CA_CHECKPOINT_METADATA_INVALID')
@@ -159,7 +185,7 @@ class JobCheckpoint:
             raise
 
     @classmethod
-    def create(cls, root, job, binding, budget, *, clock=time.time):
+    def create(cls, root, job, binding, budget, *, clock=time.time, opening_prior=None):
         _validate_limits(budget['max_wire_attempts'], budget['max_elapsed_seconds'])
         root = Path(root)
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -186,6 +212,11 @@ class JobCheckpoint:
             db.execute('CREATE TABLE metadata(id INTEGER PRIMARY KEY,body TEXT NOT NULL,sha TEXT NOT NULL)')
             db.execute('CREATE TABLE reads(seq INTEGER PRIMARY KEY,body TEXT NOT NULL,sha TEXT NOT NULL)')
             db.execute('CREATE TABLE source_errors(id INTEGER PRIMARY KEY,body TEXT NOT NULL,sha TEXT NOT NULL)')
+            if job.get('query_scope') == 'full' and job.get('base_job_id'):
+                prior = canonical(opening_prior)  # null also freezes absence
+                meta['opening_prior_sha256'] = digest(prior)
+                db.execute('CREATE TABLE opening_prior(id INTEGER PRIMARY KEY,body TEXT NOT NULL)')
+                db.execute('INSERT INTO opening_prior VALUES(1,?)', (prior,))
             body = canonical(meta)
             db.execute('INSERT INTO metadata VALUES(1,?,?)', (body, digest(body)))
 

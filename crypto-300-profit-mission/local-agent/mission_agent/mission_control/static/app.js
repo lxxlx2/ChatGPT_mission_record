@@ -284,7 +284,9 @@ function getReadFailure(path, phase, status=null) {
 
 async function get(path) {
   let r;
-  try { r=await fetch(path,{cache:'no-store',...(path === '/api/frank-observed-watchlist?personal=1' || path === '/api/cluster-history' ? {headers:{'X-Frank-Research-Read':'1'}} : {})}); }
+  const headers=path==='/api/frank-observed-watchlist?personal=1' || path==='/api/cluster-history' || path.startsWith('/api/cluster-full?')
+    ? {'X-Frank-Research-Read':'1'} : path.startsWith('/api/cluster-latest?') ? {'X-Frank-Report-Digest':'1'} : undefined;
+  try { r=await fetch(path,{cache:'no-store',headers}); }
   catch (_) { throw getReadFailure(path,'NETWORK'); }
   if (!r.ok) throw getReadFailure(path,'HTTP',r.status);
   try { return await r.json(); }
@@ -1396,7 +1398,7 @@ function clusterIsDetailScope(scope) { return ['full','opening','holders'].inclu
 
 function clusterRefreshDetailActions() {
   const busy=clusterSubmitting || clusterJobOwnsForeground();
-  $('cluster-full-query').disabled=busy;
+  $('cluster-full-query').disabled=clusterFullLookupVersion===clusterPollVersion || clusterSubmitting || (busy && !clusterResumableFull());
   const opening=$('cluster-opening-query');
   if (opening) opening.disabled=busy;
   const holders=$('cluster-holders-query');
@@ -1963,6 +1965,11 @@ function setView(name) {
     cancelFrankUsdPages();
   }
   if (view!=='cluster') {
+    if (previousView==='cluster' && clusterFullLookupVersion===clusterPollVersion) {
+      clusterPollVersion++;
+      clusterDetailStatus('');
+      clusterRefreshDetailActions();
+    }
     closeClusterPopover($('cluster-narrative-popover'),false);
     clusterClearNarrativeSupplement(true);
     if (previousView==='cluster' && clusterTradeLoading) {
@@ -4085,12 +4092,12 @@ function clusterGetErrorReason(error) {
   return '读取本地服务时连接中断，不代表分析任务失败';
 }
 
-async function pollClusterJob(jobId, failures=0) {
+async function pollClusterJob(jobId, failures=0, existing=null) {
   clearTimeout(clusterPollTimer);
   if (clusterActiveJob?.id!==jobId) return;
   const version=clusterPollVersion;
   try {
-    const job=await get('/api/cluster-analysis?job_id='+encodeURIComponent(jobId));
+    const job=existing || await get('/api/cluster-analysis?job_id='+encodeURIComponent(jobId));
     if (clusterPollVersion!==version) return;
     if (job.job_id!==jobId || job.mint!==clusterActiveJob.mint || !clusterQueryMatches(job,clusterActiveJob)) {
       throw new Error('CLUSTER_JOB_IDENTITY_MISMATCH');
@@ -4100,6 +4107,7 @@ async function pollClusterJob(jobId, failures=0) {
       if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询已暂停');
       clusterActiveJob.status='PAUSED';
       clusterActiveJob.resumeAvailable=job.resume_available===true;
+      clusterRefreshDetailActions();
       clusterPersistPending();
       $('cluster-resume-scan').disabled=false;
       $('cluster-submit').disabled=false;
@@ -4115,6 +4123,8 @@ async function pollClusterJob(jobId, failures=0) {
       // Retain the exact identity until a matching report GET succeeds.
       // A failure must not force the user to submit another expensive POST.
       clusterActiveJob.status='DONE';
+      const historical=!!existing || job.restored_from_saved_report===true;
+      if (historical) clusterActiveJob.historical=true;
       clusterPersistPending();
       const mint=clusterActiveJob.mint;
       $('cluster-submit').disabled=true;
@@ -4134,7 +4144,7 @@ async function pollClusterJob(jobId, failures=0) {
         $('cluster-submit').textContent='重新查询';
         // Completed-job report GET is scoped to its original job ID.
         if (!clusterLastReportJobVerified) clusterStatus('running','历史报告');
-        else if (job.query_scope==='full') clusterStatus('ready',clusterReportTitle(clusterVisibleReport));
+        else if (job.query_scope==='full') clusterFullStatus(historical);
       }
       return;
     }
@@ -4262,6 +4272,7 @@ $('cluster-resume-get').addEventListener('click',()=>{
   clusterShowRecovery(false);
   $('cluster-submit').disabled=true;
   if (clusterActiveJob.status==='DONE') {
+    const historical=clusterActiveJob.historical;
     clusterStatus('running','读取报告');
     void loadLatestCluster(mint,true,version,id).then(loaded=>{
       if (clusterPollVersion!==version || clusterActiveJob?.id!==id) return;
@@ -4276,7 +4287,7 @@ $('cluster-resume-get').addEventListener('click',()=>{
         $('cluster-submit').disabled=false;
         $('cluster-submit').textContent='重新查询';
         if (!clusterLastReportJobVerified) clusterStatus('running','历史报告');
-        else if (clusterVisibleReport?.query_scope==='full' && clusterVisibleReport.ca_job_id===id) clusterStatus('ready',clusterReportTitle(clusterVisibleReport));
+        else if (clusterVisibleReport?.query_scope==='full' && clusterVisibleReport.ca_job_id===id) clusterFullStatus(historical);
       }
     });
     return;
@@ -4342,12 +4353,23 @@ $('cluster-form').addEventListener('submit', async event => {
 });
 
 async function clusterStartQuery({mint,scope,owner,baseJobId}) {
-  if (clusterSubmitting || (scope!=='overview' && clusterJobOwnsForeground())) return;
+  const full=scope==='full' && !!baseJobId;
+  if (clusterSubmitting || (scope!=='overview' && clusterJobOwnsForeground() && !(full && clusterResumableFull()))) return;
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
     clusterHideReport();
     $('cluster-preview').hidden=true;
     clusterStatus('error','请输入完整的 Solana CA');
     return;
+  }
+  const version=clusterPollVersion;
+  const prior=full ? await clusterFindFull(mint,baseJobId) : null;
+  if (full && (!prior || clusterPollVersion!==version || clusterSubmitting || $('cluster-mint').value.trim()!==mint)) return;
+  if (prior?.job) {
+    const job=prior.job;
+    clusterSetJob(job.job_id,mint,clusterTaskBinding(job));
+    $('cluster-wallet-panel').hidden=true;
+    $('cluster-submit').disabled=true;
+    return pollClusterJob(job.job_id,0,job);
   }
   clusterHistoryView(null);
   // Keep A recoverable even if the acknowledgment for B is lost.
@@ -4376,6 +4398,8 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
   clusterStatus('running','查询中',scope==='overview'?'':clusterScopeLabel(scope));
   const request={mint,preset:'standard',scope};
   if (baseJobId) request.base_job_id=baseJobId;
+  if (prior) request.base_report_sha256=prior.baseReportSha256;
+  if (prior?.resumeId) request.full_job_id=prior.resumeId;
   if (scope==='wallet') request.owner=owner;
   try {
     const r=await fetch('/api/cluster-analysis',{
@@ -4384,16 +4408,16 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     const payload=await r.json();
     if (clusterPollVersion!==submitVersion) return;
     if (!r.ok) {
-      if (r.status===400 && ['INVALID_CA_OVERVIEW_BASE','INVALID_CA_WALLET_BASE','CA_WALLET_NOT_IN_BASE_REPORT','INVALID_SOLANA_CA'].includes(payload.error)) {
+      if (r.status===400 && ['INVALID_CA_OVERVIEW_BASE','INVALID_CA_WALLET_BASE','CA_WALLET_NOT_IN_BASE_REPORT','INVALID_SOLANA_CA','CA_BASE_REPORT_CHANGED','CA_JOB_NOT_RESUMABLE'].includes(payload.error)) {
         const reason=payload.error==='INVALID_SOLANA_CA'?'请输入有效的 Solana CA':payload.error==='CA_WALLET_NOT_IN_BASE_REPORT'?'原报告没有这个钱包':'请重新打开原报告';
         throw Object.assign(new Error(reason),{rejected:true});
       }
       throw new Error('CA_SUBMISSION_UNCONFIRMED');
     }
     if (!/^[0-9a-f]{32}$/.test(payload.job_id || '') || payload.mint!==mint ||
-        !clusterQueryMatches(payload,{scope,owner,baseJobId})) throw new Error('无有效任务编号或查询归属不符');
+        !clusterQueryMatches(payload,{scope,owner,baseJobId,baseReportSha256:prior?.baseReportSha256,id:prior?.resumeId})) throw new Error('无有效任务编号或查询归属不符');
     clusterSetJob(payload.job_id,mint,clusterTaskBinding(payload));
-    if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0);
+    if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0,full && payload.status==='DONE'?payload:null);
     else { clusterLeaveForeground(); $('cluster-submit').disabled=false; $('cluster-submit').textContent='开始查询'; clusterShowRecovery(true); }
   } catch (error) {
     if (clusterPollVersion!==submitVersion) return;
@@ -4474,6 +4498,7 @@ setTimeout(clusterRestorePending,0);
 $('cluster-resume-scan').addEventListener('click',async()=>{
   if (clusterSubmitting || !clusterCanResumeScan()) return;
   const {id,mint}=clusterActiveJob;
+  if (clusterFullLookupVersion===clusterPollVersion) clusterPollVersion++;
   const version=clusterPollVersion;
   clusterSetSubmitting(true);
   $('cluster-resume-scan').disabled=true;
