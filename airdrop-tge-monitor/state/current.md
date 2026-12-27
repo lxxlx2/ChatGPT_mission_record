@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-28/030000-final.md (2026-12-28 03:00 ICT; commit 1d22faeffe4f1f805a086f6d79bb711aa9cbe544; 7 attempted, 0 matched/full rights; Crusoe Dec17 known and PM18% Jun/23% Dec2027 nonactionable, Apptronik conditional LOI, Thalassa lab, Fortytwo Dec25 models/no free model, 1X investor inquiry form only, Aalo grant/SPV Form D not IPO, rTTOK QLE unchanged; no action/email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-28/070000-final.md (2026-12-28 07:00 ICT; commit cfba3ecc702c6017c87a581cb7b4e133323c1704; 7 attempted, 0 matched/full rights; Crusoe public MLflow preview and PM18% Jun/24% Dec2027 nonactionable, Apptronik conditional LOI, Thalassa lab, Fortytwo model pricing unchanged, 1X generic IR, Aalo grant/SPV Form D, rTTOK QLE unchanged; no action/email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-28/040000-final.md (2026-12-28 04:00 ICT; commit 4156e3c4567feae16f3f565acbb9f2448fee9f48; 8 attempted, 0 matched/full rights; finalized presale slot486739707 13,000.502998879 SOL and USD* slot486739701 unchanged, Perena fee text discrepancy unverified; xONYC1,419,576.592794 xSOL316,370,712.554854 eHYUSD8,584,720.911142 pEHYUSD373,648.074473; treasury slot484016330 unchanged; no action/email, complete marker unchanged).
 
