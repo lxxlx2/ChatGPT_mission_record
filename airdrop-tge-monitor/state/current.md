@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/070000-final.md (2026-12-27 07:00 ICT; commit cfd6e45e97812d9ed82d51dd1fa41db4d0827bdf; 7 attempted, 0 full rights; Crusoe Dec17 contract, Apptronik conditional LOI, Thalassa early lab, Fortytwo Laser Blue/Architect unchanged, 1X greeting, Aalo Dec10 grant, rTTOK contingent note, Hylo/Reflect recovery unchanged; no matched action/email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/110000-final.md (2026-12-27 11:00 ICT; commit 1e26a0ff951bc5c3a337f198bcab1a378aca4b4e; 7 attempted, 0 full rights; Crusoe Dec17 contract, Apptronik conditional LOI, Thalassa Dec3 event organizer receipt early stage, Fortytwo Laser Blue/Architect unchanged, 1X greeting, Aalo Dec10 grant, rTTOK contingent note, Hylo/Reflect recovery unchanged; no matched action/email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-27/080000-final.md (2026-12-27 08:00 ICT; commit 7c5279fc787d3dc938f8a0339b1a380855047e39; 8 attempted, 0 full rights; Alchemy authorization gap; Solscan no-slot USD*7,046,039.652569 xONYC1,402,197.556261 xSOL314,833,502.654701; no fresh finalized chain record; Perena fee conflict, Hylo/Reflect recovery unchanged, no matched action/email; complete marker unchanged).
 
