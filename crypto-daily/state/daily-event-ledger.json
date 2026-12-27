@@ -1,8 +1,8 @@
 {
   "schema": "CRYPTO_DAILY_EVENT_LEDGER_V1",
-  "updated_at": "2026-12-24T02:05:12.784Z",
+  "updated_at": "2026-12-27T02:03:39.009Z",
   "status": "ACTIVE",
-  "note": "Verified final canonical Crypto Nov14 corrected full reissue Sent 1a1dd076f4748434 due omitted official Binance 87-network withdrawal status, supersedes 1a1d8a65a1935ab7; complete full-body exact Git archived commit a104d860e0f2b4b52568e64199e99d9aba706359. Nov15 scheduled 09:20 automation COMPLETED without actual Sent, despite full 08:20 prebuild PARTIAL; manual full 13-section sent 1a1dd09a9eee770f, exact Git commit 66148c4faf1a530a4aabc790e1cd8d480778bcbf. Previous historical IDs retained, dedupe by event_family/version. No unattended Crypto production recovery proven. TGE source partial as-of Nov15; no action gate pass. 2026-11-22 user-requested same-day Crypto recovery Sent 1a2034b8ca694f60 exact Gmail/Git canonical; new material events Chainflip vault theft, Kraken CAD book dislocation, HK official bill; 2026-11-22 prebuild filename search failure fixed via original prompt and DELIVERY_RUNBOOK. Earlier research gaps persist, unattended production remains unverified. 2026-12-24 actual formal daily Sent and exact public body archive; appended current delivered material families only (intervening historical index may remain incomplete; actual last seven authoritative Gmail/Git bodies remain controlling). No personal footer contents.",
+  "note": "Verified final canonical Crypto Nov14 corrected full reissue Sent 1a1dd076f4748434 due omitted official Binance 87-network withdrawal status, supersedes 1a1d8a65a1935ab7; complete full-body exact Git archived commit a104d860e0f2b4b52568e64199e99d9aba706359. Nov15 scheduled 09:20 automation COMPLETED without actual Sent, despite full 08:20 prebuild PARTIAL; manual full 13-section sent 1a1dd09a9eee770f, exact Git commit 66148c4faf1a530a4aabc790e1cd8d480778bcbf. Previous historical IDs retained, dedupe by event_family/version. No unattended Crypto production recovery proven. TGE source partial as-of Nov15; no action gate pass. 2026-11-22 user-requested same-day Crypto recovery Sent 1a2034b8ca694f60 exact Gmail/Git canonical; new material events Chainflip vault theft, Kraken CAD book dislocation, HK official bill; 2026-11-22 prebuild filename search failure fixed via original prompt and DELIVERY_RUNBOOK. Earlier research gaps persist, unattended production remains unverified. 2026-12-24 actual formal daily Sent and exact public body archive; appended current delivered material families only (intervening historical index may remain incomplete; actual last seven authoritative Gmail/Git bodies remain controlling). No personal footer contents.\n2026-12-27 actual scheduled 09:00 ICT publish: exact verified Sent 1a2b53c8f9a984af, canonical public projection 50e73b396a445cd191291181b4f2b07995d6d1cb, private footer only Gmail; Node gates actual pass, partial source coverage and CI_NOT_PROVEN.",
   "previous_events": [
     {
       "event_key": "qubic:weak_seed_wallet_drain:2026-10-18",
@@ -3569,6 +3569,1163 @@
       "canonical_report_date": "2026-12-24",
       "new_delta_required_for_repeat": true,
       "material_delta": "实际行动优先级：先处理自己确有余额的关闭网络或受限服务，确认具体提现/迁移路线；新产品先看申购资格、托管关系及退出条款。市场方向须等下一次现金盘与完整资金流确认，节前减少把薄成交报价当真实趋势的风险。不代为交易。"
+    },
+    {
+      "event_key": "treasury:genius:state:20261223",
+      "family_key": "treasury:genius:state",
+      "material_version": "treasury:genius:state:20261223",
+      "aliases": [
+        "GENIUS Act州级监管"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "occ:backstop:20261222",
+      "family_key": "occ:backstop",
+      "material_version": "occ:backstop:20261222",
+      "aliases": [
+        "运营支出的资金后备"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "ukraine:5085ix:20261223",
+      "family_key": "ukraine:5085ix",
+      "material_version": "ukraine:5085ix:20261223",
+      "aliases": [
+        "5085-IX"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "thai:ico:travelrule:20261223",
+      "family_key": "thai:ico:travelrule",
+      "material_version": "thai:ico:travelrule:20261223",
+      "aliases": [
+        "ICO门户"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "sfc:va:exam:20261223",
+      "family_key": "sfc:va:exam",
+      "material_version": "sfc:va:exam:20261223",
+      "aliases": [
+        "虚拟资产从业资格"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "bitget:btc:tier:20261225",
+      "family_key": "bitget:btc:tier",
+      "material_version": "bitget:btc:tier:20261225",
+      "aliases": [
+        "BTCUSDT永续将于"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "farside:20261223full-24partial",
+      "family_key": "farside:daily-spot-etf",
+      "material_version": "farside:20261223full-24partial",
+      "aliases": [
+        "Farside 12月23日"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "btc:tx:89d94e76b20aa8e4",
+      "family_key": "btc:public-labeled-transfer",
+      "material_version": "btc:tx:89d94e76b20aa8e4",
+      "aliases": [
+        "492.80518944 BTC"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "solstrategies:fy2026:20261223",
+      "family_key": "solstrategies:fy2026",
+      "material_version": "solstrategies:fy2026:20261223",
+      "aliases": [
+        "SOL Strategies（STKE）"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "wlfi:uae:equity:20261223",
+      "family_key": "wlfi:uae:equity",
+      "material_version": "wlfi:uae:equity:20261223",
+      "aliases": [
+        "49%股权"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "bok:financial:survey:20261223",
+      "family_key": "bok:financial:survey",
+      "material_version": "bok:financial:survey:20261223",
+      "aliases": [
+        "韩国银行12月23日"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "boj:dlt:sandbox:20261224",
+      "family_key": "boj:dlt:sandbox",
+      "material_version": "boj:dlt:sandbox:20261224",
+      "aliases": [
+        "批发DLT沙盒"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "tradexyz:openai:perp:20261224",
+      "family_key": "tradexyz:openai:perp",
+      "material_version": "tradexyz:openai:perp:20261224",
+      "aliases": [
+        "xyz:OPENAI"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "reflect:v2:markets:20261224",
+      "family_key": "reflect:v2:markets",
+      "material_version": "reflect:v2:markets:20261224",
+      "aliases": [
+        "Reflect V2实际"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "okx:eigenlayer:exit:20261224",
+      "family_key": "okx:eigenlayer:exit",
+      "material_version": "okx:eigenlayer:exit:20261224",
+      "aliases": [
+        "ETH EigenLayer Staking"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "okx:zent-degen-scr:20261224",
+      "family_key": "okx:zent-degen-scr",
+      "material_version": "okx:zent-degen-scr:20261224",
+      "aliases": [
+        "ZENT、DEGEN及SCR"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "zcash:frost:migration:20261223",
+      "family_key": "zcash:frost:migration",
+      "material_version": "zcash:frost:migration:20261223",
+      "aliases": [
+        "FROST多签新部署"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "zcash:sapling:pause-proposal:20261222",
+      "family_key": "zcash:sapling:pause-proposal",
+      "material_version": "zcash:sapling:pause-proposal:20261222",
+      "aliases": [
+        "暂停Sapling提款"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "coinbase:au10tix:notice:20261218",
+      "family_key": "coinbase:au10tix",
+      "material_version": "coinbase:au10tix:notice:20261218",
+      "aliases": [
+        "AU10TIX于11月25日"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "sfc:trading:cyber:20261221",
+      "family_key": "sfc:trading:cyber",
+      "material_version": "sfc:trading:cyber:20261221",
+      "aliases": [
+        "未更新的IIS服务器"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "npm:codebuff-cli:20261223",
+      "family_key": "npm:codebuff-cli",
+      "material_version": "npm:codebuff-cli:20261223",
+      "aliases": [
+        "npm包codebuff-cli"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "npm:solana-wallet-tracker:20261223",
+      "family_key": "npm:solana-wallet-tracker",
+      "material_version": "npm:solana-wallet-tracker:20261223",
+      "aliases": [
+        "@johnruff215-dev/solana-wallet-tracker"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "keycloak:cve127227:20261221",
+      "family_key": "keycloak:cve127227",
+      "material_version": "keycloak:cve127227:20261221",
+      "aliases": [
+        "CVE-2026-127227"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "forgejo:cve159194:20261224",
+      "family_key": "forgejo:cve159194",
+      "material_version": "forgejo:cve159194:20261224",
+      "aliases": [
+        "CVE-2026-159194"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "zonewallet:cves:20261222",
+      "family_key": "zonewallet:cves",
+      "material_version": "zonewallet:cves:20261222",
+      "aliases": [
+        "Zone Wallet App"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "ivanti:storm3429:20261222",
+      "family_key": "ivanti:storm3429",
+      "material_version": "ivanti:storm3429:20261222",
+      "aliases": [
+        "Storm-3429调查"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "hylo:recovery:20261224-tracing",
+      "family_key": "hylo:earn-pool-security",
+      "material_version": "hylo:recovery:20261224-tracing",
+      "aliases": [
+        "委托ZeroShadow"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "argo:auth:cve159570:20261224",
+      "family_key": "argo:auth:cve159570",
+      "material_version": "argo:auth:cve159570:20261224",
+      "aliases": [
+        "CVE-2026-159570"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "deribit:expiry:20261225",
+      "family_key": "deribit:expiry:20261225",
+      "material_version": "deribit:expiry:20261225",
+      "aliases": [
+        "Deribit BTC及ETH年末期权"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "boj:jgb:forward:20261225",
+      "family_key": "boj:jgb:forward",
+      "material_version": "boj:jgb:forward:20261225",
+      "aliases": [
+        "日本央行公布2027年1–3月"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "spf:tether:recovery:20261224",
+      "family_key": "spf:tether:recovery",
+      "material_version": "spf:tether:recovery:20261224",
+      "aliases": [
+        "3,837,149 USDT"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "initia:kr-venues:delist:20261224",
+      "family_key": "initia:kr-venues:delist",
+      "material_version": "initia:kr-venues:delist:20261224",
+      "aliases": [
+        "Bithumb和Coinone"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "gala:erc20:reopen:20261224",
+      "family_key": "gala:erc20:funding",
+      "material_version": "erc20-unpaused-bridge-paused-20261224",
+      "aliases": [
+        "Ethereum GALA合约已解暂停"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "onyx:bridge:exploit:20261224",
+      "family_key": "onyx:bridge:exploit",
+      "material_version": "onyx:bridge:exploit:20261224",
+      "aliases": [
+        "Onyx L1于24日"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "panoptic:withdrawals:20261224",
+      "family_key": "panoptic:withdrawals",
+      "material_version": "panoptic:withdrawals:20261224",
+      "aliases": [
+        "Panoptic V2官方页面"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "butter:routerv3:20261224",
+      "family_key": "butter:routerv3:exploit",
+      "material_version": "butter:routerv3:20261224",
+      "aliases": [
+        "Butter Network旧"
+      ],
+      "delivered_date": "2026-12-25",
+      "gmail_message_id": "1a2aaf332a5a9c12"
+    },
+    {
+      "event_key": "market:spot:20261226-0900",
+      "family_key": "market:spot",
+      "material_version": "20261226-0900",
+      "aliases": [
+        "曼谷09:00（02:00 UTC）后实际核验已完成的5分钟收线，Binance USDT现货同刻24h：BTC 50,013.41（+0.93%）、ETH 1,590.54（+1.33%）、SOL 61.32（-0.26%）、ZEC 818（+1.25%）、HYPE 70.06（-0.24%）、BNB 466.9（+0.45%）、XRP 0.8178（+0.16%）、DOGE 0.05019（-0.16%）、USDC 1.00067（+0.02%）。BTC区间49,126–50,704.68、成交额11.68亿USDT；ETH区间1,557.51–1,625.73、成交5.32亿；SOL区间60.60–62.69、成交1.57亿。USDC相对USDT的报价不是储备证明。[行情口径](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "market:derivatives:20261226-0900",
+      "family_key": "market:derivatives",
+      "material_version": "20261226-0900",
+      "aliases": [
+        "Binance永续01:00 UTC已观测24个小时点：BTC OI 115,166.118币（+0.42%；名义57.45亿USDT）；ETH OI 2,758,984.59币（-1.03%；名义43.81亿USDT）；SOL OI 9,763,516.41币（+2.09%；名义5.98亿USDT）；ZEC OI 510,267.19币（-2.29%；名义4.17亿USDT）；HYPE OI 4,810,756币（-1.64%；名义3.36亿USDT）。00:00 UTC已结算费率：BTC +0.00198%、ETH +0.00530%、SOL +0.00642%、ZEC +0.01000%、HYPE +0.00500%。BTC价涨持仓增加但ETH与ZEC持仓下降，不能将每个币的价格反弹解读成杠杆资金一致进场。[原始OI](https://fapi.binance.com/futures/data/openInterestHist) [已结算费率](https://fapi.binance.com/fapi/v1/fundingRate) 本轮02:00截点前最近实际OI仍为01:00，未把未完成小时点当实测。"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "deribit:20261225:delivery",
+      "family_key": "deribit:monthly-expiry",
+      "material_version": "20261225-settled",
+      "aliases": [
+        "Deribit 25日实际结算：08:00 UTC BTC交割价49,697.15美元、ETH 1,572.20。12月25日到期前12:20曼谷所观测相关未平名义总额约110.48亿美元，不是最终结算损失或净卖单；到期后需看新的跨期OI建立而非根据名义到期量推断价格方向。[BTC交割](https://www.deribit.com/api/v2/public/get_delivery_prices?index_name=btc_usd) [ETH交割](https://www.deribit.com/api/v2/public/get_delivery_prices?index_name=eth_usd)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "japan:fsa:crypto-nisa:20261225",
+      "family_key": "japan:fsa:crypto-nisa",
+      "material_version": "20261225-tax-outline",
+      "aliases": [
+        "日本FSA税改原始材料25日提出，在相关投资信托政令修改前提下，含加密资产ETF或加密衍生品敞口的投资信托排除于NISA成长投资额度；另拟将符合条件的跨境金融机构场外衍生品保证金利息预扣免税延长至2030年3月31日，并纳入拟登记的加密相关范围。两项对象不同，属于税改提纲，不是已生效的普遍禁止持币或ETF免税。[FSA文件第2、7页](https://www.fsa.go.jp/news/r8/sonota/fsa_r9trs.pdf)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "farside:20261224:final-2817",
+      "family_key": "farside:daily-spot-etf",
+      "material_version": "20261224-btc2817-final",
+      "aliases": [
+        "Farside 12月24日完成行：BTC现货ETF净流入2.817亿美元，IBIT 1.357亿、FBTC 1.408亿、BITB 520万，较前次缺项小计1.46亿补齐。ETH净流入3,640万美元来自ETH mini trust，SOL +410万，ZEC/HYPE列示0。25日美国圣诞休市，不能把24日补齐写成25日新资金。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "hype:delegation:20261224:903735",
+      "family_key": "hype:delegation:20261224",
+      "material_version": "finalized-history-903735",
+      "aliases": [
+        "Hyperliquid公开delegatorHistory独立核算五笔12月24日14:38–14:42 UTC解除委托合计903,735 HYPE，另有先前1币，使待解锁903,736。按采集价70.31美元约6,354万美元；预计七日后12月31日相应时点释放，未证明已解锁、充值交易所或出售。Onchain Lens曾归因Hyperliquid Strategies，归属仅为分析方说法。[官方API](https://api.hyperliquid.xyz/info) [归因帖镜像](https://teapaw.org/OnchainLens/status/2136115826495541504)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "btc:tx:517358b684e27b60",
+      "family_key": "btc:tx:517358b684e27b60",
+      "material_version": "981347-confirmed",
+      "aliases": [
+        "已核实BTC区块981347，12月23日21:18:57 UTC一笔交易向1BtuEmkpzVgJKUP1Pmj9ogqwqChzjg2Js2输出2,499.99086606 BTC，按当前约5万美元计约1.25亿美元。只有交易和输出金额可链上核实，地址归属、买卖对手、是否入交易所和盈亏均不能从该输出推出。[原始交易](https://blockstream.info/tx/517358b684e27b60cf6c28d8f540f528b41089392e4cef1e8b0f1d28036b8f7b)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "htx:tronx:spot:20261224",
+      "family_key": "htx:tronx:spot",
+      "material_version": "20261224-live",
+      "aliases": [
+        "HTX代币化Tron Inc股票TRONx现货已于24日15:30 UTC开放（更新后的支持公告）；25日发行方新闻稿确认。Backed产品文件说明为1:1证券价格跟踪凭证，发行机构Backed Assets (JE) Limited，ISIN CH1473121023，并非原生TRX或投资者直接持有Tron Inc股票。当前发行产品管理/进出费用为零，未来可调整，仍须计交易平台费用及地域限制。[HTX新闻稿](https://www.globenewswire.com/news-release/2026/12/25/3427398/0/en/htx-launches-spot-trading-for-tokenized-tron-inc-stock-strengthening-ties-between-the-tron-ecosystem-and-us-capital-markets.html) [Backed条款](https://assets.backed.fi/products/tron-xstock)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "fuel:pq:20261223",
+      "family_key": "fuel:pq",
+      "material_version": "20261223-roadmap",
+      "aliases": [
+        "Fuel基金会后量子路线图23日提出到2027年2月底目标迁移钱包、区块构建者的签名机制。属于路线图目标而非当前已实施的全链抗量子安全；后续需要正式版本、迁移兼容和审计。[原文](https://forum.fuel.network/t/fuel-foundation-post-quantum-roadmap/9781)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "amod:cyclex:20261224",
+      "family_key": "amod:cyclex",
+      "material_version": "20261224-reannouncement",
+      "aliases": [
+        "Alpha Modus拟收购CycleX 51%股权、对价2,000万美元，24日再次公告，不是已经完成。9日SEC文件显示先前同类协议未经董事会批准、Tong被免职；18日新董事会已正式恢复其CEO职务。未有确证交割付款，发行方宣称累计融资和AUM不可直接视为已审计资产。[发行人公告](https://www.globenewswire.com/news-release/2026/12/24/3427253/0/en/alpha-modus-holdings-inc-proposes-acquisition-of-51-controlling-stake-in-cyclex-to-accelerate-global-rwa-issuance-and-compliant-liquidity-infrastructure.html) [9日8-K](https://www.sec.gov/Archives/edgar/data/1862463/000149315226055968/form8-k.htm) [18日8-K](https://www.sec.gov/Archives/edgar/data/1862463/000149315226057383/form8-k.htm)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "variational:arc:tge:20261224",
+      "family_key": "variational:arc:tge",
+      "material_version": "20261224-tokenomics",
+      "aliases": [
+        "Variational发行方24日公布代币方案，计划2027年1月20日Arc TGE，VAR总量10亿，32%（3.2亿）创世按积分比例分配给至少1分且合格者，100%解锁；生态18%、团队20%、投资者30%，后两者12个月锁定再24个月归属。初次分发资格在1月7日07:00曼谷前于官方Omni注册/签署条款，最终积分1月15日07:00，迟注册2月27日07:00，3月1日分发、3月4日销毁；具体时间以发行方最终页面为准，自荐/女巫可事后扣除。未确认具体交易所与个人实际额度，非购买推荐。[发行方完整原文可归属镜像](https://teapaw.org/variational_io/article/2136226676518363566) [原帖](https://x.com/variational_io/status/2136226676518363566)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "butter:routerv3:20261225:revoke",
+      "family_key": "butter:routerv3:exploit",
+      "material_version": "20261225-official-revocation",
+      "aliases": [
+        "OKX发布多链旧路由授权核对与撤销指引，停止使用本身不能清除历史授权。",
+        "OKX新增Butter撤权指南25日列明合约0x58A64D2bF0032ac05216DDC9cadD0F9DB828BBF5、0xEE030ec6F4307411607E55aCD08e628Ae6655B86及Tron TPYm4fQJxmoBuhAbNWCBx2ehzhVJ1fxFNP。核对曾使用的每个账户/网络的非零授权并在官方钱包撤销，仅断开DApp无效。官方部署表还列V3.1等版本地址，不等于全部被攻击。未证明个人损失或新增总额。[OKX原指南](https://www.okx.com/help/how-to-revoke-token-approval-for-butter-network) [部署表](https://docs.butternetwork.io/butter-swap-integration/deployed-contracts-v3.0)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "binancewallet:bridge:protection:20261225",
+      "family_key": "binancewallet:bridge:protection",
+      "material_version": "20261225-1m",
+      "aliases": [
+        "Binance Wallet桥保护计划初始100万美元，适用于已宣布纳入的第三方跨链桥的直接损失，属于有限自愿保护。价格波动、独立连接DApp、误签、种子泄露或已全额获赔不在范围；具体名单/规则待发布，未保证Butter既往损失获赔。[官方账号原文](https://www.binance.com/en/square/post/402703378714676)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "coinbase:corporate:20261225",
+      "family_key": "coinbase:corporate:bug",
+      "material_version": "20261225-issuer-confirmed",
+      "aliases": [
+        "Coinbase确认企业资金事件，第三方估算数千万美元；客户资金影响仍以官方声明与后续审计为准。",
+        "Coinbase企业资金事件：25日官方支持账户称内部程序漏洞导致公司资金损失，漏洞已修补并追索，声明客户资金、账户及服务未受影响。Lookonchain追踪约8,600万美元涉及40钱包，后续约8,560万美元转为42,454 ETH及1,868万DAI；PeckShield采用不同口径。仅发行方确认企业损失，金额为第三方估算，链上集群归因未独立完整核验，不能说所有用户资产被盗。[官方帖镜像](https://teapaw.org/CoinbaseSupport/status/2136434487609184487) [追踪镜像](https://teapaw.org/lookonchain/status/2136456151743267327)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "lido:launchnodes:20261225",
+      "family_key": "lido:launchnodes",
+      "material_version": "20261225-operator-exits",
+      "aliases": [
+        "Lido运营商因基础设施安全事件主动退出并重新分配验证者，需观察实际恢复与惩罚。",
+        "Lido LaunchNodes运营者基础设施被入侵，25日14:47 UTC公告将有序退出/整合其验证节点，多数计划转至Curated Module V2其他运营者（约20日），其余提现；暂未发现密钥被访问或增加罚没风险，stETH持有人无专门操作。社区估算1,164节点、185,305 ETH自23日停止证明、至少约48 ETH惩罚/机会成本，截至16:16 UTC，方法未独立复核；不是抛售该等ETH。[原始社区披露](https://research.lido.fi/t/security-disclosure-launchnodes-precautionary-exits/12340)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "kaia:pala:20261225",
+      "family_key": "kaia:pala:approval",
+      "material_version": "20261225-original",
+      "aliases": [
+        "Kaia Pala安全公告证实旧NFT市场授权可被利用导致NFT/代币失窃；市场已不活跃，非Kaia网络本身攻破。受影响地址0x67db8367ceafb85d0ea1be43acd6c0d3315bef9a、0xf733c09d961f7692331376594d55f692c93a71f5，预防性0xd82dab73fc27c4207f2d87924506a1aca24dc7fc。曾授权者在官方KaiaScan工具核对并撤销或迁移资产，未独立验证Magic Eden关联与个人损失。[Kaia原文](https://blog.kaia.io/security-notice-action-required-for-pala-nft-marketplace-users/) [官方浏览器](https://kaiascan.io/)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "sifi:approval:20261225",
+      "family_key": "sifi:approval",
+      "material_version": "20261225-blockaid-polygon",
+      "aliases": [
+        "Sifi旧授权风险：Blockaid估计Polygon、Optimism、Ethereum三笔约23.5万美元，独立链上样本Polygon区块99668690、14:22:47 UTC、交易成功且66日志。报告的spender为0x65c49E9996A877d062085B71E1460fFBe3C4c5Aa，若实际持有对应历史授权可撤销核对；发行方原站TLS故障、总金额未审计。[链上样本](https://polygonscan.com/tx/0x973462b989a998432f7d6e79c3f90d5641a051bde099e3db0359641d2f8d587b) [Blockaid镜像](https://teapaw.org/blockaid_/status/2136470859678179475)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "walletconnect:pay:20261224",
+      "family_key": "walletconnect:pay:data",
+      "material_version": "20261224-issuer",
+      "aliases": [
+        "WalletConnect/Reown 24日披露21–22日内部Pay数据遭未授权访问，涉及个人/联系信息及项目标识，访问已阻断并联系受影响者。官方没有证据显示普通钱包连接、链上交易或私钥被波及；警惕冒充支持团队的消息，收到正式通知者按其原站核实，非普遍迁移钱包指令。[发行方帖镜像](https://teapaw.org/WalletConnect/status/2136175101548884334)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "o2:fuel:20261225",
+      "family_key": "o2:fuel:spot-incident",
+      "material_version": "20261225-partial-restoration",
+      "aliases": [
+        "o2/Fuel发行方25日通报24日现货订单簿问题导致自有流动性损失，用户资金按其声明已核算；Turbo Instant Pro/Challenges/Instant Pro提现恢复，现货仍暂停，Fuel链本身不受影响且桥预防性暂停。KuCoin发出FUEL暂停充值通知，未证明两者因果关系；不得认为所有功能恢复。[o2原帖镜像](https://www.teapaw.org/o2dotapp/status/2136463225671528706) [Fuel](https://www.teapaw.org/fuel_network/status/2136463429909258346) [KuCoin](https://www.kucoin.com/announcement/en-kucoin-has-temporarily-disabled-deposit-service-of-fuel-network-fuel)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "platon:lat:incident:20261225:no6",
+      "family_key": "platon:lat:incident",
+      "material_version": "20261225-no6",
+      "aliases": [
+        "PlatON第6号公告称治理通过、主网已恢复正常且首批未经授权LAT完成销毁，无回滚、合法交易历史保留；仍有后续追回/销毁，未独立验证销毁量及交易哈希，不是所有CEX与桥已恢复。[发布方可归属全文](https://teapawt.org/PlatON_Network) [原帖](https://x.com/PlatON_Network/status/2136467725304443176)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "anacron:cve2026159651:20261225",
+      "family_key": "anacron:cve2026159651",
+      "material_version": "20261225-patched",
+      "aliases": [
+        "Anacron恶意版本的本地提权风险已获Linux发行版确认，需按实际安装版本修补。",
+        "Anacron供应链后门（CVE-2026-159651）：Canonical 25日发布Ubuntu26.10修复包2.3-50ubuntu1.1；Debian受影响版本2.3-46至2.3-53，testing/unstable修复2.3-53.1，bookworm/trixie不受影响。属于本地提权，不是已经确认的普遍远程入侵；受影响服务器升级并检查异常活动。[Ubuntu](https://ubuntu.com/security/notices/USN-9926-1) [Debian](https://security-tracker.debian.org/tracker/CVE-2026-159651)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "bitget:fake:pypi:20261225",
+      "family_key": "bitget:fake:pypi",
+      "material_version": "20261225-four-packages",
+      "aliases": [
+        "假冒Bitget钱包Python包：OpenSSF/OSV披露bitget-wallet-cli 1.0.0、bitget-wallet-skill 1.0.0–1.0.2、bitget-wallet-mcp 1.0.0、bitget-wallet-skill-cli 1.0.0，已隔离，报告包含密钥窃取与收款人篡改能力；并非官方钱包被攻破。若曾安装受影响包，隔离环境并从干净设备更换可能暴露凭据。[OSV](https://api.osv.dev/v1/vulns/MAL-2026-22347) [GHSA](https://github.com/advisories/GHSA-q5mp-qqvh-6877)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "adalflow:pypi:20261225",
+      "family_key": "adalflow:pypi",
+      "material_version": "20261224-malicious",
+      "aliases": [
+        "AdalFlow恶意包：主包1.1.5–1.1.13九个版本，另adalflow-common、adalflow-runtime和acme-internal被列为恶意包；1.1.4为此前已知干净版本。研究披露导入触发凭据外传与持久化，相关版本已隔离。受影响AI开发环境应隔离重建、从干净设备轮换可能泄露的凭据，不假定所有用户中招。[OSV](https://api.osv.dev/v1/vulns/MAL-2026-22343) [StepSecurity](https://www.stepsecurity.io/blog/adalflow-pypi-supply-chain-attack)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "adoptium:ci:20261224",
+      "family_key": "adoptium:ci",
+      "material_version": "20261225-restore",
+      "aliases": [
+        "Adoptium CI事件：24日两个机器人账号和发布秘密泄露，第三方报告Temurin17 Linux x64 marketplace元数据遭修改并重新签名，不能据此认定真实JDK二进制被替换。发行方称已轮换秘密，25日API恢复并未发现二进制篡改；从原始发布渠道校验签名及哈希，关注TRSS进一步恢复。[官方issue](https://github.com/adoptium/infrastructure/issues/4634) [发行方恢复帖](https://teapaw.org/adoptium/status/2136389083517567181)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "mongo:opsmanager:20261225",
+      "family_key": "mongo:opsmanager:cve159612",
+      "material_version": "20261225-ghsa",
+      "aliases": [
+        "MongoDB Ops Manager CVE-2026-159612，GHSA 25日披露高危7.6，具备只读管理员权限的备份API使用者可能获取数据库凭据。具体版本修复映射尚未复核，部署者按官方版本公告检查权限和凭据，不将其描述为未认证远程泄露。[GHSA](https://github.com/advisories/GHSA-w9wx-87c6-56cv)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "huginn:20261225:patches",
+      "family_key": "huginn:release",
+      "material_version": "20261225-release",
+      "aliases": [
+        "Huginn v2026.12.25发布6项共享安装场景安全修复；25日对应CVE归同一发行版，不分成多个事故。版本发布是补丁证明，不是实际攻击；自建多用户部署核对版本并升级。[官方发行](https://github.com/huginn/huginn/releases/tag/v2026.12.25)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "macro:japan:jgb:20261225",
+      "family_key": "macro:japan:jgb",
+      "material_version": "20261225-actual",
+      "aliases": [
+        "圣诞美股25日休市，日本25日收盘日经60,245.04（−0.61%），BOJ公布2027年一季度每月购债2.1万亿日元（此前2.3万亿），财政省周报截至19日日本机构净售境外中长期债1.3617万亿日元。日元融资成本与境外久期调整是跨资产流动性变量，不等于日本机构卖出BTC。美债最新24日官方10年期5.04%，没有25日新结算。[BOJ](https://www.boj.or.jp/mopo/mpmdeci/mpr_2026/mpr261225a.pdf#page=1) [MOF](https://www.mof.go.jp/english/policy/international_policy/reference/itn_transactions_in_securities/week.pdf)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "binance:scroll:20261230",
+      "family_key": "binance:scroll:network-end",
+      "material_version": "20261230-official",
+      "aliases": [
+        "Binance Scroll充提停止：12月30日09:00曼谷起永久停止Scroll网络SCR、USDT、ETH充提，其他支持网络和现货交易不因此一并停止。这是已宣布的网络支持政策变更；逐网核验实际充值网络，勿将旧地址当可用。[官方公告](https://www.binance.com/en/support/announcement/detail/f8b8fc8e06ee40c0ae5ba4575ac11202)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "macro:boj:20261228-summary",
+      "family_key": "macro:boj:20261228-summary",
+      "material_version": "20261228-calendar",
+      "aliases": [
+        "12月28日06:50曼谷BOJ发布17–18日会议意见摘要，关注未来利率节奏及日元融资成本。22:30达拉斯联储12月制造业调查，观察新订单与价格压力；不是全美CPI。28日21:30纽约现金盘恢复，节后首个正常流动性窗口可重新核对股票与币价联动。[BOJ](https://www.boj.or.jp/en/about/calendar) [Dallas Fed](https://www.dallasfed.org/research/surveys/tmos/)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "market:trend:20261226-0900",
+      "family_key": "market:trend",
+      "material_version": "20261226-0900",
+      "aliases": [
+        "按09:00现价与最近第7及第30个已完成UTC日收盘比较（不是精确同刻7/30日）：BTC +9.34%/-17.28%、ETH +4.93%/-6.03%、SOL +6.22%/-12.98%、ZEC +21.13%/+6.04%、HYPE +5.39%/+13.49%。ZEC近7日仍强，今日OI收缩，若跌破787且成交放大，短线强势需重新评估；BTC观察50,704.68是否突破并维持，若回落至49,126下方、OI仍升，警惕杠杆累积。未经深度、费用、跨链退出与净收益核验，不视为可执行套利。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "decision:20261226",
+      "family_key": "decision:20261226",
+      "material_version": "20261226-0820",
+      "aliases": [
+        "优先核验已有授权而非追逐不明赔偿链接；关注节后实际资金和OI是否同向。任何代币申领须以发行方公布的资格、最终官方入口和链上确认作为前提。不要把方案宣布、交易所拟支持或宏观政策提纲等同已经到账。研究观察，不代为交易。"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "bybit:collateral:20261225",
+      "family_key": "bybit:collateral:movr-init-slx-core",
+      "material_version": "bybit:collateral:20261225",
+      "aliases": [
+        "Bybit四币抵押变更：12月28日15:00曼谷暂停MOVR、INIT、SLX、CORE借贷业务（UTA、Crypto Loans、Savings）；31日15:00不再接受四币作抵押或还款，尚存四币债务会触发自动还款、可能有资产损失，Savings本金与累计收益退回Funding Account。实际相关借款者应核对MMR/LTV并在截止前自行调整，并非四币所有现货买卖被取消。[Bybit完整公告](https://announcements.bybit.com/en/article/discontinuation-of-movr-init-slx-core-as-collateral-and-lending-asset--art1989e3d7be28/?category=delistings)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "enish:dat:20261225",
+      "family_key": "enish:dat",
+      "material_version": "enish:dat:20261225",
+      "aliases": [
+        "东京上市游戏公司enish董事会退出SOL为主的数字资产财库业务：25日决议年底停止新投资，取消原计划4亿日元的加密购买，改优先偿还9000万日元公司债、余款投入游戏业务。实际SOL已于12月8日全量售出，SBI Crypto Fund I出资11月30日解除；25日决议不是新增同日卖压。董事会明确考虑抗量子迁移与价格波动、流动性需求，但同时表示未发现主要币种电子签名已被攻破的依据。这是企业取消未来需求的实例，而非SOL链已遭攻击。[TDnet发行人原始PDF](https://finance-frontend-pc-dist.west.edge.storage-yahoo.jp/disclosure/20261225/20261225504001.pdf) [12月9日售出损失原文](https://finance-frontend-pc-dist.west.edge.storage-yahoo.jp/disclosure/20261209/20261209593759.pdf)"
+      ],
+      "delivered_date": "2026-12-26",
+      "gmail_message_id": "1a2b01969682a882"
+    },
+    {
+      "event_key": "market:spot:20261227",
+      "family_key": "market:spot",
+      "material_version": "market-20261227-snapshot",
+      "aliases": [
+        "曼谷09:00（02:00 UTC）实际截点后核验已完成的5分钟收线，Binance USDT现货24h：BTC 49,286.32（-1.45%）、ETH 1,580.8（-0.61%）、SOL 59.83（-2.43%）、ZEC 801.9（-1.97%）、HYPE 69.24（-1.17%）、BNB 466.9（+0.00%）、XRP 0.8028（-1.83%）、DOGE 0.04861（-3.15%）、USDC 1.00072（+0.00%）。BTC/ETH/SOL区间及成交额：BTC 48,688–50,143.45，6.94亿USDT；ETH 1,552.07–1,592，2.92亿USDT；SOL 59.56–61.37，0.96亿USDT。USDC/USDT是相对报价，非两币储备证明。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "source_published_at": "2026-12-27"
+    },
+    {
+      "event_key": "market:derivatives:20261227",
+      "family_key": "market:derivatives",
+      "material_version": "oi-20261227-snapshot",
+      "aliases": [
+        "Binance永续最新实际01:00 UTC的24个小时观测点：BTC OI 116,849.899币（+1.34%，名义57.51亿USDT）；ETH OI 2,763,968.957币（-0.04%，名义43.57亿USDT）；SOL OI 9,727,188.01币（-0.64%，名义5.81亿USDT）；ZEC OI 512,711.099币（+0.06%，名义4.11亿USDT）；HYPE OI 4,743,429.23币（-1.23%，名义3.29亿USDT）。00:00 UTC实际已结算费率：BTC +0.00657%、ETH +0.00409%、SOL +0.00681%、ZEC +0.01000%、HYPE +0.00312%。截点02:00前最新实际OI仍为01:00；BTC价弱OI增加，持仓累积不等于多头或空头确定方向；SOL现货与OI同跌。[OI](https://fapi.binance.com/futures/data/openInterestHist) [费率](https://fapi.binance.com/fapi/v1/fundingRate)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://fapi.binance.com/futures/data/openInterestHist",
+      "source_published_at": "2026-12-27"
+    },
+    {
+      "event_key": "deribit:monthly-expiry:20261227",
+      "family_key": "deribit:monthly-expiry",
+      "material_version": "deribit-20261227-26",
+      "aliases": [
+        "Deribit 26日08:00 UTC实际交割参考BTC 49,050.65、ETH 1,561美元；较25日交割参考下降，不是所有未平仓仓位损失或实际净卖出。[BTC](https://www.deribit.com/api/v2/public/get_delivery_prices?index_name=btc_usd) [ETH](https://www.deribit.com/api/v2/public/get_delivery_prices?index_name=eth_usd)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.deribit.com/api/v2/public/get_delivery_prices?index_name=btc_usd",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:tradfi:20261227",
+      "family_key": "crypto:tradfi",
+      "material_version": "tradfi-20261227-26",
+      "aliases": [
+        "Binance 九只杠杆股票ETF永续年末派息处理改用小时资金费率、临时扩大溢价范围；跨平台套保成本需重算。",
+        "Binance 26日公告KORU、SOXL、SOXS、SKDD、SKUU、NVD、NVDL相关九个USDT/USDC永续，因预计ETF分配可能超过10%且不可预知，不另设特殊派息资金费；26日11:00纽约起按小时结算、溢价范围±10%，28日19:30纽约仅减仓，20:00最后一次小时结算、20:01恢复8小时和±5%。Bybit另于27日12:30 UTC修改六合约上限；Bitget 29日调整溢价成分系数为0.5，不等同所有实际资金费减半。衍生品不等同对应ETF股权。[Binance](https://www.binance.com/en/support/announcement/detail/5c9953b2665c48bfbc2b21982b03a3ed) [Bybit](https://announcements.bybit.com/en/article/adjustments-to-funding-rate-caps-and-risk-limits--art19b0aecd612c/) [Bitget](https://www.bitget.com/support/articles/12560603904243)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/5c9953b2665c48bfbc2b21982b03a3ed",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:bitget:20261227",
+      "family_key": "crypto:bitget",
+      "material_version": "bitget-20261227-25",
+      "aliases": [
+        "Bitget 25日公告：ALICE、TLM、GPS、MOVE、TUT、AUCTION、ZBT、POWER、BSB、AXIS的UTA借贷30日17:00曼谷停止、31日17:00抵押权重归零；经典借贷ALICE/TLM于31日14:00自动清算，另现货杠杆九币（不含AXIS）31日10:00强制关闭。独立现货下架AIAV/A8/10SET于31日17:00执行，提现窗口至2027年3月31日17:00。不同账户产品分别核对负债/抵押和网络支持。[UTA](https://www.bitget.com/asia/support/articles/12560603904266) [借贷](https://www.bitget.com/support/articles/12560603904275) [杠杆](https://www.bitget.com/support/articles/12560603904274) [现货](https://www.bitget.com/support/articles/12560603904270)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.bitget.com/asia/support/articles/12560603904266",
+      "source_published_at": "2026-12-25"
+    },
+    {
+      "event_key": "crypto:plp:20261227",
+      "family_key": "crypto:plp",
+      "material_version": "plp-20261227-24",
+      "aliases": [
+        "Bybit 1月7日10:00 UTC为全部TradFi期权引入被动流动性保护，适用新订单10ms延迟，post-only例外，排队时不可改撤，平仓也非普遍豁免；非总延迟承诺。[官方](https://announcements.bybit.com/en/article/bybit-introduces-passive-liquidity-protection-for-all-tradfi-options--artd34f3c61bc13/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://announcements.bybit.com/en/article/bybit-introduces-passive-liquidity-protection-for-all-tradfi-options--artd34f3c61bc13/",
+      "source_published_at": "2026-12-24"
+    },
+    {
+      "event_key": "btc:tx:9800de2bf31c4fd9:20261227",
+      "family_key": "btc:tx:9800de2bf31c4fd9",
+      "material_version": "btc400-20261227-26",
+      "aliases": [
+        "原始BTC区块981647/12月26日05:12 UTC，一笔400 BTC输入、399.9999724 BTC输出，19输入中四笔共373.08 BTC来自2016年4月21日链上历史。仅能确认长期静置UTXO重新移动，非成交、交易所存款或量子攻击。[原始交易](https://mempool.space/tx/9800de2bf31c4fd9f7fc922c2ecda6ae343c98b8557e394b09a91219517c79ab)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://mempool.space/tx/9800de2bf31c4fd9f7fc922c2ecda6ae343c98b8557e394b09a91219517c79ab",
+      "source_published_at": "2026-12-26",
+      "observation_id": "9800de2bf31c4fd9f7fc922c2ecda6ae343c98b8557e394b09a91219517c79ab",
+      "observation_date": "2026-12-26"
+    },
+    {
+      "event_key": "btc:tx:2d642518d5694bd3:20261227",
+      "family_key": "btc:tx:2d642518d5694bd3",
+      "material_version": "btc1200-20261227-26",
+      "aliases": [
+        "BTC约1200枚的此前转移再次在区块981645花费，1199.999904 BTC输入、1199.99990274 BTC输出；同一批资产转移不能累计为2400 BTC净流出。Lookonchain归因充值币安未独立核实，无已成交/盈亏结论。[链上](https://mempool.space/tx/2d642518d5694bd359a58e2a3395f21476a99d04afb71e9e2d7ad67e7c6fd05a)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://mempool.space/tx/2d642518d5694bd359a58e2a3395f21476a99d04afb71e9e2d7ad67e7c6fd05a",
+      "source_published_at": "2026-12-26",
+      "observation_id": "2d642518d5694bd359a58e2a3395f21476a99d04afb71e9e2d7ad67e7c6fd05a",
+      "observation_date": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:sbi:20261227",
+      "family_key": "crypto:sbi",
+      "material_version": "sbi-20261227-25",
+      "aliases": [
+        "SBI 公布日元稳定币将于1月6日开放以太坊主网外部充提，并推出面向合格海外投资者的代币化货币基金。",
+        "SBI发行方25日公告，JPYSC截至24日含出借余额325亿日元，拟2027年1月6日14:00曼谷维护后开放Ethereum主网外部充提，不包括L2；单次提现上限999,999,999，审核可能延迟。JYM开曼货币基金拟1月13日设立、15日通过DigiFT面向合格境外投资者（排除美国人士及EEA居民），先用USDC结算，JPYSC/DeFi抵押属探索。不是已完成发行或国家担保。[SBI](https://www.sbivc.co.jp/newsview/antclunyhe) [PDF](https://www.sbiglobalam.co.jp/release/pdf/prs261225_02.pdf)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.sbivc.co.jp/newsview/antclunyhe",
+      "source_published_at": "2026-12-25"
+    },
+    {
+      "event_key": "crypto:flop-release:20261227",
+      "family_key": "crypto:flop-release",
+      "material_version": "flop-release-20261227-26",
+      "aliases": [
+        "FLOP Network 26日官方0.1.885测试网矿工包新增Apple Silicon小模型路径，macOS27+、Qwen3 1.7B/4B/8B/14B及部分Qwen2.5；默认Qwen4仍需128GB统一内存。硬件本地校验、赞助注册、实际服务和奖励是不同阶段，不能据兼容性推断收益。[官方包](https://flop.network/releases/cli/miner-pack-testnet-20261226-v0.1.885/README.md) [文档](https://docs.flop.network/docs/run-miner?network=testnet)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://flop.network/releases/cli/miner-pack-testnet-20261226-v0.1.885/README.md",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:gno:20261227",
+      "family_key": "crypto:gno",
+      "material_version": "gno-20261227-26",
+      "aliases": [
+        "Gno.land发行方25日披露wugnot储备短缺100万GNOT，剩余约536.24万。26日签名v1.10.0含VM安全修复，发行方称区块2546700短暂停链后恢复，但GNOT转账、GPAS尚未恢复；MEXC限制为项目方说法，Kraken官方状态26日13:41 UTC更新GNOT充提问题。储备补足/赔偿未核实完成，不把链恢复等同所有提现正常。[签名发布](https://github.com/gnolang/gno/releases/tag/v1.10.0) [发行方归属镜像](https://teapaw.org/_gnoland) [Kraken](https://status.kraken.com/incidents/x5x6kxhs5252)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://github.com/gnolang/gno/releases/tag/v1.10.0",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "coinbase:corporate:bug:20261227",
+      "family_key": "coinbase:corporate:bug",
+      "material_version": "coinbase-recovery-20261227-26",
+      "aliases": [
+        "Coinbase事件新增第三方追踪：调查方报告17笔、6个Bybit充值地址约604,095 USDC可能被冻结，PublicAML对部分地址进行了复核；未取得Bybit冻结或实际返还的独立官方确认。此前企业资金事件不是新的第二次损失，客户受影响范围仍见公司原声明。[调查](https://publicaml.org/coinbase-exploit/) [The Block](https://www.theblock.co/news/business/2026-12-26-coinbase-loses-86-million-more-than-last-quarters-operating-income-to-christmas-day-hack-onchain-data-457852)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://publicaml.org/coinbase-exploit/",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:antarctic:20261227",
+      "family_key": "crypto:antarctic",
+      "material_version": "antarctic-20261227-26",
+      "aliases": [
+        "Antarctic Wallet 26日托管平台内部事故：CEO经报道宣布关闭服务器并承诺储备赔偿，原Telegram不可直接读；PublicAML追踪向一地址合计约1,565 ETH、18:20 UTC剩390.1 ETH，非官方损失或已赔付金额。暂停新增托管入金，等待实际恢复并从官方渠道查证。[调查](https://publicaml.org/antarctic-wallet-hack/) [消息](https://en.theblockbeats.news/flash/384844)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://publicaml.org/antarctic-wallet-hack/",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:stepn:20261227",
+      "family_key": "crypto:stepn",
+      "material_version": "stepn-20261227-26",
+      "aliases": [
+        "STEPN GO/MOOAR研究方报告Polygon 1,166地址相关101,429 USDT及24,304 GGUSD约12.57万美元，另有项目合约约4.6万美元属不同口径；26笔样本签名不证明全部交易相同漏洞。发行方直接确认与赔付时间未核实；实际使用者核对Polygon/BNB钱包授权，勿点击不明补偿链接。[研究](https://publicaml.org/stepn-go-hack/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://publicaml.org/stepn-go-hack/",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:arcane:20261227",
+      "family_key": "crypto:arcane",
+      "material_version": "arcane-20261227-25",
+      "aliases": [
+        "Arcane发行方25日可归属原文称Aleo DEX前端及LP退出窗口截至2027年1月25日，随后停止界面并转向Stellar机构隐私。具体小时、链上退出路线和个人敞口未证实；不是Aleo公链停止。[归属镜像](https://teapaw.org/arcane_finance/status/2136480706943492607)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://teapaw.org/arcane_finance/status/2136480706943492607",
+      "source_published_at": "2026-12-25"
+    },
+    {
+      "event_key": "crypto:scylla:20261227",
+      "family_key": "crypto:scylla",
+      "material_version": "scylla-20261227-24",
+      "aliases": [
+        "Scylla Cloud 更新入侵调查，确认11个受影响客户已获通知、部分数据外流；内部凭据与监控证书密钥须区别于公用CA。",
+        "Scylla Cloud 24日更新调查，入侵窗修正为16–19日、11个客户20日已获通知；少数数据库有读取/外传，内部凭据、源码和监控CA密钥暴露。已轮换并限制访问，21日状态已解决；不等于公开PKI被攻破或自建ScyllaDB普遍有漏洞。[发行方](https://www.scylladb.com/2026/12/19/scylla-cloud-security-incident/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.scylladb.com/2026/12/19/scylla-cloud-security-incident/",
+      "source_published_at": "2026-12-24"
+    },
+    {
+      "event_key": "crypto:apinizer:20261227",
+      "family_key": "crypto:apinizer",
+      "material_version": "apinizer-20261227-26",
+      "aliases": [
+        "TR-CERT 26日发布Apinizer API GW三项认证缺陷CVE-2026-160189/190/191，低于2027.01.02受影响，评分9.1/9.4/9.8；修复实际可下载版本待厂商确认，部署者核对暴露网关并按官方通告更新。未证实交易所被攻破。[CNA](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/160xxx/CVE-2026-160189.json) [TR-CERT](https://siberguvenlik.gov.tr/guvenlik-bildirimleri/detay/tr-26-1820)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/160xxx/CVE-2026-160189.json",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:quickfetch:20261227",
+      "family_key": "crypto:quickfetch",
+      "material_version": "quickfetch-20261227-23",
+      "aliases": [
+        "Sansec 22–23日披露QuickFetch付款页第三方脚本被用于截取支付数据，涉及DigiCert经OneLink等商家；DigiCert声明证书服务与账号未受影响，实际卡数据数量未确认。若相关期间付款，核对账单异常；不是CA私钥泄露。[研究](https://sansec.io/research/quickfetch-supply-chain-attacks)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://sansec.io/research/quickfetch-supply-chain-attacks",
+      "source_published_at": "2026-12-23"
+    },
+    {
+      "event_key": "crypto:pyghost:20261227",
+      "family_key": "crypto:pyghost",
+      "material_version": "pyghost-20261227-24",
+      "aliases": [
+        "OX Security 24日更新PyHost Cloud供应链第五波，累计40多个可疑PyPI包；目标是Telegram机器人平台，安装可触发恶意代码及凭据收集。遍及所有PyPI或个人环境的入侵未证实，相关依赖应隔离审计并按实际暴露更新凭据。[研究](https://www.ox.security/blog/pyhost-cloud-attack-malicious-pypi-packages/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.ox.security/blog/pyhost-cloud-attack-malicious-pypi-packages/",
+      "source_published_at": "2026-12-24"
+    },
+    {
+      "event_key": "crypto:skills:20261227",
+      "family_key": "crypto:skills",
+      "material_version": "skills-20261227-23",
+      "aliases": [
+        "JFrog 23日新增leaderboardcoup技能分发Windows后门变体；虚假排名不能视为真实安装量，Mac/Linux所见为主机元数据收集，不等同Windows窃密行为。不要运行来源不明的agent技能，核验依赖和实际执行历史。[研究](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/",
+      "source_published_at": "2026-12-23"
+    },
+    {
+      "event_key": "crypto:redis:20261227",
+      "family_key": "crypto:redis",
+      "material_version": "redis-20261227-22",
+      "aliases": [
+        "Redis官方22日审计更新称无新增受影响客户或已发布产品被修改；此前26个第三方低层级数据库备份合计8.4MB，16日轮换APT/RPM签名密钥并暂停发布。使用官方包源及当前可信签名，历史事件并非26日再次失陷。[官方](https://redis.io/blog/security-incident-redis-development-systems-122026/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://redis.io/blog/security-incident-redis-development-systems-122026/",
+      "source_published_at": "2026-12-22"
+    },
+    {
+      "event_key": "crypto:wolfssl:20261227",
+      "family_key": "crypto:wolfssl",
+      "material_version": "wolfssl-20261227-25",
+      "aliases": [
+        "25日研究者披露wolfSSL/nginx特定mTLS配置三项认证绕过，研究者称5.9.6均已修复，部分从5.9.4修复。受影响部署核对版本并升级，非所有TLS服务或CA被攻破。[原文](https://www.openwall.com/lists/oss-security/2026/12/25/3) [发布](https://github.com/wolfSSL/wolfssl/releases/tag/v5.9.6-stable)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.openwall.com/lists/oss-security/2026/12/25/3",
+      "source_published_at": "2026-12-25"
+    },
+    {
+      "event_key": "crypto:pgx:20261227",
+      "family_key": "crypto:pgx",
+      "material_version": "pgx-20261227-25",
+      "aliases": [
+        "pgx维护者25日披露特定verify-ca无自定义CA配置的主机身份验证不足，v5.14.0修复。数据库部署者检查严格身份验证，未发现公用CA被攻破。[维护者](https://github.com/jackc/pgx/security/advisories/GHSA-w722-7wvf-5whx)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://github.com/jackc/pgx/security/advisories/GHSA-w722-7wvf-5whx",
+      "source_published_at": "2026-12-25"
+    },
+    {
+      "event_key": "crypto:mysql:20261227",
+      "family_key": "crypto:mysql",
+      "material_version": "mysql-20261227-26",
+      "aliases": [
+        "MySqlConnector CVE-2026-160212，25日维护者公告、26日CNA，2.4.0–3.0.0，3.1.0修复。特定TLS认证场景可能导致认证会话被网络位置上的攻击者取得，不表示密码必然公开；CVSS4 9.1/3.1 7.4。[维护者](https://github.com/mysql-net/MySqlConnector/security/advisories/GHSA-7mx5-fvfm-f6jj)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://github.com/mysql-net/MySqlConnector/security/advisories/GHSA-7mx5-fvfm-f6jj",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:authentik:20261227",
+      "family_key": "crypto:authentik",
+      "material_version": "authentik-20261227-26",
+      "aliases": [
+        "authentik CVE-2026-160086/087 26日登记，涉及特定nginx forward-auth与OIDC联合身份配置，修复2026.5.9/2026.8.7。新登记不等同首次修复或发生真实入侵；核对配置和版本。[官方一](https://docs.goauthentik.io/security/advisories/GHSA-55mc-jpww-xm3p/) [官方二](https://docs.goauthentik.io/security/advisories/GHSA-6v2c-352p-ghmw/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://docs.goauthentik.io/security/advisories/GHSA-55mc-jpww-xm3p/",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:solace:20261227",
+      "family_key": "crypto:solace",
+      "material_version": "solace-20261227-26",
+      "aliases": [
+        "Solace CNA 26日登记CVE-2026-146900，特定Web Transport内存错误可引起代理重启，厂商将影响限定为DoS，已修复多个分支（10.8.1.638、10.25.0.435、10.26.0.9280、10.26.11.15216）；不推断RCE。[官方](https://solace.com/support/cve-2026-146900-web-transport-heap-buffer-overflow-length-calculation/)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://solace.com/support/cve-2026-146900-web-transport-heap-buffer-overflow-length-calculation/",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:rsa:20261227",
+      "family_key": "crypto:rsa",
+      "material_version": "rsa-20261227-25",
+      "aliases": [
+        "RSA Authentication Manager CVE-2026-103052于25日23:59 UTC登记，厂商11月16日已披露CT-KIP服务未认证RCE，修复8.9P4/8.8P5/8.7SP2P8。历史修复、登记新增非新攻击。[官方](https://community.rsa.com/s/article/RSA-2026-21-Critical-Security-Update-for-RSA-Authentication-Manager)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://community.rsa.com/s/article/RSA-2026-21-Critical-Security-Update-for-RSA-Authentication-Manager",
+      "source_published_at": "2026-12-25"
+    },
+    {
+      "event_key": "crypto:mina:20261227",
+      "family_key": "crypto:mina",
+      "material_version": "mina-20261227-26",
+      "aliases": [
+        "Apache MINA SSHD 26日维护者披露CVE-2026-113878，特定GSSAPI服务端身份验证问题，修复2.21.0或3.0.0-M8；不是OpenSSH普遍漏洞。[维护者](https://openwall.com/lists/oss-security/2026/12/26/7)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://openwall.com/lists/oss-security/2026/12/26/7",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:ibm:20261227",
+      "family_key": "crypto:ibm",
+      "material_version": "ibm-20261227-21",
+      "aliases": [
+        "IBM Verify 21日公告身份验证/证书验证、令牌伪造及RCE等多项缺陷，最高9.8，适用Verify Access10.0至10.0.9.4 IF1及Verify Identity Access11.0至11.0.3.2 IF1；修复10.0.9.5/11.0.4。无证实利用或交易所影响。[官方](https://www.ibm.com/support/pages/node/7301977)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.ibm.com/support/pages/node/7301977",
+      "source_published_at": "2026-12-21"
+    },
+    {
+      "event_key": "crypto:certimate:20261227",
+      "family_key": "crypto:certimate",
+      "material_version": "certimate-20261227-24",
+      "aliases": [
+        "Certimate 24日两项CNA TLS和SSH身份校验缺陷，新CVE159425/426；TLS下载问题在0.4.41修复，SSH相关<=0.4.42修复发布未确认。不能把一个版本修复当两项均结束。[CNA TLS](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/159xxx/CVE-2026-159425.json) [CNA SSH](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/159xxx/CVE-2026-159426.json)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/159xxx/CVE-2026-159425.json",
+      "source_published_at": "2026-12-24"
+    },
+    {
+      "event_key": "crypto:convex:20261227",
+      "family_key": "crypto:convex",
+      "material_version": "convex-20261227-24",
+      "aliases": [
+        "Convex Auth 24日登记CVE-2026-159420/159421，原维护者11月/12月公告，初版修复0.0.98后续仍有缺口，使用0.0.100对应后续修补；非24日首次补丁或普遍账号失陷。[维护者](https://github.com/convex/convex-auth/security/advisories/GHSA-2rvq-qw9x-f762)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://github.com/convex/convex-auth/security/advisories/GHSA-2rvq-qw9x-f762",
+      "source_published_at": "2026-12-24"
+    },
+    {
+      "event_key": "crypto:cartography:20261227",
+      "family_key": "crypto:cartography",
+      "material_version": "cartography-20261227-26",
+      "aliases": [
+        "Cartography CVE-2026-160118 26日登记，BigFix模块TLS身份校验，0.77至低于0.146，21日发布0.146.0；CVSS4 8.3/3.1 6.5，非全系统PKI问题。[CNA](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/160xxx/CVE-2026-160118.json) [发布](https://github.com/cartography-cncf/cartography/releases/tag/0.146.0)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/160xxx/CVE-2026-160118.json",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:llmd:20261227",
+      "family_key": "crypto:llmd",
+      "material_version": "llmd-20261227-26",
+      "aliases": [
+        "llm-d-router CVE-2026-160128 26日登记，0.4.0–1.1.0可能遭未认证内存耗尽；上游实际修复提交已确认，但包含该补丁的可部署发布版本仍待核验。不是已泄露数据。[OSV](https://osv.dev/vulnerability/CVE-2026-160128)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://osv.dev/vulnerability/CVE-2026-160128",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:libreoffice:20261227",
+      "family_key": "crypto:libreoffice",
+      "material_version": "libreoffice-20261227-26",
+      "aliases": [
+        "CVE-2026-160131于26日登记，特定Node.js第三方转换包@smenikdov/libreoffice-convert低于1.0.6，CVSS4 9.3；上游修复提交已核验，CNA列明1.0.6修复，npm发布物本轮未直接验证。部署相关转换服务者应限制外部调用、核对供应商安全版本；不等于原生LibreOffice所有版本有漏洞。[CNA](https://www.cve.org/CVERecord?id=CVE-2026-160131) [修复提交](https://github.com/smenikdov/libreoffice-convert/commit/87a69ce100c0ce14915982ada0931fa441232a9a)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.cve.org/CVERecord?id=CVE-2026-160131",
+      "source_published_at": "2026-12-26"
+    },
+    {
+      "event_key": "crypto:bank-cyber:20261227",
+      "family_key": "crypto:bank-cyber",
+      "material_version": "bank-cyber-20261227-24",
+      "aliases": [
+        "印度Bank of India 24日交易所原始文件披露其应用交易流检测到网络安全事件，部分客户凭据疑似受损，临时暂停零售/公司网银转账和新增受益人，初步称无整体重大经营影响。香港证监会21日通函也警告多持牌机构网上交易系统疑遭入侵、可能出现未经授权交易。支付和账户运营风险具有跨市场相关性，但二者并非已证实同一攻击、AI归因或加密交易所损失。[印度交易所文件](https://nsearchives.nseindia.com/corporate/BANKINDIA2_24122026194751_SKM_36726122414200.pdf) [香港证监会](https://apps.sfc.hk/edistributionWeb/api/circular/openFile?lang=EN&refNo=26EC89)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://nsearchives.nseindia.com/corporate/BANKINDIA2_24122026194751_SKM_36726122414200.pdf",
+      "source_published_at": "2026-12-24"
+    },
+    {
+      "event_key": "crypto:census:20261227",
+      "family_key": "crypto:census",
+      "material_version": "census-20261227-27",
+      "aliases": [
+        "12月28日20:30曼谷，美国人口普查局公布11月Advance Economic Indicators（货物贸易及零售/批发库存先行估算），关注贸易与库存对增长和利率预期的影响；不是最终贸易余额或CPI。[官方发布日历](https://www.census.gov/economic-indicators/calendar-listview-2026.html)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://www.census.gov/economic-indicators/calendar-listview-2026.html",
+      "source_published_at": "2026-12-27"
+    },
+    {
+      "event_key": "market:trend:20261227",
+      "family_key": "market:trend",
+      "material_version": "trend-20261227-snapshot",
+      "aliases": [
+        "09:00现价与第7、第30个最近已完成UTC日收盘分别比较：BTC +6.12%/-17.75%、ETH +2.54%/-4.91%、SOL +0.55%/-16.51%、ZEC +20.06%/+9.02%、HYPE +2.94%/+8.92%。ZEC七日涨幅仍强但24h回落；若跌破789.4并伴OI增加重新评估。BTC若继续跌破48,688且OI进一步增加，需关注强制平仓风险；如突破50,143并有现货量确认再看反弹持续性。未经核实费用、深度和跨平台退出的差价不视为可执行套利。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "source_published_at": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:action:20261227",
+      "family_key": "crypto:action",
+      "material_version": "action-20261227-snapshot",
+      "aliases": [
+        "优先核查与自身实际账户相符的借贷、托管、旧授权和第三方软件风险；核对官方资产恢复与赔偿实际到账而非承诺。节后重新观察现货量、OI及ETF实流，避免根据单一转账标签判断机构买卖。不存在经过账户权限与真实成本核算的确定套利机会；不代为交易。"
+      ],
+      "delivered_date": "2026-12-27",
+      "gmail_message_id": "1a2b53c8f9a984af",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "source_published_at": "2026-12-27"
     }
   ],
   "open_missed_candidates": []
