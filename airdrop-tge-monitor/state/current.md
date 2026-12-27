@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/150000-final.md (2026-12-27 15:00 ICT; commit 49af17e00327c3de70764fb32ddcf07aa6ef5171; 7 attempted, 0 matched/full rights; Crusoe Dec17 four-year deal, Apptronik conditional LOI, Thalassa early-stage, Fortytwo Dec25 model docs/retirements unchanged, 1X July9 product, Aalo Dec10 grant, rTTOK QLE terms unchanged, no qualifying action/email; complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-27/190000-final.md (2026-12-27 19:00 ICT; commit a7ac5e12bbd27957ec212080ca0215f3d43e0403; 7 attempted, 0 full rights; Crusoe Dec17 contract and market odds non-actionable, Apptronik LOI conditional, Thalassa lab, Fortytwo Dec25 model docs, 1X product, Aalo Dec10 grant and SPV Form D not IPO, rTTOK QLE terms unchanged; no matched action/email; complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-27/160000-final.md (2026-12-27 16:00 ICT; commit 7db6fa32f156d5ca7a9be286c5cad7026ea02514; 8 attempted, 0 matched/full rights; finalized presale slot486540175 13,000.502998879 SOL, USD* slot486540281 unchanged, xONYC1,426,802.492461 slot486540222, xSOL315,671,337.256459 eHYUSD8,584,720.911228 pEHYUSD373,648.074473 unchanged; Hylo treasury latest slot484016330 unchanged; no matched action/email; complete marker unchanged).
 
