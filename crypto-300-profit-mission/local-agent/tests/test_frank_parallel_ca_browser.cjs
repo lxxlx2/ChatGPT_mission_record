@@ -8,6 +8,134 @@ const {once} = require('node:events');
 const readline = require('node:readline');
 const {chromium} = require(process.env.FRANK_PLAYWRIGHT_MODULE || 'playwright');
 
+// Start with a pre-scope session and two jobs for the same CA. Only the
+// fixture's CA requests are intercepted to control failure and response order.
+async function verifyTaskSelection(page, origin, mint) {
+  const pending='mission-meme-cluster-pending-v1', parked='mission-meme-cluster-parked-v1';
+  const history='mission-meme-cluster-reports-v1';
+  const [a,b,older,newer,base]=['a','b','c','d','e'].map(key=>key.repeat(32));
+  const digest='1'.repeat(64), cached='f'.repeat(32);
+  let byMint=null;
+  const saved=id=>({id,mint,scope:'full',baseJobId:base,baseReportSha256:digest,
+    name:'同一代币',observed_at:1792683600});
+  await page.evaluate(({pending,parked,history,legacy,other,rows})=>{
+    sessionStorage.setItem(pending,JSON.stringify(legacy));
+    sessionStorage.setItem(parked,JSON.stringify([other]));
+    localStorage.setItem(history,JSON.stringify(rows));
+  },{pending,parked,history,legacy:{id:a,mint},other:saved(b),rows:[saved(newer),saved(older)]});
+  const status=page.locator('#cluster-status'), select=page.locator('#cluster-pending-select');
+  const scan=page.locator('#cluster-resume-scan'), read=page.locator('#cluster-resume-get');
+  const summary=page.locator('#cluster-summary'), result=page.locator('#cluster-result');
+  const toggle=page.locator('.workspace-history summary');
+  const choose=async id=>{
+    await toggle.click();
+    await page.locator('[data-cluster-report="'+id+'"]').click();
+  };
+  const reads=[],posts=[];
+  const fields={mint,query_scope:'full',base_job_id:base,base_report_sha256:digest};
+  let wrongParent=false, anonymous=false, expired=false, delayed, release;
+  const arrival=new Promise(resolve=>{delayed=resolve;});
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route(origin+'/api/cluster-analysis*',async route=>{
+    const req=route.request(), id=new URL(req.url()).searchParams.get('job_id');
+    if (req.method()==='POST') {
+      posts.push(req.postDataJSON());
+      return route.fulfill({status:202,json:{...fields,job_id:b,status:'QUEUED'}});
+    }
+    reads.push(['status',id]);
+    if (expired) return route.fulfill({status:404,json:{}});
+    const done=(id===b && posts.length>0) || anonymous;
+    return route.fulfill({json:{...fields,job_id:id,status:done?'DONE':'PAUSED',resume_available:!done}});
+  });
+  await page.route(origin+'/api/cluster-latest?*',async route=>{
+    const requested=new URL(route.request().url()).searchParams.get('job_id');
+    reads.push(['report',requested]);
+    const id=requested ?? byMint;
+    if (id===b) { delayed(); await gate; }
+    const name=id===cached?'缓存报告':id===newer?'新报告':id===older?'旧报告':id===b?'迟到的任务':'旧版无编号';
+    return route.fulfill({json:{...fields,ca_job_id:anonymous?undefined:id,
+      base_report_sha256:wrongParent?'2'.repeat(64):digest,observed_at:1792683600,
+      market:{mint,name},holders:[],metrics:{},coverage:{},assessment:{},token_profile:{}}});
+  });
+  await page.reload();
+  await scan.waitFor();
+  assert.deepEqual(reads,[['status',a]]);
+  await select.selectOption(b);
+  assert.equal(await scan.isVisible(),false,'selecting B must revoke the permission to continue A');
+  await read.click();
+  await scan.waitFor();
+  assert.deepEqual(reads,[['status',a],['status',b]]);
+  assert.deepEqual(posts,[]);
+  expired=true;
+  await read.click();
+  await status.getByText(/任务状态暂时无法读取/).waitFor();
+  assert.equal(await scan.isVisible(),false,'a failed GET must revoke the previous PAUSED permission');
+  assert.equal(await result.isVisible(),false);
+  expired=false;
+  await read.click();
+  await scan.waitFor();
+  await scan.click();
+  await arrival;
+  assert.deepEqual(posts,[{mint,resume_job_id:b}]);
+  await page.setViewportSize({width:360,height:800});
+  await choose(older);
+  await summary.getByText('旧报告',{exact:true}).first().waitFor();
+  await choose(newer);
+  await summary.getByText('新报告',{exact:true}).first().waitFor();
+  const late=page.waitForResponse(r=>r.url().endsWith('job_id='+b));
+  release();
+  await (await late).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.match(await summary.innerText(),/新报告/);
+  assert.equal(await scan.isVisible(),false);
+  const beforeReload=reads.length;
+  await page.reload();
+  await summary.getByText('新报告',{exact:true}).first().waitFor();
+  assert.deepEqual(reads.slice(beforeReload),[['report',newer]]);
+  await toggle.click();
+  const rows=await page.locator('[data-cluster-report]').allInnerTexts();
+  assert.equal(new Set(rows).size,2,'same CA, time, name and scope require a visible job distinction');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await toggle.click();
+  wrongParent=true;
+  await choose(older);
+  await status.getByText(/选中报告读取或核对失败/).waitFor();
+  assert.equal(await result.isVisible(),false);
+  wrongParent=false;
+  await select.selectOption(a);
+  anonymous=true;
+  await read.click();
+  await status.getByText(/另一任务/).waitFor();
+  assert.equal(await result.isVisible(),false);
+  assert.equal(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)).id,pending),a);
+  assert.deepEqual(reads.slice(-2),[['status',a],['report',a]]);
+  // A is still pending. Mint lookup resolves to an unseen report, and the
+  // mint-level pointer moves again before reload. Restore only the selected ID.
+  anonymous=false;
+  byMint=cached;
+  const fromCache=reads.length;
+  await toggle.click();
+  await page.locator('#cluster-read-cached').click();
+  await summary.getByText('缓存报告',{exact:true}).first().waitFor();
+  assert.ok(await page.locator('#cluster-submit').isEnabled());
+  assert.equal(await scan.isVisible(),false);
+  byMint=older;
+  await page.reload();
+  await summary.getByText('缓存报告',{exact:true}).first().waitFor();
+  assert.deepEqual(reads.slice(fromCache),[['report',null],['report',cached]]);
+  assert.equal(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)).id,pending),a);
+  assert.equal(await scan.isVisible(),false);
+  anonymous=true;
+  byMint=null;
+  await toggle.click();
+  await page.locator('#cluster-read-cached').click();
+  await summary.getByText('旧版无编号',{exact:true}).first().waitFor();
+  assert.match(await status.innerText(),/任务编号未核实/);
+  assert.deepEqual(reads.at(-1),['report',null]);
+  assert.deepEqual(posts,[{mint,resume_job_id:b}]);
+  console.log('PASS: same-CA selection, explicit continuation, delayed completion, exact reload and unbound legacy history');
+}
+
 async function run() {
   const profile = mkdtempSync(join(tmpdir(), 'frank-parallel-ca-chrome-'));
   const child = spawn(process.env.FRANK_PYTHON || 'python3',
@@ -235,6 +363,61 @@ async function run() {
     assert.equal(requests.filter(x=>x.method==='POST').length,9);
     assert.deepEqual(denied,[]);assert.deepEqual(pages,[]);
     await scoped.close();
+    // A different tab with no recent shortcuts can still select an exact
+    // earlier task from disk. Filtering must never issue another query.
+    const archive=await pageFor(mint_b);
+    await archive.evaluate(()=>localStorage.removeItem('mission-meme-cluster-reports-v1'));
+    await archive.reload();
+    const anchor=archive.locator('.workspace-history summary');
+    await anchor.click();
+    const rows=archive.locator('#cluster-reports [data-cluster-report]');
+    assert.equal(await rows.count(),0);
+    assert.equal(requests.filter(x=>x.path==='/api/cluster-history').length,0);
+    await archive.locator('#cluster-history-all').click();
+    const exact=archive.locator('[data-cluster-report="'+overviewB.job_id+'"]');
+    await exact.waitFor();
+    const filter=archive.locator('#cluster-history-filter');
+    await filter.fill(mint_b);
+    assert.ok(await rows.count()>=3);
+    await filter.fill(overviewB.job_id);
+    assert.equal(await rows.count(),1);
+    const loaded=archive.waitForResponse(r=>r.url().endsWith('job_id='+overviewB.job_id));
+    await exact.click();
+    const selected=await (await loaded).json();
+    assert.equal(selected.ca_job_id,overviewB.job_id);
+    assert.equal(selected.mint,mint_b);
+    await archive.locator('#cluster-full-query').waitFor();
+    await anchor.click();
+    await archive.locator('#cluster-history-recent').click();
+    assert.equal(await rows.count(),1);
+    assert.equal(requests.filter(x=>x.method==='POST').length,9);
+    assert.equal(requests.filter(x=>x.path==='/api/cluster-history').length,1);
+    // An archived wallet is opened without a visible parent. Its balances
+    // must disappear as soon as the user types another CA, before any submit.
+    const beforeWallet=requests.length;
+    await archive.locator('#cluster-history-all').click();
+    const walletRow=archive.locator('[data-cluster-report="'+wallet.job_id+'"]');
+    await walletRow.waitFor();
+    await filter.fill(owner);
+    assert.equal(await rows.count(),1);
+    await walletRow.click();
+    const archivedWallet=archive.locator('#cluster-wallet-panel .cluster-wallet-identity');
+    await archivedWallet.waitFor();
+    assert.equal(await archivedWallet.locator('code').textContent(),mint_b);
+    assert.equal(await archivedWallet.locator('a.ca-evidence-address').getAttribute('href'),
+      'https://solscan.io/account/'+owner);
+    await archive.locator('#cluster-mint').fill(mint_a);
+    assert.equal(await archive.locator('#cluster-wallet-panel').isVisible(),false);
+    assert.equal(await archive.locator('#cluster-result').isVisible(),false);
+    assert.deepEqual(requests.slice(beforeWallet).filter(x=>x.path==='/api/cluster-latest')
+      .map(x=>new URLSearchParams(x.query).get('job_id')),[wallet.job_id]);
+    assert.ok(requests.slice(beforeWallet).every(x=>x.method==='GET'));
+    await archive.close();
+    console.log('PASS: manual on-disk history, CA filter, exact selection and separate recent shortcuts');
+    const resumed=await pageFor(mint_b);
+    await verifyTaskSelection(resumed,origin,mint_b);
+    await resumed.close();
+    assert.deepEqual(denied,[]);assert.deepEqual(pages,[]);
     console.log('PASS: independently committed holder report remains readable after opening fails');
     console.log('PASS: scoped GET recovery after history navigation, disabled storage and pending submit edits');
     console.log('PASS: Chrome isolated overview and wallet while full is running; source-refresh throttle and scoped report readback');

@@ -284,7 +284,7 @@ function getReadFailure(path, phase, status=null) {
 
 async function get(path) {
   let r;
-  try { r=await fetch(path,{cache:'no-store',...(path === '/api/frank-observed-watchlist?personal=1' ? {headers:{'X-Frank-Research-Read':'1'}} : {})}); }
+  try { r=await fetch(path,{cache:'no-store',...(path === '/api/frank-observed-watchlist?personal=1' || path === '/api/cluster-history' ? {headers:{'X-Frank-Research-Read':'1'}} : {})}); }
   catch (_) { throw getReadFailure(path,'NETWORK'); }
   if (!r.ok) throw getReadFailure(path,'HTTP',r.status);
   try { return await r.json(); }
@@ -1378,55 +1378,11 @@ function clusterHideReport() {
   clusterDetailStatus('');
 }
 
-function clusterSavedReports() {
-  try {
-    const raw=localStorage.getItem(CLUSTER_REPORTS_KEY) || '[]';
-    if (raw.length>20000) return [];
-    const rows=JSON.parse(raw);
-    if (!Array.isArray(rows)) return [];
-    const seen=new Set();
-    return rows.filter(row=>{
-      if (!row || !/^[0-9a-f]{32}$/.test(row.id) ||
-          !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(row.mint) ||
-          typeof row.observed_at!=='number' || !Number.isFinite(row.observed_at) ||
-          row.observed_at<=0 || seen.has(row.id)) return false;
-      seen.add(row.id);return true;
-    }).slice(0,10);
-  } catch (_) { return []; }
-}
-
-function clusterRenderSavedReports() {
-  const rows=clusterSavedReports();
-  $('cluster-reports').innerHTML=rows.length ? rows.map(row=>{
-    const name=typeof row.name==='string' && row.name ? row.name : short(row.mint,6,4);
-    return '<button type="button" class="cluster-history-row" data-cluster-report="'+esc(row.id)+'"'+
-      (clusterSubmitting?' disabled':'')+'><strong>'+esc(name)+'</strong><span>'+esc(clusterScopeLabel(row.scope))+
-      '</span><time>'+esc(clusterKnownTime(row.observed_at))+'</time></button>';
-  }).join('') : '<p>暂无历史报告</p>';
-  $('cluster-clear-reports').disabled=!rows.length;
-}
-
 function clusterSetSubmitting(submitting) {
   clusterSubmitting=submitting;
   $('cluster-read-cached').disabled=submitting;
   clusterRenderSavedReports();
   clusterRefreshDetailActions();
-}
-
-function clusterRememberReport(report) {
-  // Navigation hints only: never persist report contents or trust this as DONE.
-  const {name}=caDisplayIdentity(report.mint,report.launch_identity?.metadata,report.market);
-  const row={id:report.ca_job_id,mint:report.mint,observed_at:report.observed_at,scope:report.query_scope,
-    name:name==='名称未核实'?'':name.slice(0,120)};
-  try {
-    localStorage.setItem(CLUSTER_REPORTS_KEY,JSON.stringify(
-      [row,...clusterSavedReports().filter(item=>item.id!==row.id)].slice(0,10)));
-  } catch (_) { /* Storage unavailable must not turn a received report into failure. */ }
-  clusterRenderSavedReports();
-}
-
-function clusterScopeLabel(scope) {
-  return {overview:'摘要',holders:'完整持仓',opening:'开盘与持仓',wallet:'钱包明细',full:'完整尽调'}[scope] || '完整尽调';
 }
 
 function clusterDetailStatus(message) {
@@ -1456,22 +1412,8 @@ function clusterJobOwnsForeground() {
 }
 
 function clusterCanResumeScan() {
-  return clusterJobOwnsForeground() && clusterActiveJob.status==='PAUSED' && clusterActiveJob.resumeAvailable===true;
-}
-
-function clusterValidPending(j) {
-  return !!j && /^[0-9a-f]{32}$/.test(j.id || '') && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.mint || '') &&
-    (!['opening','holders','wallet'].includes(j.scope) || /^[0-9a-f]{32}$/.test(j.baseJobId || '')) &&
-    (j.scope!=='wallet' || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(j.owner || ''));
-}
-
-function clusterPersistPending() {
-  try {
-    if (clusterActiveJob) sessionStorage.setItem(CLUSTER_PENDING_KEY,JSON.stringify(clusterActiveJob));
-    else sessionStorage.removeItem(CLUSTER_PENDING_KEY);
-    if (clusterParkedJobs.size) sessionStorage.setItem(CLUSTER_PARKED_KEY,JSON.stringify([...clusterParkedJobs.values()]));
-    else sessionStorage.removeItem(CLUSTER_PARKED_KEY);
-  } catch (_) { /* Browsing still works without session storage. */ }
+  return clusterJobOwnsForeground() && clusterActiveJob.status==='PAUSED' && clusterActiveJob.resumeAvailable===true &&
+    (!clusterParkedJobs.size || $('cluster-pending-select').value===clusterActiveJob.id);
 }
 
 function clusterLeaveForeground() {
@@ -1480,15 +1422,11 @@ function clusterLeaveForeground() {
   clusterRefreshDetailActions();
 }
 
-function clusterQueryMatches(payload, request) {
-  if (!request?.scope) return true; // Sessions saved by the older unscoped client.
-  return payload.query_scope===request.scope &&
-    (!request.baseJobId || payload.base_job_id===request.baseJobId) &&
-    (request.scope!=='wallet' || payload.focus_owner===request.owner);
-}
-
 function clusterPresentReport(report) {
   if (report.query_scope==='wallet') {
+    // A wallet opened from the directory has no parent on screen. Track it
+    // so switching the CA or returning to a pending job clears the panel.
+    if (!clusterVisibleReport) clusterVisibleReport=report;
     renderClusterWalletReport(report);
     clusterStatus('ready','');
     return;
@@ -1511,12 +1449,11 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
   if (clusterPollVersion!==expectedVersion ||
       (clusterActiveJob?.id||null)!==expectedJob ||
       (clusterActiveJob && clusterActiveJob.mint!==mint) ||
-      $('cluster-mint').value.trim()!==inputBefore ||
-      report?.mint!==mint) return false;
+      $('cluster-mint').value.trim()!==inputBefore) return false;
   // Exact job recovery uses the durable by-ID artifact. Reject mismatches
   // even if a server or cache accidentally returns another job.
-  if (expectedJob !== null && ((report.ca_job_id != null && report.ca_job_id !== expectedJob) ||
-      !clusterQueryMatches(report,clusterActiveJob) || (clusterActiveJob?.scope && report.ca_job_id!==expectedJob))) {
+  if (report?.mint!==mint || !clusterSolana(report) || (expectedJob!==null &&
+      (report.ca_job_id!==expectedJob || !clusterQueryMatches(report,clusterActiveJob)))) {
     clusterReportLoadError='IDENTITY';
     return false;
   }
@@ -3332,17 +3269,6 @@ function renderOpeningBuyerSales(sales,decimals) {
   return esc(formatMoney(total+'e-'+decimals))+' · '+links;
 }
 
-function boundPriorOpening(report) {
-  const saved=report.overview_opening;
-  const sameOverview=saved?.base_job_id===report.base_job_id && saved?.mint===report.mint &&
-    /^[0-9a-f]{64}$/.test(report.base_report_sha256 || '') && saved.base_report_sha256===report.base_report_sha256;
-  const sameAncestor=saved?.ancestor_overview_id===report.base_job_id && saved?.mint===report.mint &&
-    /^[0-9a-f]{64}$/.test(report.base_report_sha256 || '') && saved.ancestor_overview_sha256===report.base_report_sha256;
-  return report.query_scope==='full' && /^[0-9a-f]{32}$/.test(report.base_job_id || '') &&
-    /^[0-9a-f]{32}$/.test(saved?.ca_job_id || '') && (saved.mint==null || saved.mint===report.mint) &&
-    (saved.ca_job_id===report.base_job_id || sameOverview || sameAncestor) ? saved : null;
-}
-
 function renderClusterOpening(report,price=clusterHolderUsdPrice(report)) {
   const prior=boundPriorOpening(report);
   const buyers=bestOpeningMetric(report,prior,false);
@@ -3532,7 +3458,7 @@ function renderClusterWalletReport(report) {
     (rows ? '<details class="cluster-detail-fold" open><summary>关联交易</summary><ul>'+rows+'</ul></details>' : '');
 }
 
-function seriesAddress(v) { return typeof v==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v); }
+
 function clusterTradePools(report) {
   const m=report?.market;
   if (!report || report.token_profile?.status!=='OK' || report.token_profile?.is_initialized!==true ||
@@ -4118,16 +4044,14 @@ function clusterShowRecovery(show) {
   if (!clusterCanResumeScan()) $('cluster-continuation').hidden=true;
 }
 
-function clusterSetJob(jobId,mint,{scope,owner,baseJobId}={}) {
+function clusterSetJob(jobId,mint,{scope,owner,baseJobId,baseReportSha256}={}) {
+  clusterHistoryView(null);
   clusterClearNarrativeSupplement();
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
   if (clusterActiveJob && clusterActiveJob.id!==jobId) clusterParkedJobs.set(clusterActiveJob.id,clusterActiveJob);
   clusterParkedJobs.delete(jobId);
-  clusterActiveJob = {id:jobId,mint};
-  if (scope==='overview' || clusterIsDetailScope(scope)) clusterActiveJob.scope=scope;
-  if (clusterIsDetailScope(scope) && baseJobId) clusterActiveJob.baseJobId=baseJobId;
-  if (scope==='wallet') Object.assign(clusterActiveJob,{scope,owner,baseJobId});
+  clusterActiveJob = {id:jobId,mint,scope,owner,baseJobId,baseReportSha256};
   clusterForegroundJobId=jobId;
   clusterRefreshDetailActions();
   $('cluster-continuation').hidden=true;
@@ -4171,16 +4095,17 @@ async function pollClusterJob(jobId, failures=0) {
     if (job.job_id!==jobId || job.mint!==clusterActiveJob.mint || !clusterQueryMatches(job,clusterActiveJob)) {
       throw new Error('CLUSTER_JOB_IDENTITY_MISMATCH');
     }
+    Object.assign(clusterActiveJob,clusterTaskBinding(job));
     if (job.status==='PAUSED' || (job.status==='ERROR' && job.resume_available===true)) {
       if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询已暂停');
       clusterActiveJob.status='PAUSED';
       clusterActiveJob.resumeAvailable=job.resume_available===true;
-      $('cluster-continuation').hidden=!clusterCanResumeScan();
       clusterPersistPending();
       $('cluster-resume-scan').disabled=false;
       $('cluster-submit').disabled=false;
       $('cluster-submit').textContent='开始新的分析';
       clusterShowRecovery(true);
+      $('cluster-continuation').hidden=!clusterCanResumeScan();
       $('cluster-resume-get').textContent='重新读取任务状态';
       renderClusterPreview(job);
       clusterStatus('error',clusterActiveJob.resumeAvailable?'查询已暂停':'查询暂不能继续');
@@ -4225,6 +4150,7 @@ async function pollClusterJob(jobId, failures=0) {
     if (job.status!=='QUEUED' && job.status!=='RUNNING') {
       throw new Error('CLUSTER_JOB_STATUS_UNKNOWN');
     }
+    clusterPersistPending();
     clusterShowRecovery(false);
     $('cluster-resume-get').textContent='继续读取原任务';
     if (clusterIsDetailScope(clusterActiveJob.scope)) {
@@ -4271,6 +4197,7 @@ async function clusterLoadHistoricalCache() {
   clearTimeout(clusterPollTimer);
   const version=clusterPollVersion;
   const jobId=clusterActiveJob?.id || null;
+  clusterHistoryView({mint});
   const input=$('cluster-mint').value.trim();
   clusterHideReport();
   $('cluster-preview').hidden=true;
@@ -4281,11 +4208,17 @@ async function clusterLoadHistoricalCache() {
     if (clusterPollVersion!==version ||
         (clusterActiveJob?.id||null)!==jobId ||
         $('cluster-mint').value.trim()!==input) return;
-    if (report?.mint!==mint) throw new Error('CACHE_MINT_MISMATCH');
+    if (report?.mint!==mint || !clusterSolana(report) || (report.ca_job_id!==undefined &&
+        !clusterQueryMatches(report,{mint,id:report.ca_job_id}))) throw new Error('CACHE_MINT_MISMATCH');
     // A successful report GET does not guarantee that the HTML renderer succeeded.
     phase='RENDER';
     clusterPresentReport(report);
-    clusterStatus('ready',clusterReportTitle(report,true),clusterKnownTime(report.observed_at));
+    if (clusterValidId(report.ca_job_id)) {
+      clusterRememberReport(report);
+      clusterHistoryView({mint,id:report.ca_job_id});
+    }
+    const binding=clusterValidId(report.ca_job_id) ? '' : ' · 任务编号未核实';
+    clusterStatus('ready',clusterReportTitle(report,true)+binding,clusterKnownTime(report.observed_at));
   } catch (_) {
     if (clusterPollVersion!==version ||
         (clusterActiveJob?.id||null)!==jobId ||
@@ -4300,16 +4233,24 @@ async function clusterLoadHistoricalCache() {
     // Editing the input invalidates this report, but the paused job must stay
     // reachable even when the response is discarded above.
     if (clusterPollVersion===version && (clusterActiveJob?.id||null)===jobId) {
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='开始新的分析';
       clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
     }
   }
 }
 
+$('cluster-pending-select').addEventListener('change',()=>{
+  $('cluster-continuation').hidden=!clusterCanResumeScan();
+  $('cluster-resume-get').textContent='继续读取原任务';
+});
 $('cluster-resume-get').addEventListener('click',()=>{
   if (clusterSubmitting) return;
   const selected=clusterParkedJobs.get($('cluster-pending-select').value);
   if (selected) clusterSetJob(selected.id,selected.mint,selected);
   if (!clusterActiveJob) return;
+  clusterHistoryView(null);
+  clusterActiveJob.resumeAvailable=false;
   clusterForegroundJobId=clusterActiveJob.id;
   clusterClearNarrativeSupplement();
   clusterPollVersion += 1;
@@ -4352,7 +4293,8 @@ function clusterHandleMintChange() {
     clusterClearNarrativeSupplement();
   }
   if (clusterSubmitting) return;
-  if (!clusterActiveJob || clusterActiveJob.mint===mint) return;
+  clusterHistoryView(null);
+  if (clusterActiveJob && clusterActiveJob.mint===mint && clusterJobOwnsForeground()) return;
   clusterLeaveForeground();
   // The worker keeps its job. Stop only this view's polling while another CA is entered.
   clearTimeout(clusterPollTimer);
@@ -4362,7 +4304,7 @@ function clusterHandleMintChange() {
   $('cluster-submit').disabled=false;
   $('cluster-submit').textContent='开始查询';
   $('cluster-resume-get').textContent='继续读取原任务';
-  clusterShowRecovery(true);
+  clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
   clusterStatus('ready','');
 }
 $('cluster-mint').addEventListener('input',clusterHandleMintChange);
@@ -4372,17 +4314,26 @@ $('cluster-read-cached').addEventListener('click',()=>{
 });
 
 function clusterRestorePending() {
-  try {
-    const parked=JSON.parse(sessionStorage.getItem(CLUSTER_PARKED_KEY)||'[]');
-    if(Array.isArray(parked)) for(const job of parked) if(clusterValidPending(job)) clusterParkedJobs.set(job.id,job);
-    const j=JSON.parse(sessionStorage.getItem(CLUSTER_PENDING_KEY)||'null');
-    if (!clusterValidPending(j)) { clusterShowRecovery(clusterParkedJobs.size>0); return; }
-    clusterSetJob(j.id,j.mint,j);
-    $('cluster-mint').value=j.mint;
-    clusterRefreshDetailActions();
-    clusterStatus('running','恢复查询');
-    pollClusterJob(j.id,0);
-  } catch (_) {}
+  const parked=clusterSessionValue(CLUSTER_PARKED_KEY);
+  if (Array.isArray(parked)) for (const job of parked) if (clusterValidPending(job)) clusterParkedJobs.set(job.id,job);
+  const j=clusterSessionValue(CLUSTER_PENDING_KEY);
+  const view=clusterSessionValue(CLUSTER_HISTORY_VIEW_KEY);
+  if (view && seriesAddress(view.mint) && (clusterValidPending(j) || clusterParkedJobs.size)) {
+    if (clusterValidPending(j)) {
+      clusterActiveJob=j;
+      clusterParkedJobs.delete(j.id);
+    }
+    $('cluster-mint').value=view.mint;
+    clusterShowRecovery(true);
+    if (clusterSavedReports().some(row=>row.id===view.id && row.mint===view.mint)) void clusterReadSavedReport(view.id);
+    return;
+  }
+  if (!clusterValidPending(j)) { clusterShowRecovery(clusterParkedJobs.size>0); return; }
+  clusterSetJob(j.id,j.mint,j);
+  $('cluster-mint').value=j.mint;
+  clusterRefreshDetailActions();
+  clusterStatus('running','恢复查询');
+  pollClusterJob(j.id,0);
 }
 
 $('cluster-form').addEventListener('submit', async event => {
@@ -4398,6 +4349,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     clusterStatus('error','请输入完整的 Solana CA');
     return;
   }
+  clusterHistoryView(null);
   // Keep A recoverable even if the acknowledgment for B is lost.
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
@@ -4440,7 +4392,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
     }
     if (!/^[0-9a-f]{32}$/.test(payload.job_id || '') || payload.mint!==mint ||
         !clusterQueryMatches(payload,{scope,owner,baseJobId})) throw new Error('无有效任务编号或查询归属不符');
-    clusterSetJob(payload.job_id,mint,{scope,owner,baseJobId});
+    clusterSetJob(payload.job_id,mint,clusterTaskBinding(payload));
     if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0);
     else { clusterLeaveForeground(); $('cluster-submit').disabled=false; $('cluster-submit').textContent='开始查询'; clusterShowRecovery(true); }
   } catch (error) {
@@ -4566,9 +4518,11 @@ $('cluster-resume-scan').addEventListener('click',async()=>{
 
 async function clusterReadSavedReport(id) {
   if (clusterSubmitting) return;
-  const row=clusterSavedReports().find(item=>item.id===id);
+  const row=(clusterDirectory?.rows || clusterSavedReports()).find(item=>item.id===id);
+  if (clusterDirectory && row && row.status!=='DONE') return clusterOpenDirectoryTask(row);
   if (!row) return;
   clusterLeaveForeground();
+  clusterHistoryView(row);
   closeClusterPopover($('cluster-reports').closest?.('details'));
   // Browsing a saved report pauses polling, but never replaces the pending job.
   clearTimeout(clusterPollTimer);
@@ -4583,7 +4537,8 @@ async function clusterReadSavedReport(id) {
   try {
     const report=await get('/api/cluster-latest?mint='+encodeURIComponent(row.mint)+'&job_id='+encodeURIComponent(row.id));
     if (!current()) return;
-    if (report?.mint!==row.mint || report?.ca_job_id!==row.id) throw new Error('SAVED_REPORT_IDENTITY_MISMATCH');
+    if (report?.mint!==row.mint || report.ca_job_id!==row.id || !clusterQueryMatches(report,row))
+      throw new Error('SAVED_REPORT_IDENTITY_MISMATCH');
     clusterPresentReport(report);
     clusterRememberReport(report);
     clusterStatus('ready',clusterReportTitle(report,true),clusterKnownTime(report.observed_at));
@@ -4599,11 +4554,15 @@ async function clusterReadSavedReport(id) {
     }
   }
 }
+$('cluster-history-recent').addEventListener('click',()=>clusterListTasks(false));
+$('cluster-history-all').addEventListener('click',()=>clusterListTasks(true));
+$('cluster-history-filter').addEventListener('input',clusterRenderSavedReports);
 $('cluster-reports').addEventListener('click',event=>{
   const report=event.target?.closest?.('[data-cluster-report]')?.dataset.clusterReport;
   if (report) return clusterReadSavedReport(report);
 });
 $('cluster-clear-reports').addEventListener('click',()=>{
+  clusterHistoryView(null);
   try { localStorage.removeItem(CLUSTER_REPORTS_KEY); } catch (_) {}
   clusterRenderSavedReports();
 });

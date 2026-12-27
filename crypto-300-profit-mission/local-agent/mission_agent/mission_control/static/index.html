@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Meme 研究台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=frank-dec26b">
+  <link rel="stylesheet" href="/static/styles.css?v=frank-ca-history">
 </head>
 <body>
   <header class="topbar workspace-header">
@@ -461,10 +461,15 @@
         <details class="cluster-popover workspace-history">
           <summary>历史报告</summary>
           <div class="cluster-popover-content">
+            <div class="ca-history-views" role="group" aria-label="历史范围">
+              <button type="button" id="cluster-history-recent" aria-pressed="true">最近打开</button>
+              <button type="button" id="cluster-history-all" aria-pressed="false">全部任务</button>
+            </div>
+            <input type="search" id="cluster-history-filter" placeholder="名称、CA、钱包或任务编号" aria-label="筛选本机任务" hidden>
             <div id="cluster-reports"></div>
             <div class="cluster-history-actions">
               <button type="button" class="link-btn" id="cluster-read-cached">查看此 CA 的历史</button>
-              <button type="button" class="link-btn" id="cluster-clear-reports">清除列表</button>
+              <button type="button" class="link-btn" id="cluster-clear-reports">清除最近</button>
             </div>
           </div>
         </details>
@@ -584,7 +589,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/static/frank_receipt.js?v=frank-dec27"></script>
-  <script src="/static/app.js?v=frank-reference-health"></script>
+  <script src="/static/frank_ca_tasks.js?v=2"></script>
+  <script src="/static/app.js?v=frank-ca-tasks"></script>
   <script src="/static/frank_research.js?v=frank-dec26"></script>
   <script src="/static/frank_watch_metadata.js?v=watch-metadata-v2"></script>
   <script src="/static/frank_evidence_manifests.js?v=manifest-v2"></script>

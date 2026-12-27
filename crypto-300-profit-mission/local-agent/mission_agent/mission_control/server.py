@@ -124,13 +124,8 @@ def _content_type_is_json(value: str | None) -> bool:
 
 
 def _decode_json_object(raw: bytes) -> dict:
-    try:
-        body=json.loads(raw)
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise ValueError("INVALID_JSON") from exc
-    if not isinstance(body,dict):
-        raise ValueError("JSON_OBJECT_REQUIRED")
-    return body
+    from ..signals.runtime_io import parse_unique_json
+    return parse_unique_json(raw, reject_nonfinite=True)
 
 
 def _atomic_write_text(path: Path, text_value: str):
@@ -198,6 +193,8 @@ class ClusterJobManager:
         self.report_root = self.control_root / "cluster-reports"
         self.report_root.mkdir(parents=True, exist_ok=True)
         self.checkpoint_root = self.report_root / "_checkpoints"
+        from .ca_history import TaskDirectory
+        self.history = TaskDirectory()
         self.registry_path = Path(__file__).resolve().parents[2] / "config" / "meme_special_addresses.json"
         configured=os.environ.get("SOLANA_RPC_URLS")
         if configured:
@@ -356,45 +353,20 @@ class ClusterJobManager:
             return self._public_job(job)
 
     def _query_base(self, query):
+        from .ca_latest import valid_parent
         saved = self._saved_job_report_with_digest(query["base_job_id"])
-        if saved is None or saved[1] != query["base_report_sha256"] or saved[0]["mint"] != query["mint"]:
+        if (saved is None or saved[1] != query["base_report_sha256"] or saved[0]["mint"] != query["mint"]
+                or not valid_parent(self, saved[0], query.get("query_scope", "full"))):
             raise CheckpointError("CA_BASE_REPORT_CHANGED")
         return saved[0]
 
-    def _scoped_child(self,parent,digest,scope):
-        parent_id=parent.get("ca_job_id")
-        if not self._valid_job_id(parent_id) or scope not in {"holders","opening"}:
-            return None
-        allowed={"overview"} if scope=="holders" else {"overview","holders"}
-        if parent.get("query_scope") not in allowed:
-            return None
-        try:
-            pointer=self.report_root/parent["mint"]/f"{scope}-{parent_id}.txt"
-            child_id=pointer.read_text()
-        except (OSError,UnicodeError):
-            return None
-        if not self._valid_job_id(child_id):
-            return None
-        saved=self._saved_job_report_with_digest(child_id)
-        if saved is None:
-            return None
-        child,child_digest=saved
-        if (child["mint"]==parent["mint"] and child.get("query_scope")==scope
-                and child.get("base_job_id")==parent_id and child.get("base_report_sha256")==digest):
-            return child,child_digest
-        return None
+    def _scoped_child(self, parent, digest, scope):
+        from .ca_latest import scoped_child
+        return scoped_child(self, parent, digest, scope)
 
     def _opening_for_overview(self, overview, digest):
-        direct=self._scoped_child(overview,digest,"opening")
-        if direct:
-            return direct[0]
-        if overview.get("query_scope")=="overview":
-            holders=self._scoped_child(overview,digest,"holders")
-            if holders:
-                child=self._scoped_child(*holders,"opening")
-                if child:
-                    return child[0]
-        return None
+        from .ca_latest import opening_for_overview
+        return opening_for_overview(self, overview, digest)
 
     def submit(self, mint: str, preset: str = "standard", *, scope=None, owner=None, base_job_id=None) -> dict:
         mint = self.validate_mint(mint)
@@ -408,27 +380,11 @@ class ClusterJobManager:
             if scope == "overview" or (scope != "wallet" and owner is not None):
                 raise ValueError("INVALID_CA_BASE_SCOPE")
             saved = self._saved_job_report_with_digest(base_job_id)
-            allowed = {"overview", "full", "opening", "holders"} if scope == "wallet" else {"overview", "opening", "holders"}
-            if scope=="holders":
-                allowed={"overview"}
-            elif scope=="opening":
-                allowed={"overview","holders"}
-            if saved is None or saved[0]["mint"] != mint or saved[0].get("query_scope", "full") not in allowed:
+            from .ca_latest import reusable_child, saved_wallet, valid_parent
+            if not saved or saved[0]["mint"] != mint or not valid_parent(self, saved[0], scope):
                 raise ValueError("INVALID_CA_WALLET_BASE" if scope == "wallet" else "INVALID_CA_OVERVIEW_BASE")
             base, base_sha = saved
             query.update(query_scope=scope, base_job_id=base_job_id, base_report_sha256=base_sha)
-            if scope in {"holders", "opening"}:
-                existing = self._scoped_child(base, base_sha, scope)
-                if existing:
-                    child = existing[0]
-                    flow = child.get("launch_flow") or {}
-                    if scope == "holders":
-                        reusable = (child.get("holder_rankings") or {}).get("status") == "COMPLETE_SNAPSHOT"
-                    else:
-                        reusable = (flow.get("status") == "OK" and
-                                    (flow.get("sniper_window") or {}).get("status") == "OK")
-                    if reusable:
-                        return self._restored_job(child)
             if scope == "wallet":
                 owner = self.validate_mint(owner)
                 ranked = (base.get("holder_rankings") or {}).get("owners") or []
@@ -436,23 +392,24 @@ class ClusterJobManager:
                 if not any(isinstance(row, dict) and row.get("owner") == owner for row in (*holders, *ranked)):
                     raise ValueError("CA_WALLET_NOT_IN_BASE_REPORT")
                 query.update(focus_owner=owner, wallet_pnl_version=3)
-                pointer = self.report_root / mint / f"wallet-{base_job_id}-{owner}.txt"
-                try:
-                    wallet_id = pointer.read_text()
-                except (OSError, UnicodeError):
-                    wallet_id = None
-                wallet = self._saved_job_report(wallet_id)
-                if wallet and wallet["mint"] == mint and _ca_query_fields(wallet) == query:
-                    return self._restored_job(wallet)
         elif owner is not None:
             raise ValueError("UNEXPECTED_CA_WALLET_QUERY_FIELDS")
         with self.lock:
             self._prune_jobs_locked()
             for job in self.jobs.values():
                 if (job["mint"] == mint and job["preset"] == preset and _ca_query_fields(job) == query
-                        and (job["status"] in {"QUEUED", "RUNNING"}
-                             or (scope == "wallet" and job["status"] == "DONE"))):
+                        and job["status"] in {"QUEUED", "RUNNING"}):
                     return self._public_job(job)
+            # Recheck committed results under the publication lock. A stale
+            # in-memory DONE flag cannot substitute for the saved job bytes.
+            if scope in {"holders", "opening"}:
+                existing = self._scoped_child(base, base_sha, scope)
+                if existing and reusable_child(existing[0]):
+                    return self._restored_job(existing[0])
+            elif scope == "wallet":
+                wallet = saved_wallet(self, base, base_sha, owner)
+                if wallet and _ca_query_fields(wallet[0]) == query:
+                    return self._restored_job(wallet[0])
             job_id = uuid.uuid4().hex
             job = {
                 "job_id": job_id,
@@ -822,27 +779,14 @@ class ClusterJobManager:
             if query:
                 report.update(query)
             if scope == "full" and base_report is not None:
-                opening = base_report
-                child = self._opening_for_overview(base_report, query["base_report_sha256"])
-                if child is not None and isinstance(child.get("launch_flow"), dict):
-                    if (child["launch_flow"].get("status") == "OK"
-                            or (base_report.get("launch_flow") or {}).get("status") != "OK"):
-                        opening = child
-                if isinstance(opening.get("launch_flow"), dict):
-                    snapshot = {key: opening.get(key) for key in
-                                ("ca_job_id", "mint", "observed_at", "launch_flow", "quick_check")}
-                    if opening is child:
-                        snapshot.update(base_job_id=child["base_job_id"],
-                                        base_report_sha256=child["base_report_sha256"])
-                        if child["base_job_id"]!=query["base_job_id"]:
-                            # The child was reached through a verified holder
-                            # report from this exact overview, not via a global
-                            # latest pointer for the Mint.
-                            snapshot.update(ancestor_overview_id=query["base_job_id"],
-                                            ancestor_overview_sha256=query["base_report_sha256"])
+                from .ca_latest import opening_snapshot
+                snapshot = opening_snapshot(self, base_report, query["base_report_sha256"])
+                if snapshot is not None:
                     report["overview_opening"] = snapshot
             if checkpoint is not None:
                 checkpoint.check_binding(self._checkpoint_binding(preset, query), wire_budget)
+                if base_report is not None:
+                    self._query_base(job)
                 checkpoint.assert_can_publish()
                 report["collection_checkpoint"] = checkpoint.provenance()
                 report.setdefault("coverage", {})["rpc_call_count_scope"] = "JOB_RESERVED_ATTEMPTS_INCLUDING_UNCERTAIN_CRASH_OUTCOMES"
@@ -860,7 +804,7 @@ class ClusterJobManager:
             if not self._valid_completed_report(report, job_id, mint):
                 raise ValueError("CA_COMPLETED_REPORT_SCHEMA_INVALID")
             self._set_progress(job_id,"REPORT_PERSISTING",{"deep_holders_scanned":(report.get("coverage") or {}).get("deep_holders_scanned"),"adaptive_deepened":len((report.get("coverage") or {}).get("adaptive_deepened_owners") or [])})
-            stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+            stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + job_id
             out = self.report_root / mint
             out.mkdir(parents=True, exist_ok=True)
             if scope == "full":
@@ -872,26 +816,26 @@ class ClusterJobManager:
             by_job = self.report_root / "_jobs"
             by_job.mkdir(parents=True, exist_ok=True)
             _atomic_write_text(by_job / f"{job_id}.json", payload)
-            if scope == "full":
-                _atomic_write_text(out / "latest.json", payload)
-            # Only a separately committed terminal marker authorizes later
-            # recovery. Orphan reports from failed writes are never DONE.
-            with self.lock:
-                self._prune_jobs_locked()
+            from .ca_latest import should_publish
+            # Completion is independent of winning a mutable pointer. Serialize
+            # comparison and replacement with other scoped workers.
             marker = {
                 "version": 1, "status": "DONE", "ca_job_id": job_id,
-                "mint": mint,
+                "mint": mint, "job_created_at": job.get("created_at"),
                 "report_sha256": hashlib.sha256(payload.encode("utf-8")).hexdigest(),
             }
-            _atomic_write_text(by_job / f"{job_id}.done.json",
-                               json.dumps(marker, sort_keys=True))
-            if scope == "overview":
-                _atomic_write_text(out / "latest-overview-job.txt", job_id)
-            elif scope in {"opening","holders"}:
-                _atomic_write_text(out / f"{scope}-{report['base_job_id']}.txt", job_id)
-            elif scope == "wallet":
-                pointer = out / f"wallet-{report['base_job_id']}-{report['focus_owner']}.txt"
-                _atomic_write_text(pointer, job_id)
+            with self.lock:
+                self._prune_jobs_locked()
+                publish = should_publish(self, report, marker["job_created_at"], base_report)
+                from .ca_saved import commit_report
+                commit_report(_atomic_write_text, out, by_job, job_id, marker,
+                              payload if publish and scope == "full" else None)
+                if publish and scope == "overview":
+                    _atomic_write_text(out / "latest-overview-job.txt", job_id)
+                elif publish and scope in {"opening","holders"}:
+                    _atomic_write_text(out / f"{scope}-{report['base_job_id']}.txt", job_id)
+                elif publish and scope == "wallet":
+                    _atomic_write_text(out / f"wallet-{report['base_job_id']}-{report['focus_owner']}.txt", job_id)
             if checkpoint is not None:checkpoint.finish("DONE")
             # Marker is the irreversible success boundary. No later failure
             # may turn a committed result into a persisted ERROR.
@@ -908,9 +852,10 @@ class ClusterJobManager:
                     # This optional export cannot revoke the DONE commit.
                     pass
         except CheckpointError as exc:
-            if str(exc) == "CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED" and checkpoint is not None:
+            if checkpoint is not None and str(exc) in {
+                    "CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED", "CA_CHECKPOINT_SOURCE_INTERRUPTED"}:
                 # Release the lease before exposing the resume button. begin()
-                # replays committed pages and retries only the failed cursor.
+                # replays committed reads and retries the failed request.
                 checkpoint.finish("PAUSED")
                 checkpoint.close()
                 checkpoint = None
@@ -999,30 +944,8 @@ class ClusterJobManager:
         return isinstance(job_id, str) and re.fullmatch(r"[0-9a-f]{32}", job_id) is not None
 
     def _saved_job_report_with_digest(self, job_id: str) -> tuple[dict, str] | None:
-        if not self._valid_job_id(job_id):
-            return None
-        try:
-            folder = self.report_root / "_jobs"
-            marker = json.loads((folder / f"{job_id}.done.json").read_text())
-            if not isinstance(marker, dict) or marker.get("version") != 1 or marker.get("status") != "DONE" or marker.get("ca_job_id") != job_id:
-                return None
-            mint = marker.get("mint")
-            if not isinstance(mint, str):
-                return None
-            self.validate_mint(mint)
-            digest = marker.get("report_sha256")
-            if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
-                return None
-            raw = (folder / f"{job_id}.json").read_bytes()
-            if hashlib.sha256(raw).hexdigest() != digest:
-                return None
-            report = json.loads(raw)
-            if not self._valid_completed_report(report, job_id, mint):
-                return None
-            report.pop("execution_quote_30_usdc", None)
-            return report, digest
-        except (OSError, ValueError, UnicodeDecodeError):
-            return None
+        from .ca_saved import read_committed_report
+        return read_committed_report(self, job_id)
 
     def _saved_job_report(self, job_id: str) -> dict | None:
         saved = self._saved_job_report_with_digest(job_id)
@@ -1131,14 +1054,31 @@ class ClusterJobManager:
         error_job = None
         with self.lock:
             job = self.jobs.get(job_id)
-            if job is not None:
+            # A paused job's parent chain, lease or deadline can change while
+            # this worker is still alive. Revalidate it just as on restart.
+            if job is not None and job.get("status") != "PAUSED":
                 if job.get("status") != "ERROR":return self._public_job(job)
                 error_job = self._public_job(job)
+                future = job.get("future")
+                if future is not None and future.running():
+                    # The worker is still releasing its checkpoint lease. Do
+                    # not let a poll drop the user's pending task in this gap.
+                    error_job.update(status="RUNNING", finished_at=None, error=None,
+                                     progress={"stage":"RUNNING"}, resume_available=False)
+                    return error_job
         # Only a previously completed, durable exact-ID report can restore DONE.
         report = self._saved_job_report(job_id)
-        if report is None:
-            return error_job if error_job is not None else self._paused_job(job_id)
-        return self._restored_job(report)
+        if report is not None:
+            return self._restored_job(report)
+        paused = self._paused_job(job_id)
+        if error_job is None:
+            return paused
+        error_job["resume_available"] = bool(paused and paused["resume_available"])
+        if paused and "resume_unavailable_reason" in paused:
+            error_job["resume_unavailable_reason"] = paused["resume_unavailable_reason"]
+        else:
+            error_job.pop("resume_unavailable_reason", None)
+        return error_job
 
     @staticmethod
     def _restored_job(report: dict) -> dict:
@@ -1173,9 +1113,9 @@ class ClusterJobManager:
             if not self._valid_job_id(job_id):
                 raise ValueError("INVALID_CA_JOB_ID")
             saved = self._saved_job_report(job_id)
-            if saved is not None:
-                return saved if saved["mint"] == mint else None
-        return select_report(self, mint, legacy_only=job_id is not None)
+            return saved if saved is not None and saved["mint"] == mint else None
+        with self.lock:
+            return select_report(self, mint)
 
 class DashboardState:
     def __init__(self, production_root: Path, control_root: Path, *, usd_source=None, allow_usd_refresh=True):
@@ -2063,8 +2003,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/decisions":
             return self._json(self.state.decisions())
         if path == "/api/cluster-analysis":
-            query = parse_qs(urlparse(self.path).query)
-            job_id = (query.get("job_id") or [""])[0]
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=1)
+                job_id = (query.get("job_id") or [""])[0]
+                if not ClusterJobManager._valid_job_id(job_id):
+                    raise ValueError("INVALID_CA_JOB_ID")
+            except ValueError:
+                return self._json({"error": "INVALID_CA_JOB_ID"}, 400)
             job = self.state.cluster_jobs.get(job_id)
             return self._json(job if job is not None else {"error":"CLUSTER_JOB_NOT_FOUND"}, 200 if job is not None else 404)
         if path == "/api/cluster-market-trades":
@@ -2100,6 +2045,17 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self._json({"error": "INVALID_TOKEN_AVATAR_QUERY"}, 400)
             return self._json(result if result is not None else {"error": "CA_REPORT_NOT_FOUND"}, 200 if result is not None else 404)
+        if path == "/api/cluster-history":
+            if not self._research_origin():
+                return self._json({"error": "SAME_ORIGIN_READ_REQUIRED"}, 403)
+            if urlparse(self.path).query:
+                return self._json({"error": "INVALID_CLUSTER_REPORT_QUERY"}, 400)
+            jobs = self.state.cluster_jobs
+            try:
+                listing = jobs.history.read(jobs)
+            except (ValueError, OSError):
+                return self._json({"error": "CA_HISTORY_UNAVAILABLE"}, 503)
+            return self._json(listing)
         if path == "/api/cluster-latest":
             try:
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=2)
@@ -2149,6 +2105,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error":"INVALID_JSON_REQUEST"},400)
         try:
             if "resume_job_id" in body:
+                if set(body) - {"mint", "resume_job_id"}:
+                    raise ValueError("INVALID_CLUSTER_REQUEST")
                 job = self.state.cluster_jobs.resume(body["resume_job_id"], body.get("mint", ""))
             else:
                 scoped = {key: body[key] for key in ("scope", "owner", "base_job_id") if key in body}

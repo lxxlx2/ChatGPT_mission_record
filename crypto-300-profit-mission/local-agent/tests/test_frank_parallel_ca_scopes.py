@@ -145,7 +145,11 @@ class IndependentScopesTests(unittest.TestCase):
                         manager.jobs[job["job_id"]]["future"].result(timeout=5)
                     self.assertEqual(get(exact)[1]["ca_job_id"], overview["job_id"])
                     latest_path = f'/api/cluster-latest?mint={MINT_C}'
-                    self.assertEqual(get(latest_path)[1]["ca_job_id"], second_full["job_id"])
+                    # The queued full was submitted before the overview.
+                    # Releasing its worker cannot change the current root.
+                    self.assertEqual(get(latest_path)[1]["ca_job_id"], overview["job_id"])
+                    full_path = latest_path + "&job_id=" + second_full["job_id"]
+                    self.assertEqual(get(full_path)[1]["ca_job_id"], second_full["job_id"])
                     wallet_path = f'/api/cluster-latest?mint={MINT_B}&job_id={resumed["job_id"]}'
                     wallet = get(wallet_path)[1]
                     self.assertEqual(wallet["base_job_id"], base["job_id"])

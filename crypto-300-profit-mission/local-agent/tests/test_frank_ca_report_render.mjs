@@ -6,7 +6,8 @@ import vm from 'node:vm';
 // Runs the COMPLETE shipped browser app.js instead of extracting or mocking
 // renderClusterReport. The DOM is deliberately small: actual Chrome behavior
 // remains gated by the separate Mac fixture-browser acceptance.
-const source=readFileSync(new URL('../mission_agent/mission_control/static/app.js',import.meta.url),'utf8');
+const source=['frank_ca_tasks.js','app.js'].map(file=>
+  readFileSync(new URL('../mission_agent/mission_control/static/'+file,import.meta.url),'utf8')).join('\n');
 const mint='22222222222222222222222222222222';
 const jobId='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const fixture={
@@ -54,7 +55,7 @@ function harness(options = {}) {
       if (responseFor) return responseFor(url,options);
       if (options.method==='POST') throw new TypeError('fixture submission failed');
       if(url==='/api/cluster-latest?mint='+encodeURIComponent(mint)+'&job_id='+jobId)
-        return {ok:true,status:200,json:async()=>fixture};
+        return {ok:true,status:200,json:async()=>({...fixture,ca_job_id:jobId})};
       if(url==='/api/cluster-analysis?job_id='+jobId)
         return {ok:true,status:200,json:async()=>({job_id:jobId,mint,status:'DONE'})};
       // Other startup polling must not hit any real external service
@@ -178,7 +179,7 @@ test('first entry with a remembered CA only lists saved reports until a report i
   const store=new Map([['local:mission-meme-last-cluster-ca',mint],
     ['local:mission-meme-cluster-reports-v1',JSON.stringify([stored])]]);
   const h=harness({store,responseFor:async url=>url.includes('job_id='+jobId)
-    ? {ok:true,json:async()=>({...fixture,ca_job_id:jobId})} : new Promise(()=>{})});
+    ? {ok:true,json:async()=>({...fixture,ca_job_id:jobId,query_scope:stored.scope})} : new Promise(()=>{})});
   await tick();
   assert.equal(h.element('cluster-mint').value,'');
   assert.equal(h.element('cluster-result').hidden,true);
@@ -253,7 +254,7 @@ test('full script DONE -> existing report GET -> pending cleared without phantom
   assert.equal(h.store.has('session:mission-meme-cluster-pending-v1'),false);
   assert.equal(h.element('cluster-submit').disabled,false);
   assert.equal(h.element('cluster-recovery').hidden,true);
-  assert.match(h.element('cluster-status').innerHTML,/历史报告/);
+  assert.doesNotMatch(h.element('cluster-status').innerHTML,/历史报告|中断|失败/);
 });
 
 const secondJob='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';

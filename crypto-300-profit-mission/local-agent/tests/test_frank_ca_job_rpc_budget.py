@@ -552,8 +552,7 @@ class TestCompletedCAReportIdentity(unittest.TestCase):
                 self.assertIsNone(worker._saved_job_report(job_id))
                 marker = worker.report_root / "_jobs" / (job_id + ".done.json")
                 self.assertFalse(marker.exists())
-                if failed in (job_id + ".json", "latest.json"):
-                    self.assertEqual((out / "latest.json").read_text(), old_latest)
+                self.assertEqual((out / "latest.json").read_text(), old_latest)
                 worker.jobs.clear()
                 self.assertIsNone(worker.get(job_id))
                 old_fallback = worker.latest(mint, job_id=job_id)

@@ -811,14 +811,45 @@ body:has(#cluster-view.active) main { max-width: 1368px; padding-top: 20px; }
 }
 .workspace-history .cluster-popover-content {
   inset-inline: auto 0;
-  width: min(23rem, calc(100vw - 42px));
+  display: flex;
+  flex-direction: column;
+  width: min(25rem, calc(100vw - 42px));
+  max-height: clamp(215px, 58dvh, 32rem);
   padding: 5px;
   border-radius: 9px;
 }
-#cluster-reports { display: grid; gap: 2px; }
+#cluster-reports {
+  display: grid; grid-auto-rows: max-content; min-height: 0; gap: 2px;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+}
+.workspace-history :is(.ca-history-views, .cluster-history-actions) { flex: none; }
+.ca-history-views {
+  display: flex; gap: 3px; margin: 3px 3px 6px; padding: 3px;
+  background: var(--panel2); border-radius: 7px;
+}
+#cluster-view .ca-history-views button {
+  flex: 1; border: 0; background: transparent; border-radius: 5px;
+  font-size: 14px; font-weight: 600; color: var(--control-ink); min-height: 34px;
+}
+#cluster-view .ca-history-views [aria-pressed="true"] { color: white; background: var(--action); }
+#cluster-view #cluster-history-filter {
+  width: calc(100% - 8px); margin: 0 4px 5px; padding: 7px 10px;
+  flex: none; min-height: 36px; font-size: 14px; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--control-border); border-radius: var(--control-radius);
+}
+#cluster-history-filter::placeholder { color: var(--muted); opacity: 1; }
+#cluster-history-filter[hidden], #cluster-clear-reports[hidden] { display: none; }
+#cluster-reports .cluster-history-row + .cluster-history-row { border-top: 1px solid var(--line); }
+#cluster-reports .cluster-history-row span { overflow-wrap: anywhere; }
+#cluster-reports .cluster-history-row time { white-space: nowrap; }
+#cluster-reports .cluster-history-row strong { max-width: 100%; }
+#cluster-reports .cluster-history-row small { color: var(--muted); font-size: 12px; font-weight: 500; }
+@media (max-width: 410px) {
+  #cluster-reports .cluster-history-row { grid-template-columns: minmax(0,1fr); padding-block: 9px; }
+}
 .cluster-history-row {
   display: grid;
-  grid-template-columns: repeat(2,minmax(0,auto));
+  grid-template-columns: minmax(0,auto) auto;
   justify-content: center;
   align-items: baseline;
   gap: 2px 8px;

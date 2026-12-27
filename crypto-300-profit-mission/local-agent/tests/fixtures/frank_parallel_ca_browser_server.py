@@ -103,7 +103,7 @@ def main():
 
         class Handler(server.Handler):
             state = dashboard
-            reads = {"/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series", "/api/cluster-market-trades"}
+            reads = {"/api/cluster-history", "/api/cluster-analysis", "/api/cluster-latest", "/api/cluster-market-series", "/api/cluster-market-trades"}
 
             def do_GET(self):
                 path = urlsplit(self.path).path

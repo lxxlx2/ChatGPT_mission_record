@@ -43,6 +43,7 @@ class CheckpointError(RPCJobBudgetExceeded):
         'CA_CHECKPOINT_STORAGE_UNAVAILABLE', 'CA_CHECKPOINT_TIME_BUDGET_EXHAUSTED',
         'CA_CHECKPOINT_WIRE_BUDGET_EXHAUSTED', 'CA_CHECKPOINT_UNAVAILABLE',
         'CA_CHECKPOINT_READ_ONLY', 'CA_CHECKPOINT_HOLDER_PAGE_INTERRUPTED',
+        'CA_CHECKPOINT_SOURCE_INTERRUPTED', 'CA_BASE_REPORT_CHANGED',
     }
 
     def __init__(self, code):
@@ -246,8 +247,12 @@ class JobCheckpoint:
                 # Retry only the terminal failed logical read after an explicit
                 # resume. Its original error stays in source_errors and all wire
                 # reservations remain spent. Earlier caught failures replay.
-                if self.entries and self.entries[-1]['outcome'] == 'ERROR':
+                if 'retry_request' not in self.meta and self.entries and self.entries[-1]['outcome'] == 'ERROR':
                     last = self.entries.pop()
+                    if last['request']['channel'] == 'rpc':
+                        # Keep the exact cursor and parameters bound until the
+                        # retry is journalled, even across another interruption.
+                        self.meta['retry_request'] = last['request']
                     self.db.execute('DELETE FROM reads WHERE seq=?', (len(self.entries),))
                     self.meta.update(entry_count=len(self.entries), head=last['previous_sha'])
             self.meta.update(status='RUNNING', last_saved_at=now)
@@ -288,6 +293,7 @@ class JobCheckpoint:
             self.db.execute('INSERT INTO reads VALUES(?,?,?)', (len(self.entries), body, digest(body)))
             if outcome == 'ERROR':
                 self.db.execute('INSERT INTO source_errors(body,sha) VALUES(?,?)', (body, digest(body)))
+            self.meta.pop('retry_request', None)
             self.meta.update(head=digest(body), entry_count=len(self.entries)+1,
                              bytes_used=self.meta['bytes_used']+size, last_saved_at=now,
                              last_source_read_at=now)
@@ -318,6 +324,8 @@ class JobCheckpoint:
                 if entry['outcome'] != 'OK':
                     raise CheckpointError('CA_CHECKPOINT_READ_INVALID')
                 return json.loads(canonical(entry['response']))
+            if 'retry_request' in self.meta and self.meta['retry_request'] != request:
+                raise CheckpointError('CA_CHECKPOINT_READ_SEQUENCE_CHANGED')
             started = self.clock()
             try:
                 result = function()
@@ -353,7 +361,7 @@ class JobCheckpoint:
 
     def assert_can_publish(self):
         self._check_time()
-        if self.index != len(self.entries):
+        if self.index != len(self.entries) or 'retry_request' in self.meta:
             self.fault = 'CA_CHECKPOINT_REPLAY_INCOMPLETE'
             raise CheckpointError(self.fault)
 
@@ -432,16 +440,20 @@ class CheckpointRPC:
     def __getattr__(self, name):
         return getattr(self.rpc, name)
 
+    def _next_request(self):
+        index = self.checkpoint.index
+        if index < len(self.checkpoint.entries):
+            return self.checkpoint.entries[index]['request']
+        return getattr(self.checkpoint, 'meta', {}).get('retry_request')
+
     @property
     def supports_indexed_holder_snapshot(self):
         from .holder_ranks import INDEXED_HOLDER_METHOD
         if getattr(self.rpc,'supports_indexed_holder_snapshot',False) is not True:
             return False
-        index=self.checkpoint.index
-        if index==len(self.checkpoint.entries):
-            return True
         # An old checkpoint's next holder read stays on its saved route.
-        return self.checkpoint.entries[index]['request']['operation']==INDEXED_HOLDER_METHOD
+        request = self._next_request()
+        return request is None or request['operation'] == INDEXED_HOLDER_METHOD
 
     @property
     def calls(self): return self.checkpoint.meta['wire_used']
@@ -463,7 +475,31 @@ class CheckpointRPC:
                 return self.rpc.call(method, params, ttl=ttl)
             finally:
                 self._store_transport()
-        return self.checkpoint.invoke('rpc', method, [params], {'ttl': ttl}, read)
+        # Retain errors already followed by other reads in an older journal.
+        # Only a failed new read can become the retry point for this run.
+        fresh = self.checkpoint.index == len(self.checkpoint.entries)
+        try:
+            return self.checkpoint.invoke('rpc', method, [params], {'ttl': ttl}, read)
+        except RPCJobBudgetExceeded:
+            raise
+        except RPCError as exc:
+            options = params[1] if isinstance(params, list) and len(params) == 2 else None
+            continuation = isinstance(options, dict) and (
+                (method == 'getProgramAccounts' and 'pageKey' in options)
+                or (method == 'getSignaturesForAddress' and 'before' in options))
+            # History and wallet balance reads are required for a complete
+            # timeline. Keep nonessential failures (e.g. supply) independent.
+            history = method in {'getTokenAccountsByOwner', 'getSignaturesForAddress', 'getTransaction'}
+            transient = str(exc) in {
+                'HTTP_408', 'HTTP_429', 'HTTP_500', 'HTTP_502', 'HTTP_503', 'HTTP_504',
+                'RPC_RATE_LIMITED', 'TimeoutError', 'URLError', 'OSError',
+            }
+            if fresh and (continuation or str(exc) in {'HTTP_401', 'HTTP_403'} or (history and transient)):
+                # invoke() has already committed the terminal source error.
+                # A best-effort analyzer must not turn this into a DONE report.
+                self.checkpoint.fault = 'CA_CHECKPOINT_SOURCE_INTERRUPTED'
+                raise CheckpointError(self.checkpoint.fault) from exc
+            raise
 
     def last_read_finished_at(self):
         return self.checkpoint.entries[self.checkpoint.index - 1]['finished_at']
@@ -474,15 +510,13 @@ class CheckpointRPC:
 
     def can_read_optional(self, method, params, *, ttl):
         """Keep a newly added read from replacing the next entry in an older journal."""
-        return self.checkpoint.index == len(self.checkpoint.entries) or self.replays_request(
-            method, params, ttl=ttl)
+        request = self._next_request()
+        return request is None or request == {
+            'channel': 'rpc', 'operation': method, 'args': [params], 'kwargs': {'ttl': ttl}}
 
     def replays_request(self, method, params, *, ttl):
-        index = self.checkpoint.index
-        if index >= len(self.checkpoint.entries):
-            return False
         expected = {'channel': 'rpc', 'operation': method, 'args': [params], 'kwargs': {'ttl': ttl}}
-        return self.checkpoint.entries[index]['request'] == expected
+        return self._next_request() == expected
 
     def replays_transaction(self,signature,*,ttl):
         from .transaction_batch import OPTIONS
@@ -492,7 +526,7 @@ class CheckpointRPC:
         # A plan can include signatures beyond an early cutoff. During replay,
         # only actual calls consume the saved sequence; plan the next page once
         # the prefix is exhausted.
-        if self.checkpoint.index<len(self.checkpoint.entries):
+        if self._next_request() is not None:
             return
         self.rpc.prefetch_transactions(signatures,ttl=ttl)
 

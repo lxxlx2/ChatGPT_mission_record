@@ -20,7 +20,7 @@ assert.ok(begin >= 0 && loaderStart > begin && viewStart > loaderStart &&
 const buysStart = app.indexOf('let frankBuyLoadId', loaderStart);
 assert.ok(buysStart > loaderStart && buysStart < viewStart);
 const loader = app.slice(loaderStart,buysStart);
-const source = app.slice(begin,loaderStart) + app.slice(recoveryStart,end);
+const source = readFileSync(new URL('frank_ca_tasks.js',root),'utf8') + app.slice(begin,loaderStart) + app.slice(recoveryStart,end);
 const submitSource = app.slice(end,submitEnd);
 const mint = 'BXoHJdds8B2qnD4GkCQPMVFy97M3JmPo4TEk4kpump';
 const id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -235,7 +235,7 @@ test('P2-2: DONE report GET fails and manual recovery retries only report GET',a
   const h=makeHarness([
     {job_id:id,mint,status:'DONE'},
     new TypeError('Failed to fetch'),
-    {mint,observed_at:1792708806,coverage:{special_normalization_complete:false}},
+    {mint,ca_job_id:id,observed_at:1792708806,coverage:{special_normalization_complete:false}},
   ],null,{realCache:true});
   h.elements('cluster-mint').value=mint;
   h.context.clusterSetJob(id,mint);
@@ -310,14 +310,21 @@ test('DONE job MUST NOT display a newer different-job same-Mint latest report',a
 });
 
 test('legacy report without ca_job_id remains explicit unverified historical reading',async()=>{
+  const unbound={mint,observed_at:1792708806,coverage:{special_normalization_complete:false}};
   const h=makeHarness([
     {job_id:id,mint,status:'DONE'},
-    {mint,observed_at:1792708806,coverage:{special_normalization_complete:false}},
+    unbound,unbound,
   ],null,{realCache:true});
   h.elements('cluster-mint').value=mint;
   h.context.clusterSetJob(id,mint);
   await h.context.pollClusterJob(id);
+  assert.equal(h.rendered.length,0);
+  assert.match(h.statuses.at(-1).join(' '),/另一任务/);
+  assert.ok(h.storage.get('mission-meme-cluster-pending-v1').includes(id));
+  await h.listeners['cluster-read-cached']();
+  assert.equal(h.calls.at(-1),'/api/cluster-latest?mint='+mint);
   assert.equal(h.rendered.length,1);
+  assert.ok(h.storage.get('mission-meme-cluster-pending-v1').includes(id));
   assert.match(h.statuses.at(-1).join(' '),/历史报告/);
   assert.equal(vm.runInContext('clusterLastReportJobVerified',h.context),false);
 });
@@ -395,4 +402,19 @@ test('completed while paused reads the exact saved job once without reposting',a
   assert.equal(h.rendered.length,1);
   assert.equal(h.rendered[0].ca_job_id,id);
   assert.equal(h.storage.has('mission-meme-cluster-pending-v1'),false);
+});
+
+test('reading same-mint cached B while A is retrying keeps B pinned and releases submit',async()=>{
+  const other='b'.repeat(32);
+  const h=makeHarness([new TypeError('lost GET'),{mint,ca_job_id:other,observed_at:1792708806}]);
+  h.context.clusterSetJob(id,mint);
+  h.elements('cluster-mint').value=mint;
+  await h.context.pollClusterJob(id);
+  assert.equal(h.elements('cluster-submit').disabled,true);
+  await h.listeners['cluster-read-cached']();
+  assert.equal(h.elements('cluster-submit').disabled,false);
+  assert.equal(h.rendered.at(-1).ca_job_id,other);
+  assert.equal(JSON.parse(h.storage.get('mission-meme-cluster-pending-v1')).id,id);
+  assert.deepEqual(JSON.parse(h.storage.get('mission-meme-cluster-history-view-v1')),{mint,id:other});
+  assert.equal(h.calls.length,2);
 });

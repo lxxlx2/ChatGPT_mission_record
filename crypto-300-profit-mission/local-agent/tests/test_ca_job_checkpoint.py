@@ -366,6 +366,41 @@ def test_terminal_source_error_is_preserved_and_only_explicit_resume_retries_it(
     second.close()
 
 
+@pytest.mark.parametrize("deviation", ["cursor", "omitted", "different_operation"])
+def test_paused_retry_request_survives_another_crash_before_its_wire_attempt(tmp_path, deviation):
+    from contextlib import closing
+
+    create_checkpoint(tmp_path)
+    params = [MINT, {"before": "tail", "limit": 100, "commitment": "finalized"}]
+    with closing(JobCheckpoint(tmp_path, JOB)) as cp:
+        cp.begin("fixture-binding")
+        cp.invoke("rpc", "prefix", [], {}, lambda: 1)
+        def fail():
+            raise cluster.RPCError("HTTP_401")
+        with pytest.raises(cluster.RPCError):
+            cp.invoke("rpc", "getSignaturesForAddress", [params], {"ttl": 300}, fail)
+        cp.finish("PAUSED")
+    with closing(JobCheckpoint(tmp_path, JOB)) as cp:
+        cp.begin("fixture-binding")
+        assert len(cp.entries) == 1
+        # Lose the process after preparing the retry but before its wire call.
+    with closing(JobCheckpoint(tmp_path, JOB)) as cp:
+        cp.begin("fixture-binding")
+        assert cp.invoke("rpc", "prefix", [], {}, lambda: pytest.fail("unnecessary read")) == 1
+        if deviation == "omitted":
+            with pytest.raises(CheckpointError, match="REPLAY_INCOMPLETE"):
+                cp.assert_can_publish()
+        else:
+            if deviation == "cursor":
+                params[1]["before"] = "other-tail"
+            operation = "getTransaction" if deviation == "different_operation" else "getSignaturesForAddress"
+            with pytest.raises(CheckpointError, match="READ_SEQUENCE_CHANGED"):
+                cp.invoke("rpc", operation, [params], {"ttl": 300}, lambda: pytest.fail("unbound retry"))
+        cp.finish("ERROR")
+    with closing(JobCheckpoint(tmp_path, JOB, readonly=True)) as cp:
+        assert not cp.public_job()["resume_available"]
+
+
 def test_manager_recovery_refuses_a_changed_registry_without_scheduling_work(tmp_path):
     first = ClusterJobManager(tmp_path); first.executor.shutdown(); first.executor = HoldingExecutor()
     submitted = first.submit(MINT)
@@ -666,7 +701,10 @@ def test_scoped_ca_jobs_use_bound_report_and_recover_without_overwriting_full(tm
         'ca_job_id': overview['job_id'], 'mint': MINT, 'observed_at': 20,
         'launch_flow': {'status': 'PARTIAL'}, 'quick_check': {'snipers': None},
     }
-    assert manager.latest(MINT)['ca_job_id'] == continued['job_id']
+    # This continuation belongs to the earlier overview. Its own exact
+    # report remains recoverable without replacing the newer standalone root.
+    assert continued_report['ca_job_id'] == continued['job_id']
+    assert manager.latest(MINT)['ca_job_id'] == full['job_id']
 
 
 def test_ca_preview_delivers_narrative_and_claim_separately_before_details(tmp_path):
