@@ -7,11 +7,18 @@ const reason='SIGNED_MORTAL_DIRECT_OPEN_NO_SPEND';
 const ASSET='0x9eeb574d95c5fec6786b691f65a4b78ca519c5241883113a15418f44f7f076ee';
 function eligible(j){
  const m=j?.opening_signed;
+ // Exact SDK-native tipped opens now carry the same signed bytes, and the
+ // native journal persists before broadcast. Only a zero-turn, matching
+ // intent with exact mortality may use the same finalized absence proof.
+ const n=j?.long_session;
+ const nativeExact=j?.long_workload===true&&n?.prepared===true&&n?.broadcast===true&&n.turns===0&&
+  n.output_tokens==='0'&&n.aggregate_gn==='0'&&j.long_open_tx===m?.tx&&!j.verified_output_hash;
+ const direct=!n?.prepared&&!n?.broadcast;
  return !!(j?.state==='CHANNEL_PREPARED'&&j.before_runtime===1014058&&['0.18.0','0.19.0'].includes(j.sdk_version)&&
  j.channel_scan_scope==='WALLET_RESERVATIONS'&&j.channel_scan_nonce===j.before_nonce&&
  j.fee_check?.code==='FEE_ESTIMATED'&&['openChannelWithOffer','openChannelWithProfiledOffer'].includes(j.open_method)&&
  HEX.test(j.channel)&&digits(j.before_nonce)&&digits(j.before_free_raw)&&digits(j.before_voucher)&&
- !j.reported_tx&&!j.nonce_fence&&!j.long_session?.prepared&&!j.long_session?.broadcast&&
+ !j.reported_tx&&!j.nonce_fence&&(direct||nativeExact)&&
  m&&HEX.test(m.tx)&&HEX.test(m.anchor_hash)&&HEX.test(m.call_hash)&&m.nonce===j.before_nonce&&digits(m.tip_raw)&&
  m.tip_raw===j.fee_check.open_tip_raw&&Number.isSafeInteger(m.era_birth)&&m.era_birth>=j.before_height&&m.era_period===128&&m.era_death===m.era_birth+m.era_period);
 }

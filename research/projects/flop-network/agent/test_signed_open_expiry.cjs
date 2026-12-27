@@ -19,3 +19,12 @@ test('do not retire until exact signed era expired and finalized absence is prov
   assert.equal(receipt(j,{...e,...patch}),false);
  for(const patch of [{opening_signed:{...m,era_period:64}},{reported_tx:h('8')},{long_session:{prepared:true}},{fee_check:{code:'FEE_ESTIMATED',open_tip_raw:'149'}}])assert.equal(eligible({...j,...patch}),false);
 });
+
+test('exact tipped native zero-turn expiry uses same independently verified absence proof',()=>{
+ const n={...j,long_workload:true,long_open_tx:m.tx,long_session:{prepared:true,broadcast:true,turns:0,output_tokens:'0',aggregate_gn:'0'}};
+ assert.equal(eligible(n),true);assert.equal(receipt(n,e),true);
+ assert.deepEqual(collect([{...n,state:'PRECHECK_FAILED',reason,reconciliation:e}],j.wallet,j.genesis,{spec:1014058,height:1129}),{ids:[h('e'),h('a')],absent:[h('a')],proved:[]});
+ assert.equal(eligible({...n,long_open_tx:h('9')}),false);
+ assert.equal(eligible({...n,long_session:{...n.long_session,turns:1}}),false);
+ assert.equal(eligible({...n,verified_output_hash:h('1')}),false);
+});

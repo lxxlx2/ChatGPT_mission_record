@@ -295,7 +295,13 @@ def run_scored(c,wallet,*,call=child,allow_new=True,faucet_ready=False,route_loa
                 valid=(effective=='1014058' and j['before_runtime']==ev['runtime']==1014058
                        and j['sdk_version'] in ('0.18.0','0.19.0') and j['state']=='CHANNEL_PREPARED'
                        and not j.get('reported_tx') and not j.get('nonce_fence')
-                       and j.get('long_session',{}).get('prepared') is not True and j.get('long_session',{}).get('broadcast') is not True
+                       and ((j.get('long_session',{}).get('prepared') is not True and j.get('long_session',{}).get('broadcast') is not True)
+                            or (j.get('long_workload') is True and j.get('long_open_tx')==m['tx']
+                                and j.get('long_session',{}).get('prepared') is True
+                                and j.get('long_session',{}).get('broadcast') is True
+                                and type(j['long_session'].get('turns')) is int and j['long_session']['turns']==0
+                                and j['long_session'].get('output_tokens')==j['long_session'].get('aggregate_gn')=='0'
+                                and not j.get('verified_output_hash')))
                        and j['channel_scan_scope']=='WALLET_RESERVATIONS' and j['channel_scan_nonce']==m['nonce']==j['before_nonce']
                        and j['fee_check']['code']=='FEE_ESTIMATED' and j['fee_check']['open_tip_raw']==m['tip_raw']
                        and ev['reason']=='SIGNED_MORTAL_DIRECT_OPEN_NO_SPEND' and ev['wallet']==wallet and ev['genesis']==GENESIS and ev['channel']==j['channel']
