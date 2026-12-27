@@ -996,6 +996,7 @@ async function main(){
   runStage='BALANCE_NONCE';
   const computeVoucherPolicy=[1014057,1014058].includes(liveSpec);
   const adaptivePolicy=liveSpec===1014058&&j.adaptive_fee_policy===true;
+  const feeReserve=(opening,recovery)=>openingFee.requiredReserve(opening,recovery,adaptivePolicy);
   if(j.lowest_live_escrow===true&&!computeVoucherPolicy)throw Error('LIVE_MINIMUM_RUNTIME_NOT_REVIEWED');
   if(computeVoucherPolicy&&((!adaptivePolicy&&raw(j.budget_raw)>3500000000000000000n)||!(j.max_tokens===1024||(liveSpec===1014058&&j.max_tokens===2048))||j.compute_yield_policy!==1||typeof j.compute_elevated_hold!=='boolean'))throw Error('COMPUTE_VOUCHER_BUDGET_POLICY');
   let terms=computeVoucherPolicy?j.signed_offer:null;
@@ -1006,7 +1007,7 @@ async function main(){
   const configuredFloor=raw(j.reserve_floor_raw??'500000000000000000');
   const configuredFee=raw(j.fee_buffer_raw??'250000000000000000');
   if(configuredFloor<500000000000000000n||configuredFee<50000000000000000n||minimumRemaining<configuredFloor+configuredFee||raw(j.budget_raw)<=0n||s.height<448897||raw(s.free)<raw(j.budget_raw)+minimumRemaining||s.reserved!=='0')throw Error('BALANCE_OR_ACTIVATION');
-  if(adaptivePolicy&&(computeFeeHeadroom>(raw(s.free)-configuredFloor-raw(j.budget_raw))/2n||
+  if(adaptivePolicy&&(computeFeeHeadroom>(raw(s.free)-configuredFloor-raw(j.budget_raw))||
     !terms||raw(j.budget_raw)!==(raw(j.minimum_raw)>raw(terms.minimum_escrow_raw)?raw(j.minimum_raw):raw(terms.minimum_escrow_raw))))throw Error('ADAPTIVE_MINIMUM_OR_FEE_CAPACITY');
   if(s.nonce!==(await api.rpc.system.accountNextIndex(id.address)).toString()||s.nonce!==(await api.query.system.account(id.address)).nonce.toString())throw Error('NONCE_PENDING');
   if(j.channel_scan_nonce!==undefined&&String(j.channel_scan_nonce)!==s.nonce)throw Error('CHANNEL_SCAN_NONCE_CHANGED');
@@ -1086,8 +1087,7 @@ async function main(){
     const openFee=raw(opening.partialFee.toString())+openTip, expireFee=raw(expiry.partialFee.toString()), timeoutFee=raw(timeout.partialFee.toString());
     if(openFee<=0n||expireFee<=0n||timeoutFee<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
     const recovery=expireFee>timeoutFee?expireFee:timeoutFee;
-    const baseFee=50000000000000000n;
-    const requiredFee=2n*(openFee+recovery)>baseFee?2n*(openFee+recovery):baseFee;
+    const requiredFee=feeReserve(openFee,recovery);
     const ed=raw(api.consts.balances.existentialDeposit.toString());
     const frozen=raw(best.data.frozen.toString());
     const floor=[configuredFloor,ed,frozen].reduce((a,b)=>a>b?a:b);
@@ -1148,7 +1148,7 @@ async function main(){
         quote.escrow!==raw(j.budget_raw)||quote.free<quote.required||
         quote.refundFeeCovered!==true||quote.fee<=0n||quote.refundFee<=0n||
         quote.fee+quote.refundFee+openTip>computeFeeHeadroom||
-        quote.free<raw(j.fee_check.floor_raw)+raw(j.budget_raw)+2n*(quote.fee+quote.refundFee+openTip))throw Error('FEE_FINAL_OPENING_QUOTE_NOT_APPROVED');
+        quote.free<raw(j.fee_check.floor_raw)+raw(j.budget_raw)+feeReserve(quote.fee+openTip,quote.refundFee))throw Error('FEE_FINAL_OPENING_QUOTE_NOT_APPROVED');
      // Finalized offer discovery can lag the best block. Recheck the exact signed nonce at
      // the SDK's last pre-sign quote hook; a competing agent can still race after this read.
      const bestUsed=await api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce));
@@ -1195,7 +1195,7 @@ async function main(){
        const quote=await tx.paymentInfo(id.address,{nonce:fresh.nonce,tip:openTip});
        const opening=raw(quote.partialFee.toString())+openTip,recovery=raw(j.fee_check.recovery_raw),floor=raw(j.fee_check.floor_raw);
        const free=raw(best.data.free.toString())<raw(fresh.free)?raw(best.data.free.toString()):raw(fresh.free);
-       if(opening+recovery>computeFeeHeadroom||free<floor+raw(j.budget_raw)+2n*(opening+recovery))
+       if(opening+recovery>computeFeeHeadroom||free<floor+raw(j.budget_raw)+feeReserve(opening,recovery))
         throw Error('LONG_TIPPED_FEE_UNAFFORDABLE');
        await tx.signAsync(pair,{nonce:fresh.nonce,blockHash:fresh.head,era,tip:openTip});
        if(!tx.isSigned||tx.nonce.toString()!==fresh.nonce||tx.tip.toString()!==openTip.toString()||
@@ -1203,7 +1203,7 @@ async function main(){
           Number(tx.era.asMortalEra.period.toString())!==directTip.ERA||
           Number(tx.era.asMortalEra.phase.toString())!==fresh.height%directTip.ERA)
          throw Error('LONG_TIPPED_SIGNED_BYTES_MISMATCH');
-       j.fee_check={...j.fee_check,open_raw:opening.toString(),open_tip_raw:openTip.toString(),reserve_raw:(2n*(opening+recovery)).toString()};save(j);
+       j.fee_check={...j.fee_check,open_raw:opening.toString(),open_tip_raw:openTip.toString(),reserve_raw:(feeReserve(opening,recovery)).toString()};save(j);
        return {tx:tx.hash.toHex(),signer:id.address,nonce:fresh.nonce,tip_raw:openTip.toString(),era_birth:fresh.height,
         era_period:directTip.ERA,era_death:fresh.height+directTip.ERA,anchor_hash:fresh.head,call_hash:quotedCallHash};
       },checkBeforeSend:async(tx,evidence)=>{
@@ -1265,7 +1265,7 @@ async function main(){
       const opening=raw(quote.partialFee.toString())+openTip;
       const recovery=raw(j.fee_check.recovery_raw),floor=raw(j.fee_check.floor_raw);
       const free=raw(best.data.free.toString())<raw(fresh.free)?raw(best.data.free.toString()):raw(fresh.free);
-      if(opening+recovery>computeFeeHeadroom||free<floor+raw(j.budget_raw)+2n*(opening+recovery))
+      if(opening+recovery>computeFeeHeadroom||free<floor+raw(j.budget_raw)+feeReserve(opening,recovery))
        throw Error('DIRECT_TIP_FEE_UNAFFORDABLE');
       await tx.signAsync(pair,{nonce:fresh.nonce,blockHash:fresh.head,era,tip:openTip});
       if(!tx.isSigned||tx.nonce.toString()!==fresh.nonce||tx.tip.toString()!==openTip.toString()||
@@ -1275,7 +1275,7 @@ async function main(){
        throw Error('DIRECT_TIP_SIGNED_BYTES_MISMATCH');
       j.opening_signed={tx:tx.hash.toHex(),nonce:fresh.nonce,tip_raw:openTip.toString(),era_birth:fresh.height,
        era_period:directTip.ERA,era_death:fresh.height+directTip.ERA,anchor_hash:fresh.head,call_hash:quotedCallHash};
-      j.fee_check={...j.fee_check,open_raw:opening.toString(),open_tip_raw:openTip.toString(),reserve_raw:(2n*(opening+recovery)).toString()};
+      j.fee_check={...j.fee_check,open_raw:opening.toString(),open_tip_raw:openTip.toString(),reserve_raw:(feeReserve(opening,recovery)).toString()};
       save(j);
       // Flush the journal before handing any signed bytes to the SDK watcher.
       const fd=fs.openSync(filename,'r');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}

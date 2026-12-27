@@ -20,4 +20,12 @@ function attribute(events,extrinsics,j,acct){
  try{if(acct(x.signer)!==acct(j.wallet)||acct(payer)!==acct(j.wallet))return null;}catch{return null;}
  return {opening_tx:x.hash.toLowerCase(),opening_fee_raw:amount,opening_tip_raw:tip};
 }
-module.exports={attribute};
+// Exact affordability: signed 1014058 keeps a separate wallet reserve and
+// covers one opening plus the maximum currently quoted recovery fee. Older
+// reviewed runtime policies retain the legacy duplicate reserve.
+function requiredReserve(opening,recovery,adaptive=false){
+ if(typeof opening!=='bigint'||typeof recovery!=='bigint'||opening<=0n||recovery<=0n)throw Error('FEE_QUOTE_UNVERIFIED');
+ const fee=(adaptive?1n:2n)*(opening+recovery);
+ return fee>50000000000000000n?fee:50000000000000000n;
+}
+module.exports={attribute,requiredReserve};

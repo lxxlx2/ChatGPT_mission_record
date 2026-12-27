@@ -121,7 +121,7 @@ class LiquidityTests(unittest.TestCase):
         self.assertFalse(peer_retry_credit([j],300,1014057,'0.18.0'))
     def test_actual_wallet_affordability_replaces_fixed_daily_fee_cap(self):
         from liquidity import exact_fee_capacity,busy_refill_yield,exact_signed_minimum
-        self.assertEqual(exact_fee_capacity(71*UNIT,UNIT,5*UNIT),65*UNIT//2)
+        self.assertEqual(exact_fee_capacity(71*UNIT,UNIT,5*UNIT),65*UNIT)
         self.assertEqual(exact_signed_minimum(UNIT,2*UNIT,60*UNIT),2*UNIT)
         self.assertEqual(exact_signed_minimum(4*UNIT,5*UNIT,60*UNIT),5*UNIT)
         self.assertEqual(exact_signed_minimum(UNIT,None,60*UNIT),0)
@@ -321,3 +321,17 @@ class LiquidityTests(unittest.TestCase):
                             self.assertLessEqual(b,35*UNIT//10)
                             self.assertGreaterEqual(free-b,reserve(g,risk)+FEE)
 if __name__=='__main__':unittest.main()
+
+
+class ExactFeeReserveRegression(unittest.TestCase):
+    def test_real_quote_fits_one_recovery_not_two(self):
+        from liquidity import UNIT,plan,estimated_fee_buffer,exact_fee_capacity
+        free=7*UNIT; floor=UNIT; escrow=25*UNIT//10
+        opening=137*UNIT//100; recovery=139*UNIT//100
+        prior={'code':'FEE_ESTIMATED','runtime':1014058,'open_raw':str(opening),'recovery_raw':str(recovery)}
+        buffer=estimated_fee_buffer(recovery,prior,1014058)
+        self.assertEqual(buffer,opening+recovery)
+        self.assertEqual(plan(free,0,3,True,escrow,limit=None,floor=floor,fee_buffer=2*buffer),0)
+        self.assertGreaterEqual(plan(free,0,3,True,escrow,limit=None,floor=floor,fee_buffer=buffer),escrow)
+        self.assertGreaterEqual(exact_fee_capacity(free,floor,escrow),buffer)
+        self.assertEqual(plan(floor+escrow+buffer-1,0,3,True,escrow,limit=None,floor=floor,fee_buffer=buffer),0)

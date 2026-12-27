@@ -25,3 +25,13 @@ test('signed opening audit requires recorded exact offer call and its ChannelOpe
  assert.equal(attribute(ev,[{...x,method:offer.open_method}],offer,acct),null);
  assert.equal(attribute(offerEvents,[{...x,method:offer.open_method}],offer,acct).opening_fee_raw,'400');
 });
+
+test('adaptive reserve covers exactly one quoted opening and recovery, legacy unchanged',()=>{
+ const {requiredReserve}=require('./opening_fee.cjs');
+ const opening=1370000000000000000n,recovery=1390000000000000000n;
+ assert.equal(requiredReserve(opening,recovery,true),opening+recovery);
+ assert.equal(requiredReserve(opening,recovery,false),2n*(opening+recovery));
+ assert.throws(()=>requiredReserve(0n,recovery,true));
+ assert.throws(()=>requiredReserve(opening,0n,true));
+ assert.equal(requiredReserve(1n,1n,true),50000000000000000n);
+});

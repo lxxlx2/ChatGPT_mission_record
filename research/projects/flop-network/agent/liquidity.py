@@ -146,11 +146,9 @@ def direct_output_cap(route, proven, runtime, peer_proven=()):
 
 
 def exact_fee_capacity(free, floor, escrow):
-    """One real payment's opening + possible recovery has to fit the actual
-    free balance with the existing double fee reserve; no arbitrary daily cap.
-    """
+    """Runtime 1014058: one opening and one recovery plus the separate wallet floor."""
     if any(type(x) is not int or x<0 for x in (free,floor,escrow)):return 0
-    return max(0,(free-floor-escrow)//2)
+    return max(0,free-floor-escrow)
 
 
 def exact_signed_minimum(operator_minimum, signed_minimum, available):
@@ -360,9 +358,9 @@ def estimated_fee_buffer(recovery_fee,prior,runtime):
             old_open=int(prior['open_raw']);old_recovery=int(prior['recovery_raw'])
             if old_open>0 and old_recovery>0:
                 opening=(old_open*recovery_fee+old_recovery-1)//old_recovery
-                return max(FEE,2*(recovery_fee+opening))
+                return max(FEE,(1 if runtime==1014058 else 2)*(recovery_fee+opening))
         except (KeyError,ValueError,TypeError):pass
-    return max(FEE,4*recovery_fee)
+    return max(FEE,(2 if runtime==1014058 else 4)*recovery_fee)
 
 
 def settlement_rank(route,history,now):
