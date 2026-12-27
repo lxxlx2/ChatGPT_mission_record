@@ -229,11 +229,12 @@ async function main(){
    const reviewed=new Set(JSON.parse(fs.readFileSync(path.join(__dirname,'miner_catalog.json'),'utf8')).map(x=>acct(x.miner)));
    const minerAsset='0xc0c7530b3840cb2e29ac8714fda06d6c1f353bcc20e2dbb156693c772bb4ad14';
    let settlements=0;
-   const heights=Array.from({length:12},(_,i)=>s.height-i);
-   const batches=await Promise.allSettled(heights.map(async height=>{
+   const heights=[...new Set([...Array.from({length:12},(_,i)=>s.height-i),...Array.from({length:24},(_,i)=>s.height-20-i*20)])].filter(x=>x>0);
+   const batches=[];
+   for(let i=0;i<heights.length;i+=6){batches.push(...await Promise.allSettled(heights.slice(i,i+6).map(async height=>{
     const hash=await api.rpc.chain.getBlockHash(height),at=await api.at(hash);
     return at.query.system.events();
-   }));
+   })));}
    const matches=[];
    for(const batch of batches){
     if(batch.status!=='fulfilled')continue;
@@ -252,8 +253,8 @@ async function main(){
     }
    }
    const seenChannels=new Set();
-   for(let i=0;i<Math.min(72,matches.length);i+=18){
-    const batch=matches.slice(i,Math.min(i+18,72));
+   for(let i=0;i<Math.min(144,matches.length);i+=18){
+    const batch=matches.slice(i,Math.min(i+18,144));
     const cs=await s.at.query.computeChannel.channels.multi(batch.map(x=>x[0]));
     cs.forEach((c,k)=>{
      const cid=batch[k][0].toString();
@@ -266,11 +267,11 @@ async function main(){
      // Finalized successful escrow is an advisory affordability signal for the
      // exact same model and precision, not a new fixed scoring target.
      if(HEX.test(ch.modelHash.toHex())&&Number.isSafeInteger(ch.precision.index)&&raw(ch.escrow)>0n)
-      item.successful_escrows.push({channel:batch[k][0].toString(),model_hash:ch.modelHash.toHex(),precision:ch.precision.index,escrow_raw:ch.escrow.toString(),voucher_raw:batch[k][2].toString()});
+      item.successful_escrows.push({channel:batch[k][0].toString(),model_hash:ch.modelHash.toHex(),precision:ch.precision.index,escrow_raw:ch.escrow.toString(),voucher_raw:batch[k][2].toString(),peer_agent:batch[k][1]});
      peers.set(miner,item);
     });
    }
-   out({ok:true,height:s.height,settlements,peers:[...peers.values()]});return;
+   out({ok:true,height:s.height,requested_blocks:heights.length,readable_blocks:batches.filter(x=>x.status==='fulfilled').length,settlements,peers:[...peers.values()]});return;
   }
   async function sdkMultiplier(snapshot){
    if(!multiplierRuntime(liveSpec)||snapshot.spec!==liveSpec||!feeSdk(liveSpec,sdkVersion()))return {sdk_fee_gate:'UNVERIFIED'};
@@ -1133,10 +1134,9 @@ async function main(){
     // the later beforeOpen and signed hook recheck freshness independently.
     tipQuote=await directTip.sample(api,s.height);
     j.direct_tip_quote={height:tipQuote.height,blocks:tipQuote.blocks,count:tipQuote.count,positive:tipQuote.positive,median_tip_raw:tipQuote.median.toString(),percentile:tipQuote.percentile,tip_raw:tipQuote.tip.toString()};save(j);
-    // Native LongSession.prepare does not support a custom signer in SDK
-    // 0.18.0. During observed tipped congestion use the supported direct submit
-    // hook instead of opening a known zero-priority native intent.
-    if(j.long_workload===true&&tipQuote.tip>0n){j.long_fallback='TIPPED_DIRECT_DURING_CONGESTION';save(j)}
+    // Native 0.19 prepare rejects custom signing hooks. Use the exact-byte
+    // prepared-transaction adapter below when congested, rather than silently
+    // reducing productive multi-turn work to one direct turn.
    }
 
    const options={api,signer:pair,miner:j.miner,endpoint:j.endpoint,model:j.model,
@@ -1165,21 +1165,67 @@ async function main(){
      j.verified_output_base64=Buffer.from(receipt.output).toString('base64');
      j.verified_output_hash=hex(receipt.hOut);
      j.state='OUTPUT_VERIFIED';j.output_tokens=String(receipt.completionTokens??'');save(j);out({phase:j.state,channel:j.channel})}};
-   // Official LongSession 0.18.0 for two useful review stages, with the existing
+   // Official LongSession for distinct useful review stages, with the existing
    // exact signed-offer fee gate and a strict one-channel limit. No fallback
    // after a prepared/broadcast spend; original direct route remains available
    // for unsupported miners or unsigned preflight failures.
-   if(terms&&liveSpec===1014058&&currentSdk(sdkVersion())&&j.long_workload===true&&!(tipQuote?.tip>0n)){
+   if(terms&&liveSpec===1014058&&currentSdk(sdkVersion())&&j.long_workload===true){
     const originalTerms=terms;
     try{
+     openTip=tipQuote?.tip??0n;
      const w=readyProof.proof.model_identity;
      const identity={requestedSlug:w.requested_slug,registryModel:w.registry_model,registryVersion:w.registry_version,
       backendModelName:w.backend_model_name,modelHash:bytes32(w.model_hash),precision:w.precision,
       measuredRoot:bytes32(w.measured_root),decodePolicyHash:bytes32(w.decode_policy_hash)};
-     const refreshOffer=async()=>{const fresh=await selectOffer(api,j,readyProof,{full:true,minTurns:2,minBlocks:nativeMinimumBlocks(api.consts.babe.expectedBlockTime.toString())});terms=fresh.terms;j.signed_offer=terms;save(j);return fresh};
+     const refreshOffer=async()=>{const fresh=await selectOffer(api,j,readyProof,{full:true,minTurns:2,minBlocks:nativeMinimumBlocks(api.consts.babe.expectedBlockTime.toString()),minRemaining:openTip>0n?BigInt(directTip.ERA)+12n:12n});terms=fresh.terms;j.signed_offer=terms;save(j);return fresh};
      const offer=await refreshOffer();
+     const prepareOpening=openTip>0n?async(pallet,method,args)=>{
+      if(!feeApproved||!quotedChannel||j.channel||j.opening_signed||!directTip.isOpen(pallet,method))throw Error('LONG_TIPPED_INTENT_MISMATCH');
+      const tx=api.tx[pallet][method](...args);
+      if(tx.method.hash.toHex()!==quotedCallHash)throw Error('LONG_TIPPED_INTENT_MISMATCH');
+      const adapter=require('./native_tipped_open.cjs');
+      return adapter.prepareNativeTipped({tx,sign:async tx=>{
+       const fresh=await snap();await requireFresh(fresh,s.height);
+       const exposure=await walletExposure(fresh);
+       const [best,used,pool]=await Promise.all([api.query.system.account(id.address),api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce)),api.rpc.system.accountNextIndex(id.address)]);
+       if(!walletInventory.zeroExposure(exposure)||fresh.nonce!==j.before_nonce||pool.toString()!==fresh.nonce||fresh.free!==j.before_free_raw||
+          fresh.voucher!==j.before_voucher||used.isSome!==false||raw(terms.expiry)<=BigInt(fresh.height)+BigInt(directTip.ERA))
+          throw Error('LONG_TIPPED_STATE_CHANGED');
+       const era=api.registry.createType('ExtrinsicEra',{current:fresh.height,period:directTip.ERA});
+       const quote=await tx.paymentInfo(id.address,{nonce:fresh.nonce,tip:openTip});
+       const opening=raw(quote.partialFee.toString())+openTip,recovery=raw(j.fee_check.recovery_raw),floor=raw(j.fee_check.floor_raw);
+       const free=raw(best.data.free.toString())<raw(fresh.free)?raw(best.data.free.toString()):raw(fresh.free);
+       if(opening+recovery>computeFeeHeadroom||free<floor+raw(j.budget_raw)+2n*(opening+recovery))
+        throw Error('LONG_TIPPED_FEE_UNAFFORDABLE');
+       await tx.signAsync(pair,{nonce:fresh.nonce,blockHash:fresh.head,era,tip:openTip});
+       if(!tx.isSigned||tx.nonce.toString()!==fresh.nonce||tx.tip.toString()!==openTip.toString()||
+          acct(tx.signer.toString())!==acct(id.address)||!tx.era.isMortalEra||
+          Number(tx.era.asMortalEra.period.toString())!==directTip.ERA||
+          Number(tx.era.asMortalEra.phase.toString())!==fresh.height%directTip.ERA)
+         throw Error('LONG_TIPPED_SIGNED_BYTES_MISMATCH');
+       j.fee_check={...j.fee_check,open_raw:opening.toString(),open_tip_raw:openTip.toString(),reserve_raw:(2n*(opening+recovery)).toString()};save(j);
+       return {tx:tx.hash.toHex(),signer:id.address,nonce:fresh.nonce,tip_raw:openTip.toString(),era_birth:fresh.height,
+        era_period:directTip.ERA,era_death:fresh.height+directTip.ERA,anchor_hash:fresh.head,call_hash:quotedCallHash};
+      },checkBeforeSend:async(tx,evidence)=>{
+       const fresh=await snap();await requireFresh(fresh,s.height);
+       const exposure=await walletExposure(fresh);
+       const [best,pool,used,anchor,capacity,gate]=await Promise.all([
+        api.query.system.account(id.address),api.rpc.system.accountNextIndex(id.address),
+        api.query.computeChannel.usedOfferNonces(j.miner,BigInt(terms.nonce)),
+        api.rpc.chain.getBlockHash(evidence.era_birth),sdk.computeChannel.readMinerCapacity(api,j.miner),sdkMultiplier(fresh)]);
+       const bestHeight=(await api.rpc.chain.getHeader()).number.toNumber();
+       const free=raw(best.data.free.toString())<raw(fresh.free)?raw(best.data.free.toString()):raw(fresh.free);
+       if(!j.opening_signed||j.opening_signed.tx!==evidence.tx||j.channel!==quotedChannel||
+          !walletInventory.zeroExposure(exposure)||fresh.nonce!==evidence.nonce||pool.toString()!==evidence.nonce||
+          fresh.free!==j.before_free_raw||fresh.voucher!==j.before_voucher||used.isSome!==false||
+          anchor.toHex()!==evidence.anchor_hash||bestHeight<fresh.height||bestHeight+8>=evidence.era_death||
+          raw(terms.expiry)<=BigInt(bestHeight)+8n||capacity?.fits!==true||gate.sdk_fee_gate!=='READY'||
+          free<raw(j.fee_check.floor_raw)+raw(j.budget_raw)+raw(j.fee_check.reserve_raw))
+          throw Error('LONG_TIPPED_STATE_CHANGED');
+      },broadcast:tx=>require('./opening_watch.cjs').watchOpening({tx,signer:pair,api,prepareSigned:async same=>same,sdkDist})});
+     }:undefined;
      const r=await require('./long_session_workload.cjs').runLong({sdk,sdkDist,api,pair,j,filename,identity,offer,refreshOffer,beforeOpen,
-      preparedChannel:()=>quotedChannel,save,feeLimit:sdkFeeGuard.LIMIT,genesis:GENESIS,hex});
+      preparedChannel:()=>quotedChannel,prepareOpening,save,feeLimit:sdkFeeGuard.LIMIT,genesis:GENESIS,hex});
      if(!r.fallback){
       if(r.done&&j.channel){out({ok:true,state:j.state,channel:j.channel,turns:r.turns,long_session:true});return}
       throw Error(r.code||'LONG_SESSION_RECONCILIATION_PENDING');

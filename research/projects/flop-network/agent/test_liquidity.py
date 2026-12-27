@@ -79,11 +79,15 @@ class LiquidityTests(unittest.TestCase):
         proven={('m','e','x')}
         self.assertTrue(use_native_review(r,proven,[],1014058))
         self.assertFalse(use_native_review(r,set(),[],1014058))
+        self.assertTrue(use_native_review(r,set(),[],1014058,proven))
+        self.assertFalse(use_native_review(r,set(),[],1014057,proven))
+        self.assertEqual(direct_output_cap(r,set(),1014058,proven),2048)
         self.assertFalse(use_native_review(r,proven,[],1014057))
         self.assertFalse(use_native_review({**r,'signed_offer':{'max_turns':1,'max_duration':'500'}},proven,[],1014058))
         bad={**r,'before_runtime':1014058,'sdk_version':'0.18.0','long_workload':True,
              'long_session':{'broadcast':True,'turns':0}}
         self.assertFalse(use_native_review(r,proven,[bad],1014058))
+        self.assertFalse(use_native_review(r,set(),[bad],1014058,proven))
         self.assertTrue(use_native_review(r,proven,[{**bad,'miner':'other'}],1014058))
         self.assertEqual(direct_output_cap(r,proven,1014058),2048)
         self.assertEqual(direct_output_cap(r,set(),1014058),1024)
@@ -101,6 +105,11 @@ class LiquidityTests(unittest.TestCase):
         self.assertFalse(peer_retry_candidate(route,rows,{'m'}))
         self.assertFalse(peer_retry_candidate({**route,'catalog_precision':1},rows,set()))
         self.assertFalse(peer_retry_candidate(route,[rows[0],rows[0]],set()))
+        from liquidity import peer_native_candidate
+        independent=[{**rows[0],'peer_agent':'0x'+'1'*64},{**rows[1],'peer_agent':'0x'+'2'*64}]
+        self.assertTrue(peer_native_candidate(route,independent,set()))
+        self.assertFalse(peer_native_candidate(route,[independent[0],{**independent[1],'peer_agent':independent[0]['peer_agent']}],set()))
+        self.assertFalse(peer_native_candidate(route,rows,set()))
         self.assertFalse(peer_retry_candidate({**route,'operator_ready':False},rows,set()))
         j=dict(compute_yield_policy=1,channel='c',state='VOUCHER_VERIFIED',phase_at_epoch=200,
                before_runtime=1014058,sdk_version='0.18.0',

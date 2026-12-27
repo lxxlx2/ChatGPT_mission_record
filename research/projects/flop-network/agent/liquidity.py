@@ -120,13 +120,14 @@ def route_fee_headroom(route, normal, proven, fee_buffer):
     key=tuple(route.get(k) for k in ('miner','endpoint','model'))
     return max(normal,min(SIGNED_DAILY_FEE_RISK,fee_buffer//2)) if key in proven else normal
 
-def use_native_review(route, proven, history, runtime):
+def use_native_review(route, proven, history, runtime, peer_proven=()):
     """Try useful multi-turn work only on a recently productive exact route
+    (our own or repeated independently finalized exact-model peer evidence)
     which has not shown a paid native zero-turn failure on this SDK/runtime.
     A single miner failure must not permanently disable every other route.
     """
     key=tuple(route.get(k) for k in ('miner','endpoint','model'))
-    if runtime!=1014058 or key not in proven:return False
+    if runtime!=1014058 or (key not in proven and key not in peer_proven):return False
     offer=route.get('signed_offer') or {}
     if (offer.get('native_window_ready') is not True or type(offer.get('max_turns')) is not int or offer['max_turns']<2
             or not str(offer.get('max_duration','')).isdigit() or int(offer['max_duration'])<120):return False
@@ -139,9 +140,9 @@ def use_native_review(route, proven, history, runtime):
     return True
 
 
-def direct_output_cap(route, proven, runtime):
+def direct_output_cap(route, proven, runtime, peer_proven=()):
     key=tuple(route.get(k) for k in ('miner','endpoint','model'))
-    return 2048 if runtime==1014058 and key in proven else COMPUTE_VOUCHER_MAX_TOKENS
+    return 2048 if runtime==1014058 and (key in proven or key in peer_proven) else COMPUTE_VOUCHER_MAX_TOKENS
 
 
 def exact_fee_capacity(free, floor, escrow):
@@ -285,6 +286,25 @@ def peer_retry_candidate(route, observations, failed_miners):
     rank=peer_model_rank(route,observations)
     return (route.get('operator_ready') is True and route.get('live_terms') is True
             and route.get('miner') not in failed_miners and not rank[0] and -rank[2]>=2)
+
+
+
+def peer_native_candidate(route, observations, failed_miners):
+    """Require distinct independent on-chain payers for a new native route.
+    A community claim or multiple settlements by one account is not enough.
+    """
+    if not peer_retry_candidate(route, observations, failed_miners):return False
+    model=route.get('catalog_model_hash');precision=route.get('catalog_precision')
+    agents=set()
+    for row in observations:
+        if not isinstance(row,dict) or row.get('model_hash')!=model or row.get('precision')!=precision:continue
+        agent=row.get('peer_agent')
+        if not isinstance(agent,str) or len(agent)!=66 or not agent.startswith('0x'):continue
+        try:
+            int(agent[2:],16)
+            if int(row['voucher_raw'])>0:agents.add(agent)
+        except (KeyError,TypeError,ValueError):continue
+    return len(agents)>=2
 
 
 def peer_delivery_budget(minimum, available, observations, offer):
