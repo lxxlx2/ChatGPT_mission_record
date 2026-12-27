@@ -2227,6 +2227,11 @@ function renderClusterPreview(job) {
   node.querySelector?.('.ca-token-avatar img')?.addEventListener('error',event=>event.currentTarget.remove());
 }
 
+function clusterReportTime(report) {
+  const snapshot=clusterRecoveredAt(report);
+  return snapshot==null ? clusterKnownTime(report.observed_at) : clusterKnownTime(snapshot);
+}
+
 function clusterKnownTime(stamp) {
   const at=Number(stamp);
   return Number.isFinite(at) && at>0 && at<4102444800 ? new Date(at*1000).toLocaleString('zh-CN') : '';
@@ -3764,7 +3769,8 @@ function renderClusterReport(report) {
   $('cluster-opening-query').textContent=report.query_scope==='holders'?'查开盘（复用持仓）':'查开盘与持仓';
   clusterDetailStatus('');
   const observation=$('cluster-report-observed');
-  const resumedAt=report.holder_recovery ? (clusterRecoveredAt(report) ? clusterKnownTime(clusterRecoveredAt(report)) : '')
+  const recoveredAt=clusterRecoveredAt(report);
+  const resumedAt=report.holder_recovery ? (recoveredAt==null ? '' : clusterKnownTime(recoveredAt))
     : report.collection_checkpoint?.mode==='RESUMED_HISTORICAL_JOB'
     ? clusterKnownTime(report.collection_checkpoint.source_epoch_started_at ?? report.observed_at) : '';
   observation.textContent=resumedAt ? '原查询时间 '+resumedAt : '';
@@ -4237,7 +4243,7 @@ async function clusterLoadHistoricalCache() {
       clusterHistoryView({mint,id:report.ca_job_id});
     }
     const binding=clusterValidId(report.ca_job_id) ? '' : ' · 任务编号未核实';
-    clusterStatus('ready',clusterReportTitle(report,true)+binding,clusterKnownTime(clusterReportAt(report)));
+    clusterStatus('ready',clusterReportTitle(report,true)+binding,clusterReportTime(report));
   } catch (_) {
     if (clusterPollVersion!==version ||
         (clusterActiveJob?.id||null)!==jobId ||
@@ -4580,7 +4586,7 @@ async function clusterReadSavedReport(id) {
       throw new Error('SAVED_REPORT_IDENTITY_MISMATCH');
     clusterPresentReport(report);
     clusterRememberReport(report);
-    clusterStatus('ready',clusterReportTitle(report,true),clusterKnownTime(clusterReportAt(report)));
+    clusterStatus('ready',clusterReportTitle(report,true),clusterReportTime(report));
   } catch (_) {
     if (!current()) return;
     clusterHideReport();
