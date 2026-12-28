@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-28/190000-final.md (2026-12-28 19:00 ICT; commit 92bcdc9a760c3be5453457f12499096a4ae20890; 7 attempted, 0 matched/full rights; Crusoe PM18% Jun/25% Dec2027 unchanged, Apptronik conditional LOI, Thalassa early lab, Fortytwo paid catalog $0.113/$0.45 per million, 1X conditional terms, Aalo known grant/FormD, rTTOK QLE unchanged; no action/email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-28/230000-final.md (2026-12-28 23:00 ICT; commit 1598586616c5f6107e1b4aa12b0c08cebad92a33; 7 attempted, 0 matched/full rights; Crusoe PM18% Jun/25% Dec2027 unchanged, Apptronik conditional LOI, Thalassa early lab and founder X unavailable, Fortytwo paid catalog, 1X conditional terms, Aalo known grant/FormD, rTTOK QLE unchanged; no action/email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-28/200000-final.md (2026-12-28 20:00 ICT; commit 642a4304a414aeee49baec39e54eee9cceb6c3ee; 8 attempted, 0 matched/full rights; presale prior balance only, USD*6,760,396.037033 finalized487006188; xONYC1,424,029.804580 xSOL316,299,320.083283 eHYUSD8,584,720.910390 pEHYUSD373,648.074473 finalized487006184 treasury484016330 unchanged; no new compensation or action/email, complete marker unchanged).
 
