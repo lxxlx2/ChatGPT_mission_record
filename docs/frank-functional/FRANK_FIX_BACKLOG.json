@@ -202,11 +202,14 @@
       "title": "Close USD evidence gaps, closed-account history, official narrative verification and natural delivery timing",
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_usd_source.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_public_markets.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_spot_exits.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_public_labels.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/history_classification.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/narrative.py"
       ],
       "acceptance": "Recorded read-only evidence and sanitized positive live E2E delivery proof committed under authorized run",
-      "progress": "2026-12-26 snapshot has 95 verified buys, 53 same-second USD estimates, 40 missing rates and 2 without uniquely attributable cost. Another 48 pending buys are excluded from the pricing denominator."
+      "progress": "2026-12-28 local Dashboard 527a11e21 verified 248 timeline rows, including one new sale identified in 22 incremental signatures. 55 of 95 confirmed buys have same-second USD estimates, including 2 new crosses and 53 unchanged. 38 rates and 2 individual payment allocations remain unresolved. Separately, 48 prior and 2 newer buys remain pending across 40 mints. Retry and promotion verified in isolation. Natural new-buy timing and recipient delivery remain open."
     }
   ]
 }
