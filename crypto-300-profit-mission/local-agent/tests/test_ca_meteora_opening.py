@@ -102,6 +102,13 @@ class Source:
     def call(self, method, params, ttl):
         self.calls.append((method, params))
         if method == "getProgramAccounts":
+            from mission_agent.meme import dbc_hook_opening, launchlab_opening
+            if dbc_hook_opening.valid_query(params):
+                assert not self.discovery["value"] and len(self.calls) == 3
+                return self.discovery
+            if launchlab_opening.valid_query(params):
+                assert not self.discovery["value"] and len(self.calls) == 2
+                return self.discovery
             assert dbc.valid_query(params)
             return self.discovery
         if method == "getSignaturesForAddress":
@@ -261,7 +268,13 @@ def test_missing_or_invalid_filtered_pool_never_creates_zero_counts(damage):
     else:
         response["pageKey"] = "more"
     result = report(source)
-    assert result["status"] == "UNAVAILABLE" and "summary" not in result and len(source.calls) == 1
+    assert result["status"] == "UNAVAILABLE" and "summary" not in result
+    expected = [("getProgramAccounts", dbc.pool_query(MINT, START))]
+    if damage == "no_pool":
+        from mission_agent.meme import dbc_hook_opening, launchlab_opening
+        expected.append(("getProgramAccounts", launchlab_opening.pool_query(MINT, START)))
+        expected.append(("getProgramAccounts", dbc_hook_opening.pool_query(MINT, START)))
+    assert source.calls == expected
 
 
 def test_rpc_only_allows_exact_dbc_mint_and_pool_layout_filter():

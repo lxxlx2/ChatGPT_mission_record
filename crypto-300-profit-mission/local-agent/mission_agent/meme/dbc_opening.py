@@ -52,6 +52,22 @@ def valid_query(params):
         return False
 
 
+def decode_account(mint, observed, pool, account):
+    if account.get("executable", False) is not False:
+        raise ValueError
+    data, encoding = account["data"]
+    if encoding != "base64" or not valid_pubkey(pool) or account["owner"] != PROGRAM:
+        raise ValueError
+    raw = base64.b64decode(data, validate=True)
+    if len(raw) != 424 or raw[:8] != POOL or _b58(raw[136:168]) != mint:
+        raise ValueError
+    config, base_vault, quote_vault = _b58(raw[72:104]), _b58(raw[168:200]), _b58(raw[200:232])
+    if base_vault != _pda(b"token_vault", mint, pool):
+        raise ValueError
+    return {"pool": pool, "mint": mint, "config": config, "base_vault": base_vault,
+            "quote_vault": quote_vault, "slot": observed}
+
+
 def discover(mint, slot, rpc):
     from .cluster import RPCJobBudgetExceeded
     params = pool_query(mint, slot)
@@ -70,17 +86,7 @@ def discover(mint, slot, rpc):
             return None, "AMBIGUOUS_DBC_POOL"
         item = rows[0]
         pool, account = item["pubkey"], item["account"]
-        data, encoding = account["data"]
-        if encoding != "base64" or not valid_pubkey(pool) or account["owner"] != PROGRAM:
-            raise ValueError
-        raw = base64.b64decode(data, validate=True)
-        if len(raw) != 424 or raw[:8] != POOL or _b58(raw[136:168]) != mint:
-            raise ValueError
-        config, base_vault, quote_vault = _b58(raw[72:104]), _b58(raw[168:200]), _b58(raw[200:232])
-        if base_vault != _pda(b"token_vault", mint, pool):
-            raise ValueError
-        return {"pool": pool, "mint": mint, "config": config, "base_vault": base_vault,
-                "quote_vault": quote_vault, "slot": observed}, None
+        return decode_account(mint, observed, pool, account), None
     except RPCJobBudgetExceeded:
         raise
     except Exception:
@@ -159,6 +165,27 @@ def _amount(ix, program, source, dest, mint, authority):
     return None
 
 
+def _match_leg(leg, names, meta, mint, vault, account, owner, authority):
+    """Bind displayed amounts to the mint and decimals of each observed balance."""
+    try:
+        decimals = leg["parsed"]["info"]["tokenAmount"]["decimals"]
+        if type(decimals) is not int or not 0 <= decimals <= 255:
+            return False
+        for rows in (meta["preTokenBalances"], meta["postTokenBalances"]):
+            for row in rows:
+                pos = row.get("accountIndex")
+                if type(pos) is not int or not 0 <= pos < len(names) or names[pos] not in (vault, account):
+                    continue
+                expected_owner = authority if names[pos] == vault else owner
+                scale = row["uiTokenAmount"]["decimals"]
+                if (type(scale) is not int or scale != decimals or row["mint"] != mint
+                        or row["programId"] != leg["programId"] or (expected_owner and row["owner"] != expected_owner)):
+                    return False
+        return True
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
 def _credited_target_amount(ix, wallet_account, recipient, mint, names, meta, all_instructions, gross):
     """Token-2022 can withhold fees even on transferChecked. Use the unique account credit."""
     from ..signals.multi_buy_proof import _balances
@@ -182,6 +209,65 @@ def _credited_target_amount(ix, wallet_account, recipient, mint, names, meta, al
             return None
         net = after[4] - (before[4] if before else 0)
         return net if 0 < net <= gross else None
+    except (AttributeError, ValueError, IndexError, KeyError, TypeError):
+        return None
+
+
+def _forwarded_credit(leg, account, payer, mint, vault, names, meta, ordered, gross, authority):
+    """A routed credit can be spent in the same transaction, incurring a second fee.
+
+    Reconcile the vault and the intermediate account. Only one inbound transfer
+    may fund the account, and every later debit must be a checked transfer by
+    that account's authority. Never count the downstream recipient as a buyer.
+    """
+    from ..signals.multi_buy_proof import _balances
+    from .dbc_history_payment import _balance_change
+
+    try:
+        before = _balances(meta["preTokenBalances"], names)
+        after = _balances(meta["postTokenBalances"], names)
+        decimals = leg["parsed"]["info"]["tokenAmount"]["decimals"]
+        if type(decimals) is not int:
+            return None
+        program = TOKEN_2022_PROGRAM
+        _balance_change(before, after, vault, (mint, authority, program, decimals), -gross)
+        identity = (mint, payer, program, decimals)
+        if (account in before and before[account][:4] != identity) or after[account][:4] != identity:
+            return None
+        credited = created = False
+        forwarded = 0
+        for ix in ordered:
+            if ix is leg:
+                if credited or (account not in before and not created):
+                    return None
+                credited = True
+                continue
+            if ix.get("programId") not in PROGRAMS:
+                continue
+            if "parsed" not in ix:
+                if account in ix.get("accounts", ()):
+                    return None
+                continue
+            info = ix["parsed"]["info"]
+            if account not in info.values():
+                continue
+            kind = ix["parsed"]["type"]
+            if not credited and account not in before and ix["programId"] == program and info.get("account") == account:
+                if kind == "initializeImmutableOwner" and not created:
+                    continue
+                if (kind in {"initializeAccount", "initializeAccount2", "initializeAccount3"}
+                        and not created and info.get("mint") == mint and info.get("owner") == payer):
+                    created = True
+                    continue
+            dest = info["destination"]
+            amount = _amount(ix, program, account, dest, mint, payer)
+            if (not credited or amount is None or dest not in names or dest in (account, vault)
+                    or type(info["tokenAmount"]["decimals"]) is not int
+                    or info["tokenAmount"]["decimals"] != decimals):
+                return None
+            forwarded += amount
+        net = after[account][4] - (before[account][4] if account in before else 0) + forwarded
+        return net if forwarded and 0 < net <= gross else None
     except (AttributeError, ValueError, IndexError, KeyError, TypeError):
         return None
 
@@ -222,7 +308,7 @@ def actions(pool, names, signers, instructions, grouped, meta):
     unknown = "TRANSACTION_EVIDENCE_INCOMPLETE"
     mint, address = pool["mint"], pool["pool"]
     target_owners, _ = _token_accounts(meta, names, mint)
-    all_instructions = [*instructions, *(item for group in grouped.values() for item in group)]
+    all_instructions = [ix for i, outer in enumerate(instructions) for ix in (outer, *grouped.get(i, ()))]
     if not all(isinstance(ix, dict) for ix in all_instructions):
         raise OpeningEvidenceError(unknown)
     result = []
@@ -283,12 +369,20 @@ def actions(pool, names, signers, instructions, grouped, meta):
                 payments = [(child, n) for child in children if (n := _amount(child, *quote_args)) is not None]
                 if len(token_legs) == len(payments) == 1:
                     token_leg, amount = token_legs[0]
+                    payment, paid = payments[0]
+                    quote_account = source if side == "BUY" else dest
+                    if (not _match_leg(token_leg, names, meta, mint, base_vault, target_account, recipient, authority)
+                            or not _match_leg(payment, names, meta, quote, quote_vault, quote_account, None, authority)):
+                        raise OpeningEvidenceError(unknown)
                     if recipient != payer:
-                        payment, paid = payments[0]
                         amount = _directed_buy(token_leg, payment, payer, recipient, names, meta,
                                                all_instructions, amount, paid)
                     elif side == "BUY" and bp != LEGACY_TOKEN_PROGRAM:
-                        amount = _credited_target_amount(token_leg, dest, payer, mint, names, meta, all_instructions, amount)
+                        gross = amount
+                        amount = _credited_target_amount(token_leg, dest, payer, mint, names, meta, all_instructions, gross)
+                        if amount is None:
+                            amount = _forwarded_credit(token_leg, dest, payer, mint, base_vault, names, meta,
+                                                       all_instructions, gross, authority)
                     if amount is not None:
                         fills.append((side, payer, amount))
             if len(fills) != 1:

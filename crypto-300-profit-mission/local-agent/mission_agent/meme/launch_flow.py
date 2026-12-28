@@ -445,7 +445,7 @@ def _multi_hop_curve_buy(ix, parent, children, names, token_owners, signers, min
     return "BUY", trader, raw
 
 
-def _opening_actions(tx, row, mint, curve, dbc=None):
+def _opening_actions(tx, row, mint, curve, pool=None):
     if not isinstance(tx, dict) or tx.get("slot") != row["slot"] or type(tx.get("slot")) is not int:
         raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
     wrapper, meta = tx.get("transaction"), tx.get("meta")
@@ -480,9 +480,16 @@ def _opening_actions(tx, row, mint, curve, dbc=None):
             raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
         grouped[index] = members
 
-    if dbc is not None:
-        from .dbc_opening import actions as dbc_actions
-        return dbc_actions(dbc, names, signers, instructions, grouped, meta)
+    if pool is not None:
+        if pool.get("program") is not None:
+            from .launchlab_opening import PROGRAM, actions as pool_actions
+            if pool["program"] != PROGRAM:
+                raise OpeningEvidenceError("UNSUPPORTED_POOL_PROGRAM")
+        elif pool.get("hook") is True:
+            from .dbc_hook_opening import actions as pool_actions
+        else:
+            from .dbc_opening import actions as pool_actions
+        return pool_actions(pool, names, signers, instructions, grouped, meta)
 
     actions = []
     token_owners = transient_sources = None
@@ -595,6 +602,54 @@ def _finalized_cutoff_order(rpc, slot, curve_signatures):
                                           for signature, index in positions.items()]}, positions
 
 
+def _pool_order(rpc, pages, buyers, leg_order, create, trades, output):
+    """Order a pool's first fills by finalized block and instruction position.
+
+    One block read per tied slot, including repeat purchases by the same payer.
+    Address-page order is never used as a substitute for execution order.
+    """
+    groups = defaultdict(list)
+    for owner, evidence in buyers.items():
+        groups[evidence["slot"]].append((owner, evidence["purchases"]))
+    needed = {slot for slot, rows in groups.items() if len(rows) > 1 or len(rows[0][1]) > 1}
+    signatures = defaultdict(set)
+    for page in pages:
+        for row in page:
+            if row["slot"] in needed:
+                signatures[row["slot"]].add(row["signature"])
+    positions, ranks, proofs = {}, {}, {}
+    first = 1
+    for slot in sorted(groups):
+        rows = groups[slot]
+        if slot in needed:
+            fills = {sig for _, purchases in rows for sig, _, _ in purchases}
+            if len(fills) == 1:
+                # The decoder visits outer instructions and their CPIs in execution order.
+                slot_positions = {next(iter(fills)): 0}
+                proof = {"slot": slot, "basis": "ONE_TRANSACTION_INSTRUCTION_ORDER", "status": "VERIFIED"}
+            else:
+                params = [slot, CA_BLOCK_SIGNATURE_OPTIONS.copy()]
+                optional = getattr(rpc, "can_read_optional", None)
+                if optional and not optional("getBlock", params, ttl=TX_TTL):
+                    first += len(rows)
+                    continue
+                proof, slot_positions = _finalized_cutoff_order(rpc, slot, signatures[slot])
+                if slot_positions and slot == create["slot"] and any(
+                        slot_positions[sig] < slot_positions[create["signature"]] for sig in trades & fills):
+                    raise OpeningEvidenceError("LAUNCH_CREATION_NOT_VERIFIED")
+            proofs[slot] = proof
+            if slot_positions:
+                positions.update(slot_positions)
+                indexes = {owner: min((positions[sig], leg_order[sig, owner]) for sig, _, _ in purchases)
+                           for owner, purchases in rows}
+                for rank, owner in enumerate(sorted(indexes, key=indexes.get), first):
+                    ranks[owner] = rank
+        first += len(rows)
+    if proofs:
+        output["slot_orders"] = list(proofs.values())
+    return ranks, positions, proofs
+
+
 def holding_status(bought_raw, current_raw):
     if current_raw is None or bought_raw is None:
         return "UNRESOLVED"
@@ -609,7 +664,7 @@ def holding_status(bought_raw, current_raw):
 
 def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply_raw=None,
                         excluded_owners=(), progress=None, prefetch_page_transactions=True,
-                        prefetch_slot_transactions=False):
+                        prefetch_slot_transactions=False, market=None):
     """Read the verified curve's finalized history, then classify its opening.
 
     The source is read to an explicit empty page. The parse stops only once the
@@ -643,24 +698,31 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
            "definitions": {"sniper": "BUY_WITHIN_3_SLOTS_AFTER_CREATE_EXCLUDING_CREATOR",
                            "bundle": "BUY_IN_CREATE_SLOT_OR_MULTIPLE_BUYERS_IN_ONE_TRANSACTION",
                            "signal_scope": "EARLY_TRADE_BEHAVIOUR_NOT_CONTROL_PROOF",
-                           "purchase": "PUMP_PROGRAM_INSTRUCTION_AND_BOUND_TOKEN_TRANSFER",
+                           "purchase": "PUMP_PROGRAM_INSTRUCTION_AND_BOUND_TOKEN_TRANSFER" if verified else None,
+                           "buy_count": "DISTINCT_BUY_SIGNATURES_IN_FIRST_BUY_SLOT",
                            "buyer": "ONCHAIN_TRADE_ACCOUNT"}}
-    dbc = None
+    pool = None
+    basis = "PUMP_MINT_AND_CURVE_CREATE"
     if not verified:
         reason = "MARKET_LAUNCH_ADDRESS_NOT_VERIFIED"
         if (pump.get("status") == "NOT_PUMP_LAUNCH" and valid_pubkey(mint)
                 and type(pump.get("slot")) is int and pump["slot"] > 0):
-            from .dbc_opening import discover
-            dbc, reason = discover(mint, pump["slot"], rpc)
-        if dbc is None:
+            from . import opening_pools, launchlab_opening
+            pool, reason = opening_pools.discover(mint, pump["slot"], rpc, market)
+        if pool is None:
             return {**out, "status": "UNAVAILABLE", "reason": reason}
-        curve = dbc["pool"]
-        out.update(address=curve, address_kind="METEORA_DBC_VIRTUAL_POOL")
-        out["definitions"]["purchase"] = "METEORA_DBC_SWAP_AND_BOUND_TOKEN_TRANSFERS"
+        curve = pool["pool"]
+        ray = pool.get("program") == launchlab_opening.PROGRAM
+        family = "RAYDIUM_LAUNCHLAB" if ray else "METEORA_DBC"
+        basis = family + "_POOL_INITIALIZE"
+        out.update(address=curve, address_kind=family + ("_POOL" if ray else "_VIRTUAL_POOL"))
+        if pool.get("hook"):
+            out["pool_variant"] = "TRANSFER_HOOK_POOL"
+        out["definitions"]["purchase"] = family + "_SWAP_AND_BOUND_TOKEN_TRANSFERS"
 
     pages, parsed, previous_slot, before, seen = [], 0, None, None, set()
     out.update(signature_requests=0, signature_count=0, window_method="CURVE_CURSOR_TO_PROVIDER_EMPTY")
-    curve_slot = (dbc or pump).get("slot")
+    curve_slot = (pool or pump).get("slot")
     anchored_slot = None
     while True:
         options = {"commitment": "finalized", "limit": SIGNATURE_PAGE}
@@ -693,6 +755,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     sales_by_owner = defaultdict(list)
     possible_launch_trades = set()
     multi_buyer_txs = 0
+    leg_order = {}
 
     def transactions():
         if prefetch_slot_transactions:
@@ -730,7 +793,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             error_slots[slot] += 1
             continue
         try:
-            actions = _opening_actions(tx, row, mint, curve, dbc) if dbc else _opening_actions(tx, row, mint, curve)
+            actions = _opening_actions(tx, row, mint, curve, pool) if pool else _opening_actions(tx, row, mint, curve)
         except OpeningEvidenceError:
             error_slots[slot] += 1
             continue
@@ -745,10 +808,10 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             # within a single transaction is known, including nested swaps.
             if actions[0][0] != "CREATE":
                 return {**out, "status": "PARTIAL", "reason": "LAUNCH_CREATION_NOT_VERIFIED"}
-            if dbc:
+            if pool:
                 creator = creations[0]
             create = {"signature": signature, "slot": slot, "block_time": row.get("blockTime"),
-                      "create_instruction_observed": True, "basis": "METEORA_DBC_POOL_INITIALIZE" if dbc else "PUMP_MINT_AND_CURVE_CREATE"}
+                      "create_instruction_observed": True, "basis": basis}
         if (create is None or slot == create["slot"]) and any(side in {"BUY", "SELL"} for side, _, _ in actions):
             possible_launch_trades.add(signature)
         tx_buyers, tx_sellers = Counter(), Counter()
@@ -764,7 +827,8 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         if not tx_buyers:
             continue
         multi_buyer_txs += len(tx_buyers) > 1
-        for owner, amount in tx_buyers.items():
+        for index, (owner, amount) in enumerate(tx_buyers.items()):
+            leg_order[signature, owner] = index
             buyer = buy_evidence.setdefault(owner, {"slot": slot, "purchases": [],
                                                      "bundle": False})
             if buyer["slot"] == slot:
@@ -804,7 +868,19 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     ranked_cutoff = {}
     outside_cutoff = set()
     positions = {}
-    if tie_overflow and not ranked_errors:
+    if pool and not ranked_errors:
+        try:
+            ranked_cutoff, positions, proofs = _pool_order(
+                rpc, pages, buy_evidence, leg_order, create, possible_launch_trades, out)
+        except OpeningEvidenceError as exc:
+            return {**out, "status": "PARTIAL", "reason": str(exc)}
+        ordered_buyers.sort(key=lambda pair: (pair[1]["slot"], ranked_cutoff.get(pair[0], 0)))
+        if tie_overflow and cutoff in proofs:
+            out["cutoff_order"] = proofs[cutoff]
+            if all(owner in ranked_cutoff for owner, e in ordered_buyers if e["slot"] == cutoff):
+                outside_cutoff = {owner for owner, _ in ordered_buyers[MAX_BUYERS:]}
+                tie_overflow = False
+    elif tie_overflow and not ranked_errors:
         cutoff_signatures = {row["signature"] for page in pages for row in page if row["slot"] == cutoff}
         order_evidence, positions = _finalized_cutoff_order(rpc, cutoff, cutoff_signatures)
         out["cutoff_order"] = order_evidence
@@ -838,14 +914,15 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     after_ranked_window = [(o, e) for o, e in buy_evidence.items() if cutoff is not None and e["slot"] > cutoff]
     for owner, evidence in ordered_buyers + after_ranked_window:
         slot, purchases = evidence["slot"], evidence["purchases"]
-        if positions and slot == cutoff:
+        ranked_purchases = all(p[0] in positions for p in purchases)
+        if ranked_purchases:
             purchases = sorted(purchases, key=lambda purchase: positions[purchase[0]])
         else:
             purchases = sorted(purchases, key=lambda purchase: purchase[0])
         # A finalized transaction index can order multiple buys by the same
         # wallet. Buys in unresolved slots still have no established first tx.
         signature, first_amount, block_time = (
-            purchases[0] if len(purchases) == 1 or (positions and slot == cutoff) else (None, None, None))
+            purchases[0] if len(purchases) == 1 or ranked_purchases else (None, None, None))
         current = current_balances.get(owner, 0) if known_balance else None
         buyer_rank = ranked_cutoff.get(owner, rank_by_slot[slot]) if not ranked_errors else None
         # Sales are proved opening trades, independent of the first buy's
@@ -865,7 +942,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         if cutoff is None or slot <= cutoff:
             rows = tied if tie_overflow and slot == cutoff else excluded_at_cutoff if owner in outside_cutoff else result
             rows.append(row)
-    if dbc:
+    if pool:
         dev = creator_details(creator, "LAUNCH_CREATOR_INSTRUCTION")
         out.update(creator=creator, dev=dev)
     if dev is not None:

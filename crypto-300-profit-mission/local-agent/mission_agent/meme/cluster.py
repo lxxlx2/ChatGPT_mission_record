@@ -59,7 +59,7 @@ DEFAULT_RPC_FALLBACKS = (
     "https://api.mainnet-beta.solana.com",
     "https://rpc.ankr.com/solana",
 )
-# CA research uses this only to order candidate signatures in the cutoff slot.
+# CA research reads signatures only to settle tied launch slots.
 CA_BLOCK_SIGNATURE_OPTIONS = {
     "commitment": "finalized",
     "encoding": "json",
@@ -551,12 +551,11 @@ class SolanaReadOnlyRPC:
         indexed_holder_scan=method==INDEXED_HOLDER_METHOD
         if indexed_holder_scan and (not self.supports_indexed_holder_snapshot or not valid_indexed_holder_query(params)):
             raise ValueError("INDEXED_HOLDER_QUERY_INVALID")
-        pool_discovery_query=False
-        holder_scan=False
+        pool_discovery_query=holder_scan=False
         if method=="getProgramAccounts":
             from .pool_discovery import valid_pool_discovery_query
-            from .dbc_opening import valid_query as valid_dbc_pool_query
-            pool_discovery_query=valid_pool_discovery_query(params) or valid_dbc_pool_query(params)
+            from .opening_pools import valid_query as valid_launch_query
+            pool_discovery_query=valid_pool_discovery_query(params) or valid_launch_query(params)
             holder_scan=not pool_discovery_query
             if (holder_scan and not valid_enumeration_query(params)
                     and not (self.supports_paged_holder_scan and valid_paged_enumeration_query(params))):
@@ -570,7 +569,6 @@ class SolanaReadOnlyRPC:
         from .transaction_batch import consume
         prefetched,result=consume(self,method,params,ttl)
         if prefetched:return result
-
         body=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode()
         last_error=None
         null_seen=0
@@ -622,6 +620,10 @@ class SolanaReadOnlyRPC:
                         self._extend_cooldown(endpoint,backoff)
                         self._check_job_budget()
                         if holder_scan and attempt>=1:raise last_error
+                        continue
+                    if error.get("code")==-32016 and method=="getSignaturesForAddress" and "minContextSlot" in params[-1] and attempt+1<max_attempts:
+                        self.endpoint_failures[endpoint]+=1
+                        self._extend_cooldown(endpoint, min(4.0, 0.5 * 2**attempt))
                         continue
                     failure=RPCError("RPC_"+str(error.get("code","ERROR")))
                     self.last_wire_error_code=self._safe_wire_error_code(failure)
@@ -2320,7 +2322,8 @@ class WalletClusterAnalyzer:
         from .pool_holder_roles import attach_pool_holder_roles
         pool_holder_roles=attach_pool_holder_roles(self.mint,holder_rankings,pool_vaults)
         special_address_roles=self.special_role_snapshot(holder_rankings,market)
-        from .special_roles import apply_sufficient_top10,withhold_legacy_normalization
+        from .special_roles import apply_sufficient_top10,refresh_vault_roles,withhold_legacy_normalization
+        refresh_vault_roles(holder_rankings, STATIC_VAULT_ROLES)
         withhold_legacy_normalization(holder_rankings,special_address_roles)
         apply_sufficient_top10(holder_rankings)
         return supply,decimals,holders,holder_rankings,pool_vaults,pool_holder_roles,special_address_roles
@@ -2411,7 +2414,7 @@ class WalletClusterAnalyzer:
                 and pool_holder_roles.get("status")!="SAME_SLOT_CONTRADICTION"
                 and not self._top_account_context_errors)
 
-    def _opening_overview(self,launch,holder_rankings,pool_holder_roles,supply):
+    def _opening_overview(self,launch,holder_rankings,pool_holder_roles,supply,market=None):
         from .launch_flow import collect_launch_flow
         verified=self._usable_holder_snapshot(holder_rankings,pool_holder_roles)
         owners=holder_rankings.get("owners") or []
@@ -2420,7 +2423,7 @@ class WalletClusterAnalyzer:
         excluded.update(r["owner"] for r in self._protocol_history_exclusions
                         if r.get("owner") and r.get("scope")!="EXACT_VAULT_PERSONAL_HISTORY_ONLY")
         self._progress("LAUNCH_FLOW",completed=0)
-        flow=collect_launch_flow(self.mint,self.rpc,launch=launch,current_balances=balances,supply_raw=supply,
+        flow=collect_launch_flow(self.mint,self.rpc,launch=launch,market=market,current_balances=balances,supply_raw=supply,
                                  excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",completed=parsed),
                                  prefetch_page_transactions=self.query_scope!="opening",
                                  prefetch_slot_transactions=self.query_scope=="opening")
@@ -2461,7 +2464,7 @@ class WalletClusterAnalyzer:
             apply_sufficient_top10(ranks)
         self._apply_protocol_history_exclusions(special,vaults,pool_roles)
         if self.query_scope=="opening":
-            flow,quick_check=self._opening_overview(launch,ranks,pool_roles,supply)
+            flow,quick_check=self._opening_overview(launch,ranks,pool_roles,supply,market)
             self._progress("LAUNCH_FLOW_READY",launch_flow=flow,quick_check=quick_check)
         from .pool_holder_roles import scoped_holder_report
         report=scoped_holder_report(base,self.query_scope,time.time(),ranks,vaults,pool_roles,special)
@@ -2531,7 +2534,7 @@ class WalletClusterAnalyzer:
         )
         launch_flow=quick_check=None
         if self.read_launch_flow and self.read_launch_identity:
-            launch_flow,quick_check=self._opening_overview(launch,holder_rankings,pool_holder_roles,supply)
+            launch_flow,quick_check=self._opening_overview(launch,holder_rankings,pool_holder_roles,supply,market)
             self._progress("LAUNCH_FLOW_READY",launch_flow=launch_flow,quick_check=quick_check)
         account_to_owner={h.token_account:h.owner for h in holders}
         firsts={};deep=[];deep_seen=set()

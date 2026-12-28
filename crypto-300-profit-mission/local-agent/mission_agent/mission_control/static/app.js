@@ -2183,7 +2183,7 @@ function renderClusterPreview(job) {
     fact('代币',caTokenAvatar(job.mint,p.token_status==='OK' && p.token_avatar,display.symbol || display.name)+esc([display.name,display.symbol].filter(Boolean).join(' / ')),
       '<code>'+esc(job.mint || '')+'</code>') +
     marketFacts +
-    (launch?.status==='VERIFIED_CHAIN_STATE' ? fact('发行','Pump.fun') : verifiedDbcOpening(p.launch_flow) ? fact('发行协议','Meteora DBC') : '') +
+    (launch?.status==='VERIFIED_CHAIN_STATE' ? fact('发行','Pump.fun') : verifiedPoolLaunch(p.launch_flow) ? fact('发行协议',verifiedPoolLaunch(p.launch_flow)) : '') +
     (!p.quick_check ? fact('合约检查',esc(contract.headline),esc(contract.note)) : '') +
     (Number.isSafeInteger(p.holder_count) ? fact('持有人',esc(p.holder_count)) : '') +
     '</div>' +
@@ -2327,21 +2327,25 @@ async function loadClusterNarrativeSupplement(report) {
   node.hidden=false;
 }
 
-function verifiedDbcOpening(flow) {
-  return flow?.address_kind==='METEORA_DBC_VIRTUAL_POOL' && flow.create?.basis==='METEORA_DBC_POOL_INITIALIZE' &&
-    flow.create.create_instruction_observed===true && Number.isSafeInteger(flow.create.slot);
+function verifiedPoolLaunch(flow) {
+  const init=flow?.create;
+  if (init?.create_instruction_observed!==true || !Number.isSafeInteger(init.slot) || init.slot<=0) return '';
+  if (flow.address_kind==='METEORA_DBC_VIRTUAL_POOL' && init.basis==='METEORA_DBC_POOL_INITIALIZE') return 'Meteora DBC';
+  if (flow.address_kind==='RAYDIUM_LAUNCHLAB_POOL' && init.basis==='RAYDIUM_LAUNCHLAB_POOL_INITIALIZE') return 'Raydium LaunchLab';
+  return '';
 }
 
 function renderLaunchIdentity(report) {
   const launch=report.launch_identity;
-  const flow=verifiedDbcOpening(report.launch_flow) ? report.launch_flow : boundPriorOpening(report)?.launch_flow;
-  if (launch?.version!==1 && !verifiedDbcOpening(flow)) return '';
+  const flow=verifiedPoolLaunch(report.launch_flow) ? report.launch_flow : boundPriorOpening(report)?.launch_flow;
+  const protocol=verifiedPoolLaunch(flow);
+  if (launch?.version!==1 && !protocol) return '';
   const pump=launch?.pump || {}, metadata=launch?.metadata || {};
   const row=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
   const checked=Number.isSafeInteger(pump.slot) && pump.slot>0;
   let rows;
-  if (verifiedDbcOpening(flow)) {
-    rows=row('发行协议','Meteora DBC')+row('开盘池地址',caEvidenceAddress(flow.address,6,5))+
+  if (protocol) {
+    rows=row('发行协议',protocol)+row('开盘池地址',caEvidenceAddress(flow.address,6,5))+
       row('创建者地址',caEvidenceAddress(flow.creator,6,5));
   } else if (pump.status==='VERIFIED_CHAIN_STATE') {
     rows=row('发射平台','Pump.fun · '+(pump.complete ? '曲线已完成，池迁移未核实' : '曲线进行中'))+
