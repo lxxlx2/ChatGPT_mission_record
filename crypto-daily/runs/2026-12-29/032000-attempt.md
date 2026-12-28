@@ -1,0 +1,2 @@
+# 03:20 ordinary collector attempt
+scheduled_for: 2026-12-28T20:20:00Z; started: 2026-12-28T20:19:14.312Z; canonical rules and previous 00:20/20:20 finals read; planned deep1 fallback, prior completions unestablished. No email/App.
