@@ -1,0 +1,47 @@
+{
+  "schema": "CRYPTO_DAILY_EDITORIAL_CI_RECEIPT_V1",
+  "report_date": "2026-12-28",
+  "manifest_path": "crypto-daily/delivery-pending/2026-12-28.json",
+  "manifest_blob_sha": "08d93add600f33bab8bb7da2c28bcc3ed4a4c755",
+  "rules_blob_sha": "2ed51528d230508ae4e0015762b1d60c9d72e299",
+  "editorial_gate_blob_sha": "07f192328414802f9e78aa5c642f3a464d147aa7",
+  "git_trigger_commit": "952a5fa57399bc5a486cc104763becf792039602",
+  "status": "EDITORIAL_QA_PASS",
+  "validated_at": "2026-12-28T01:26:31.498Z",
+  "metrics": {
+    "discovery_completeness": "PARTIAL",
+    "unverified_lanes": [
+      "onchain",
+      "tge",
+      "early_nft",
+      "security",
+      "web_pki_tls",
+      "web_runtime_rce",
+      "official_x"
+    ],
+    "blank_sections_with_discovery_gaps": [
+      "8:early_nft",
+      "7:tge"
+    ],
+    "checked_lane_count": 11,
+    "required_lane_count": 18,
+    "blank_sections": 2,
+    "headings": 13,
+    "numbered_items": 36,
+    "highlight_count": 3,
+    "source_lanes": 18,
+    "event_count": 33
+  },
+  "warnings": [
+    "SOURCE_GAP:onchain",
+    "SOURCE_GAP:tge",
+    "SOURCE_GAP:early_nft",
+    "SOURCE_GAP:security",
+    "SOURCE_GAP:web_pki_tls",
+    "SOURCE_GAP:web_runtime_rce",
+    "SOURCE_GAP:official_x",
+    "DISCOVERY_COVERAGE_PARTIAL:onchain,tge,early_nft,security,web_pki_tls,web_runtime_rce,official_x",
+    "BLANK_SECTION_SOURCE_GAP:8:early_nft,7:tge"
+  ],
+  "scope_note": "Checks classification, declared original-source receipts, text/metadata consistency, known event versions and minimum market evidence. It does NOT independently confirm external news freshness, all source recall or Gmail delivery."
+}
