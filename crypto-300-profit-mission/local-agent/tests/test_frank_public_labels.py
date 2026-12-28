@@ -244,3 +244,63 @@ def test_missing_manual_file_does_not_hide_public_only_buy(tmp_path):
     refresh_catalog(tmp_path/'frank-public-coverage-v1',[A],AS_OF,responses().__getitem__)
     assert not rows('pending')
     assert [x['mint'] for x in rows('verified')] == [A]
+
+
+@pytest.mark.parametrize("failure", ["missing", "identity", "malformed", "unavailable"])
+def test_failing_detail_cannot_starve_another_match(tmp_path, failure):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies, calls = responses(), []
+    lost = DETAIL.replace("example-12", "absent")
+    replies[CR] = page([coin(C, "absent"), coin()], total=2)
+
+    def fetch(url):
+        calls.append(url)
+        if url == lost:
+            if failure == "missing":
+                raise HTTPError(url, 404, "missing", {}, None)
+            if failure == "unavailable":
+                raise HTTPError(url, 503, "unavailable", {"Retry-After": "120"}, None)
+            if failure == "malformed":
+                return b"bad response"
+            return raw(dict(status="success", data=dict(coin=coin(A, "absent"))))
+        return replies[url]
+
+    for now in (T, T+60, T+120):
+        refresh_catalog(tmp_path, [B, C], now, fetch)
+    if failure == "unavailable":
+        assert calls[-1] == lost
+        refresh_catalog(tmp_path, [B, C], T+180, fetch)
+    assert calls.count(lost) == calls.count(DETAIL) == 1
+    assert set(read_catalog(tmp_path)) == {B}
+
+    replies[lost] = raw(dict(status="success", data=dict(coin=coin(C, "absent"))))
+    if failure == "missing":
+        refresh_catalog(tmp_path, [B, C], T+86399, lambda url: pytest.fail(url))
+        refresh_catalog(tmp_path, [B, C], T+86400, replies.__getitem__)
+    resumed = T+86460 if failure == "missing" else T+240
+    refresh_catalog(tmp_path, [B, C], resumed, replies.__getitem__)
+    assert set(read_catalog(tmp_path)) == {B, C}
+    assert not (tmp_path / "labels/cr-coin-absent.retry").exists()
+
+
+def test_detail_throttle_blocks_all_matches_until_deadline(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies, calls = responses(), []
+    other = DETAIL.replace("example-12", "second")
+    replies[CR] = page([coin(), coin(C, "second")], total=2)
+    replies[other] = raw(dict(status="success", data=dict(coin=coin(C, "second"))))
+
+    def fetch(url):
+        calls.append(url)
+        if url == DETAIL and calls.count(url) == 1:
+            raise HTTPError(url, 429, "rate limited", {"Retry-After": "180"}, None)
+        return replies[url]
+
+    for now in (T, T+60, T+120, T+239):
+        refresh_catalog(tmp_path, [B, C], now, fetch)
+    assert calls[-1] == DETAIL and calls.count(DETAIL) == 1 and other not in calls
+    for now in (T+240, T+300):
+        refresh_catalog(tmp_path, [B, C], now, fetch)
+    assert set(read_catalog(tmp_path)) == {B, C}

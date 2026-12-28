@@ -169,7 +169,8 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
     calls=[]
     def wire(url):
         calls.append(url)
-        if str(SEC)+'000' in url:
+        # A clean Bitvavo window ends at the damaged second's start.
+        if 'startTime='+str(SEC)+'000' in url:
             return b'{'
         if 'history.deribit.com' in url:
             return b'{"jsonrpc":"2.0","testnet":false,"result":{"has_more":false,"trades":[]}}'
@@ -190,5 +191,6 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
     assert [url for url in calls if url in all_healthy] == all_healthy
     assert calls.count(market_url('Binance', SEC)) == 3
     assert [u for u in calls if u not in all_healthy and u != market_url('Binance', SEC)] == [
-        market_url('Binance_USDC_USD', SEC-1)]
-    assert len(calls) == 8 + len(extras)
+        market_url('Binance_USDC_USD', SEC-1), market_url('Bitvavo_EUR', SEC-1),
+        market_url('Binance_EUR', SEC-1)]
+    assert len(calls) == 8 + len(extras) + 2

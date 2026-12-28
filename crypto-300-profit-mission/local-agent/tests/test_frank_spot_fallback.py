@@ -36,6 +36,9 @@ def wire(data, calls):
             assert q['start_timestamp']==[str(SEC*1000)] and q['end_timestamp']==[str(SEC*1000+999)]
             assert q['count']==['1000'] and q['sorting']==['asc']
             key = q['instrument_name'][0]
+        if req.hostname == 'api.exchange.bullish.com':
+            assert req.path.startswith('/trading-api/v1/history/markets/')
+            key = 'bull:' + key
         if req.hostname == 'api.hitbtc.com':
             key = 'hit:'+req.path.split('/')[-1]
         if req.hostname == 'api.binance.us':

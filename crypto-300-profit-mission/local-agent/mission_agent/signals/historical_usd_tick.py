@@ -61,7 +61,7 @@ SPOT_USD_ASSETS = ('ZEC', 'SUI', 'NEAR', 'PEPE', 'LINK', 'BNB', 'HYPE', 'AVAX',
 
 def bridge_url(symbol, second):
     if symbol not in ({pair for route in BRIDGES for pair in route}
-                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS}):
+                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS + ('EUR',)}):
         raise ValueError("INVALID_BRIDGE_PAIR")
     return _window(symbol, second, _second(second))
 
@@ -179,9 +179,9 @@ def _observe_pair(asset, quote, block_time, expected, url, raw, *, bridge, bound
             return {"status": "UNAVAILABLE", "reason": "SOURCE_TRADE_INVALID"}
         stamp, ident, price = (row.get(key) for key in ("trade_ts", "trade_id", "price"))
         match = _TIMESTAMP.fullmatch(stamp) if isinstance(stamp, str) else None
-        # Kraken publishes BTC symbols with ISO asset code XBT.
+        # Kraken spot trade symbols and ledger asset codes can differ.
         base_matches = row.get("base_asset") == asset or (
-            bridge and asset == "BTC" and row.get("base_asset") == "XBT")
+            bridge and (asset, row.get("base_asset")) in (("BTC", "XBT"), ("DOGE", "XDG")))
         if (row.get("symbol") != asset + "/" + quote or not base_matches
                 or row.get("quote_asset") != quote or match is None or match.group(1) != second
                 or not isinstance(ident, str) or not _ID.fullmatch(ident) or ident in seen

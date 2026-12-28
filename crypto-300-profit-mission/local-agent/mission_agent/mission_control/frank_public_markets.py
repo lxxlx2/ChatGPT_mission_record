@@ -20,6 +20,7 @@ from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, SPOT_USD_ASSET
                                             bridge_url, capture_url, observe_bridge_tick, observe_usd_tick,
                                             observe_spot_dollar, spot_dollar_urls)
 from ..signals.runtime_io import parse_unique_json
+from .frank_spot_exits import BULLISH_ASSETS, independent_rates, spot_print, trade_url
 from .frank_usd_source import _NoRedirects, _read_response, _retry_after
 
 DIRECTORY = 'frank-public-coverage-v1'
@@ -39,6 +40,9 @@ def _instrument(venue):
     if venue in _EXTRA_DOLLARS:
         return venue, 'USDT'
     provider, sep, asset = venue.partition('_')
+    if (provider == 'Bullish' and asset in BULLISH_ASSETS
+            or provider in ('Bitvavo', 'Binance', 'Kraken') and asset == 'EUR'):
+        return provider, asset
     if provider == 'Deribit' and asset in ('BTC', 'ETH'):
         return provider, asset
     if provider in _EXTRA_DOLLARS and asset in _STANDALONE:
@@ -63,6 +67,8 @@ def _binance_symbol(asset):
 def market_url(venue, second):
     _second(second)
     provider, asset = _instrument(venue)
+    if provider in ('Bitvavo', 'Bullish'):
+        return trade_url(provider, asset, second)
     if provider in _EXTRA_DOLLARS:
         return spot_dollar_urls(asset, second)[_EXTRA_DOLLARS[provider]]
     if provider == 'Binance':
@@ -129,13 +135,18 @@ def interpret(venue, second, raw):
         rows = rows.get('trades')
     if not isinstance(rows, list):
         raise ValueError('INVALID_MARKET_RESPONSE')
-    if len(rows) >= 1000:
+    if len(rows) >= (25 if provider == "Bullish" else 1000):
         return _FULL
     prices, ids = set(), set()
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError('INVALID_TRADE')
-        if provider == 'Binance':
+        if provider in ('Bitvavo', 'Bullish'):
+            fill = spot_print(provider, asset, second, row)
+            if fill is None:
+                continue
+            trade_id, price, size = fill
+        elif provider == 'Binance':
             symbol = _binance_symbol(asset)
             ts, trade_id = row.get('T'), row.get('a')
             if (type(ts) is not int or ts//1000 != second or type(trade_id) is not int or trade_id < 0
@@ -541,7 +552,17 @@ def _resolve(root, second, get, *, allow_spot=True):
     if result is not None or any(q in (None, _FULL) for q in quotes.values()):
         return result
     result = _usd_books(once, inputs)
-    return None if any(q in (None, _FULL) for q in quotes.values()) else result
+    if any(q in (None, _FULL) for q in quotes.values()):
+        return None
+    if result is not None or once('Binance_USDC_USD') != _MISS:
+        return result
+    rates = independent_rates(once, inputs)
+    if len(rates) > 1:
+        return _CONFLICT
+    if not rates or any(q in (None, _FULL) for q in quotes.values()):
+        return None
+    rate, (bridge, venues) = rates.popitem()
+    return bridge, rate, venues
 
 
 def market_result(root, second):

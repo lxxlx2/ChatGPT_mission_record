@@ -298,14 +298,14 @@ def _fetch(url):
         return response.read(_LIMIT + 1)
 
 
-def _cooldown(path, now):
+def _retry_at(path):
     try:
-        return int(_read(path)) > now
+        return int(_read(path))
     except (OSError, ValueError):
-        return False
+        return 0
 
 
-def _ranking_request(records, mints, now):
+def _ranking_request(folder, records, mints, now):
     def due(key):
         return key not in records or records[key].observed_at <= now - _DAY
 
@@ -315,10 +315,16 @@ def _ranking_request(records, mints, now):
     for offset in range(100, total, 100):
         if due("cr-page" + str(offset)):
             return "cr-page" + str(offset)
-    for uuid in sorted(_ranking_matches(records, mints).values()):
-        if due("cr-coin-" + uuid):
-            return "cr-coin-" + uuid
-    return None
+    # One failing UUID must not indefinitely occupy the first detail slot.
+    # After the shared cooldown, try fresh matches then the oldest retry.
+    pending = []
+    for uuid in _ranking_matches(records, mints).values():
+        key = "cr-coin-" + uuid
+        if due(key):
+            retry_at = _retry_at(folder / (key + ".retry"))
+            if retry_at <= now:
+                pending.append((retry_at, key))
+    return min(pending)[1] if pending else None
 
 
 def refresh_catalog(root, mints, now, fetch=None):
@@ -334,8 +340,9 @@ def refresh_catalog(root, mints, now, fetch=None):
         os.replace(path, path.with_suffix(".bad-" + str(time.time_ns())))
     for provider in ("cp", "cr"):
         retry = folder / (provider + ".retry")
-        if _cooldown(retry, now):
+        if _retry_at(retry) > now:
             continue
+        key = None
         try:
             if provider == "cp":
                 known = records["cp-tags"].scope if "cp-tags" in records else None
@@ -359,7 +366,7 @@ def refresh_catalog(root, mints, now, fetch=None):
                 pair["cp-tags"] = _record("cp-tags", fetch(_url("cp-tags")), now)
                 _publish_pair(folder, records, pair, scope)
                 partial.unlink(missing_ok=True)
-            elif key := _ranking_request(records, mints, now):
+            elif key := _ranking_request(folder, records, mints, now):
                 # Four requests per minute across directory pages and details.
                 _save(retry, now + 15)
                 item = _record(key, fetch(_url(key)), now)
@@ -368,6 +375,14 @@ def refresh_catalog(root, mints, now, fetch=None):
                     if _addresses(json.loads(item["body"])["data"]["coin"]) != expected:
                         raise ValueError("COINRANKING_IDENTITY_CHANGED")
                 _save(folder / (key + ".capture"), {key: item})
+                if key.startswith("cr-coin-"):
+                    (folder / (key + ".retry")).unlink(missing_ok=True)
         except _FAILURES as error:
             hint = _retry_after(error.headers, lambda: now) if isinstance(error, HTTPError) else 0
-            _save(retry, now + max(60, hint or 0))
+            deadline = now + max(60, hint or 0)
+            _save(retry, deadline)
+            if key and key.startswith("cr-coin-"):
+                # A delisted ID can wait for the next daily directory.
+                if isinstance(error, HTTPError) and error.code == 404:
+                    deadline = max(deadline, now + _DAY)
+                _save(folder / (key + ".retry"), deadline)
