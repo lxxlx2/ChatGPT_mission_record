@@ -2,7 +2,7 @@
   "version": 1,
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope.",
   "items": [
     {
@@ -193,10 +193,13 @@
         "crypto-300-profit-mission/local-agent/mission_agent/meme/pool_vaults.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/dbc_opening.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/special_roles.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/meme/wallet_route_history.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/wallet_route_history.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/opening_pools.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/launchlab_opening.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/dbc_hook_opening.py"
       ],
       "acceptance": "Replay sanitized real-pool inputs by family and capability. Record missing variants and unsupported states explicitly.",
-      "progress": "2026-12-28. Six holder reports with 60 positions matched (three local API, three archived responses). Pump has two complete windows and one partial. DBC matched 88 calls including three recipient-split buys. DBC base-vault samples and LaunchLab wallet calls do not establish full pool history. Replay covered 168 wallet transactions in 10 groups. Missing full LaunchLab, DBC, DLMM and Orca end-to-end evidence."
+      "progress": "2026-12-29. Dashboard 3ef2991a8 installed. Two fresh, independently decoded complete opening windows. LaunchLab 2112 pool signatures, 99 successful window receipts, 70 ranked, 41 snipers, 113 holders. Standard DBC 1479 signatures, 151 successful receipts, 70 ranked, 1 sniper, 211 holders. Verified 324 nonzero account balances, supply, both global top tens, 140 ranked rows and 97 listed sales. Separate archive checks covered 3234 transactions, including two DBC TransferHookPool swaps. Six prior holder reports, two complete Pump windows, one partial Pump window and 168 wallet transactions remain separate evidence. Full hook launch, DLMM and Orca coverage remain open."
     },
     {
       "id": "P2-2",
