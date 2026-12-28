@@ -2757,8 +2757,13 @@ function clusterVerifiedHolderCount(report) {
 
 function clusterQuantityRankedOwners(report) {
   const ranks=report.holder_rankings, rows=ranks?.owners;
-  if (ranks?.status!=='INCOMPLETE_EVIDENCE' ||
-      !['SUPPLY_UNAVAILABLE','SUPPLY_SUM_MISMATCH','SNAPSHOT_SLOT_UNRECONCILED'].includes(ranks.reason) ||
+  // Older archives can prove the account enumeration but omit the mint
+  // authority slot needed to use their supply bracket as a denominator.
+  const quantityOnly=ranks?.status==='INCOMPLETE_EVIDENCE' &&
+    ['SUPPLY_UNAVAILABLE','SUPPLY_SUM_MISMATCH','SNAPSHOT_SLOT_UNRECONCILED'].includes(ranks.reason);
+  const legacy=ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)===null &&
+    ranks.source==='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' && ranks.decimals===report.decimals;
+  if (!(quantityOnly || legacy) ||
       !['SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS','ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'].includes(ranks.source) || !seriesAddress(report.mint) || ranks.mint!==report.mint ||
       !Number.isSafeInteger(ranks.snapshot_slot) || ranks.snapshot_slot<=0 ||
       !clusterNarrativeDigest(ranks.response_sha256) || ranks.top20_reconciled===false ||
