@@ -28,6 +28,9 @@ from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
 from .token_avatar import report_token_avatar
+from .dbc_history_payment import _pda as dbc_pda
+from .holder_ranks import find_program_address
+from .pool_vaults import METEORA_DAMM_V2_AUTHORITY
 from .pump_mayhem import MAYHEM_BUY, MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
 from .wallet_pnl import project_wallet_pnl, wallet_quote_pair, MAX_MARK_SKEW_SECONDS
 from .wallet_pnl_evidence import owned_accounts, wallet_movement
@@ -38,6 +41,17 @@ from .historical_accounts import (
 from .holder_ranks import (JUPITER_LIQUIDITY_AUTHORITY, hylo_vault_authorities, holder_percent, collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
                            valid_paged_enumeration_query, observed_self_authority_pool, on_ed25519_curve, valid_indexed_holder_query, INDEXED_HOLDER_METHOD, HolderRankSourceError, MAX_RESPONSE_BYTES,
                            TOKEN_2022_PROGRAM)
+
+# These global vault authorities can themselves have system-owned accounts.
+DBC_POOL_AUTHORITY = dbc_pda(b"pool_authority")
+LAUNCHLAB_AUTHORITY = find_program_address(
+    [b"vault_auth_seed"], "LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj")[0]
+STATIC_VAULT_ROLES = {
+    LAUNCHLAB_AUTHORITY: ("PROTOCOL_VAULT", "RAYDIUM_LAUNCHLAB_VAULT_PDA"),
+    METEORA_DAMM_V2_AUTHORITY: ("PROTOCOL_VAULT", "METEORA_DAMM_V2_POOL_AUTHORITY_PDA"),
+    DBC_POOL_AUTHORITY: ("PROTOCOL_VAULT", "METEORA_DBC_POOL_AUTHORITY_PDA"),
+    MAYHEM_SOL_VAULT: (MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE),
+}
 
 DEFAULT_RPC = "https://api.mainnet.solana.com"
 DEFAULT_RPC_FALLBACKS = (
@@ -1295,7 +1309,7 @@ class WalletClusterAnalyzer:
         return (token_cfg.get("addresses") or {}).get(address) or (self.registry.get("addresses") or {}).get(address)
 
     def _role(self,address,account_info):
-        if address==MAYHEM_SOL_VAULT:return MAYHEM_VAULT_ROLE,MAYHEM_VAULT_ROLE_SOURCE
+        if address in STATIC_VAULT_ROLES:return STATIC_VAULT_ROLES[address]
         if address == JUPITER_LIQUIDITY_AUTHORITY:
             return "PROTOCOL_VAULT", "JUPITER_LEND_LIQUIDITY_PDA"
         if address in hylo_vault_authorities(self.mint):
@@ -2380,16 +2394,11 @@ class WalletClusterAnalyzer:
                         r.get("role_source","BOUND_REPORT"),r.get("account_program"))
                  for r in base.get("holders") or []]
         for holder in holders:
-            if holder.owner == MAYHEM_SOL_VAULT:
-                holder.role, holder.role_source = MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
+            if holder.owner in STATIC_VAULT_ROLES:
+                holder.role, holder.role_source = STATIC_VAULT_ROLES[holder.owner]
         rankings=evidence["holder_rankings"]
-        ranked_owners=rankings.get("owners") or []
-        for row in ranked_owners:
-            if row["owner"] == MAYHEM_SOL_VAULT and row.get("role") != MAYHEM_VAULT_ROLE:
-                row.update(role=MAYHEM_VAULT_ROLE,role_source=MAYHEM_VAULT_ROLE_SOURCE)
-                if rankings.get("normalization_complete") is True:
-                    ordinary=[int(owner["raw"]) for owner in ranked_owners if owner["role"] not in SPECIAL_ROLES]
-                    rankings["metrics"]["GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT"]=self._pct(sum(ordinary[:10]),supply)
+        from .special_roles import refresh_vault_roles
+        refresh_vault_roles(rankings, STATIC_VAULT_ROLES)
         self._top_accounts_requested=coverage.get("top_accounts_requested",len(holders))
         token_profile=_saved_permission_profile(evidence["token_profile"])
         self._expected_mint_program=token_profile.get("program_id") if token_profile.get("status")=="OK" else None

@@ -356,3 +356,20 @@ def apply_sufficient_top10(ranks):
     ranks['role_sufficient_top10']=res
     for name,value in res['metrics'].items():
         if value!='UNRESOLVED':ranks.setdefault('metrics',{})[name]=value
+
+
+def refresh_vault_roles(rankings, roles):
+    """Apply current global authorities to an older, already bound owner table."""
+    changed = False
+    for row in rankings.get("owners") or []:
+        vault = roles.get(row["owner"])
+        if vault and (row.get("role"), row.get("role_source")) != vault:
+            row.update(role=vault[0], role_source=vault[1])
+            changed = True
+    if changed:
+        # The previous tenth wallet might have been a vault. Re-evaluate the
+        # prefix through the next eligible owner, withholding if unresolved.
+        rankings.pop("role_sufficient_top10", None)
+        rankings.setdefault("metrics", {}).update(
+            GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT="UNRESOLVED", GLOBAL_EX_LP_OWNER_TOP10_PCT="UNRESOLVED")
+        apply_sufficient_top10(rankings)

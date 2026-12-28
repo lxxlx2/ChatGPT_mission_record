@@ -5,6 +5,13 @@ const f01ObservedLagSeconds = [];
 
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const WSOL_MINT = 'So11111111111111111111111111111111111111112';
+// Older reports can label the protocol's global pool_authority PDA as system-owned.
+const METEORA_DAMM_V2_AUTHORITY = 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC';
+const globalPoolVaults = new Map([
+  ['WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh','Raydium LaunchLab 金库'],
+  ['FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM','Meteora DBC 金库'],
+  [METEORA_DAMM_V2_AUTHORITY,'Meteora DAMM V2 金库'],
+]);
 const PUMP_MAYHEM_VAULT = 'BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({
@@ -1399,49 +1406,6 @@ function clusterDetailStatus(message) {
     status.hidden=!message;
   }
 }
-function clusterIsDetailScope(scope) { return ['full','opening','holders'].includes(scope); }
-
-function clusterRefreshDetailActions() {
-  const busy=clusterSubmitting || clusterJobOwnsForeground();
-  $('cluster-full-query').disabled=clusterFullLookupVersion===clusterPollVersion || clusterSubmitting || (busy && !clusterResumableFull());
-  const opening=$('cluster-opening-query');
-  if (opening) opening.disabled=busy;
-  const holders=$('cluster-holders-query');
-  if (holders) holders.disabled=busy;
-  for (const button of $('cluster-result').querySelectorAll?.('[data-cluster-owner]') || []) {
-    button.disabled=busy;
-  }
-}
-
-function clusterJobOwnsForeground() {
-  return !!clusterActiveJob && clusterForegroundJobId===clusterActiveJob.id &&
-    $('cluster-mint').value.trim()===clusterActiveJob.mint;
-}
-
-function clusterCanResumeScan() {
-  return clusterJobOwnsForeground() && clusterActiveJob.status==='PAUSED' && clusterActiveJob.resumeAvailable===true &&
-    (!clusterParkedJobs.size || $('cluster-pending-select').value===clusterActiveJob.id);
-}
-
-function clusterLeaveForeground() {
-  clusterForegroundJobId=null;
-  $('cluster-continuation').hidden=true;
-  clusterRefreshDetailActions();
-}
-
-function clusterPresentReport(report) {
-  if (report.query_scope==='wallet') {
-    // A wallet opened from the directory has no parent on screen. Track it
-    // so switching the CA or returning to a pending job clears the panel.
-    if (!clusterVisibleReport) clusterVisibleReport=report;
-    renderClusterWalletReport(report);
-    clusterStatus('ready','');
-    return;
-  }
-  renderClusterReport(report);
-  void loadClusterNarrativeSupplement(report);
-}
-
 async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPollVersion, expectedJob=clusterActiveJob?.id||null) {
   if (!mint) return false;
   const inputBefore=$('cluster-mint').value.trim();
@@ -2261,6 +2225,7 @@ function isMayhemVault(holder) {
 }
 
 function holderRole(h) {
+  if (globalPoolVaults.has(h?.owner)) return '<span class="role-pill">'+globalPoolVaults.get(h.owner)+'</span>';
   if (isMayhemVault(h)) return '<span class="role-pill">Mayhem 金库</span>';
   const role=typeof h.role==='string'?h.role:'';
   const label=role==='ORDINARY' || role==='EOA'?'账户结构标签，归属未核实':clusterRoleLabel[role]?'来源标签：'+clusterRoleLabel[role]+'（身份待核对）':'身份未核实';
@@ -2707,7 +2672,7 @@ function renderPoolReserveSnapshot(report,pair,tokenSymbol) {
   const addresses=[pool.pool_address,target.mint,quote.mint,target.vault,quote.vault];
   if (!addresses.every(seriesAddress) || new Set(addresses).size!==addresses.length ||
       (pool.protocol==='METEORA_DAMM_V2' ?
-        authority!=='HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC' || pool.shared_vault_authority!==true :
+        authority!==METEORA_DAMM_V2_AUTHORITY || pool.shared_vault_authority!==true :
         ['RAYDIUM_CPMM','RAYDIUM_AMM_V4'].includes(pool.protocol)
           ? addresses.includes(authority) : authority!==pool.pool_address) ||
       (report.token_profile?.program_id && target.token_program!==report.token_profile.program_id) ||
@@ -2899,7 +2864,7 @@ function clusterOrdinaryTopHolders(report,ranked,mayhem,supply) {
   const excluded=[], rows=[];
   for (const holder of ranked.slice(0,prefix.owners_scanned)) {
     if (rows.length===10) return null;
-    if (mayhem.has(holder.owner) || pools.has(holder.owner) || specialHolderRoles.has(holder.role)) excluded.push(holder.owner);
+    if (globalPoolVaults.has(holder.owner) || mayhem.has(holder.owner) || pools.has(holder.owner) || specialHolderRoles.has(holder.role)) excluded.push(holder.owner);
     else if (ordinaryHolderRoles.has(holder.role)) rows.push({holder,raw:tokenU64(holder.raw)});
     else return null;
   }
@@ -2941,7 +2906,7 @@ function legacyVaultTopHolders(report,ranked,mayhem,supply) {
   let deducted=0n,mixed=false;
   for (const holder of ranked) {
     const group=groups.get(holder.owner);
-    if (!group || group.raw!==holder.raw || mayhem.has(holder.owner)) return null;
+    if (!group || group.raw!==holder.raw || globalPoolVaults.has(holder.owner) || mayhem.has(holder.owner)) return null;
     const vault=holderRaw(group.chain_role_raw),raw=holderRaw(group.unknown_role_raw);
     if (vault===null || raw===null || vault+raw!==holderRaw(group.raw) ||
         (vault && (group.chain_roles?.length!==1 || group.chain_roles[0]!=='PROTOCOL_VAULT'))) return null;
@@ -2956,6 +2921,25 @@ function legacyVaultTopHolders(report,ranked,mayhem,supply) {
   if (sorted.some(({holder,raw},i)=>holder.owner!==net.owners[i]?.owner || raw!==holderRaw(net.owners[i].raw)) ||
       sorted.slice(0,10).reduce((sum,row)=>sum+row.raw,0n)!==holderRaw(net.top10_raw)) return null;
   return clusterHolderSummary(sorted,supply,['按账户排除已核实金库']);
+}
+
+// Some older samples contain a validated target vault, but predate the
+// AMM_POOL role. Match its own token account, never all balances belonging
+// to that authority and never the amount from a later pool snapshot.
+function selectedSampleVault(report,row) {
+  const pool=report.pool_vaults, proof=report.pool_holder_roles;
+  if (!pool || !proof || proof.status==='SAME_SLOT_CONTRADICTION' ||
+      pool.status!=='VAULT_BALANCE_SNAPSHOT' || pool.source!=='SOLANA_FINALIZED_RAW_ACCOUNTS' ||
+      pool.commitment!=='finalized' || !Object.hasOwn(poolReservePrograms,pool.protocol) ||
+      pool.pool_program!==poolReservePrograms[pool.protocol] || proof.pool_program!==pool.pool_program ||
+      !seriesAddress(report.mint) || report.mint!==proof.mint || report.mint!==pool.mint ||
+      !clusterNarrativeDigest(pool.response_sha256) || pool.response_sha256!==proof.pool_response_sha256 ||
+      !Number.isSafeInteger(pool.snapshot_slot) || pool.snapshot_slot<=0 || proof.pool_slot!==pool.snapshot_slot ||
+      proof.role!=='SELECTED_POOL_TARGET_TOKEN_VAULT' || proof.role_basis!=='PROGRAM_DISCRIMINATOR_STORED_VAULT_AND_TOKEN_AUTHORITY' ||
+      !seriesAddress(pool.pool_address) || proof.pool_address!==pool.pool_address) return false;
+  return pool.target?.mint===report.mint && seriesAddress(row?.owner) && seriesAddress(row.token_account) &&
+    row.owner===pool.vault_authority && row.owner===pool.target.authority && row.owner===proof.authority &&
+    row.token_account===pool.target.vault && row.token_account===proof.vault_address;
 }
 
 function clusterTopHolders(report) {
@@ -2990,7 +2974,7 @@ function clusterTopHolders(report) {
         previousRaw=raw;
         previousOwner=holder.owner;
         if (mayhem.has(holder.owner)) excludesMayhem=true;
-        else if (pools.has(holder.owner) || poolHolderRoles.has(holder.role)) excludesPool=true;
+        else if (globalPoolVaults.has(holder.owner) || pools.has(holder.owner) || poolHolderRoles.has(holder.role)) excludesPool=true;
         else if (eligible.length<10) eligible.push({holder,raw});
       }
       if (seen.size===ranked.length && total===supply) {
@@ -3005,7 +2989,8 @@ function clusterTopHolders(report) {
     }
   }
   const knownPools=new Set(quantityRanked && Array.isArray(ranks.verified_pool_authorities) ? ranks.verified_pool_authorities : []);
-  const isPool=row=>poolHolderRoles.has(row?.role) || knownPools.has(row?.owner);
+  const isPool=row=>globalPoolVaults.has(row?.owner) || poolHolderRoles.has(row?.role) || knownPools.has(row?.owner) ||
+    (!quantityRanked && selectedSampleVault(report,row));
   const balances=new Map();
   for (const holder of sample) {
     if (!seriesAddress(holder?.owner) || mayhem.has(holder.owner) || isPool(holder) || holder.role==='SELF_OWNED_TOKEN_ACCOUNT') continue;
@@ -3043,8 +3028,9 @@ function clusterPoolSampleTopHolders(report) {
     const mayhem=row.owner===PUMP_MAYHEM_VAULT ||
       (row.role==='PUMP_MAYHEM_VAULT' && row.role_source==='PUMP_MAYHEM_SOL_VAULT_PDA');
     const curve=row.role==='PROTOCOL_VAULT' && row.role_source==='PUMP_BONDING_CURVE_PDA_VERIFIED';
-    const pool=pools.has(row.owner) && ['LP','AMM_POOL','PROTOCOL_VAULT'].includes(row.role);
-    const poolLabel=mayhem ? 'Mayhem 金库' : curve ? 'Pump 曲线金库' : pool ? '交易池' : '';
+    const pool=(pools.has(row.owner) && ['LP','AMM_POOL','PROTOCOL_VAULT'].includes(row.role)) ||
+      (!quantityRanked && selectedSampleVault(report,row));
+    const poolLabel=globalPoolVaults.has(row.owner) ? globalPoolVaults.get(row.owner) : mayhem ? 'Mayhem 金库' : curve ? 'Pump 曲线金库' : pool ? '交易池' : '';
     if (!poolLabel) return null;
     const prior=balances.get(row.owner);
     balances.set(row.owner,{holder:{...row,poolLabel},raw:(prior?.raw || 0n)+raw});
@@ -3151,6 +3137,7 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
     const acquisition=evidence?.first_acquisition && evidence.first_acquisition.status!=='NOT_SCANNED'
       ? acquisitionCell(evidence) : '—';
     const role=top?.poolSample ? '<span class="role-pill">'+esc(row.poolLabel)+'</span>' :
+      !ranked && !top && selectedSampleVault(report,row) ? '<span class="role-pill">交易池金库</span>' :
       holderRole(isMayhemVault(evidence) ? evidence : row.role ? row : evidence || row);
     const amount=clusterHolderAmount(row.raw,report.decimals,price);
     const supply=tokenU64(verifiedRanked ? ranks.supply_raw : report.supply_raw);

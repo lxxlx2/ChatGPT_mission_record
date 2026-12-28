@@ -3,74 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-// Runs the COMPLETE shipped browser app.js instead of extracting or mocking
-// renderClusterReport. The DOM is deliberately small: actual Chrome behavior
-// remains gated by the separate Mac fixture-browser acceptance.
-const source=['frank_ca_tasks.js','app.js'].map(file=>
-  readFileSync(new URL('../mission_agent/mission_control/static/'+file,import.meta.url),'utf8')).join('\n');
-const mint='22222222222222222222222222222222';
-const jobId='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const fixture={
-  mint,observed_at:1792683606,
-  coverage:{snapshot_slots:{supply:101,account_batches:[101,101]},special_normalization_complete:false,top_accounts_resolved:1,deep_holders_scanned:1,rpc_endpoint_failures:{}},
-  market:{status:'UNAVAILABLE',mint,chain:'solana',name:'FIXTURE_REPORT',symbol:'QA',main_pair:{}},
-  metrics:{},assessment:{chain_permission_status:'UNRESOLVED',cluster_status:'WALLET_CLUSTER_UNRESOLVED'},
-  token_profile:{status:'UNAVAILABLE'},holders:[],limitations:['FIXTURE_ONLY_NOT_CHAIN_DATA'],
-  transaction_errors:[],
-};
-
-function harness(options = {}) {
-  const elements=new Map();
-  const classes={add(){},remove(){},toggle(){}};
-  const element=(id)=>{
-    if (!elements.has(id)) elements.set(id,{
-      id,hidden:true,disabled:false,value:'',textContent:'',innerHTML:'',className:'',classList:classes,
-      style:{},dataset:{},listeners:new Map(),
-      addEventListener(name,callback){this.listeners.set(name,callback)},
-      removeEventListener(name,callback){if(this.listeners.get(name)===callback) this.listeners.delete(name)},
-      querySelector:()=>null,querySelectorAll:()=>[],appendChild(){},remove(){},focus(){},select(){},
-      replaceChildren(){this.innerHTML='';this.childElementCount=0},
-      insertAdjacentHTML(_,html){this.innerHTML+=html;this.childElementCount+=(html.match(/<tr role="row">/g)||[]).length},
-    });
-    return elements.get(id);
-  };
-  const store=options.store || new Map(),requests=[];
-  let responseFor=options.responseFor || null;
-  const context={
-    document:{
-      getElementById:element,querySelectorAll:()=>[],
-      addEventListener(name,callback){options.documentListeners?.set(name,callback);},body:{appendChild(){}},createElement:()=>element('__created'),
-    },
-    window:{location:{hash:options.initialView ?? '#cluster'},addEventListener(){}},
-    history:{replaceState(){}},
-    navigator:{clipboard:{writeText:async()=>{}}},
-    localStorage:{
-      getItem:k=>{if(options.storageReadError) throw new Error('SecurityError');return store.get('local:'+k)||null;},
-      setItem:(k,v)=>{if(options.storageWriteError) throw new Error('QuotaExceededError');store.set('local:'+k,v);},
-      removeItem:k=>store.delete('local:'+k),
-    },
-    sessionStorage:{getItem:k=>store.get('session:'+k)||null,setItem:(k,v)=>store.set('session:'+k,v),removeItem:k=>store.delete('session:'+k)},
-    fetch:async(url,options={})=>{
-      requests.push({url,method:options.method||'GET'});
-      if (responseFor) return responseFor(url,options);
-      if (options.method==='POST') throw new TypeError('fixture submission failed');
-      if(url==='/api/cluster-latest?mint='+encodeURIComponent(mint)+'&job_id='+jobId)
-        return {ok:true,status:200,json:async()=>({...fixture,ca_job_id:jobId})};
-      if(url==='/api/cluster-analysis?job_id='+jobId)
-        return {ok:true,status:200,json:async()=>({job_id:jobId,mint,status:'DONE'})};
-      // Other startup polling must not hit any real external service
-      return await new Promise(()=>{});
-    },
-    setInterval:()=>0,clearInterval(){},setTimeout:options.setTimeout || (()=>0),clearTimeout:options.clearTimeout || (()=>{}),
-    console:{warn(){},error(){}},
-    Date:options.Date || Date,Math,Number,String,JSON,URL,URLSearchParams,Intl,
-  };
-  vm.createContext(context);
-  if (options.initialMint) element('cluster-mint').value=options.initialMint;
-  element('frank-buy-days').value='7';
-  vm.runInContext(source,context,{timeout:2500,filename:'app.js'});
-  return {context,element,requests,store,setResponse(fn){responseFor=fn;}};
-}
+import {harness, fixture, jobId, mint, source} from './frank_ca_render_harness.mjs';
 
 test('technical notes in a saved CA report stay off the workspace',()=>{
   const h=harness();
@@ -2977,4 +2910,67 @@ test('rejected wallet base is distinct from uncertain submission and cannot trig
   await h.context.clusterStartQuery({mint,scope:'wallet',owner:mint,baseJobId:jobId});
   assert.equal(h.element('cluster-wallet-detail').textContent,'请重新打开原报告');
   assert.equal(h.requests.filter(x=>x.method==='POST').length,1);
+});
+
+test('Meteora DBC pool authority is labelled and excluded in legacy, fresh and supplyless holder reports',async()=>{
+  const h=harness();
+  const owner='FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM';
+  const vault={owner,raw:'900',role:'ORDINARY'};
+  const wallet={owner:'4'.repeat(32),raw:'100',role:'ORDINARY'};
+  const base={...fixture,ca_job_id:jobId,query_scope:'overview',supply_raw:'1000',decimals:0,holders:[vault,wallet]};
+  const ranks={status:'COMPLETE_SNAPSHOT',snapshot_slot:100,supply_slot:100,supply_raw:'1000',owners:base.holders};
+  for (const report of [base,{...base,holder_rankings:ranks},
+      {...base,holders:[{...vault,role:'PROTOCOL_VAULT'},wallet]}]) {
+    h.context.renderClusterReport(report);
+    assert.match(h.element('cluster-holders').innerHTML,/Meteora DBC 金库/);
+    assert.match(h.element('cluster-quick-check').innerHTML,/<dt>前十持仓<\/dt><dd>10%<\/dd>/);
+    await h.element('cluster-result').listeners.get('click')({
+      target:{closest:selector=>selector==='[data-cluster-top-holders]' ? {} : null},
+    });
+    const rows=h.element('cluster-holders').innerHTML;
+    assert.ok(rows.includes('data-cluster-owner="'+wallet.owner+'"'));
+    assert.ok(!rows.includes(owner));
+  }
+  const partial=h.context.clusterVisibleTopHolders({...base,supply_raw:null});
+  assert.equal(partial.rows.length,1);
+  assert.equal(partial.rows[0].owner,wallet.owner);
+  const vaultOnly=h.context.clusterVisibleTopHolders({...base,holders:[vault]});
+  assert.equal(vaultOnly.poolSample,true);
+  assert.equal(vaultOnly.rows[0].poolLabel,'Meteora DBC 金库');
+  assert.equal(vault.role,'ORDINARY');
+});
+
+test('shared Meteora and LaunchLab authorities are excluded before slicing the first ten individual balances',()=>{
+  const h=harness();
+  const vaults=['WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh','FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM','HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC'];
+  const wallets=Array.from('123456789AB',(d,i)=>({owner:d.repeat(32),raw:String(11-i),role:'ORDINARY'}));
+  const holders=[...vaults.map(owner=>({owner,raw:'200',role:'ORDINARY'})),...wallets];
+  const report={...fixture,mint,decimals:0,supply_raw:'666',holders};
+  const ranks={status:'COMPLETE_SNAPSHOT',snapshot_slot:10,supply_slot:10,supply_raw:'666',owners:holders};
+  for (const data of [report,{...report,holder_rankings:ranks},{...report,supply_raw:null}]) {
+    const top=h.context.clusterVisibleTopHolders(data);
+    assert.deepEqual(Array.from(top.rows,v=>v.owner),wallets.slice(0,10).map(v=>v.owner));
+    assert.equal(top.rows.at(-1).raw,'2');
+  }
+});
+
+test('selected pool proof excludes only the exact legacy sample account, even across amount changes',()=>{
+  const h=harness();
+  const owner='2'.repeat(32),vault='3'.repeat(32),other='5'.repeat(32);
+  const holders=[{owner,token_account:vault,raw:'800'},{owner,token_account:'4'.repeat(32),raw:'10'},
+    {owner:other,token_account:'6'.repeat(32),raw:'190'}];
+  const program='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA';
+  const pool={status:'VAULT_BALANCE_SNAPSHOT',source:'SOLANA_FINALIZED_RAW_ACCOUNTS',mint,commitment:'finalized',
+    protocol:'PUMPSWAP',pool_program:program,pool_address:owner,vault_authority:owner,
+    target:{mint,vault,authority:owner,raw:'750'},snapshot_slot:101,response_sha256:'a'.repeat(64)};
+  const proof={mint,pool_program:program,pool_address:owner,authority:owner,vault_address:vault,pool_slot:101,
+    role:'SELECTED_POOL_TARGET_TOKEN_VAULT',role_basis:'PROGRAM_DISCRIMINATOR_STORED_VAULT_AND_TOKEN_AUTHORITY',
+    pool_response_sha256:pool.response_sha256};
+  const top=changes=>h.context.clusterVisibleTopHolders({...fixture,mint,holders,decimals:0,supply_raw:'1000',
+    pool_vaults:pool,pool_holder_roles:{...proof,...changes}});
+  assert.deepEqual(Array.from(top({}).rows,r=>[r.owner,r.raw]),[[other,'190'],[owner,'10']]);
+  for (const bad of [{pool_slot:102},{mint:other},{pool_response_sha256:'d'.repeat(64)},
+      {authority:other},{vault_address:other},{pool_program:other},{role_basis:'INFERRED'}]) {
+    assert.equal(top(bad).rows[0].raw,'810');
+  }
 });

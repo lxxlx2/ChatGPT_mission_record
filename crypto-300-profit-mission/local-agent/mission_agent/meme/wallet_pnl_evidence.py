@@ -4,6 +4,7 @@ from .holder_ranks import valid_pubkey
 from .pump_direct_history import DIRECT_BUY, DIRECT_SELL
 from .pump_mayhem import MAYHEM_BUY, MAYHEM_SELL
 from ..market.sol_usd import WSOL
+from .wallet_route_history import BOUND_ROUTE
 
 
 def _raw(value):
@@ -46,7 +47,7 @@ def owned_accounts(result, owner, mint, program, decimals):
 def _single_quote(event, trade, mint, side):
     if (trade.get("route_intermediate_evidence_status") != "NO_INTERMEDIATE_TRANSFER_OBSERVED"
             and event.get("history_resolution") not in {"PUMP_V3_BOUND_NATIVE_BUY", "PUMP_V3_BOUND_NATIVE_SELL",
-                                                         "METEORA_DBC_BOUND_BUY", DIRECT_BUY, DIRECT_SELL, MAYHEM_BUY, MAYHEM_SELL}):
+                                                         "METEORA_DBC_BOUND_BUY", DIRECT_BUY, DIRECT_SELL, MAYHEM_BUY, MAYHEM_SELL, BOUND_ROUTE}):
         return None
     legs = trade.get("quote_legs")
     raw, decimals = _raw(trade.get("quote_amount_raw")), trade.get("quote_decimals")
@@ -89,11 +90,12 @@ def wallet_movement(tx, signature, slot, owner, mint, decimals, event, trade, *,
     if not balances:
         return None
     delta = sum(row["post_raw"] - row["pre_raw"] for row in balances.values())
+    debit = trade.get("post_trade_outflow_raw", 0) if event.get("history_resolution") == BOUND_ROUTE else 0
     direction = "BUY" if delta > 0 else "SELL" if delta < 0 else None
     side = direction if (direction and event.get("classification") == "ACTIVE_TRADE"
                          and trade.get("mint") == mint and trade.get("direction") == direction
                          and trade.get("token_decimals") == decimals
-                         and _raw(trade.get("token_amount_raw")) == abs(delta)) else None
+                         and _raw(trade.get("token_amount_raw")) == abs(delta + debit)) else None
     unresolved = (direction and not side and
                   (event.get("classification") != "PASSIVE_TRANSFER" or
                    (flag_ambiguous_passive and _ambiguous_passive_exchange(event, mint, direction))))
@@ -101,6 +103,7 @@ def wallet_movement(tx, signature, slot, owner, mint, decimals, event, trade, *,
     return {
         "signature": signature, "slot": tx["slot"], "block_time": when if type(when) is int and when > 0 else None,
         "balances": list(balances.values()), "side": side,
+        **({"post_trade_outflow_raw": debit} if debit and side else {}),
         "quote": _single_quote(event, trade, mint, side) if side else None,
         "unresolved": bool(unresolved),
     }

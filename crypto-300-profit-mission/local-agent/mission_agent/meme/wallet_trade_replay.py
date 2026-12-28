@@ -57,7 +57,10 @@ def _observed(tx, signature, mint, owner, decimals):
     trade = next((row for row in transaction_market_trades(event) if row["mint"] == mint), {})
     movement = wallet_movement(tx, signature, tx.get("slot"), owner, mint, decimals, event, trade)
     side = movement["side"] if movement else None
-    token_raw = str(abs(sum(row["post_raw"] - row["pre_raw"] for row in movement["balances"]))) if side else None
+    token_raw = None
+    if side:
+        delta = sum(row["post_raw"] - row["pre_raw"] for row in movement["balances"])
+        token_raw = str(abs(delta + movement.get("post_trade_outflow_raw", 0)))
     quote_mint, quote_decimals, quote_raw = (movement.get("quote") if movement else None) or (None, None, None)
     return {"side": side, "token_raw": token_raw, "quote_mint": quote_mint,
             "quote_raw": str(quote_raw) if quote_raw is not None else None,

@@ -304,3 +304,27 @@ def test_detail_throttle_blocks_all_matches_until_deadline(tmp_path):
     for now in (T+240, T+300):
         refresh_catalog(tmp_path, [B, C], now, fetch)
     assert set(read_catalog(tmp_path)) == {B, C}
+
+
+def test_middle_page_failure_does_not_block_later_offsets_or_independent_details(tmp_path):
+    from mission_agent.mission_control.frank_public_labels import read_catalog, refresh_catalog
+
+    replies = responses()
+    replies[CR] = page([], total=201)
+    last = CR + "&offset=200"
+    replies[last] = page([coin()], total=201)
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if url == NEXT:
+            raise HTTPError(url, 503, "slow", {"Retry-After": "180"}, None)
+        return replies[url]
+
+    for now in [T, T+60, T+120, T+239]:
+        refresh_catalog(tmp_path, [B], now, fetch)
+    assert calls[-1] == NEXT and not read_catalog(tmp_path)
+    for now in [T+240, T+300, T+360]:
+        refresh_catalog(tmp_path, [B], now, fetch)
+    assert calls[-3:] == [last, DETAIL, NEXT]
+    assert set(read_catalog(tmp_path)) == {B}

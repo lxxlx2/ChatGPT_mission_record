@@ -277,3 +277,46 @@ function clusterFullStatus(historical) {
   clusterStatus('ready',clusterReportTitle(clusterVisibleReport,historical),
     historical?clusterReportTime(clusterVisibleReport):'');
 }
+
+function clusterIsDetailScope(scope) { return ['full','opening','holders'].includes(scope); }
+
+function clusterRefreshDetailActions() {
+  const busy=clusterSubmitting || clusterJobOwnsForeground();
+  $('cluster-full-query').disabled=clusterFullLookupVersion===clusterPollVersion || clusterSubmitting || (busy && !clusterResumableFull());
+  const opening=$('cluster-opening-query');
+  if (opening) opening.disabled=busy;
+  const holders=$('cluster-holders-query');
+  if (holders) holders.disabled=busy;
+  for (const button of $('cluster-result').querySelectorAll?.('[data-cluster-owner]') || []) {
+    button.disabled=busy;
+  }
+}
+
+function clusterJobOwnsForeground() {
+  return !!clusterActiveJob && clusterForegroundJobId===clusterActiveJob.id &&
+    $('cluster-mint').value.trim()===clusterActiveJob.mint;
+}
+
+function clusterCanResumeScan() {
+  return clusterJobOwnsForeground() && clusterActiveJob.status==='PAUSED' && clusterActiveJob.resumeAvailable===true &&
+    (!clusterParkedJobs.size || $('cluster-pending-select').value===clusterActiveJob.id);
+}
+
+function clusterLeaveForeground() {
+  clusterForegroundJobId=null;
+  $('cluster-continuation').hidden=true;
+  clusterRefreshDetailActions();
+}
+
+function clusterPresentReport(report) {
+  if (report.query_scope==='wallet') {
+    // A wallet opened from the directory has no parent on screen. Track it
+    // so switching the CA or returning to a pending job clears the panel.
+    if (!clusterVisibleReport) clusterVisibleReport=report;
+    renderClusterWalletReport(report);
+    clusterStatus('ready','');
+    return;
+  }
+  renderClusterReport(report);
+  void loadClusterNarrativeSupplement(report);
+}

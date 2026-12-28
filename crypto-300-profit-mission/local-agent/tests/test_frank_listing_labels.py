@@ -1,0 +1,117 @@
+"""New independent directory pairs must not broaden Scanner or payment access."""
+import json
+from urllib.error import HTTPError
+
+import pytest
+
+from mission_agent.meme.holder_ranks import _b58
+from mission_agent.mission_control import frank_listing_labels as listings
+from mission_agent.mission_control import frank_public_labels as labels
+from mission_agent.mission_control.frank_public_markets import PublicCoverage
+
+A, B, C = [_b58(bytes([i]) * 32) for i in (104, 105, 106)]
+T = 1_790_000_000
+
+
+def asset(mint=A, symbol="xyz", ident="cat"):
+    return dict(id=ident, symbol=symbol, platforms={"solana": mint})
+
+
+def spot(mint=A, tag="MEME", **kwargs):
+    return dict(dict(baseAsset="XYZ", contractAddress=mint, status="1",
+                     conceptPlates=[tag], isSpotTradingAllowed=True), **kwargs)
+
+
+def encode(data):
+    return json.dumps(data).encode()
+
+
+def feed(mapping, coins, listings_rows):
+    return {listings.MAP: encode(mapping), listings.SPOT: encode(dict(symbols=listings_rows)),
+            listings.CATEGORY+"1": encode(coins)}
+
+
+@pytest.mark.parametrize("mapping,coins,markets,status", [
+    ([asset()], [], [spot()], "VERIFIED_MEME"),
+    ([asset()], [asset()], [spot(B)], "VERIFIED_MEME"),
+    ([asset()], [], [spot(tag="Innovation")], None),
+    ([asset()], [], [spot(isSpotTradingAllowed=False)], None),
+    ([asset()], [], [spot(status="0")], None),
+    ([asset()], [], [spot(B)], None),
+    ([asset()], [], [spot(), spot(B)], None),
+    ([asset()], [], [spot(baseAsset="OTHER")], None),
+    ([asset()], [], [spot(conceptPlates=["Stablecoins", "MEME"])], "PENDING"),
+    ([asset()], [asset()], [spot(tag="Stablecoins")], "PENDING"),
+    ([asset()], [asset(symbol="oops")], [spot(B)], None),
+    ([asset()], [asset(ident="same-name")], [spot(B)], None),
+    ([asset(), asset(B)], [asset()], [spot()], None),
+    ([asset(), asset(ident="other")], [asset()], [spot()], None),
+    ([dict(asset(), platforms={"ethereum": A})], [asset()], [spot()], None),
+    ([asset(A.lower())], [asset()], [spot()], None),
+])
+def test_require_explicit_tag_and_unique_solana_binding(tmp_path, mapping, coins, markets, status):
+    answers = feed(mapping, coins, markets)
+    for t in [T, T+60]:
+        listings.refresh_listings(tmp_path, {A}, t, answers.__getitem__)
+    got = labels.read_catalog(tmp_path, [A], as_of=T+60)
+    assert (got[A].status if A in got else None) == status
+    assert not labels.read_catalog(tmp_path, as_of=T-1)
+
+
+def test_page_resume_new_scope_immutable_proof_and_no_price_or_address_requests(tmp_path):
+    coins = [dict(id=f"p{i}", symbol="xyz") for i in range(250)]
+    replies = feed([asset(), asset(B, "btc", "b")], coins, [spot(B, "AI")])
+    next_page = listings.CATEGORY+"2"
+    replies[next_page] = encode([dict(asset(), current_price=1234), asset(B, "btc", "b")])
+    calls = []
+
+    def fetch(url):
+        assert all(mint not in url for mint in [A, B])
+        calls.append(url)
+        if url == next_page and calls.count(url) == 1:
+            raise HTTPError(url, 429, "rate limited", {"Retry-After": "600"}, None)
+        return replies[url]
+
+    for now in (T, T+60, T+120, T+719):
+        listings.refresh_listings(tmp_path, {A}, now, fetch)
+        assert not labels.read_catalog(tmp_path)
+    assert calls == [listings.MAP, listings.SPOT, listings.CATEGORY+"1", next_page]
+    listings.refresh_listings(tmp_path, {A}, T+720, fetch)
+    assert set(labels.read_catalog(tmp_path)) == {A}
+    listings.refresh_listings(tmp_path, {B}, T+721, lambda u: pytest.fail(u))
+    assert set(labels.read_catalog(tmp_path)) == {A, B}
+    assert calls.count(next_page) == 2
+    for path in tmp_path.rglob("*.cache"):
+        path.unlink()
+    assert set(labels.read_catalog(tmp_path)) == {A, B}
+    for path in tmp_path.rglob("*.proof"):
+        path.write_bytes(path.read_bytes()[:-8])
+    assert not labels.read_catalog(tmp_path)
+
+
+def test_worker_pending_only_across_cursors_and_source_failure(tmp_path, monkeypatch):
+    calls = []
+    tick = [T]
+    data = feed([asset(), asset(B, "abc", "bbb"), asset(C, "def", "ccc")],
+                [asset(B, "abc", "bbb"), asset(C, "def", "ccc")], [spot()])
+    def fetch(url):
+        calls.append(url)
+        if url == listings.SPOT:
+            raise HTTPError(url, 500, "unavailable", {}, None)
+        return data[url]
+
+    def page(*, days, scope, cursor, history_projection):
+        assert days == "all" and scope == "pending" and history_projection
+        rows = [(A, "LOOKUP"), (C, "MANUAL")] if cursor is None else [(B, "RECHECK")]
+        return dict(rows=[dict(mint=m, _history_scope=s) for m, s in rows],
+                    next_cursor="continue" if cursor is None else None, status="LOCAL_EVIDENCE_ONLY")
+
+    monkeypatch.setattr(listings, "_fetch", fetch)
+    monkeypatch.setattr(labels, "refresh_catalog", lambda *args: None)
+    monkeypatch.setattr("mission_agent.mission_control.frank_public_markets.time.time", lambda: tick[0])
+    for value in (T, T+60):
+        tick[0] = value
+        worker = PublicCoverage(page, tmp_path, categories=True)
+        worker.run_once()
+    assert calls == list(data)
+    assert set(labels.read_catalog(worker.root)) == {B}

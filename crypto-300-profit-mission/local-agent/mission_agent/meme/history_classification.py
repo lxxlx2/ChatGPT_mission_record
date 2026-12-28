@@ -19,6 +19,7 @@ from .launch_identity import PUMP_PROGRAM, pump_bonding_curve_address
 from .pump_direct_history import DIRECT_BUY, DIRECT_SELL, prove_direct_trade
 from .pump_mayhem import MAYHEM_SOL_VAULT
 from .pump_mayhem_history import resolve_mayhem_history
+from .wallet_route_history import wallet_route
 
 TOKEN_PROGRAMS = frozenset({'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
                             'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'})
@@ -417,6 +418,15 @@ def resolve_history_classification(result, signature, tx, owner, target, *, incl
                                    include_program_wallets=True):
     """Refine only a proved CA account-history context; default results stay intact."""
     classification = result.get('classification')
+    if include_program_wallets and include_native_sells and classification in {'UNKNOWN_NEEDS_REVIEW', 'ACTIVE_TRADE'}:
+        routed = wallet_route(tx, result, owner, target, signature)
+        if routed:
+            resolution, trade = routed
+            if trade is None:
+                return {**result, 'classification': 'UNKNOWN_NEEDS_REVIEW', 'classification_reason': resolution,
+                        'history_resolution': resolution, 'trade': None}
+            return {**result, 'classification': 'ACTIVE_TRADE', 'classification_reason': resolution,
+                    'history_resolution': resolution, 'trade': trade}
     mayhem = include_program_wallets and owner == MAYHEM_SOL_VAULT and classification in {
         'UNKNOWN_NEEDS_REVIEW', 'PASSIVE_TRANSFER',
     }

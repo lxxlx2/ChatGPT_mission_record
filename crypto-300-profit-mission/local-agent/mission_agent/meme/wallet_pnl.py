@@ -339,6 +339,7 @@ def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, ba
         return result
     valid = history_complete is True
     by_signature = {}
+    later_debits = {}
     for row in movements:
         event = _movement(row, mint)
         if event is None:
@@ -349,6 +350,15 @@ def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, ba
             valid = False
             by_signature[signature] = None
             continue
+        if "post_trade_outflow_raw" in row:
+            debit = row["post_trade_outflow_raw"]
+            delta, side, quote = event[4:]
+            if (not _raw(debit) or not debit or not side or not quote or delta * (delta + debit) <= 0
+                    or abs(delta + debit) > MAX_RAW):
+                valid = False
+                by_signature[signature] = None
+                continue
+            later_debits[signature] = debit
         by_signature[signature] = event
     events = sorted((event for event in by_signature.values() if event is not None),
                     key=lambda event: (event[1], event[0]))
@@ -356,6 +366,18 @@ def project_wallet_pnl(mint, owner, decimals, movements, *, history_complete, ba
     if ordered is not None:
         events = ordered
     result["balance"] = _balance_snapshot(balance, events)
+    if later_debits:
+        # Order signatures by actual pre/post balances first. Only then split
+        # the proven swap and its subsequent non-sale debit for FIFO. Keep
+        # the real final account balances on the last leg of the signature.
+        expanded = []
+        for signature, slot, timestamp, accounts, delta, side, quote in events:
+            debit = later_debits.get(signature, 0)
+            if debit:
+                expanded.append((signature, slot, timestamp, {}, delta + debit, side, quote))
+                delta, side, quote = -debit, None, None
+            expanded.append((signature, slot, timestamp, accounts, delta, side, quote))
+        events = expanded
     for signature, slot, timestamp, _, delta, side, quote in events:
         if side is None:
             continue

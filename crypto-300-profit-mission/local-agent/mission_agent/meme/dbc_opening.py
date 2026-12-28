@@ -159,7 +159,7 @@ def _amount(ix, program, source, dest, mint, authority):
     return None
 
 
-def _credited_target_amount(ix, wallet_account, payer, mint, names, meta, all_instructions, gross):
+def _credited_target_amount(ix, wallet_account, recipient, mint, names, meta, all_instructions, gross):
     """Token-2022 can withhold fees even on transferChecked. Use the unique account credit."""
     from ..signals.multi_buy_proof import _balances
     try:
@@ -177,10 +177,41 @@ def _credited_target_amount(ix, wallet_account, payer, mint, names, meta, all_in
                 return None
         before = _balances(meta["preTokenBalances"], names).get(wallet_account)
         after = _balances(meta["postTokenBalances"], names)[wallet_account]
-        if (after[:3] != (mint, payer, ix["programId"]) or (before and before[:4] != after[:4])):
+        if (after[:3] != (mint, recipient, ix["programId"]) or (before and before[:4] != after[:4])
+                or after[3] != ix["parsed"]["info"]["tokenAmount"]["decimals"]):
             return None
         net = after[4] - (before[4] if before else 0)
         return net if 0 < net <= gross else None
+    except (AttributeError, ValueError, IndexError, KeyError, TypeError):
+        return None
+
+
+def _directed_buy(token, payment, payer, recipient, names, meta, instructions, gross, paid):
+    """A different recipient requires matching payer debit and both vault movements."""
+    from ..signals.multi_buy_proof import _balances
+    from .dbc_history_payment import _balance_change
+
+    try:
+        before = _balances(meta["preTokenBalances"], names)
+        after = _balances(meta["postTokenBalances"], names)
+        base, quote = (ix["parsed"]["info"] for ix in (token, payment))
+        if not valid_pubkey(recipient) or recipient == _authority():
+            return None
+        for ix, info, amount, owner, dest in (
+            (payment, quote, -paid, payer, "source"),
+            (payment, quote, paid, _authority(), "destination"),
+            (token, base, -gross, _authority(), "source"),
+        ):
+            decimals = info["tokenAmount"]["decimals"]
+            if type(decimals) is not int:
+                return None
+            identity = (info["mint"], owner, ix["programId"], decimals)
+            _balance_change(before, after, info[dest], identity, amount)
+        net = _credited_target_amount(token, base["destination"], recipient, base["mint"], names,
+                                      meta, instructions, gross)
+        if token["programId"] == LEGACY_TOKEN_PROGRAM and net != gross:
+            return None
+        return net
     except (AttributeError, ValueError, IndexError, KeyError, TypeError):
         return None
 
@@ -245,13 +276,18 @@ def actions(pool, names, signers, instructions, grouped, meta):
                 ("BUY", dest, (bp, base_vault, dest, base, authority), (qp, source, quote_vault, quote, payer)),
                 ("SELL", source, (bp, source, base_vault, base, payer), (qp, quote_vault, dest, quote, authority)),
             ):
-                if target_owners.get(target_account) != payer:
+                recipient = target_owners.get(target_account)
+                if recipient != payer and (side != "BUY" or payer not in signers or not recipient):
                     continue
                 token_legs = [(child, n) for child in children if (n := _amount(child, *target_args)) is not None]
-                payments = [n for child in children if (n := _amount(child, *quote_args)) is not None]
+                payments = [(child, n) for child in children if (n := _amount(child, *quote_args)) is not None]
                 if len(token_legs) == len(payments) == 1:
                     token_leg, amount = token_legs[0]
-                    if side == "BUY" and bp != LEGACY_TOKEN_PROGRAM:
+                    if recipient != payer:
+                        payment, paid = payments[0]
+                        amount = _directed_buy(token_leg, payment, payer, recipient, names, meta,
+                                               all_instructions, amount, paid)
+                    elif side == "BUY" and bp != LEGACY_TOKEN_PROGRAM:
                         amount = _credited_target_amount(token_leg, dest, payer, mint, names, meta, all_instructions, amount)
                     if amount is not None:
                         fills.append((side, payer, amount))

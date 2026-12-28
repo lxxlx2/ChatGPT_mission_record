@@ -234,6 +234,8 @@ def read_catalog(root, mints=None, *, as_of=None):
     records, _ = _load(folder, now)
     requested = None if mints is None else set(mints)
     assets, _ = _history(folder, now)
+    from .frank_listing_labels import read_listings
+    merge_category_assets(assets, read_listings(root, now))
     merge_category_assets(assets, _paprika(records, requested))
     for key, detail in records.items():
         if not key.startswith("cr-coin-"):
@@ -309,15 +311,20 @@ def _ranking_request(folder, records, mints, now):
     def due(key):
         return key not in records or records[key].observed_at <= now - _DAY
 
-    if due("coinranking"):
-        return "coinranking"
-    total = records["coinranking"].data["stats"]["total"]
-    for offset in range(100, total, 100):
-        if due("cr-page" + str(offset)):
-            return "cr-page" + str(offset)
+    # A broken middle page must not block later offsets or an independently
+    # verifiable detail. Keep the shared provider cooldown for every request.
+    total = records["coinranking"].data["stats"]["total"] if "coinranking" in records else 0
+    pending = []
+    for offset in range(0, max(total, 1), 100):
+        key = "cr-page" + str(offset) if offset else "coinranking"
+        if due(key):
+            retry_at = _retry_at(folder / (key + ".retry"))
+            if not retry_at:
+                return key
+            if retry_at <= now:
+                pending.append((retry_at, key))
     # One failing UUID must not indefinitely occupy the first detail slot.
     # After the shared cooldown, try fresh matches then the oldest retry.
-    pending = []
     for uuid in _ranking_matches(records, mints).values():
         key = "cr-coin-" + uuid
         if due(key):
@@ -375,13 +382,12 @@ def refresh_catalog(root, mints, now, fetch=None):
                     if _addresses(json.loads(item["body"])["data"]["coin"]) != expected:
                         raise ValueError("COINRANKING_IDENTITY_CHANGED")
                 _save(folder / (key + ".capture"), {key: item})
-                if key.startswith("cr-coin-"):
-                    (folder / (key + ".retry")).unlink(missing_ok=True)
+                (folder / (key + ".retry")).unlink(missing_ok=True)
         except _FAILURES as error:
             hint = _retry_after(error.headers, lambda: now) if isinstance(error, HTTPError) else 0
             deadline = now + max(60, hint or 0)
             _save(retry, deadline)
-            if key and key.startswith("cr-coin-"):
+            if key:
                 # A delisted ID can wait for the next daily directory.
                 if isinstance(error, HTTPError) and error.code == 404:
                     deadline = max(deadline, now + _DAY)

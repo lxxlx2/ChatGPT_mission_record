@@ -708,7 +708,10 @@ class PublicCoverage:
             from .frank_public_labels import refresh_catalog
             mints = {r['mint'] for r in rows if r['_history_scope'] in ('LOOKUP','RECHECK')}
             if mints:
+                from .frank_listing_labels import refresh_listings
                 refresh_catalog(self.root, mints, int(time.time()))
+                if not self.stop.is_set():
+                    refresh_listings(self.root, mints, int(time.time()))
         else:
             refresh_markets(self.root, rows, int(time.time()), stopped=self.stop.is_set,
                             concurrent_primary=True)

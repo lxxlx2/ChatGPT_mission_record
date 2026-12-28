@@ -797,3 +797,67 @@ def test_vault_authorities_match_protocol_derivations_not_nearby_wallets():
     other=WalletClusterAnalyzer(MINT,rpc=None)
     assert other._role(hylo,{})[0]=='UNRESOLVED'
     assert other._role(key(23),{'value':{'owner':ranks.JUPITER_LEND_PROGRAM}})[0]!='PROTOCOL_VAULT'
+
+
+def test_meteora_dbc_authority_is_not_a_personal_wallet_even_in_old_system_owned_reports():
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    from mission_agent.meme.dbc_history_payment import PROGRAM
+    from mission_agent.meme.special_roles import apply_sufficient_top10
+
+    vault = ranks.find_program_address([b"pool_authority"], PROGRAM)[0]
+    assert vault == 'FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM'
+    system = {'value': {'owner': '1' * 32, 'executable': False}}
+    analyzer = WalletClusterAnalyzer(MINT, rpc=RPC([]))
+    expected = ('PROTOCOL_VAULT', 'METEORA_DBC_POOL_AUTHORITY_PDA')
+    assert analyzer._role(vault, system) == analyzer._role(vault, None) == expected
+    assert analyzer._role(key(200), system)[0] == 'ORDINARY'
+    rows = [dict(owner=vault, raw='900', role='ORDINARY', token_account=key(2)),
+            dict(owner=key(200), raw='100', role='ORDINARY', token_account=key(3))]
+    old = dict(holders=rows, decimals=0, supply_raw='1000',
+               holder_rankings=dict(status='COMPLETE_SNAPSHOT', supply_raw='1000',
+                                    nonzero_owner_count=2, owners=rows, metrics={}))
+    apply_sufficient_top10(old['holder_rankings'])
+    metric = 'GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT'
+    assert old['holder_rankings']['metrics'][metric] == '100.0000'
+    snapshot = analyzer._bound_snapshot(old)
+    sample, ranked = snapshot[6:8]
+    assert (sample[0].role, sample[0].role_source) == expected
+    assert ranked['owners'][0]['role'] == expected[0]
+    assert ranked['nonzero_owner_count'] == 2
+    assert ranked['metrics'][metric] == '10.0000'
+    assert ranked['role_sufficient_top10']['prefix'][metric]['excluded_owners'] == [vault]
+    assert old['holder_rankings']['metrics'][metric] == '100.0000'
+    assert old['holders'][0]['role'] == 'ORDINARY'
+    assert not analyzer.rpc.requests
+
+
+def test_shared_meteora_damm_authority_cannot_displace_tenth_wallet_on_resume():
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+    from mission_agent.meme.pool_vaults import METEORA_DAMM_V2_AUTHORITY as vault
+    from mission_agent.meme.special_roles import apply_sufficient_top10
+
+    analyzer = WalletClusterAnalyzer(MINT, rpc=RPC([]))
+    assert analyzer._role(vault, {'value': {'owner': '1'*32}}) == (
+        'PROTOCOL_VAULT', 'METEORA_DAMM_V2_POOL_AUTHORITY_PDA')
+    owners = [dict(owner=vault,raw='934',role='ORDINARY')]
+    owners.extend(dict(owner=key(i),raw=str(12-i),role='ORDINARY') for i in range(1,12))
+    ranks_old = dict(status='COMPLETE_SNAPSHOT',supply_raw='1000',owners=owners,metrics={})
+    apply_sufficient_top10(ranks_old)
+    metric = 'GLOBAL_EX_SPECIAL_OWNER_TOP10_PCT'
+    assert ranks_old['metrics'][metric] == '99.7000'
+    snapshot = analyzer._bound_snapshot(dict(supply_raw='1000',holder_rankings=ranks_old))
+    assert snapshot[7]['metrics'][metric] == '6.5000'
+    assert snapshot[7]['role_sufficient_top10']['prefix'][metric]['owners_scanned'] == 11
+    assert ranks_old['owners'][0]['role'] == 'ORDINARY'
+    assert not analyzer.rpc.requests
+
+
+def test_launchlab_authority_is_excluded_regardless_of_system_account():
+    from mission_agent.meme.cluster import WalletClusterAnalyzer
+
+    analyzer = WalletClusterAnalyzer(MINT, rpc=RPC([]))
+    vault = 'WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh'
+    assert analyzer._role(vault, {'value': {'owner': '1'*32}}) == (
+        'PROTOCOL_VAULT', 'RAYDIUM_LAUNCHLAB_VAULT_PDA')
+    assert analyzer._role(vault, None)[0] == 'PROTOCOL_VAULT'
+    assert not analyzer.rpc.requests

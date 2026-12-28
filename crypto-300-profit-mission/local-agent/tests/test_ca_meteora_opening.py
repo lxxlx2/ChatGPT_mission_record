@@ -340,3 +340,74 @@ def test_dbc_small_opening_buy_and_remaining_holdings_retain_their_percentage():
     assert sniper["current_pct"] == "0.00000001"
     assert sniper["bought_pct"] == "0.00000025"
     assert next(row["current_pct"] for row in result["buyers"] if row["owner"] == ALICE) == "0.00000001"
+
+
+def directed_buy(program=TOKEN_2022_PROGRAM):
+    """A signer pays for tokens sent to an account of a distinct recipient."""
+    tx = transaction(START + 1, "early", ALICE, "buy", program=program)
+    msg = tx["transaction"]["message"]
+    names = [row["pubkey"] for row in msg["accountKeys"]]
+    quote = msg["instructions"][0]["accounts"][3]
+    for side, change in (("preTokenBalances", 0), ("postTokenBalances", 1)):
+        balances = tx["meta"][side]
+        balances[0]["owner"] = BOB
+        for addr, owner, mint, prog, delta in ((quote, ALICE, QUOTE, TOKEN, -17),
+                                              (QUOTE_VAULT, AUTH, QUOTE, TOKEN, 17),
+                                              (BASE_VAULT, AUTH, MINT, program, -25)):
+            balances.append({"accountIndex": names.index(addr), "mint": mint, "owner": owner,
+                             "programId": prog, "uiTokenAmount": {"amount": str(100 + delta * change), "decimals": 0}})
+    return tx
+
+
+@pytest.mark.parametrize("program,created,fee", [
+    (TOKEN, False, 0), (TOKEN_2022_PROGRAM, True, 0), (TOKEN_2022_PROGRAM, False, 2),
+])
+def test_distinct_recipient_is_not_miscounted_as_buyer(program, created, fee):
+    source = Source()
+    tx = source.transactions["early"] = directed_buy(program)
+    if created:
+        del tx["meta"]["preTokenBalances"][0]
+    tx["meta"]["postTokenBalances"][0]["uiTokenAmount"]["amount"] = str((25 if created else 35) - fee)
+    out = report(source)
+    assert out["status"] == "OK"
+    assert out["sniper_window"]["owners"] == [ALICE]
+    assert out["summary"]["first_buyers"]["count"] == 3
+    by_owner = {b["owner"]: b for b in out["buyers"]}
+    assert by_owner[ALICE]["first_signature"] == "early"
+    assert by_owner[ALICE]["bought_raw"] == str(25 - fee)
+    assert by_owner[BOB]["first_signature"] == "late"
+
+
+@pytest.mark.parametrize("damage", [
+    "no_debit", "delegated", "wrong_quote_owner", "wrong_quote_decimals", "changed_recipient",
+    "extra_credit", "vault_debit", "quote_vault_credit", "legacy_short", "sibling",
+])
+def test_directed_dbc_buy_requires_bound_payer_vault_movements_and_unique_credit(damage):
+    source = Source()
+    tx = source.transactions["early"] = directed_buy(TOKEN if damage == "legacy_short" else TOKEN_2022_PROGRAM)
+    pre, post = (tx["meta"][side] for side in ("preTokenBalances", "postTokenBalances"))
+    if damage == "no_debit":
+        del pre[1]
+    elif damage == "delegated":
+        pre[1]["owner"] = post[1]["owner"] = DEV
+    elif damage == "wrong_quote_owner":
+        post[2]["owner"] = DEV
+    elif damage == "wrong_quote_decimals":
+        pre[1]["uiTokenAmount"]["decimals"] = post[1]["uiTokenAmount"]["decimals"] = 3
+    elif damage == "changed_recipient":
+        post[0]["owner"] = DEV
+    elif damage == "extra_credit":
+        post[0]["uiTokenAmount"]["amount"] = "36"
+    elif damage == "vault_debit":
+        post[3]["uiTokenAmount"]["amount"] = "73"
+    elif damage == "quote_vault_credit":
+        post[2]["uiTokenAmount"]["amount"] = "116"
+    elif damage == "legacy_short":
+        post[0]["uiTokenAmount"]["amount"] = "34"
+    elif damage == "sibling":
+        child = deepcopy(tx["meta"]["innerInstructions"][0]["instructions"][1])
+        child["stackHeight"] = 1
+        tx["transaction"]["message"]["instructions"].append(child)
+    out = report(source)
+    assert out["status"] == "PARTIAL" and out["transaction_errors"] == 1
+    assert "snipers" not in out.get("summary", {})
