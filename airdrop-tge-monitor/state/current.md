@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-28/070000-final.md (2026-12-28 07:00 ICT; commit cfba3ecc702c6017c87a581cb7b4e133323c1704; 7 attempted, 0 matched/full rights; Crusoe public MLflow preview and PM18% Jun/24% Dec2027 nonactionable, Apptronik conditional LOI, Thalassa lab, Fortytwo model pricing unchanged, 1X generic IR, Aalo grant/SPV Form D, rTTOK QLE unchanged; no action/email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-28/110000-final.md (2026-12-28 11:00 ICT; commit 50c13d0637478d92f04a4eb451b4a8628cabe95a; 7 attempted, 0 matched/full rights; Crusoe PM18% Jun/25% Dec2027 nonactionable, Apptronik conditional LOI, Thalassa early lab, Fortytwo catalog unchanged no free model, 1X contingent mapped terms, Aalo existing grant/SPV filing, rTTOK QLE unchanged; no action/email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-28/080000-final.md (2026-12-28 08:00 ICT; commit 5d04187d22ac0dc8549da15921bf2278fa81ae33; 8 attempted, 0 matched/full rights; finalized presale slot486804290 13,000.502998879 SOL and USD* slot486804292 7,046,039.652569 unchanged; xONYC1,420,928.046517 xSOL316,130,812.181663 eHYUSD8,584,720.911142 pEHYUSD373,648.074473; treasury484016330 unchanged; TurboFlow deadline past no new payout; no action/email, complete marker unchanged).
 
