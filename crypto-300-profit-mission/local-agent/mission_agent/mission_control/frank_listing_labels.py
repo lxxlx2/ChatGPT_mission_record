@@ -105,7 +105,10 @@ def _decode(key, raw):
 def _join(key, platforms, listing, mints):
     observed, mapping, map_hash = platforms
     at, labels, label_hash = listing
-    if abs(at - observed) > _DAY:
+    # Category pages identify a project by ID, which can migrate to a new
+    # mint. A page predating the map cannot label the new address. MEXC
+    # supplies its own exact contract address. Apply this on proof replay too.
+    if abs(at - observed) > _DAY or (key != "spot" and at < observed):
         return {}
     assets = {}
     for mint in mints:

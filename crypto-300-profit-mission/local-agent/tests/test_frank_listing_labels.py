@@ -115,3 +115,43 @@ def test_worker_pending_only_across_cursors_and_source_failure(tmp_path, monkeyp
         worker.run_once()
     assert calls == list(data)
     assert set(labels.read_catalog(worker.root)) == {B}
+
+
+def test_moved_id_cannot_inherit_old_tag_between_directory_refreshes(tmp_path):
+    day = T + 86400
+    calls = []
+    answers = feed([asset()], [asset()], [spot(tag="AI")])
+
+    def fetch(url):
+        calls.append(url)
+        return answers[url]
+
+    for t in (T, T + 60):
+        listings.refresh_listings(tmp_path, {A, B}, t, fetch)
+    assert set(labels.read_catalog(tmp_path, as_of=day)) == {A}
+    answers = feed([asset(B)], [], [spot(B, "AI")])
+    listings.refresh_listings(tmp_path, {B}, day, fetch)
+    assert calls.count(listings.CATEGORY+"1") == 1
+    assert set(labels.read_catalog(tmp_path, as_of=day)) == {A}
+    listings.refresh_listings(tmp_path, {B}, day + 60, fetch)
+    assert calls.count(listings.CATEGORY+"1") == 2
+    assert set(labels.read_catalog(tmp_path, as_of=day + 60)) == {A}
+    # A subsequent explicit relisting may confirm B independently.
+    answers[listings.CATEGORY+"1"] = encode([asset(B)])
+    for t in (day + 86400, day + 86460):
+        listings.refresh_listings(tmp_path, {B}, t, fetch)
+    assert set(labels.read_catalog(tmp_path, as_of=day + 86460)) == {A, B}
+
+
+def test_stale_derived_proof_cannot_migrate_id_to_another_mint_on_restart(tmp_path):
+    import gzip
+    import hashlib
+
+    folder = tmp_path / "listings"
+    folder.mkdir()
+    pair = dict(key="page-1", scope=[B],
+                map=listings._capture("platforms", encode([asset(B)]), T+60).decode(),
+                listing=listings._capture("page-1", encode([dict(id="cat", symbol="xyz")]), T).decode())
+    raw = gzip.compress(encode(pair), mtime=0)
+    (folder / (hashlib.sha256(raw).hexdigest() + ".proof")).write_bytes(raw)
+    assert not listings.read_listings(tmp_path, T+60)
