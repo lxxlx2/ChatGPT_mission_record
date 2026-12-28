@@ -1,8 +1,20 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 28 日本机 8766 为 `527a11e21`，Scanner 为 `f71c7f529`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 28 日本机 8766 为 `acfa1c247`，Scanner 为 `f71c7f529`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
+
+### 2026-12-28　待核分类与分协议回放
+
+[本机 8766](http://127.0.0.1:8766/#buys) 已安装 [acfa1c247](https://github.com/lxxlx2/ChatGPT_mission_record/commit/acfa1c24781f001d8b8f9c451456eab4d7fb78cd)。Scanner 保持 `f71c7f529`。95 笔已确认，50 笔待核，本次新增确认 0 笔。Dashboard 只补展示分类，未改变买入事实、付款、邮件资格或发送记录。
+
+- 50 笔对应 40 个地址。逐笔对照交易原件、签名、槽位、时间、数量、兑换支出和钱包扣款。CoinGecko 平台表匹配 10 个地址的 14 笔。Solana Meme 分类 9 页去重后 2,038 项，Coinranking 专项目录 3 页共 227 项，都没有可确认的匹配。另有 4 笔出现其他标签。GeckoTerminal 热池命中 3 笔，只能证明存在对应交易池。两组不累加，均不构成 Meme 分类证据。
+- 新接入 CoinGecko 平台表和分类、MEXC 现货标签。按 Solana 地址核对标识和类别，目录按日复用，限流到期续页。平台映射换地址后，旧分类页不能给新地址定性，重启读旧凭证也执行同样检查。已保存的 11 份目录原件直接复用。
+- 隔离回放含 17 次进程启动、第 7 页限流和恢复，14 枚对照币命中。另在保留 Scanner 证据但不加载原 Dashboard 分类的副本里，11 枚对照币的 34 笔买入自动转确认，重启仍一致。实际待核的 50 笔均未误升。两次对照范围有重叠，这 34 笔属于原本已核实的对照币，不计入实际新增。
+- 安装后用隔离 Chrome 对照六份报告的 60 个前十位置。三份取自本机报告接口，三份回放独立存档。60 个地址和余额排序逐行相符，40 个位置有可用金额，10 个位置有可核占比，其余缺项保持空白。DBC 和 DAMM v2 已识别的金库、已核实的 PumpSwap 池账户不进普通钱包排名。旧 CRAWLNET 的 7,926 个余额地址可从前十切回全部，原件缺供给和报价核对条件，保留数量。cbBTC 按保存报告核对 79,814 个正余额地址。局部样本只验证样本排序。
+- Pump 的两份可核窗口分别有 70、5 名榜内买家和 22、0 名狙击。RIKU 缺 3 份交易原件，仍为部分结果。DBC 对照 88 次调用，含 2 次创建、62 次买入和 24 次卖出。补识别付款人和收币人不同的 3 次买入。两份 DBC 金库窗口不能证明完整池子历史。LaunchLab 有 463 个池子的钱包交易样本，能核对 1,397 次买入和 831 次卖出，另有 3 次未分类调用。LaunchLab 尚未接通完整开盘识别，缺全池窗口和完整排名验证。
+- 钱包原件按清单回放 10 组 168 笔。另对照 Frank 的 145 笔买入与 103 笔卖出，246 笔有可归属的兑换金额。2 笔无法拆分的付款保留空值。两组不相加。按交易腿区分兑换和额外转出，缺成本的盈亏留空。
+- [固定版本检查](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52285462742) 的离线和隔离浏览器两项通过。本机 4,611 项 Python、299 项 Node、5 组隔离 Chrome 通过。安装后读回 248 条明细、33 份历史报告和 25 份进度。91 个原文件摘要及信号、邮件记录保持一致。未重查旧 CA，未测试或补发邮件，未部署服务器。新单真实时效、自然收件和各协议缺失的完整窗口仍待验证。
 
 ### 2026-12-28　第三阶段 · 分类、同秒折算与拆分付款
 

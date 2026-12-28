@@ -186,19 +186,22 @@
     {
       "id": "P2-1",
       "priority": "P2",
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Verify launch, LP and pool coverage across Pump, PumpSwap, Meteora DBC, DAMM v2, DLMM, Raydium and Orca",
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/meme/launch_flow.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/meme/pool_vaults.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/pool_vaults.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/dbc_opening.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/special_roles.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/wallet_route_history.py"
       ],
       "acceptance": "Replay sanitized real-pool inputs by family and capability. Record missing variants and unsupported states explicitly.",
-      "progress": "Track each named family and pool variant separately. Multiple saved reports for one mint are not independent protocol samples."
+      "progress": "2026-12-28. Six holder reports with 60 positions matched (three local API, three archived responses). Pump has two complete windows and one partial. DBC matched 88 calls including three recipient-split buys. DBC base-vault samples and LaunchLab wallet calls do not establish full pool history. Replay covered 168 wallet transactions in 10 groups. Missing full LaunchLab, DBC, DLMM and Orca end-to-end evidence."
     },
     {
       "id": "P2-2",
       "priority": "P2",
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Close USD evidence gaps, closed-account history, official narrative verification and natural delivery timing",
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_usd_source.py",
@@ -206,10 +209,11 @@
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_spot_exits.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_public_labels.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/history_classification.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/meme/narrative.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/narrative.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_listing_labels.py"
       ],
       "acceptance": "Recorded read-only evidence and sanitized positive live E2E delivery proof committed under authorized run",
-      "progress": "2026-12-28 local Dashboard 527a11e21 verified 248 timeline rows, including one new sale identified in 22 incremental signatures. 55 of 95 confirmed buys have same-second USD estimates, including 2 new crosses and 53 unchanged. 38 rates and 2 individual payment allocations remain unresolved. Separately, 48 prior and 2 newer buys remain pending across 40 mints. Retry and promotion verified in isolation. Natural new-buy timing and recipient delivery remain open."
+      "progress": "2026-12-28 Dashboard acfa1c247. Verified 248 timeline rows. Of 95 confirmed buys, 55 have same-second USD estimates, 38 lack rates and 2 lack individually attributable payment. No new Meme proof for 50 pending buys across 40 mints. Isolated replay promoted 34 positive-control buys, retaining all 50 pending. Automatic CoinGecko and MEXC supplement now rejects stale IDs after platform remapping. Closed-account coverage, official narrative and natural latency and delivery remain open."
     }
   ]
 }
