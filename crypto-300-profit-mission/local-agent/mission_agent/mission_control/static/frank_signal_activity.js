@@ -152,7 +152,7 @@ let signedActivityPaged = false;
 
 const signedActivityClassLabel = {
   ACTIVE_TRADE:'主动交易',
-  PASSIVE_TRANSFER:'被动转入',
+  PASSIVE_TRANSFER:'转账（方向待核）',
   ATA_CREATE:'创建账户',
   FAILED_TX:'失败',
   UNKNOWN_NEEDS_REVIEW:'待核实',
@@ -203,7 +203,9 @@ function renderSignedActivity() {
         : '代币地址不详';
       return '<div>' + esc(sideLabel[t.side] || '未知') + ' · ' + txLink + '</div>';
     }).join('') : '—';
-    const classification = signedActivityClassLabel[x.class] || '其他';
+    const classification = x.class === 'PASSIVE_TRANSFER' && x.transfer_direction === 'OUT' ? '转出'
+      : x.class === 'PASSIVE_TRANSFER' && x.transfer_direction === 'IN' ? '转入'
+      : signedActivityClassLabel[x.class] || '其他';
     const state = x.trade_match_status === 'NOT_APPLICABLE' ? '—'
       : signedActivityStatusLabel[x.status] || '待核实';
     return '<tr><td>' + esc(when) + '</td><td>' + signature +

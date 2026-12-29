@@ -8,13 +8,10 @@ All inputs come from already requested finalized jsonParsed transactions.
 import hashlib
 import json
 from .holder_ranks import PROGRAMS,valid_pubkey
+from .token_closures import HistoricalAccountEvidenceError, closed_pre_accounts
 
 MAX_OBSERVATIONS=200
 MAX_BALANCE_ROWS=512
-
-
-class HistoricalAccountEvidenceError(ValueError):
-    pass
 
 
 def observe_token_accounts(tx,signature,mint,owner,decimals,*,expected_slot=None):
@@ -52,21 +49,7 @@ def observe_token_accounts(tx,signature,mint,owner,decimals,*,expected_slot=None
             if row['mint']==mint and amount['decimals']!=decimals:reject('TOKEN_BALANCE_DECIMALS_INVALID')
             parsed[index]=row
         phases[phase]=parsed
-    instructions=message.get('instructions') or []
-    if not isinstance(instructions,list):reject('TRANSACTION_INSTRUCTIONS_INVALID')
-    instructions=list(instructions)
-    inner=meta.get('innerInstructions') or []
-    if not isinstance(inner,list):reject('TRANSACTION_INSTRUCTIONS_INVALID')
-    for group in inner:
-        if not isinstance(group,dict) or not isinstance(group.get('instructions'),list):reject('TRANSACTION_INSTRUCTIONS_INVALID')
-        instructions.extend(group['instructions'])
-    closed={}
-    for ix in instructions:
-        if not isinstance(ix,dict) or ix.get('programId') not in PROGRAMS:continue
-        parsed=ix.get('parsed')
-        if not isinstance(parsed,dict) or parsed.get('type')!='closeAccount':continue
-        info=parsed.get('info')
-        if isinstance(info,dict) and valid_pubkey(info.get('account')):closed.setdefault(info['account'],set()).add(ix['programId'])
+    closed=closed_pre_accounts(message,meta,names)
     digest=hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     when=tx.get('blockTime')
     when=when if type(when) is int and when>0 else None
@@ -74,11 +57,7 @@ def observe_token_accounts(tx,signature,mint,owner,decimals,*,expected_slot=None
     for phase in ('pre','post'):
         for index,row in phases[phase].items():
             if row['owner']!=owner or row['mint']!=mint:continue
-            before=meta.get('preBalances');after=meta.get('postBalances')
-            closure=(phase=='pre' and names[index] in closed and (row.get('programId') is None or row['programId'] in closed[names[index]]) and index not in phases['post']
-                     and isinstance(before,list) and isinstance(after,list) and len(before)==len(names)==len(after)
-                     and type(before[index]) is int and before[index]>0
-                     and type(after[index]) is int and after[index]==0)
+            closure=phase=='pre' and (names[index],owner,mint,row.get('programId')) in closed
             out.append({'account':names[index],'owner':owner,'mint':mint,
                         'raw':row['uiTokenAmount']['amount'],'decimals':decimals,
                         'balance_phase':phase,'signature':signature,'slot':tx['slot'],'block_time':when,
@@ -150,23 +129,8 @@ def bind_seeded_ata_transaction(tx, signature, expected_slot, owner, mint, progr
             before=0
     after=target.get('post')
     signer=any(isinstance(key,dict) and key.get('pubkey')==owner and key.get('signer') is True for key in keys)
-    before_lamports,after_lamports=meta.get('preBalances'),meta.get('postBalances')
-    closed=False
-    if ('pre' in target and 'post' not in target and isinstance(before_lamports,list)
-            and isinstance(after_lamports,list) and len(before_lamports)==len(after_lamports)==len(names)
-            and type(before_lamports[index]) is int and before_lamports[index]>0
-            and type(after_lamports[index]) is int and after_lamports[index]==0):
-        outer,inner=message.get('instructions'),meta.get('innerInstructions')
-        if isinstance(outer,list) and (inner is None or isinstance(inner,list)):
-            groups=inner or []
-            if all(isinstance(group,dict) and isinstance(group.get('instructions'),list) for group in groups):
-                instructions=outer+[ix for group in groups for ix in group['instructions']]
-                for ix in instructions:
-                    parsed=ix.get('parsed') if isinstance(ix,dict) and ix.get('programId')==program else None
-                    info=parsed.get('info') if isinstance(parsed,dict) and parsed.get('type')=='closeAccount' else None
-                    if isinstance(info,dict) and info.get('account')==address:
-                        closed=True
-                        break
+    closed=('pre' in target and 'post' not in target and
+            (address,owner,mint,program) in closed_pre_accounts(message,meta,names))
     return {'response_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
             'positive_owner_delta':signer and before is not None and after is not None and after>before,
             'closed_at_transaction_end':closed,

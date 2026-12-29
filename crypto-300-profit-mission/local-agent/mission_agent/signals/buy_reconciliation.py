@@ -191,14 +191,15 @@ def audit_buys(db, reference, result, path, sha256, as_of, *,
                 and not event.get("trade") and not event.get("trade_legs")
                 and type(tx.get("block_time")) is int and tx["block_time"] == source["block_time"]
                 and not db.execute("SELECT 1 FROM trades WHERE wallet=? AND signature=?", (wallet, sig)).fetchone()):
-            # A formerly unknown passive mint can resolve the admission question,
+            # A formerly unknown transfer can resolve the admission question,
             # never the original label, delivery or independent expected outcome.
             replay = read_archived_classification(archive_root, {
                 "sig": sig, "wallet": wallet, "slot": tx["slot"], "at": source["block_time"],
                 "raw_sha256": source["raw_hash"],
             }, legacy_archive_root=legacy_archive_root)
             if (replay and replay.get("classification") == "PASSIVE_TRANSFER"
-                    and replay.get("classification_reason") == "THIRD_PARTY_MINT_CREDIT"):
+                    and replay.get("classification_reason") in {"THIRD_PARTY_MINT_CREDIT", "VERIFIED_WALLET_OUTFLOW"}
+                    and not replay.get("trade") and not replay.get("trade_legs")):
                 replay_reason = replay["classification_reason"]
         if not explicit:
             status = "UNRESOLVED"

@@ -13,11 +13,12 @@ import zlib
 from ..frank.parser import PARSER_VERSION, WSOL, _program_id
 from ..hashing import digest
 from ..meme.holder_ranks import ALPHABET, valid_pubkey
+from ..meme.token_closures import HistoricalAccountEvidenceError, observe_token_closures
 from ..signals.classifier import classify
 from .archived_account_funding import ata_account_funding
 from .ata_backfill import ASSOCIATED, PROGRAMS, TOKEN_2022
 from .wallet_activity import CLASSES, fixed_class
-from .wallet_facts import _denomination, _integer, _raw, build_fact
+from .wallet_facts import _denomination, _integer, _raw, build_fact, closure_roles, fact_leg_id
 
 SYSTEM = "11111111111111111111111111111111"
 ARCHIVE_VERSION = 1
@@ -219,6 +220,34 @@ def _mentions(value, account):
     return value == account
 
 
+def _archive_closures(tx, projection, records, instructions):
+    """Replay every SPL close, including third-party accounts in routed trades."""
+    # The legacy normalizer does not expand batch members.
+    if not records and not any(isinstance(ix.get("parsed"), dict) and ix["parsed"].get("type") == "batch"
+                               for _, ix in instructions):
+        return
+    wallet, signature = projection["wallet"], projection["signature"]
+    coverage = projection["coverage"]
+    try:
+        observed = observe_token_closures(tx, signature, expected_slot=projection["slot"])
+    except HistoricalAccountEvidenceError:
+        # Keep indexed instructions pending if the original cannot be reconciled.
+        coverage["components"]["account_closures"] = "UNRESOLVED"
+        return
+    items = []
+    for row in observed:
+        ref = [row["outer_index"], -1 if row["inner_index"] is None else row["inner_index"]]
+        if row["batch_index"] is not None:
+            ref.append(row["batch_index"])
+        roles = closure_roles(wallet, row["owner"], row["close_authority"], row["destination"])
+        items.append({**row, **roles, "operation": "CLOSE", "instruction_ref": ref,
+                      "instruction_effect": "EXECUTED",
+                      "leg_id": fact_leg_id(wallet, signature, PARSER_VERSION, "account_closures", ref)})
+    projection["account_closures"] = items
+    coverage["components"]["account_closures"] = "RECORDED"
+    coverage["account_closure_scope"] = "ALL_PARSED_SPL_CLOSE_INSTRUCTIONS"
+
+
 def _close_refunds(tx, instructions, names, wallet, effect):
     items, meta = [], tx["meta"]
     for ref, ix in instructions:
@@ -227,8 +256,8 @@ def _close_refunds(tx, instructions, names, wallet, effect):
                 or _program_id(ix, names) not in PROGRAMS):
             continue
         info = parsed["info"]
-        account, dest, owner = info.get("account"), info.get("destination"), info.get("owner")
-        if wallet not in (dest, owner) or not valid_pubkey(account) or not valid_pubkey(dest):
+        account, dest, authority = info.get("account"), info.get("destination"), info.get("owner")
+        if wallet not in (dest, authority) or not valid_pubkey(account) or not valid_pubkey(dest):
             continue
         amount = None
         reason = "CLOSE_BALANCE_NOT_ISOLATED"
@@ -450,6 +479,8 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
             balance["account"] = account if valid_pubkey(account) else None
         instructions = tuple(_instructions(tx))
         _supplement_transfers(projected, instructions, names, wallet, signature, effect)
+        if effect == "EXECUTED":
+            _archive_closures(tx, projected, evidence.get("closed_token_accounts"), instructions)
         projected["account_close_refunds"] = _close_refunds(tx, instructions, names, wallet, effect)
         projected["economic_exchange"] = _verified_exchange(replay, projected)
         projected["source_ref"]["scope"] = "LOCAL_HASH_VERIFIED_ARCHIVED_TRANSACTION"

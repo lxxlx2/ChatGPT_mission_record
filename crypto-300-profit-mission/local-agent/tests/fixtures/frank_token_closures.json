@@ -1,0 +1,120 @@
+{
+  "temporary": {
+    "preTokenBalances": [],
+    "postTokenBalances": [],
+    "innerInstructions": [
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "initializeImmutableOwner",
+          "info": {
+            "account": "account"
+          }
+        }
+      },
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "initializeAccount3",
+          "info": {
+            "account": "account",
+            "mint": "mint",
+            "owner": "wallet"
+          }
+        }
+      },
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "closeAccount",
+          "info": {
+            "account": "account",
+            "destination": "refund",
+            "owner": "wallet"
+          }
+        }
+      }
+    ],
+    "preFunded": false,
+    "postFunded": false
+  },
+  "reopened": {
+    "preTokenBalances": [
+      {
+        "accountIndex": "account",
+        "owner": "authority",
+        "mint": "mint",
+        "programId": "spl"
+      }
+    ],
+    "postTokenBalances": [
+      {
+        "accountIndex": "account",
+        "owner": "authority",
+        "mint": "mint",
+        "programId": "spl"
+      }
+    ],
+    "innerInstructions": [
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "closeAccount",
+          "info": {
+            "account": "account",
+            "destination": "authority",
+            "owner": "authority"
+          }
+        }
+      },
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "initializeImmutableOwner",
+          "info": {
+            "account": "account"
+          }
+        }
+      },
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "initializeAccount3",
+          "info": {
+            "account": "account",
+            "mint": "mint",
+            "owner": "authority"
+          }
+        }
+      }
+    ],
+    "preFunded": true,
+    "postFunded": true
+  },
+  "delegated": {
+    "preTokenBalances": [
+      {
+        "accountIndex": "account",
+        "owner": "wallet",
+        "mint": "mint",
+        "programId": "spl"
+      }
+    ],
+    "postTokenBalances": [],
+    "innerInstructions": [
+      {
+        "programId": "spl",
+        "parsed": {
+          "type": "closeAccount",
+          "info": {
+            "account": "account",
+            "destination": "refund",
+            "owner": "authority"
+          }
+        }
+      }
+    ],
+    "preFunded": true,
+    "postFunded": false
+  }
+}

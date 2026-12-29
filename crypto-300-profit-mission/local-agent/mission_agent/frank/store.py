@@ -3,7 +3,7 @@ from ..db.connection import transaction
 from ..clock import stamp
 from ..hashing import canonical,loads
 from .candidate import bind_candidate
-from .parser import evidence_identity
+from .parser import evidence_identity, matches_replay
 
 class FrankStore:
     def __init__(self,repo):
@@ -23,7 +23,7 @@ class FrankStore:
                 stored = loads(old[1])
                 if old[0] != stored.get('evidence_sha256'):
                     raise ValueError('FRANK_EVIDENCE_HASH_MISMATCH')
-                if evidence_identity(stored) != identity:
+                if evidence_identity(stored) != identity and not matches_replay(stored, evidence):
                     raise ValueError('FRANK_SIGNATURE_CONTENT_CONFLICT')
             else:
                 self.db.execute('INSERT INTO frank_transactions VALUES(?,?,?,?,?)',(evidence['signature'],evidence['slot'],evidence['block_time'],evidence['evidence_sha256'],canonical(evidence).decode()))

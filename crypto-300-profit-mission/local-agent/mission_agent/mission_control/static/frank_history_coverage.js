@@ -10,7 +10,7 @@
   const windows = new Set(['all', '1', '7', '30']);
   const categories = {
     ACTIVE_TRADE: '主动交易',
-    PASSIVE_TRANSFER: '被动转入或转出',
+    PASSIVE_TRANSFER: '转账（含转入和转出）',
     FAILED_TX: '失败交易',
     ATA_CREATE: '创建关联代币账户（ATA）',
     UNKNOWN_NEEDS_REVIEW: '待核实',

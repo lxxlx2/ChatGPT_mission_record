@@ -12,6 +12,8 @@ import json
 import re
 import sqlite3
 
+from ..hashing import digest
+
 CLASSES = {"ACTIVE_TRADE", "PASSIVE_TRANSFER", "FAILED_TX", "ATA_CREATE",
            "UNKNOWN_NEEDS_REVIEW"}
 SIDES = {"BUY", "ADD", "REENTRY", "SELL", "EXIT", "SELL_POSITION_UNRESOLVED"}
@@ -23,6 +25,70 @@ def safe_id(v, pattern=B58):
 
 def fixed_class(v):
     return v if isinstance(v, str) and v in CLASSES else "OTHER_OR_UNKNOWN"
+
+def bound_evidence(row, evidence, wallet, signature, slot, raw_hash, version):
+    if not evidence:
+        return {}, "MISSING", None
+    if not isinstance(evidence, dict):
+        return {}, "INVALID", None
+    identity = {
+        "wallet": wallet, "signature": signature, "slot": slot,
+        "raw_transaction_sha256": raw_hash,
+    }
+    if (version is None or any(value is None or evidence.get(key) != value for key, value in identity.items())
+            or type(evidence.get("slot")) is not int
+            or parser_version(evidence.get("parser_version")) != version):
+        return {}, "BINDING_MISMATCH", None
+    if row.get("at") is not None and evidence.get("block_time") != row["at"]:
+        return {}, "BINDING_MISMATCH", None
+    evidence_hash = safe_id(evidence.get("evidence_sha256"), re.compile(r"[0-9a-f]{64}"))
+    try:
+        matches = evidence_hash is not None and digest({
+            key: value for key, value in evidence.items() if key != "evidence_sha256"
+        }) == evidence_hash
+    except (ValueError, TypeError, UnicodeError, RecursionError):
+        matches = False
+    return (evidence, "BOUND", evidence_hash) if matches else ({}, "INVALID", None)
+
+
+def parser_version(value):
+    return safe_id(str(value), re.compile(r"[A-Za-z0-9_.:-]{1,128}")) if type(value) in (int, str) else None
+
+
+def _transfer_direction(row, evidence):
+    """Only display a direction supported by the original indexed evidence."""
+    bound, _, _ = bound_evidence(row, evidence, row["wallet"], row["sig"], row["slot"],
+                                 row["raw_sha256"], row["parser_version"])
+    if "tx_err" not in bound or bound["tx_err"] is not None:
+        return None
+    kind = bound.get("mechanical_classification")
+    if kind not in ("TRANSFER_OUT_LIKE", "TRANSFER_IN_LIKE", "PASSIVE_RECEIPT_LIKE"):
+        return None
+    # Legacy parsers can label self transfers as OUT when all mint nets
+    # are zero. v7 lacks gross instructions, so use its signed wallet deltas.
+    balances = bound.get("token_balance_deltas")
+    if not isinstance(balances, list):
+        return None
+    net = Counter()
+    for item in balances:
+        if not isinstance(item, dict):
+            return None
+        if item.get("wallet_owned") is False and item.get("owner") != row["wallet"]:
+            continue
+        mint, delta = safe_id(item.get("mint"), MINT), item.get("delta")
+        if (item.get("wallet_owned") is not True or item.get("owner") != row["wallet"]
+                or not mint or not isinstance(delta, str) or not re.fullmatch(r"-?[0-9]{1,20}", delta)):
+            return None
+        net[mint] += int(delta)
+    directions = {"OUT" if n < 0 else "IN" for n in net.values() if n}
+    if bound.get("native_incoming_transfer_evidence"):
+        directions.add("IN")
+    replay = bound.get("outflow_replay")
+    if isinstance(replay, dict) and replay.get("basis") == "SOL":
+        directions.add("OUT")
+    expected = "OUT" if kind == "TRANSFER_OUT_LIKE" else "IN"
+    return expected if directions == {expected} else None
+
 
 def connect(path):
     p = Path(path)
@@ -112,10 +178,7 @@ def activity(path, as_of, days=1, max_rows=None, *, _row_ids=None, _connection=N
                          and safe_id(x.get("mint"), MINT))
             raw_hash = s["raw_hash"] if "raw_hash" in s.keys() else None
             slot = s["slot"] if "slot" in s.keys() else body.get("slot")
-            version = evidence.get("parser_version")
-            version = str(version) if type(version) in (str, int) else None
-            if version and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", version):
-                version = None
+            version = parser_version(evidence.get("parser_version"))
             indexed = s["seen_at"] if "seen_at" in s.keys() else None
             if not isinstance(indexed, str) or not re.fullmatch(r"[0-9TZ:+. -]{1,64}", indexed):
                 indexed = None
@@ -128,6 +191,8 @@ def activity(path, as_of, days=1, max_rows=None, *, _row_ids=None, _connection=N
                          "first_indexed_at": indexed, "parser_version": version,
                          "raw_sha256": raw_hash if isinstance(raw_hash, str) and re.fullmatch(r"[0-9a-f]{64}", raw_hash) else None,
                          "wallet_mints": sorted(mints)})
+            if cls == "PASSIVE_TRANSFER":
+                rows[-1]["transfer_direction"] = _transfer_direction(rows[-1], evidence) if not matched else None
         return {"as_of": as_of, "days": days, "rows": rows,
                 "signatures": len(rows), "trade_legs": sum(len(x["trades"]) for x in rows),
                 "categories": dict(sorted(Counter(x["class"] for x in rows).items())),

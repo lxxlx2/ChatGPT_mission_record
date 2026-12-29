@@ -501,6 +501,8 @@ def classify(signature, tx, wallet):
         base.update(classification='ATA_CREATE',classification_reason='THIRD_PARTY_ATA_CREATE')
     elif passive and label=='PASSIVE_RECEIPT_LIKE' and (inbound_transfer or e['native_incoming_transfer_evidence']):
         base.update(classification='PASSIVE_TRANSFER',classification_reason='FRANK_NOT_SIGNER')
+    elif label == 'TRANSFER_OUT_LIKE' and e.get('outflow_replay'):
+        base.update(classification='PASSIVE_TRANSFER', classification_reason='VERIFIED_WALLET_OUTFLOW')
     elif label in ('TRANSFER_OUT_LIKE','TRANSFER_IN_LIKE'):
         base.update(classification='PASSIVE_TRANSFER',classification_reason='PLAIN_TRANSFER_NO_MARKET_EXCHANGE')
     elif e['wallet_is_fee_payer'] and not changed and set(e['program_ids'])<= {'ComputeBudget111111111111111111111111111111','MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'}:

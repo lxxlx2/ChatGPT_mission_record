@@ -13,6 +13,7 @@ flows and a swap instruction bound to the invoked recognized program.
 import hashlib
 import json
 from ..hashing import digest
+from .outflow import prove_outflow
 from .rpc import LEGACY_EVIDENCE_RPC, WALLET
 
 INFRA_PROGRAMS=frozenset({'11111111111111111111111111111111','TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb','ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL','ComputeBudget111111111111111111111111111111','MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'})
@@ -61,10 +62,37 @@ def evidence_identity(record):
     return original
 
 
+def _previous_outflow_identity(record):
+    # The only accepted reinterpretation is a v8 UNKNOWN from the same
+    # original. Keep all other fields, including the original receipt hash.
+    if (record.get('parser_version') != 'frank-v8' or record.get('tx_err') is not None
+            or record.get('mechanical_classification') != 'TRANSFER_OUT_LIKE'
+            or record.get('wallet_is_signer') is not True):
+        return None
+    prior = dict(record)
+    old = prior.pop('outflow_replay', None)
+    if not isinstance(old, dict) or set(old) != {'basis', 'prior_sha256'}:
+        return None
+    flows = prior.get('wallet_token_transfer_flows')
+    if old['basis'] == 'SPL':
+        if not flows or any(f.get('direction') != 'OUT' for f in flows):
+            return None
+    elif old['basis'] != 'SOL' or flows or int(prior['fee_adjusted_SOL_delta_lamports']) >= 0:
+        return None
+    prior['mechanical_classification'] = 'UNKNOWN'
+    prior.pop('evidence_sha256')
+    expected = digest(prior)
+    return expected if expected == old['prior_sha256'] else None
+
+
 def matches_replay(saved, parsed):
     try:
-        return isinstance(saved, dict) and evidence_identity(saved) == evidence_identity(parsed)
-    except ValueError:
+        if not isinstance(saved, dict) or not isinstance(parsed, dict):
+            return False
+        left, right = evidence_identity(saved), evidence_identity(parsed)
+        return (left == right or _previous_outflow_identity(saved) == right
+                or _previous_outflow_identity(parsed) == left)
+    except (ValueError, AttributeError, TypeError, KeyError):
         return False
 
 
@@ -207,6 +235,13 @@ def normalize(signature,tx,wallet=WALLET):
     elif programs<=INFRA_PROGRAMS and any(k in ('transfer','transferChecked') for k in types) and values and all(x>=0 for x in values):label='TRANSFER_IN_LIKE'
     else:label='UNKNOWN'
     evidence={'parser_version':PARSER_VERSION,'decoded_transient_token_flows':transient,'wallet_token_transfer_flows':wallet_token_transfer_flows,'native_incoming_transfer_evidence':native_incoming,'event_id':f'frank:tx:{signature}','signature':signature,'slot':tx['slot'],'block_time':tx.get('blockTime'),'tx_err':meta['err'],'fee':fee,'version':tx.get('version','legacy'),'wallet':wallet,'wallet_is_signer':signer,'wallet_is_fee_payer':fee_payer,'wallet_token_owner':any(d['wallet_owned'] for d in deltas),'authority_accounts':authorities,'inner_instruction_authority_evidence':[a for a in authorities if a['scope']=='inner' and a['is_authority_evidence']],'program_ids':sorted(programs),'pre_SOL_lamports':str(pre[i]),'post_SOL_lamports':str(post[i]),'SOL_delta_lamports':str(sol_delta),'fee_adjusted_SOL_delta_lamports':str(economic_sol),'token_balance_deltas':deltas,'created_token_accounts':created,'closed_token_accounts':closed,'instruction_count':len(outer),'inner_instruction_count':len(all_ix)-len(outer),'mechanical_classification':label,'classification_evidence':{'wallet_authority':auth,'dex_program_interaction':dex,'swap_instruction_evidence':swap_instruction,'opposing_economic_flows':paired},'raw_transaction_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest(),'limitations':['SOL delta includes account rent; fee adjustment is not a swap cost','Unknown program decoders remain UNKNOWN; no PnL','Owner-level changes alone do not establish active swap']}
+    if label == 'TRANSFER_OUT_LIKE' or (label == 'UNKNOWN' and signer):
+        basis = prove_outflow(tx, wallet, signature, evidence)
+        if basis is None:
+            evidence['mechanical_classification'] = 'UNKNOWN'
+        elif label == 'UNKNOWN':
+            evidence['outflow_replay'] = {'basis': basis, 'prior_sha256': digest(evidence)}
+            evidence['mechanical_classification'] = 'TRANSFER_OUT_LIKE'
     evidence['evidence_sha256']=digest(evidence);return evidence
 
 

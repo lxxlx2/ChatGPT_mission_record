@@ -312,7 +312,8 @@ class EvidenceManifests:
                     parser_files.append("wallet_facts.py")
                 if replay_archive:
                     parser_files.extend(["archived_wallet_facts.py", "archived_account_funding.py", "ata_backfill.py",
-                                         "../frank/parser.py", "../signals/classifier.py", "../signals/policy.py",
+                                         "../frank/parser.py", "../frank/outflow.py", "../meme/token_closures.py",
+                                         "../signals/classifier.py", "../signals/policy.py",
                                          "../hashing.py", "../meme/holder_ranks.py"])
                 parser_hash = digest({name:file_hash(Path(__file__).parent / name) for name in parser_files})
                 metadata = {"schema_version":1, "manifest_id":identity, "kind":kind, "state":"COMPLETE",

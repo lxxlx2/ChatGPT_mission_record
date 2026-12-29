@@ -7,7 +7,7 @@ from ..frank.parser import WSOL
 from ..hashing import digest, loads
 from ..meme.holder_ranks import valid_pubkey
 from ..signals.policy import USDC
-from .wallet_activity import SIDES, fixed_class, safe_id
+from .wallet_activity import SIDES, bound_evidence, fixed_class, parser_version, safe_id
 
 
 SCHEMA_VERSION = 1
@@ -53,35 +53,6 @@ def _enum(value, allowed):
 
 def _denomination(mint):
     return {WSOL: "WSOL", USDC: "USDC"}.get(mint, "SPL_TOKEN")
-
-
-def _bound_evidence(row, evidence, wallet, signature, slot, raw_hash, version):
-    if not evidence:
-        return {}, "MISSING", None
-    if not isinstance(evidence, dict):
-        return {}, "INVALID", None
-    identity = {
-        "wallet": wallet, "signature": signature, "slot": slot,
-        "raw_transaction_sha256": raw_hash,
-    }
-    if (version is None or any(value is None or evidence.get(key) != value for key, value in identity.items())
-            or type(evidence.get("slot")) is not int
-            or _version(evidence.get("parser_version")) != version):
-        return {}, "BINDING_MISMATCH", None
-    if row.get("at") is not None and evidence.get("block_time") != row["at"]:
-        return {}, "BINDING_MISMATCH", None
-    evidence_hash = safe_id(evidence.get("evidence_sha256"), re.compile(r"[0-9a-f]{64}"))
-    try:
-        matches = evidence_hash is not None and digest({
-            key: value for key, value in evidence.items() if key != "evidence_sha256"
-        }) == evidence_hash
-    except (ValueError, TypeError, UnicodeError, RecursionError):
-        matches = False
-    return (evidence, "BOUND", evidence_hash) if matches else ({}, "INVALID", None)
-
-
-def _version(value):
-    return safe_id(str(value), re.compile(r"[A-Za-z0-9_.:-]{1,128}")) if type(value) in (int, str) else None
 
 
 def _execution(evidence):
@@ -170,18 +141,45 @@ def _transient_flow(record, wallet):
                      "net_transfer_raw": amount, "transfer_refs": transfers}
 
 
-def _lifecycle(record, wallet, operation):
-    if record.get("owner") != wallet and (operation != "CLOSE" or record.get("destination") != wallet):
+def _creation(record, wallet):
+    if record.get("owner") != wallet:
         return SKIP
     account = _pubkey(record.get("account"))
     reference = _instruction(record)
     owner = _pubkey(record.get("owner"))
-    field = "mint" if operation == "CREATE_OR_INITIALIZE" else "destination"
-    value = _pubkey(record.get(field))
-    if None in (account, reference, owner, value):
+    mint = _pubkey(record.get("mint"))
+    if None in (account, reference, owner, mint):
         return INVALID
-    return reference, {"operation": operation, "instruction_ref": reference, "account": account,
-                       "owner": owner, field: value}
+    return reference, {"operation": "CREATE_OR_INITIALIZE", "instruction_ref": reference,
+                       "account": account, "owner": owner, "mint": mint}
+
+
+def closure_roles(wallet, owner, authority, destination):
+    def role(address):
+        if address is None:
+            return "UNRESOLVED"
+        return "WALLET" if address == wallet else "OTHER"
+
+    return {"owner": owner, "owner_role": role(owner), "close_authority": authority,
+            "close_authority_role": role(authority), "destination": destination,
+            "destination_role": role(destination)}
+
+
+def _indexed_close(record, wallet):
+    # Legacy closeAccount.info.owner is the authority, including delegated closes.
+    # Only the hash-verified original can establish the holder at this instruction.
+    authority = _pubkey(record.get("owner"))
+    destination = _pubkey(record.get("destination"))
+    if wallet not in (authority, destination):
+        return SKIP
+    account = _pubkey(record.get("account"))
+    reference = _instruction(record)
+    if account is None or reference is None:
+        return INVALID
+    return reference, {"operation": "CLOSE", "instruction_ref": reference, "account": account,
+                       **closure_roles(wallet, None, authority, destination), "mint": None,
+                       "owner_basis": None, "closed_at_transaction_end": None,
+                       "status": "PENDING", "reason": "HOLDER_NOT_RECORDED"}
 
 
 def _records(records, project, make_id, *, effect=None):
@@ -263,18 +261,22 @@ def _trade_leg(record, wallet, signature, version, index):
     return leg, incomplete
 
 
+def fact_leg_id(wallet, signature, version, kind, index):
+    return digest([SCHEMA_VERSION, wallet, signature, version, kind, index])
+
+
 def build_fact(row, evidence, raw_trade_legs):
     """Project one indexed row without reclassifying it or allocating transaction costs."""
     wallet, signature = safe_id(row.get("wallet")), safe_id(row.get("sig"))
     slot = _integer(row.get("slot"))
     raw_hash = safe_id(row.get("raw_sha256"), re.compile(r"[0-9a-f]{64}"))
-    version = _version(row.get("parser_version"))
-    evidence, binding, evidence_hash = _bound_evidence(row, evidence, wallet, signature, slot, raw_hash, version)
+    version = parser_version(row.get("parser_version"))
+    evidence, binding, evidence_hash = bound_evidence(row, evidence, wallet, signature, slot, raw_hash, version)
     execution = _execution(evidence)
     effect = {"SUCCEEDED": "EXECUTED", "FAILED": "ATTEMPT_ONLY", "UNKNOWN": "UNRESOLVED"}[execution]
 
     def leg_id(kind, index):
-        return digest([SCHEMA_VERSION, wallet, signature, version, kind, index])
+        return fact_leg_id(wallet, signature, version, kind, index)
 
     pre = _raw(evidence.get("pre_SOL_lamports"))
     post = _raw(evidence.get("post_SOL_lamports"))
@@ -308,8 +310,8 @@ def build_fact(row, evidence, raw_trade_legs):
         "token_transfers": ("wallet_token_transfer_flows", _token_transfer, effect),
         "native_transfers": ("native_incoming_transfer_evidence", lambda x: _native_transfer(x, wallet), effect),
         "transient_token_flows": ("decoded_transient_token_flows", lambda x: _transient_flow(x, wallet), effect),
-        "account_creations": ("created_token_accounts", lambda x: _lifecycle(x, wallet, "CREATE_OR_INITIALIZE"), effect),
-        "account_closures": ("closed_token_accounts", lambda x: _lifecycle(x, wallet, "CLOSE"), effect),
+        "account_creations": ("created_token_accounts", lambda x: _creation(x, wallet), effect),
+        "account_closures": ("closed_token_accounts", lambda x: _indexed_close(x, wallet), effect),
     }
     components = {"native_balance": "RECORDED" if balance_valid else "UNRESOLVED",
                   "fee": "RECORDED" if wallet_fee is not None else "UNRESOLVED", "rent": "UNRESOLVED"}

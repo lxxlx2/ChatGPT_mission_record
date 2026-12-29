@@ -113,6 +113,7 @@ tests/test_frank_negative_notifications.py
 tests/test_frank_nontrade_window.py
 tests/test_frank_notification_audit.py
 tests/test_frank_one_pass.py
+tests/test_frank_outflows.py
 tests/test_frank_owned_token_account_reconcile.py
 tests/test_frank_parallel_ca_scopes.py
 tests/test_frank_partial_trace.py
@@ -160,7 +161,9 @@ tests/test_frank_state_invariants.py
 tests/test_frank_swap_amounts.py
 tests/test_frank_swap_projection.py
 tests/test_frank_timeline_audit.py
+tests/test_frank_token_closures.py
 tests/test_frank_transfer_archive_v2.py
+tests/test_frank_transfer_projection.py
 tests/test_frank_tweetcraft_execution_gate.py
 tests/test_frank_tweetcraft_instruction_offline.py
 tests/test_frank_usd_automatic.py

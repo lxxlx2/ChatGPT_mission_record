@@ -107,6 +107,23 @@ module.exports = async function testSignalsRoute(chrome) {
     await page.getByText('近期来源信号 0 条',{exact:false}).waitFor();
     assert.equal(await page.locator('#runtime').isVisible(),true);
     assert.equal(count(files,'signals.html'),2);
+
+    await page.locator('#signed-activity-summary').getByText('已显示 0 条',{exact:false}).waitFor();
+    feeds['frank-signed-activity'].rows=['OUT','IN',null].map((direction,index)=>({
+      sig:String(index+1).repeat(64), at:1792683600, class:'PASSIVE_TRANSFER',
+      transfer_direction:direction, trades:[], trade_match_status:'NOT_APPLICABLE',
+    }));
+    const transfers=page.waitForRequest(req=>{
+      const url=new URL(req.url());
+      return url.pathname==='/api/frank-signed-activity' && url.searchParams.get('kind')==='PASSIVE_TRANSFER';
+    });
+    await page.locator('#signed-activity-kind').selectOption('PASSIVE_TRANSFER');
+    await transfers;
+    await page.locator('#signed-activity-summary').getByText('已显示 3 条',{exact:false}).waitFor();
+    assert.match(await page.locator('#signed-activity-kind option:checked').textContent(),/转入和转出/);
+    const types=page.locator('#signed-activity-rows td:nth-child(3)');
+    assert.deepEqual(await types.allTextContents(),['转出','转入','转账（方向待核）']);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     assert.deepEqual(unexpected,[]);
   } finally {
