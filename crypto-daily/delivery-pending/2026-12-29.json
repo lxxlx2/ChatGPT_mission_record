@@ -1,0 +1,2373 @@
+{
+  "report_date": "2026-12-29",
+  "status": "READY",
+  "qa_status": "EDITORIAL_FUNCTION_PASS",
+  "body": "Crypto Daily Brief｜2026-12-29｜韩国量子安全监管、Mt.Gox大额转账与年末风险\n\n一、今日最重要的5件事\n（1）韩国FSC公开2027年虚拟资产量子安全路线图，涉及交易所钱包系统、上市风险披露及后续稳定币制度，不是已经生效的代币禁令。\n（2）Apache ActiveMQ Classic披露严重未授权远程执行风险，仅在相关WebSocket连接器可达时触发；基础设施运营者应核对修复版本。\n（3）研究员披露跨14条网络的71个钱包失窃归因，约498 ETH归入更大混币资金链；根因尚未确定，不应把全部混币资金计为同一损失。\n\n二、BTC/ETH/SOL及主要资产\n（1）曼谷09:00（02:00 UTC）实际已完成5分钟收线，Binance USDT现货过去24小时：BTC 48968.74（+0.32%）、ETH 1572.66（+0.47%）、SOL 59.94（+0.88%）、ZEC 816（+3.15%）、HYPE 69.14（+0.04%）、BNB 461.3（-0.15%）、XRP 0.7687（-1.96%）、DOGE 0.04737（-1.11%）、USDC 1.00093（+0.04%）。USDC/USDT相对报价不代表储备。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)\n（2）24小时实际区间和成交额（USDT）：BTC 47676.34–49288，9.926亿；ETH 1521.8–1585.51，4.018亿；SOL 58.05–60.23，1.086亿；ZEC 766.6–824.9，0.963亿；HYPE 67.23–69.51，0.178亿。九组289根连续5m收线，成交额取最后288根。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)\n\n三、二级市场剧烈波动与持续趋势\n（1）截至01:00 UTC五种USDT永续实际持仓数量及24小时变化、最近已结算00:00 UTC费率：BTC 118159.033（+0.45%，费率0.005821%），ETH 2774405.778（−0.64%，0.004903%），SOL 9840237.02（+1.39%，0.008182%），ZEC 506105.747（+0.08%，0.01%），HYPE 4916719.28（+3.80%，0.005%）。OI不代表净多空，正资金费率不等于未来涨幅。[OI](https://fapi.binance.com/futures/data/openInterestHist) [已结算费率](https://fapi.binance.com/fapi/v1/fundingRate)\n（2）06:20→09:00 BTC从48776.18回到48968.74（+0.39%）、ETH从1564回到1572.66（+0.55%）、SOL从59.67到59.94（+0.45%）、ZEC从811.8到816（+0.52%）；08:20→09:00 BTC回落约0.35%。BTC较24h低点回升约2.71%，XRP仍显弱，HYPE持仓增幅较大，不能认定是空头回补。\n（3）Bybit 28日公告九种永续（XRPUSDT、XAUTUSDT、PAXGUSDT、XPLUSDT、AEROUSDT、FARTCOINUSDT、ATOMUSDT、ICNTUSDT、JELLYJELLYUSDT）12月31日14:30曼谷调整风险限额。保证金不符合时只能减仓；缓冲至1月9日14:30，平台保留提前结束权。新档位金额未从公开公告核实，持仓者需逐档核对。[官方](https://announcements.bybit.com/en/article/risk-limit-adjustment-for-selected-perpetual-contracts-xrpusdt-xautusdt-dec-31-2026--artde767d87304b/)\n\n四、监管与政策\n（1）韩国金融委员会28日公布分阶段安排：2027年第二季度DAXA检查钱包密钥暴露情况，下半年要求上市相关量子风险与迁移路线披露，第四季度推进保护客户资产的关键系统迁移，2028–30扩展；计划1月成立工作组，未来立法或涉及稳定币。不是所有区块链须立即替换签名，亦非已有量子破解。[FSC英文](https://www.fsc.go.kr/eng/pr010101/88477?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=)\n（2）韩国FIU 28日向有关机构提出9家未申报虚拟资产经营者境内网站访问限制请求，并移送有关调查；当前只能确认申请/移送，不代表9站全部已被封锁。各平台出入金规则仍须查自身公告。[FIU](https://www.fsc.go.kr/no010101/88475?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=)\n\n五、机构、VC、基金、交易所、上市公司、做市商、鲸鱼真实资金动作\n（1）美国12月28日ETF资金表继续更新：09:00曼谷BTC已披露合计+6970万美元（FBTC +6760万、Grayscale Mini BTC +210万，IBIT及BRRR仍空）；ETH已披露−970万（ETHE −970万，ETHA/ETHB/QETH未报），SOL 0、ZEC +800万、HYPE 0（后三者当时各基金行完整）。BTC/ETH不是最终日净额，未填基金不当零，也不与Lookonchain不同单位和时间窗加总。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/) [HYPE](https://farside.co.uk/hyp/)\n（2）28日Lookonchain归属报告约34,358 BTC被转至新地址，媒体按当时币价约16.6亿美元。Arkham原标签剩约28.813 BTC；两个报道交易ID分别17c5fdeca3b59fe578ba623ec808c9e231df11137475fe4a0b6fe2c26969e74c、b4d41714ae5dfb2b05f226f7f6bec1f36ed7d1609e0d0120cb1b832d69e5b654，原始浏览器交易正文未能读取，不能独立确认每笔。受托方25日报告限债权人查看，未公开28日偿付公告，公开截止仍为2027年10月31日。转账不是出售或真实偿付。[归属镜像](https://teapaw.org/lookonchain/status/2137418372161946020) [受托方](https://www.mtgox.com/) [报道](https://www.theblock.co/news/business/2026-12-28-mt-gox-moves-bitcoin-to-fresh-wallets-457896)\n（3）Metaplanet标签钱包28日被Lookonchain报道累计两日流入7832 BTC（约3.888亿美元），既有2272 BTC可能重叠，不能再次加总。10,627 BTC进一步累计说法未核验；公司公开披露最新为21日股东会通知，12月起不再公开单钱包地址，无法证明这些转移是新购币。[研究](https://www.lookonchain.com/feeds/87764) [披露](https://metaplanet.jp/en/disclosures)\n（4）Marex宣布与Nomura达成收购Laser Digital机构数字资产平台协议，拟2027上半年交割并受审批等条件限制，交易对价未披露。是机构经纪业务重组，不是全部数字资产退出或已经完成收购。[公司公告](https://www.marex.com/news/2026/12/marex-agrees-to-acquire-institutional-digital-asset-platform-laser-digital-to-expand-its-prime-services-offering)\n\n六、融资、协议、基础设施、稳定币、RWA、预测市场、AI/Crypto、DePIN及公链生态\n（1）以太坊客户端新签名发布Nimbus v26.12.1、Teku 26.12.1、Lighthouse v9.0.0及Lodestar v2.1.1涉及EIP-8560过渡验证规则，主网运营者须在1月7日13:27:35曼谷（epoch501248）前升级；提议者罚没仍适用。Gloas 1月26日具体小时不同客户端记录冲突，暂只保留epoch505600，不是已生效。普通ETH持有人无需安装节点软件。[Nimbus](https://github.com/status-im/nimbus-eth2/releases/tag/v26.12.1) [Teku](https://github.com/Consensys-Incorporated/teku/releases/tag/26.12.1) [EIP](https://eips.ethereum.org/EIPS/eip-8560)\n（2）Algorand 27日年度路线图称已经累计超600万后量子签名交易，预计2027年完成更全面的迁移，ML-DSA目标为一季度初；仍需验证迁移和共识层研究进展，不能等同2027全生态已安全。[发行方](https://algorand.co/blog/beyond-layer-1-algorand-is-all-in-on-post-quantum-security-for-the-digital-economy)\n（3）Binance公布Monad网络USDC及USDT充提现已于28日10:00曼谷开放，资金操作必须核对所选链和地址，不代表全部Monad资产都在交易所上市。[官方](https://www.binance.com/en/support/announcement/detail/6660048b6a3347f8a4713785d878e040)\n\n七、空投、积分、TGE、ICO/公售、解锁和实际可参与机会\n无高置信新增。\n\n八、Early / Meme / NFT / 新生态热点\n无高置信新增。\n\n九、安全、黑客、漏洞、恶意App、脱锚、跑路、清算与重大解锁\n（1）PublicAML 27日12:21 UTC更新调查：71钱包、14条链，估计失窃部分约498 ETH（约79.5万美元）；更广资金线报告4370 ETH，但不能把所有资金归为同一次盗窃。独立链上抽样仅核实一笔100 ETH转账，未核实所有受害者、共同根因或钱包应用责任。研究员提及聊天软件传输密钥的可能性，未证实。若助记词确曾外泄，应在干净设备更换钱包并避免旧密钥继续使用。[调查](https://publicaml.org/tornado-cash-laundering-line/)\n（2）zkLink Nova被报道将于2027年1月25日停运，发行方12月25日通知要求用户在停运前完成退出，当前报道的五个目的链为Linea、Arbitrum、Manta、zkSync Era、Scroll；仅提交请求不等于到账。原X帖未能直读，门户动态内容未完全取得；具体截止小时、停运后未领资金处理未确认。真实持有者核对官方门户和到账状态，避免私信‘代领’。[报道及官方链接](https://thedefiant.io/news/blockchains/zklink-nova-to-shut-down-jan-25-with-five-exit-routes)\n（3）FSL 27日经媒体引述承诺1月4日起对MOOAR事故经核实损失全额赔付，不需要申领、连接钱包或签名；与此前受损估计不同，这是新增赔付计划而非实际到账。赔付形式及核验标准尚无正式说明，Marathon和FSL Box仍暂停；原帖直读受限。[报道及发行方原帖入口](https://thedefiant.io/news/hacks/fsl-pledges-jan-4-payouts-after-mooar-cyberattack)\n（4）SECOM 26日向Mozilla更新证书撤销状态：此前4170张TLS待撤销变为0，155261张受影响有效期基线中104384张撤销、50877张过期，另3张预证书24日处理；下一控制进展计划1月。序号合规问题不等于CA私钥泄漏；证书使用者应核验实际证书更新。[CA原记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c15)\n（5）Bitget Wallet仿冒AI工具PyPI包被OSV标记恶意，涉及bitget-wallet-skill、bitget-wallet-cli、bitget-wallet-mcp和bitget-wallet-skill-cli。28日报道引述钱包团队否认官方系统被攻破并称这些仿冒包已隔离，原账号直读失败。实际安装受影响依赖的开发环境应隔离、检查交易与轮换潜在暴露凭据；不推断官方钱包被盗或个人中招。[OSV](https://osv.dev/vulnerability/MAL-2026-22348) [报道](https://crypto.news/bitget-wallet-denies-breach-malicious-pypi-packages/)\n（6）GitHub 27日审核标记支付工具仿冒包legacy-heleket-gateway五个发布版本1.0.0、1.0.1、1.1.0、1.1.1、1.1.2为恶意，未列修复版；相关研究指向更多PyPI/npm包，影响规模与实际受害者未核实。不使用受影响包或其付款链接，若已安装检查潜在凭据暴露。[GHSA](https://github.com/advisories/GHSA-m55x-6p2q-mvq6)\n（7）Apache ActiveMQ Classic公告CVE-2026-149118为Critical，影响5.14.0–5.19.12及6.0.0–6.4.0，当WS/WSS连接器启用且可达时存在未认证远程执行风险。官方推荐5.19.13或6.4.1及后续安全版；默认关闭，但历史配置可能不同。未证实具体加密交易所已被利用。[Apache](https://activemq.apache.org/components/classic/security)\n（8）Cacti 27日公告1.2.0–1.2.31特定nginx PHP-FPM配置下的未认证权限提升，CVSS 9.8，未列修复版；核对部署配置、限制不必要访问，不应推断所有Cacti实例受害。[维护者](https://github.com/Cacti/cacti/security/advisories/GHSA-qpc4-4j9q-wc9g)\n（9）Vim 27日维护者公告：终端Vim旧于9.2.1608可在打开不可信文本文件时触发操作系统命令执行，GUI版不在此缺陷范围；升级9.2.1608及以后安全版本，未证实实际利用。[官方](https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh)\n（10）PaperCut官方预告NG/MF 26.0.8、25.0.15于29日06:00曼谷计划发布，并对Release Station共享密钥作破坏性变更；下载页预编时仍列旧版，不能宣称更新已经可用。实际部署者应先核实官方更新、限制外部暴露并检查旧安装是否遭入侵。[官方预告](https://www.papercut.com/kb/Main/advance-notice-papercut-ng-mf-security-update-scheduled-for-tuesday-29-december-2026/) [配置](https://www.papercut.com/help/manuals/ng-mf/releasestation/securing-your-release-station-setup/)\n（11）Coinbase SEI EVM网络充提现延迟在28日12:28曼谷由状态页标记解决，平台称买卖和法币服务不受影响；独立于同公司的企业资金事故，不是资产追偿证明。[状态](https://status.coinbase.com/)\n（12）韩国GOPAX停运52天后，28日经多家韩国财经媒体引述正式公告确认部分恢复：102种数字资产可恢复部分充提，钱包更换后包括BTC/ETH在内六资产旧充值地址停用；交易按卖单及买单分阶段恢复，并非全部服务开放。官方公告原始全文未取得，不能把恢复等同安全问题全部解除，用户以账户实际可用的新地址和币种为准。[首尔经济](https://en.sedaily.com/finance/2026/12/28/gopax-partially-resumes-crypto-transfers-trading-still) [Financial News](https://en.fnnews.com/news/202612281558112853)\n（13）XML签名库xmlseclibs维护者26日公开空HMAC密钥校验缺陷，影响启用了HMAC-SHA1或直接调用相关校验接口的部署；数据库27日标记CVE-2026-160417 Critical，修复版本3.2.1及5.0.3。核查实际依赖与算法配置，不推断所有SAML服务或交易所受影响。[维护者](https://github.com/robrichards/xmlseclibs/security/advisories/GHSA-mwcm-wf7h-hmgq) [数据库](https://github.com/advisories/GHSA-rrpp-pr8w-wx5c)\n（14）ITfoxtec.Identity.Saml2的12月28日公开未审核数据库条目CVE-2026-160694涉及HTTP-Redirect签名校验，4.23.1以下可能受影响；维护者4.23.1于12月8日发布，不是28日才发布的补丁。具体风险依赖认证配置，未证实实际利用。[数据库](https://github.com/advisories/GHSA-r7p7-37m4-8xxp) [维护者](https://github.com/ITfoxtec/ITfoxtec.Identity.Saml2/releases/tag/4.23.1)\n\n十、全球局势与跨市场冲击\n（1）12月28日美国现金盘标普500 7418.97（−0.16%）、道指50481.92（−0.11%）、纳指25090.63（−0.38%）；美债10年收益率约5.024%，美元指数106.40，WTI 79.88美元，伦敦Brent 90.01美元。年末薄量与能源风险并存，BTC反弹不能简单归因于同一消息。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/)\n（2）29日07:48曼谷Reuters亚市快照：日经+0.8%、KOSPI+1.1%、亚洲除日本+0.2%，标普期货−0.2%，10年美债5.0256%，WTI 80.06、Brent 90.15，金价3602美元附近。均为盘中值，非最终收盘。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/)\n\n十一、未来24至72小时催化\n（1）OKX XFLEX现货29日20:00–21:00曼谷下架，机器人提前一小时关闭；FLEXUSDT永续另在30日07:00到期，INITUSDT永续公告改至30日15:00。区分现货/合约资产和结算规则，勿按旧日期操作。[XFLEX](https://www.okx.com/help/okx-to-delist-xflex-spot-trading-pairs) [FLEXUSDT](https://www.okx.com/help/okx-to-delist-perpetual-futures-for-flexusdt) [INITUSDT](https://www.okx.com/help/okx-to-delist-perpetual-futures-for-initusdt)\n（2）Bybit 30日16:00曼谷下架KASPERP及RESOLVPERP（USDC永续），结算参考前30分钟指数均价。持仓、挂单应在准确合约页核对。[公告](https://announcements.bybit.com/en/article/delisting-of-2-usdc-perpetual-contracts--arta6fa23259a70/)\n（3）Metaplanet延会30日08:00–10:00曼谷，议案为资本与资本储备减少，非BTC增持决议；日本账户提前投票29日16:00曼谷截止，海外账户从其经纪商规则。此前12月18日因未达法定人数未审议。[公司](https://metaplanet.jp/en/events/egm-dec-2026)\n\n十二、持续趋势与跨市场机会观察清单\n（1）BTC观察区间47676–49288，只有进一步收线与真实成交、OI同步才能确认反弹延续；如跌回低位将削弱当前反弹假设。ZEC相对强势需结合12月28日ETF最终数据及治理实际表决，不以量子叙事代替链上状态。HYPE OI增幅明显，关注下一实际资金费率与持仓量而非单看币价。\n（2）资金流观察以12月28日完整ETF基金行、受托人新公告、上市公司正式披露为证据，不把钱包标签或媒体估算当作实际卖出或买入；量子监管看2027各阶段正式落实，非短期币种涨跌保证。\n\n十三、今日行动与风险结论\n（1）风险优先：核对曾使用的旧链桥或实际受影响软件版本；如曾泄露助记词，从干净设备生成新钱包，拒绝任何要求签名、授权或预付费的赔偿链接。没有证据推断个人钱包受损；不作无关交易。\n（2）年末先确认交易所具体币种网络、合约类型及截止时刻；对ETF不完整数据保持待核实。若持有涉及停运链的实际资产，区分申请和到账，核对官方通道；不以未经确认的传闻决定加仓。\n",
+  "items": [
+    {
+      "section": 1,
+      "item_number": 1,
+      "event_key": "korea:pqc:20261228",
+      "role": "highlight",
+      "text": "韩国FSC公开2027年虚拟资产量子安全路线图，涉及交易所钱包系统、上市风险披露及后续稳定币制度，不是已经生效的代币禁令。"
+    },
+    {
+      "section": 1,
+      "item_number": 2,
+      "event_key": "activemq:CVE-2026-149118",
+      "role": "highlight",
+      "text": "Apache ActiveMQ Classic披露严重未授权远程执行风险，仅在相关WebSocket连接器可达时触发；基础设施运营者应核对修复版本。"
+    },
+    {
+      "section": 1,
+      "item_number": 3,
+      "event_key": "multiwallet:publicaml:20261226",
+      "role": "highlight",
+      "text": "研究员披露跨14条网络的71个钱包失窃归因，约498 ETH归入更大混币资金链；根因尚未确定，不应把全部混币资金计为同一损失。"
+    },
+    {
+      "section": 2,
+      "item_number": 1,
+      "event_key": "market:spot:0820",
+      "role": "detail",
+      "text": "曼谷09:00（02:00 UTC）实际已完成5分钟收线，Binance USDT现货过去24小时：BTC 48968.74（+0.32%）、ETH 1572.66（+0.47%）、SOL 59.94（+0.88%）、ZEC 816（+3.15%）、HYPE 69.14（+0.04%）、BNB 461.3（-0.15%）、XRP 0.7687（-1.96%）、DOGE 0.04737（-1.11%）、USDC 1.00093（+0.04%）。USDC/USDT相对报价不代表储备。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)"
+    },
+    {
+      "section": 2,
+      "item_number": 2,
+      "event_key": "market:range:0820",
+      "role": "detail",
+      "text": "24小时实际区间和成交额（USDT）：BTC 47676.34–49288，9.926亿；ETH 1521.8–1585.51，4.018亿；SOL 58.05–60.23，1.086亿；ZEC 766.6–824.9，0.963亿；HYPE 67.23–69.51，0.178亿。九组289根连续5m收线，成交额取最后288根。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)"
+    },
+    {
+      "section": 3,
+      "item_number": 1,
+      "event_key": "market:derivatives:0820",
+      "role": "detail",
+      "text": "截至01:00 UTC五种USDT永续实际持仓数量及24小时变化、最近已结算00:00 UTC费率：BTC 118159.033（+0.45%，费率0.005821%），ETH 2774405.778（−0.64%，0.004903%），SOL 9840237.02（+1.39%，0.008182%），ZEC 506105.747（+0.08%，0.01%），HYPE 4916719.28（+3.80%，0.005%）。OI不代表净多空，正资金费率不等于未来涨幅。[OI](https://fapi.binance.com/futures/data/openInterestHist) [已结算费率](https://fapi.binance.com/fapi/v1/fundingRate)"
+    },
+    {
+      "section": 3,
+      "item_number": 2,
+      "event_key": "market:intraday:0820",
+      "role": "detail",
+      "text": "06:20→09:00 BTC从48776.18回到48968.74（+0.39%）、ETH从1564回到1572.66（+0.55%）、SOL从59.67到59.94（+0.45%）、ZEC从811.8到816（+0.52%）；08:20→09:00 BTC回落约0.35%。BTC较24h低点回升约2.71%，XRP仍显弱，HYPE持仓增幅较大，不能认定是空头回补。"
+    },
+    {
+      "section": 3,
+      "item_number": 3,
+      "event_key": "bybit:risk-limits:20261231",
+      "role": "detail",
+      "text": "Bybit 28日公告九种永续（XRPUSDT、XAUTUSDT、PAXGUSDT、XPLUSDT、AEROUSDT、FARTCOINUSDT、ATOMUSDT、ICNTUSDT、JELLYJELLYUSDT）12月31日14:30曼谷调整风险限额。保证金不符合时只能减仓；缓冲至1月9日14:30，平台保留提前结束权。新档位金额未从公开公告核实，持仓者需逐档核对。[官方](https://announcements.bybit.com/en/article/risk-limit-adjustment-for-selected-perpetual-contracts-xrpusdt-xautusdt-dec-31-2026--artde767d87304b/)"
+    },
+    {
+      "section": 4,
+      "item_number": 1,
+      "event_key": "korea:pqc:20261228",
+      "role": "detail",
+      "text": "韩国金融委员会28日公布分阶段安排：2027年第二季度DAXA检查钱包密钥暴露情况，下半年要求上市相关量子风险与迁移路线披露，第四季度推进保护客户资产的关键系统迁移，2028–30扩展；计划1月成立工作组，未来立法或涉及稳定币。不是所有区块链须立即替换签名，亦非已有量子破解。[FSC英文](https://www.fsc.go.kr/eng/pr010101/88477?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=)"
+    },
+    {
+      "section": 4,
+      "item_number": 2,
+      "event_key": "korea:fiu:20261228",
+      "role": "detail",
+      "text": "韩国FIU 28日向有关机构提出9家未申报虚拟资产经营者境内网站访问限制请求，并移送有关调查；当前只能确认申请/移送，不代表9站全部已被封锁。各平台出入金规则仍须查自身公告。[FIU](https://www.fsc.go.kr/no010101/88475?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=)"
+    },
+    {
+      "section": 5,
+      "item_number": 1,
+      "event_key": "etf:20261228:partial",
+      "role": "detail",
+      "text": "美国12月28日ETF资金表继续更新：09:00曼谷BTC已披露合计+6970万美元（FBTC +6760万、Grayscale Mini BTC +210万，IBIT及BRRR仍空）；ETH已披露−970万（ETHE −970万，ETHA/ETHB/QETH未报），SOL 0、ZEC +800万、HYPE 0（后三者当时各基金行完整）。BTC/ETH不是最终日净额，未填基金不当零，也不与Lookonchain不同单位和时间窗加总。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/) [HYPE](https://farside.co.uk/hyp/)"
+    },
+    {
+      "section": 5,
+      "item_number": 2,
+      "event_key": "mtgox:transfer:20261228",
+      "role": "detail",
+      "text": "28日Lookonchain归属报告约34,358 BTC被转至新地址，媒体按当时币价约16.6亿美元。Arkham原标签剩约28.813 BTC；两个报道交易ID分别17c5fdeca3b59fe578ba623ec808c9e231df11137475fe4a0b6fe2c26969e74c、b4d41714ae5dfb2b05f226f7f6bec1f36ed7d1609e0d0120cb1b832d69e5b654，原始浏览器交易正文未能读取，不能独立确认每笔。受托方25日报告限债权人查看，未公开28日偿付公告，公开截止仍为2027年10月31日。转账不是出售或真实偿付。[归属镜像](https://teapaw.org/lookonchain/status/2137418372161946020) [受托方](https://www.mtgox.com/) [报道](https://www.theblock.co/news/business/2026-12-28-mt-gox-moves-bitcoin-to-fresh-wallets-457896)"
+    },
+    {
+      "section": 5,
+      "item_number": 3,
+      "event_key": "metaplanet:wallet:7832",
+      "role": "detail",
+      "text": "Metaplanet标签钱包28日被Lookonchain报道累计两日流入7832 BTC（约3.888亿美元），既有2272 BTC可能重叠，不能再次加总。10,627 BTC进一步累计说法未核验；公司公开披露最新为21日股东会通知，12月起不再公开单钱包地址，无法证明这些转移是新购币。[研究](https://www.lookonchain.com/feeds/87764) [披露](https://metaplanet.jp/en/disclosures)"
+    },
+    {
+      "section": 5,
+      "item_number": 4,
+      "event_key": "marex:laser:20261228",
+      "role": "detail",
+      "text": "Marex宣布与Nomura达成收购Laser Digital机构数字资产平台协议，拟2027上半年交割并受审批等条件限制，交易对价未披露。是机构经纪业务重组，不是全部数字资产退出或已经完成收购。[公司公告](https://www.marex.com/news/2026/12/marex-agrees-to-acquire-institutional-digital-asset-platform-laser-digital-to-expand-its-prime-services-offering)"
+    },
+    {
+      "section": 6,
+      "item_number": 1,
+      "event_key": "ethereum:clients:eip8560",
+      "role": "detail",
+      "text": "以太坊客户端新签名发布Nimbus v26.12.1、Teku 26.12.1、Lighthouse v9.0.0及Lodestar v2.1.1涉及EIP-8560过渡验证规则，主网运营者须在1月7日13:27:35曼谷（epoch501248）前升级；提议者罚没仍适用。Gloas 1月26日具体小时不同客户端记录冲突，暂只保留epoch505600，不是已生效。普通ETH持有人无需安装节点软件。[Nimbus](https://github.com/status-im/nimbus-eth2/releases/tag/v26.12.1) [Teku](https://github.com/Consensys-Incorporated/teku/releases/tag/26.12.1) [EIP](https://eips.ethereum.org/EIPS/eip-8560)"
+    },
+    {
+      "section": 6,
+      "item_number": 2,
+      "event_key": "algorand:pq:20261227",
+      "role": "detail",
+      "text": "Algorand 27日年度路线图称已经累计超600万后量子签名交易，预计2027年完成更全面的迁移，ML-DSA目标为一季度初；仍需验证迁移和共识层研究进展，不能等同2027全生态已安全。[发行方](https://algorand.co/blog/beyond-layer-1-algorand-is-all-in-on-post-quantum-security-for-the-digital-economy)"
+    },
+    {
+      "section": 6,
+      "item_number": 3,
+      "event_key": "binance:monad:20261228",
+      "role": "detail",
+      "text": "Binance公布Monad网络USDC及USDT充提现已于28日10:00曼谷开放，资金操作必须核对所选链和地址，不代表全部Monad资产都在交易所上市。[官方](https://www.binance.com/en/support/announcement/detail/6660048b6a3347f8a4713785d878e040)"
+    },
+    {
+      "section": 9,
+      "item_number": 1,
+      "event_key": "multiwallet:publicaml:20261226",
+      "role": "detail",
+      "text": "PublicAML 27日12:21 UTC更新调查：71钱包、14条链，估计失窃部分约498 ETH（约79.5万美元）；更广资金线报告4370 ETH，但不能把所有资金归为同一次盗窃。独立链上抽样仅核实一笔100 ETH转账，未核实所有受害者、共同根因或钱包应用责任。研究员提及聊天软件传输密钥的可能性，未证实。若助记词确曾外泄，应在干净设备更换钱包并避免旧密钥继续使用。[调查](https://publicaml.org/tornado-cash-laundering-line/)"
+    },
+    {
+      "section": 9,
+      "item_number": 2,
+      "event_key": "zklink:nova:sunset",
+      "role": "detail",
+      "text": "zkLink Nova被报道将于2027年1月25日停运，发行方12月25日通知要求用户在停运前完成退出，当前报道的五个目的链为Linea、Arbitrum、Manta、zkSync Era、Scroll；仅提交请求不等于到账。原X帖未能直读，门户动态内容未完全取得；具体截止小时、停运后未领资金处理未确认。真实持有者核对官方门户和到账状态，避免私信‘代领’。[报道及官方链接](https://thedefiant.io/news/blockchains/zklink-nova-to-shut-down-jan-25-with-five-exit-routes)"
+    },
+    {
+      "section": 9,
+      "item_number": 3,
+      "event_key": "fsl:compensation:20261227",
+      "role": "detail",
+      "text": "FSL 27日经媒体引述承诺1月4日起对MOOAR事故经核实损失全额赔付，不需要申领、连接钱包或签名；与此前受损估计不同，这是新增赔付计划而非实际到账。赔付形式及核验标准尚无正式说明，Marathon和FSL Box仍暂停；原帖直读受限。[报道及发行方原帖入口](https://thedefiant.io/news/hacks/fsl-pledges-jan-4-payouts-after-mooar-cyberattack)"
+    },
+    {
+      "section": 9,
+      "item_number": 4,
+      "event_key": "secom:2104473:complete",
+      "role": "detail",
+      "text": "SECOM 26日向Mozilla更新证书撤销状态：此前4170张TLS待撤销变为0，155261张受影响有效期基线中104384张撤销、50877张过期，另3张预证书24日处理；下一控制进展计划1月。序号合规问题不等于CA私钥泄漏；证书使用者应核验实际证书更新。[CA原记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c15)"
+    },
+    {
+      "section": 9,
+      "item_number": 5,
+      "event_key": "bitgetwallet:impersonation:20261228",
+      "role": "detail",
+      "text": "Bitget Wallet仿冒AI工具PyPI包被OSV标记恶意，涉及bitget-wallet-skill、bitget-wallet-cli、bitget-wallet-mcp和bitget-wallet-skill-cli。28日报道引述钱包团队否认官方系统被攻破并称这些仿冒包已隔离，原账号直读失败。实际安装受影响依赖的开发环境应隔离、检查交易与轮换潜在暴露凭据；不推断官方钱包被盗或个人中招。[OSV](https://osv.dev/vulnerability/MAL-2026-22348) [报道](https://crypto.news/bitget-wallet-denies-breach-malicious-pypi-packages/)"
+    },
+    {
+      "section": 9,
+      "item_number": 6,
+      "event_key": "heleket:malicious:20261227",
+      "role": "detail",
+      "text": "GitHub 27日审核标记支付工具仿冒包legacy-heleket-gateway五个发布版本1.0.0、1.0.1、1.1.0、1.1.1、1.1.2为恶意，未列修复版；相关研究指向更多PyPI/npm包，影响规模与实际受害者未核实。不使用受影响包或其付款链接，若已安装检查潜在凭据暴露。[GHSA](https://github.com/advisories/GHSA-m55x-6p2q-mvq6)"
+    },
+    {
+      "section": 9,
+      "item_number": 7,
+      "event_key": "activemq:CVE-2026-149118",
+      "role": "detail",
+      "text": "Apache ActiveMQ Classic公告CVE-2026-149118为Critical，影响5.14.0–5.19.12及6.0.0–6.4.0，当WS/WSS连接器启用且可达时存在未认证远程执行风险。官方推荐5.19.13或6.4.1及后续安全版；默认关闭，但历史配置可能不同。未证实具体加密交易所已被利用。[Apache](https://activemq.apache.org/components/classic/security)"
+    },
+    {
+      "section": 9,
+      "item_number": 8,
+      "event_key": "cacti:GHSA-qpc4-4j9q-wc9g",
+      "role": "detail",
+      "text": "Cacti 27日公告1.2.0–1.2.31特定nginx PHP-FPM配置下的未认证权限提升，CVSS 9.8，未列修复版；核对部署配置、限制不必要访问，不应推断所有Cacti实例受害。[维护者](https://github.com/Cacti/cacti/security/advisories/GHSA-qpc4-4j9q-wc9g)"
+    },
+    {
+      "section": 9,
+      "item_number": 9,
+      "event_key": "vim:GHSA-f7c2-f595-5frh",
+      "role": "detail",
+      "text": "Vim 27日维护者公告：终端Vim旧于9.2.1608可在打开不可信文本文件时触发操作系统命令执行，GUI版不在此缺陷范围；升级9.2.1608及以后安全版本，未证实实际利用。[官方](https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh)"
+    },
+    {
+      "section": 9,
+      "item_number": 10,
+      "event_key": "papercut:20261229",
+      "role": "detail",
+      "text": "PaperCut官方预告NG/MF 26.0.8、25.0.15于29日06:00曼谷计划发布，并对Release Station共享密钥作破坏性变更；下载页预编时仍列旧版，不能宣称更新已经可用。实际部署者应先核实官方更新、限制外部暴露并检查旧安装是否遭入侵。[官方预告](https://www.papercut.com/kb/Main/advance-notice-papercut-ng-mf-security-update-scheduled-for-tuesday-29-december-2026/) [配置](https://www.papercut.com/help/manuals/ng-mf/releasestation/securing-your-release-station-setup/)"
+    },
+    {
+      "section": 9,
+      "item_number": 11,
+      "event_key": "coinbase:sei:restored",
+      "role": "detail",
+      "text": "Coinbase SEI EVM网络充提现延迟在28日12:28曼谷由状态页标记解决，平台称买卖和法币服务不受影响；独立于同公司的企业资金事故，不是资产追偿证明。[状态](https://status.coinbase.com/)"
+    },
+    {
+      "section": 9,
+      "event_key": "gopax:reopening:20261228",
+      "role": "detail",
+      "text": "韩国GOPAX停运52天后，28日经多家韩国财经媒体引述正式公告确认部分恢复：102种数字资产可恢复部分充提，钱包更换后包括BTC/ETH在内六资产旧充值地址停用；交易按卖单及买单分阶段恢复，并非全部服务开放。官方公告原始全文未取得，不能把恢复等同安全问题全部解除，用户以账户实际可用的新地址和币种为准。[首尔经济](https://en.sedaily.com/finance/2026/12/28/gopax-partially-resumes-crypto-transfers-trading-still) [Financial News](https://en.fnnews.com/news/202612281558112853)",
+      "item_number": 12
+    },
+    {
+      "section": 9,
+      "event_key": "xmlseclibs:GHSA-mwcm-wf7h-hmgq",
+      "role": "detail",
+      "text": "XML签名库xmlseclibs维护者26日公开空HMAC密钥校验缺陷，影响启用了HMAC-SHA1或直接调用相关校验接口的部署；数据库27日标记CVE-2026-160417 Critical，修复版本3.2.1及5.0.3。核查实际依赖与算法配置，不推断所有SAML服务或交易所受影响。[维护者](https://github.com/robrichards/xmlseclibs/security/advisories/GHSA-mwcm-wf7h-hmgq) [数据库](https://github.com/advisories/GHSA-rrpp-pr8w-wx5c)",
+      "item_number": 13
+    },
+    {
+      "section": 9,
+      "event_key": "itfoxtec:CVE-2026-160694",
+      "role": "detail",
+      "text": "ITfoxtec.Identity.Saml2的12月28日公开未审核数据库条目CVE-2026-160694涉及HTTP-Redirect签名校验，4.23.1以下可能受影响；维护者4.23.1于12月8日发布，不是28日才发布的补丁。具体风险依赖认证配置，未证实实际利用。[数据库](https://github.com/advisories/GHSA-r7p7-37m4-8xxp) [维护者](https://github.com/ITfoxtec/ITfoxtec.Identity.Saml2/releases/tag/4.23.1)",
+      "item_number": 14
+    },
+    {
+      "section": 10,
+      "item_number": 1,
+      "event_key": "macro:20261228:close",
+      "role": "detail",
+      "text": "12月28日美国现金盘标普500 7418.97（−0.16%）、道指50481.92（−0.11%）、纳指25090.63（−0.38%）；美债10年收益率约5.024%，美元指数106.40，WTI 79.88美元，伦敦Brent 90.01美元。年末薄量与能源风险并存，BTC反弹不能简单归因于同一消息。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/)"
+    },
+    {
+      "section": 10,
+      "item_number": 2,
+      "event_key": "macro:asia:20261229",
+      "role": "detail",
+      "text": "29日07:48曼谷Reuters亚市快照：日经+0.8%、KOSPI+1.1%、亚洲除日本+0.2%，标普期货−0.2%，10年美债5.0256%，WTI 80.06、Brent 90.15，金价3602美元附近。均为盘中值，非最终收盘。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/)"
+    },
+    {
+      "section": 11,
+      "item_number": 1,
+      "event_key": "okx:delist:20261229-30",
+      "role": "detail",
+      "text": "OKX XFLEX现货29日20:00–21:00曼谷下架，机器人提前一小时关闭；FLEXUSDT永续另在30日07:00到期，INITUSDT永续公告改至30日15:00。区分现货/合约资产和结算规则，勿按旧日期操作。[XFLEX](https://www.okx.com/help/okx-to-delist-xflex-spot-trading-pairs) [FLEXUSDT](https://www.okx.com/help/okx-to-delist-perpetual-futures-for-flexusdt) [INITUSDT](https://www.okx.com/help/okx-to-delist-perpetual-futures-for-initusdt)"
+    },
+    {
+      "section": 11,
+      "item_number": 2,
+      "event_key": "bybit:usdc:20261230",
+      "role": "detail",
+      "text": "Bybit 30日16:00曼谷下架KASPERP及RESOLVPERP（USDC永续），结算参考前30分钟指数均价。持仓、挂单应在准确合约页核对。[公告](https://announcements.bybit.com/en/article/delisting-of-2-usdc-perpetual-contracts--arta6fa23259a70/)"
+    },
+    {
+      "section": 11,
+      "item_number": 3,
+      "event_key": "metaplanet:egm:20261230",
+      "role": "detail",
+      "text": "Metaplanet延会30日08:00–10:00曼谷，议案为资本与资本储备减少，非BTC增持决议；日本账户提前投票29日16:00曼谷截止，海外账户从其经纪商规则。此前12月18日因未达法定人数未审议。[公司](https://metaplanet.jp/en/events/egm-dec-2026)"
+    },
+    {
+      "section": 12,
+      "item_number": 1,
+      "event_key": "watch:market:20261229",
+      "role": "detail",
+      "text": "BTC观察区间47676–49288，只有进一步收线与真实成交、OI同步才能确认反弹延续；如跌回低位将削弱当前反弹假设。ZEC相对强势需结合12月28日ETF最终数据及治理实际表决，不以量子叙事代替链上状态。HYPE OI增幅明显，关注下一实际资金费率与持仓量而非单看币价。"
+    },
+    {
+      "section": 12,
+      "item_number": 2,
+      "event_key": "watch:institution:20261229",
+      "role": "detail",
+      "text": "资金流观察以12月28日完整ETF基金行、受托人新公告、上市公司正式披露为证据，不把钱包标签或媒体估算当作实际卖出或买入；量子监管看2027各阶段正式落实，非短期币种涨跌保证。"
+    },
+    {
+      "section": 13,
+      "item_number": 1,
+      "event_key": "action:security:20261229",
+      "role": "detail",
+      "text": "风险优先：核对曾使用的旧链桥或实际受影响软件版本；如曾泄露助记词，从干净设备生成新钱包，拒绝任何要求签名、授权或预付费的赔偿链接。没有证据推断个人钱包受损；不作无关交易。"
+    },
+    {
+      "section": 13,
+      "item_number": 2,
+      "event_key": "action:market:20261229",
+      "role": "detail",
+      "text": "年末先确认交易所具体币种网络、合约类型及截止时刻；对ETF不完整数据保持待核实。若持有涉及停运链的实际资产，区分申请和到账，核对官方通道；不以未经确认的传闻决定加仓。"
+    }
+  ],
+  "events": [
+    {
+      "event_key": "market:spot:0820",
+      "family_key": "market:spot:0820",
+      "material_version": "20261229-0900",
+      "kind": "CORE_QUOTE",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "曼谷09:00（02:00 UTC）实际已完成5分钟收线，Binance USDT现货过去24小时：BTC 48968.74（+0.32%）、ETH 1572.66（+0.47%）、SOL 59.94（+0.88%）、ZEC 816（+3.15%）、HYPE 69.14（+0.04%）、BNB 461.3（-0.15%）、XRP 0.7687（-1.96%）、DOGE 0.04737（-1.11%）、USDC 1.00093（+0.04%）。USDC/USDT相对报价不代表储备。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "market:range:0820",
+      "family_key": "market:range:0820",
+      "material_version": "20261229-0900",
+      "kind": "CORE_QUOTE",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "24小时实际区间和成交额（USDT）：BTC 47676.34–49288，9.926亿；ETH 1521.8–1585.51，4.018亿；SOL 58.05–60.23，1.086亿；ZEC 766.6–824.9，0.963亿；HYPE 67.23–69.51，0.178亿。九组289根连续5m收线，成交额取最后288根。[Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "market:derivatives:0820",
+      "family_key": "market:derivatives:0820",
+      "material_version": "20261229-0900",
+      "kind": "TREND_DERIVATIVES",
+      "source_url": "https://fapi.binance.com/futures/data/openInterestHist",
+      "published_at": "2026-12-29",
+      "actual_delta": "截至01:00 UTC五种USDT永续实际持仓数量及24小时变化、最近已结算00:00 UTC费率：BTC 118159.033（+0.45%，费率0.005821%），ETH 2774405.778（−0.64%，0.004903%），SOL 9840237.02（+1.39%，0.008182%），ZEC 506105.747（+0.08%，0.01%），HYPE 4916719.28（+3.80%，0.005%）。OI不代表净多空，正资金费率不等于未来涨幅。[OI](https://fapi.binance.com/futures/data/openInterestHist) [已结算费率](https://fapi.binance.com/fapi/v1/fundingRate)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "market:intraday:0820",
+      "family_key": "market:intraday:0820",
+      "material_version": "20261229-0900",
+      "kind": "TREND_DERIVATIVES",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "06:20→09:00 BTC从48776.18回到48968.74（+0.39%）、ETH从1564回到1572.66（+0.55%）、SOL从59.67到59.94（+0.45%）、ZEC从811.8到816（+0.52%）；08:20→09:00 BTC回落约0.35%。BTC较24h低点回升约2.71%，XRP仍显弱，HYPE持仓增幅较大，不能认定是空头回补。",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "bybit:risk-limits:20261231",
+      "family_key": "bybit:risk-limits:20261231",
+      "material_version": "bybit:risk-limits:20261231:v1",
+      "kind": "TREND_DERIVATIVES",
+      "source_url": "https://announcements.bybit.com/en/article/risk-limit-adjustment-for-selected-perpetual-contracts-xrpusdt-xautusdt-dec-31-2026--artde767d87304b/",
+      "published_at": "2026-12-28",
+      "actual_delta": "Bybit 28日公告九种永续（XRPUSDT、XAUTUSDT、PAXGUSDT、XPLUSDT、AEROUSDT、FARTCOINUSDT、ATOMUSDT、ICNTUSDT、JELLYJELLYUSDT）12月31日14:30曼谷调整风险限额。保证金不符合时只能减仓；缓冲至1月9日14:30，平台保留提前结束权。新档位金额未从公开公告核实，持仓者需逐档核对。[官方](https://announcements.bybit.com/en/article/risk-limit-adjustment-for-selected-perpetual-contracts-xrpusdt-xautusdt-dec-31-2026--artde767d87304b/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "korea:pqc:20261228",
+      "family_key": "korea:pqc:20261228",
+      "material_version": "korea:pqc:20261228:v1",
+      "kind": "MAJOR_POLICY",
+      "source_url": "https://www.fsc.go.kr/eng/pr010101/88477?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=",
+      "published_at": "2026-12-28",
+      "actual_delta": "韩国金融委员会28日公布分阶段安排：2027年第二季度DAXA检查钱包密钥暴露情况，下半年要求上市相关量子风险与迁移路线披露，第四季度推进保护客户资产的关键系统迁移，2028–30扩展；计划1月成立工作组，未来立法或涉及稳定币。不是所有区块链须立即替换签名，亦非已有量子破解。[FSC英文](https://www.fsc.go.kr/eng/pr010101/88477?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=)",
+      "impact": "MAJOR",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact_breadth": "sector-wide",
+      "top5_basis": "韩国监管机构针对境内虚拟资产交易所、客户资产保护系统及上市风险披露提出统一迁移要求，影响韩国虚拟资产服务行业，尚未成为已生效禁令。",
+      "top5_evidence_url": "https://www.fsc.go.kr/eng/pr010101/88477?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=",
+      "priority": "HIGH"
+    },
+    {
+      "event_key": "korea:fiu:20261228",
+      "family_key": "korea:fiu:20261228",
+      "material_version": "korea:fiu:20261228:v1",
+      "kind": "MAJOR_POLICY",
+      "source_url": "https://www.fsc.go.kr/no010101/88475?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=",
+      "published_at": "2026-12-28",
+      "actual_delta": "韩国FIU 28日向有关机构提出9家未申报虚拟资产经营者境内网站访问限制请求，并移送有关调查；当前只能确认申请/移送，不代表9站全部已被封锁。各平台出入金规则仍须查自身公告。[FIU](https://www.fsc.go.kr/no010101/88475?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "etf:20261228:partial",
+      "family_key": "etf:20261228:partial",
+      "material_version": "etf:20261228:partial:v1",
+      "kind": "INSTITUTIONAL_FLOW",
+      "source_url": "https://farside.co.uk/btc/",
+      "published_at": "2026-12-28",
+      "actual_delta": "美国12月28日ETF资金表继续更新：09:00曼谷BTC已披露合计+6970万美元（FBTC +6760万、Grayscale Mini BTC +210万，IBIT及BRRR仍空）；ETH已披露−970万（ETHE −970万，ETHA/ETHB/QETH未报），SOL 0、ZEC +800万、HYPE 0（后三者当时各基金行完整）。BTC/ETH不是最终日净额，未填基金不当零，也不与Lookonchain不同单位和时间窗加总。[BTC](https://farside.co.uk/btc/) [ETH](https://farside.co.uk/eth/) [SOL](https://farside.co.uk/sol/) [ZEC](https://farside.co.uk/zec/) [HYPE](https://farside.co.uk/hyp/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true,
+      "observation_type": "dated_fund_flow",
+      "observation_date": "2026-12-28",
+      "observation_id": "Farside-2026-12-28-partial"
+    },
+    {
+      "event_key": "mtgox:transfer:20261228",
+      "family_key": "mtgox:transfer:20261228",
+      "material_version": "mtgox:transfer:20261228:v1",
+      "kind": "INSTITUTIONAL_FLOW",
+      "source_url": "https://teapaw.org/lookonchain/status/2137418372161946020",
+      "published_at": "2026-12-28",
+      "actual_delta": "28日Lookonchain归属报告约34,358 BTC被转至新地址，媒体按当时币价约16.6亿美元。Arkham原标签剩约28.813 BTC；两个报道交易ID分别17c5fdeca3b59fe578ba623ec808c9e231df11137475fe4a0b6fe2c26969e74c、b4d41714ae5dfb2b05f226f7f6bec1f36ed7d1609e0d0120cb1b832d69e5b654，原始浏览器交易正文未能读取，不能独立确认每笔。受托方25日报告限债权人查看，未公开28日偿付公告，公开截止仍为2027年10月31日。转账不是出售或真实偿付。[归属镜像](https://teapaw.org/lookonchain/status/2137418372161946020) [受托方](https://www.mtgox.com/) [报道](https://www.theblock.co/news/business/2026-12-28-mt-gox-moves-bitcoin-to-fresh-wallets-457896)",
+      "impact": "MEDIUM",
+      "status": "attributed",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "metaplanet:wallet:7832",
+      "family_key": "issuer:metaplanet:btc-transfer",
+      "material_version": "metaplanet:wallet:7832:v1",
+      "kind": "INSTITUTIONAL_FLOW",
+      "source_url": "https://www.lookonchain.com/feeds/87764",
+      "published_at": "2026-12-28",
+      "actual_delta": "Metaplanet标签钱包28日被Lookonchain报道累计两日流入7832 BTC（约3.888亿美元），既有2272 BTC可能重叠，不能再次加总。10,627 BTC进一步累计说法未核验；公司公开披露最新为21日股东会通知，12月起不再公开单钱包地址，无法证明这些转移是新购币。[研究](https://www.lookonchain.com/feeds/87764) [披露](https://metaplanet.jp/en/disclosures)",
+      "impact": "MEDIUM",
+      "status": "attributed",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "20261227-2272",
+        "changed_field": "attributed cumulative flow",
+        "old_value": "2,272 BTC",
+        "new_value": "7832 BTC",
+        "evidence_url": "https://www.lookonchain.com/feeds/87764",
+        "evidence_published_at": "2026-12-28"
+      }
+    },
+    {
+      "event_key": "marex:laser:20261228",
+      "family_key": "marex:laser:20261228",
+      "material_version": "marex:laser:20261228:v1",
+      "kind": "INSTITUTIONAL_FLOW",
+      "source_url": "https://www.marex.com/news/2026/12/marex-agrees-to-acquire-institutional-digital-asset-platform-laser-digital-to-expand-its-prime-services-offering",
+      "published_at": "2026-12-28",
+      "actual_delta": "Marex宣布与Nomura达成收购Laser Digital机构数字资产平台协议，拟2027上半年交割并受审批等条件限制，交易对价未披露。是机构经纪业务重组，不是全部数字资产退出或已经完成收购。[公司公告](https://www.marex.com/news/2026/12/marex-agrees-to-acquire-institutional-digital-asset-platform-laser-digital-to-expand-its-prime-services-offering)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "ethereum:clients:eip8560",
+      "family_key": "ethereum:clients:eip8560",
+      "material_version": "ethereum:clients:eip8560:v1",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "source_url": "https://github.com/status-im/nimbus-eth2/releases/tag/v26.12.1",
+      "published_at": "2026-12-27",
+      "actual_delta": "以太坊客户端新签名发布Nimbus v26.12.1、Teku 26.12.1、Lighthouse v9.0.0及Lodestar v2.1.1涉及EIP-8560过渡验证规则，主网运营者须在1月7日13:27:35曼谷（epoch501248）前升级；提议者罚没仍适用。Gloas 1月26日具体小时不同客户端记录冲突，暂只保留epoch505600，不是已生效。普通ETH持有人无需安装节点软件。[Nimbus](https://github.com/status-im/nimbus-eth2/releases/tag/v26.12.1) [Teku](https://github.com/Consensys-Incorporated/teku/releases/tag/26.12.1) [EIP](https://eips.ethereum.org/EIPS/eip-8560)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "algorand:pq:20261227",
+      "family_key": "algorand:pq:20261227",
+      "material_version": "algorand:pq:20261227:v1",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "source_url": "https://algorand.co/blog/beyond-layer-1-algorand-is-all-in-on-post-quantum-security-for-the-digital-economy",
+      "published_at": "2026-12-27",
+      "actual_delta": "Algorand 27日年度路线图称已经累计超600万后量子签名交易，预计2027年完成更全面的迁移，ML-DSA目标为一季度初；仍需验证迁移和共识层研究进展，不能等同2027全生态已安全。[发行方](https://algorand.co/blog/beyond-layer-1-algorand-is-all-in-on-post-quantum-security-for-the-digital-economy)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "binance:monad:20261228",
+      "family_key": "binance:monad:20261228",
+      "material_version": "binance:monad:20261228:v1",
+      "kind": "MAJOR_INFRASTRUCTURE",
+      "source_url": "https://www.binance.com/en/support/announcement/detail/6660048b6a3347f8a4713785d878e040",
+      "published_at": "2026-12-28",
+      "actual_delta": "Binance公布Monad网络USDC及USDT充提现已于28日10:00曼谷开放，资金操作必须核对所选链和地址，不代表全部Monad资产都在交易所上市。[官方](https://www.binance.com/en/support/announcement/detail/6660048b6a3347f8a4713785d878e040)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "multiwallet:publicaml:20261226",
+      "family_key": "multiwallet:publicaml:20261226",
+      "material_version": "multiwallet:publicaml:20261226:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://publicaml.org/tornado-cash-laundering-line/",
+      "published_at": "2026-12-27",
+      "actual_delta": "PublicAML 27日12:21 UTC更新调查：71钱包、14条链，估计失窃部分约498 ETH（约79.5万美元）；更广资金线报告4370 ETH，但不能把所有资金归为同一次盗窃。独立链上抽样仅核实一笔100 ETH转账，未核实所有受害者、共同根因或钱包应用责任。研究员提及聊天软件传输密钥的可能性，未证实。若助记词确曾外泄，应在干净设备更换钱包并避免旧密钥继续使用。[调查](https://publicaml.org/tornado-cash-laundering-line/)",
+      "impact": "MAJOR",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact_breadth": "multi-venue",
+      "top5_basis": "研究者直接披露涉及多个不同钱包应用与十四条网络的受害归属，存在跨链资金安全检查价值，研究归因不是已确认全体或统一漏洞。",
+      "top5_evidence_url": "https://publicaml.org/tornado-cash-laundering-line/",
+      "priority": "HIGH"
+    },
+    {
+      "event_key": "zklink:nova:sunset",
+      "family_key": "zklink:nova:sunset",
+      "material_version": "zklink:nova:sunset:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://thedefiant.io/news/blockchains/zklink-nova-to-shut-down-jan-25-with-five-exit-routes",
+      "published_at": "2026-12-25",
+      "actual_delta": "zkLink Nova被报道将于2027年1月25日停运，发行方12月25日通知要求用户在停运前完成退出，当前报道的五个目的链为Linea、Arbitrum、Manta、zkSync Era、Scroll；仅提交请求不等于到账。原X帖未能直读，门户动态内容未完全取得；具体截止小时、停运后未领资金处理未确认。真实持有者核对官方门户和到账状态，避免私信‘代领’。[报道及官方链接](https://thedefiant.io/news/blockchains/zklink-nova-to-shut-down-jan-25-with-five-exit-routes)",
+      "impact": "MEDIUM",
+      "status": "attributed",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "fsl:compensation:20261227",
+      "family_key": "fsl:mooar:incident",
+      "material_version": "fsl:compensation:20261227:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://thedefiant.io/news/hacks/fsl-pledges-jan-4-payouts-after-mooar-cyberattack",
+      "published_at": "2026-12-27",
+      "actual_delta": "FSL 27日经媒体引述承诺1月4日起对MOOAR事故经核实损失全额赔付，不需要申领、连接钱包或签名；与此前受损估计不同，这是新增赔付计划而非实际到账。赔付形式及核验标准尚无正式说明，Marathon和FSL Box仍暂停；原帖直读受限。[报道及发行方原帖入口](https://thedefiant.io/news/hacks/fsl-pledges-jan-4-payouts-after-mooar-cyberattack)",
+      "impact": "MEDIUM",
+      "status": "attributed",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "20261227-loss-estimate",
+        "changed_field": "compensation timing",
+        "old_value": "无赔付时间",
+        "new_value": "1月4日起",
+        "evidence_url": "https://thedefiant.io/news/hacks/fsl-pledges-jan-4-payouts-after-mooar-cyberattack",
+        "evidence_published_at": "2026-12-27"
+      }
+    },
+    {
+      "event_key": "secom:2104473:complete",
+      "family_key": "secom:2104473",
+      "material_version": "secom:2104473:complete:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c15",
+      "published_at": "2026-12-26",
+      "actual_delta": "SECOM 26日向Mozilla更新证书撤销状态：此前4170张TLS待撤销变为0，155261张受影响有效期基线中104384张撤销、50877张过期，另3张预证书24日处理；下一控制进展计划1月。序号合规问题不等于CA私钥泄漏；证书使用者应核验实际证书更新。[CA原记录](https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c15)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true,
+      "novelty_proof": {
+        "previous_material_version": "20261222-pending4170",
+        "changed_field": "pending revocation",
+        "old_value": "4170张TLS待撤销",
+        "new_value": "变为0",
+        "evidence_url": "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c15",
+        "evidence_published_at": "2026-12-26"
+      }
+    },
+    {
+      "event_key": "bitgetwallet:impersonation:20261228",
+      "family_key": "bitgetwallet:impersonation:20261228",
+      "material_version": "bitgetwallet:impersonation:20261228:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://osv.dev/vulnerability/MAL-2026-22348",
+      "published_at": "2026-12-28",
+      "actual_delta": "Bitget Wallet仿冒AI工具PyPI包被OSV标记恶意，涉及bitget-wallet-skill、bitget-wallet-cli、bitget-wallet-mcp和bitget-wallet-skill-cli。28日报道引述钱包团队否认官方系统被攻破并称这些仿冒包已隔离，原账号直读失败。实际安装受影响依赖的开发环境应隔离、检查交易与轮换潜在暴露凭据；不推断官方钱包被盗或个人中招。[OSV](https://osv.dev/vulnerability/MAL-2026-22348) [报道](https://crypto.news/bitget-wallet-denies-breach-malicious-pypi-packages/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "heleket:malicious:20261227",
+      "family_key": "heleket:malicious:20261227",
+      "material_version": "heleket:malicious:20261227:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://github.com/advisories/GHSA-m55x-6p2q-mvq6",
+      "published_at": "2026-12-27",
+      "actual_delta": "GitHub 27日审核标记支付工具仿冒包legacy-heleket-gateway五个发布版本1.0.0、1.0.1、1.1.0、1.1.1、1.1.2为恶意，未列修复版；相关研究指向更多PyPI/npm包，影响规模与实际受害者未核实。不使用受影响包或其付款链接，若已安装检查潜在凭据暴露。[GHSA](https://github.com/advisories/GHSA-m55x-6p2q-mvq6)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "activemq:CVE-2026-149118",
+      "family_key": "activemq:CVE-2026-149118",
+      "material_version": "activemq:CVE-2026-149118:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://activemq.apache.org/components/classic/security",
+      "published_at": "2026-12-27",
+      "actual_delta": "Apache ActiveMQ Classic公告CVE-2026-149118为Critical，影响5.14.0–5.19.12及6.0.0–6.4.0，当WS/WSS连接器启用且可达时存在未认证远程执行风险。官方推荐5.19.13或6.4.1及后续安全版；默认关闭，但历史配置可能不同。未证实具体加密交易所已被利用。[Apache](https://activemq.apache.org/components/classic/security)",
+      "impact": "MAJOR",
+      "status": "verified",
+      "source_confirmed": true,
+      "impact_breadth": "sector-wide",
+      "top5_basis": "消息中间件基础设施的Critical未认证远程执行可影响多个行业的可达WS/WSS服务，存在具体修复版本及条件，不证明任何实际加密机构中招。",
+      "top5_evidence_url": "https://activemq.apache.org/components/classic/security",
+      "priority": "HIGH"
+    },
+    {
+      "event_key": "cacti:GHSA-qpc4-4j9q-wc9g",
+      "family_key": "cacti:GHSA-qpc4-4j9q-wc9g",
+      "material_version": "cacti:GHSA-qpc4-4j9q-wc9g:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://github.com/Cacti/cacti/security/advisories/GHSA-qpc4-4j9q-wc9g",
+      "published_at": "2026-12-27",
+      "actual_delta": "Cacti 27日公告1.2.0–1.2.31特定nginx PHP-FPM配置下的未认证权限提升，CVSS 9.8，未列修复版；核对部署配置、限制不必要访问，不应推断所有Cacti实例受害。[维护者](https://github.com/Cacti/cacti/security/advisories/GHSA-qpc4-4j9q-wc9g)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "vim:GHSA-f7c2-f595-5frh",
+      "family_key": "vim:GHSA-f7c2-f595-5frh",
+      "material_version": "vim:GHSA-f7c2-f595-5frh:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh",
+      "published_at": "2026-12-27",
+      "actual_delta": "Vim 27日维护者公告：终端Vim旧于9.2.1608可在打开不可信文本文件时触发操作系统命令执行，GUI版不在此缺陷范围；升级9.2.1608及以后安全版本，未证实实际利用。[官方](https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "papercut:20261229",
+      "family_key": "papercut:20261229",
+      "material_version": "papercut:20261229:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://www.papercut.com/kb/Main/advance-notice-papercut-ng-mf-security-update-scheduled-for-tuesday-29-december-2026/",
+      "published_at": "2026-12-24",
+      "actual_delta": "PaperCut官方预告NG/MF 26.0.8、25.0.15于29日06:00曼谷计划发布，并对Release Station共享密钥作破坏性变更；下载页预编时仍列旧版，不能宣称更新已经可用。实际部署者应先核实官方更新、限制外部暴露并检查旧安装是否遭入侵。[官方预告](https://www.papercut.com/kb/Main/advance-notice-papercut-ng-mf-security-update-scheduled-for-tuesday-29-december-2026/) [配置](https://www.papercut.com/help/manuals/ng-mf/releasestation/securing-your-release-station-setup/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "coinbase:sei:restored",
+      "family_key": "coinbase:sei:restored",
+      "material_version": "coinbase:sei:restored:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://status.coinbase.com/",
+      "published_at": "2026-12-28",
+      "actual_delta": "Coinbase SEI EVM网络充提现延迟在28日12:28曼谷由状态页标记解决，平台称买卖和法币服务不受影响；独立于同公司的企业资金事故，不是资产追偿证明。[状态](https://status.coinbase.com/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "gopax:reopening:20261228",
+      "family_key": "gopax:reopening:20261228",
+      "material_version": "gopax:reopening:20261228:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://en.sedaily.com/finance/2026/12/28/gopax-partially-resumes-crypto-transfers-trading-still",
+      "published_at": "2026-12-28",
+      "actual_delta": "韩国GOPAX停运52天后，28日经多家韩国财经媒体引述正式公告确认部分恢复：102种数字资产可恢复部分充提，钱包更换后包括BTC/ETH在内六资产旧充值地址停用；交易按卖单及买单分阶段恢复，并非全部服务开放。官方公告原始全文未取得，不能把恢复等同安全问题全部解除，用户以账户实际可用的新地址和币种为准。[首尔经济](https://en.sedaily.com/finance/2026/12/28/gopax-partially-resumes-crypto-transfers-trading-still) [Financial News](https://en.fnnews.com/news/202612281558112853)",
+      "impact": "MEDIUM",
+      "status": "attributed",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "xmlseclibs:GHSA-mwcm-wf7h-hmgq",
+      "family_key": "xmlseclibs:GHSA-mwcm-wf7h-hmgq",
+      "material_version": "xmlseclibs:GHSA-mwcm-wf7h-hmgq:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://github.com/robrichards/xmlseclibs/security/advisories/GHSA-mwcm-wf7h-hmgq",
+      "published_at": "2026-12-26",
+      "actual_delta": "XML签名库xmlseclibs维护者26日公开空HMAC密钥校验缺陷，影响启用了HMAC-SHA1或直接调用相关校验接口的部署；数据库27日标记CVE-2026-160417 Critical，修复版本3.2.1及5.0.3。核查实际依赖与算法配置，不推断所有SAML服务或交易所受影响。[维护者](https://github.com/robrichards/xmlseclibs/security/advisories/GHSA-mwcm-wf7h-hmgq) [数据库](https://github.com/advisories/GHSA-rrpp-pr8w-wx5c)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "itfoxtec:CVE-2026-160694",
+      "family_key": "itfoxtec:CVE-2026-160694",
+      "material_version": "itfoxtec:CVE-2026-160694:v1",
+      "kind": "MAJOR_SECURITY",
+      "source_url": "https://github.com/advisories/GHSA-r7p7-37m4-8xxp",
+      "published_at": "2026-12-28",
+      "actual_delta": "ITfoxtec.Identity.Saml2的12月28日公开未审核数据库条目CVE-2026-160694涉及HTTP-Redirect签名校验，4.23.1以下可能受影响；维护者4.23.1于12月8日发布，不是28日才发布的补丁。具体风险依赖认证配置，未证实实际利用。[数据库](https://github.com/advisories/GHSA-r7p7-37m4-8xxp) [维护者](https://github.com/ITfoxtec/ITfoxtec.Identity.Saml2/releases/tag/4.23.1)",
+      "impact": "MEDIUM",
+      "status": "attributed",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "macro:20261228:close",
+      "family_key": "macro:20261228:close",
+      "material_version": "macro:20261228:close:v1",
+      "kind": "MACRO_CROSS_MARKET",
+      "source_url": "https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/",
+      "published_at": "2026-12-28",
+      "actual_delta": "12月28日美国现金盘标普500 7418.97（−0.16%）、道指50481.92（−0.11%）、纳指25090.63（−0.38%）；美债10年收益率约5.024%，美元指数106.40，WTI 79.88美元，伦敦Brent 90.01美元。年末薄量与能源风险并存，BTC反弹不能简单归因于同一消息。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "macro:asia:20261229",
+      "family_key": "macro:asia:20261229",
+      "material_version": "macro:asia:20261229:v1",
+      "kind": "MACRO_CROSS_MARKET",
+      "source_url": "https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/",
+      "published_at": "2026-12-29",
+      "actual_delta": "29日07:48曼谷Reuters亚市快照：日经+0.8%、KOSPI+1.1%、亚洲除日本+0.2%，标普期货−0.2%，10年美债5.0256%，WTI 80.06、Brent 90.15，金价3602美元附近。均为盘中值，非最终收盘。[Reuters](https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "okx:delist:20261229-30",
+      "family_key": "okx:delist:20261229-30",
+      "material_version": "okx:delist:20261229-30:v1",
+      "kind": "FUTURE_CATALYST",
+      "source_url": "https://www.okx.com/help/okx-to-delist-xflex-spot-trading-pairs",
+      "published_at": "2026-12-28",
+      "actual_delta": "OKX XFLEX现货29日20:00–21:00曼谷下架，机器人提前一小时关闭；FLEXUSDT永续另在30日07:00到期，INITUSDT永续公告改至30日15:00。区分现货/合约资产和结算规则，勿按旧日期操作。[XFLEX](https://www.okx.com/help/okx-to-delist-xflex-spot-trading-pairs) [FLEXUSDT](https://www.okx.com/help/okx-to-delist-perpetual-futures-for-flexusdt) [INITUSDT](https://www.okx.com/help/okx-to-delist-perpetual-futures-for-initusdt)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "bybit:usdc:20261230",
+      "family_key": "bybit:usdc:20261230",
+      "material_version": "bybit:usdc:20261230:v1",
+      "kind": "FUTURE_CATALYST",
+      "source_url": "https://announcements.bybit.com/en/article/delisting-of-2-usdc-perpetual-contracts--arta6fa23259a70/",
+      "published_at": "2026-12-28",
+      "actual_delta": "Bybit 30日16:00曼谷下架KASPERP及RESOLVPERP（USDC永续），结算参考前30分钟指数均价。持仓、挂单应在准确合约页核对。[公告](https://announcements.bybit.com/en/article/delisting-of-2-usdc-perpetual-contracts--arta6fa23259a70/)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "metaplanet:egm:20261230",
+      "family_key": "metaplanet:egm:20261230",
+      "material_version": "metaplanet:egm:20261230:v1",
+      "kind": "FUTURE_CATALYST",
+      "source_url": "https://metaplanet.jp/en/events/egm-dec-2026",
+      "published_at": "2026-12-28",
+      "actual_delta": "Metaplanet延会30日08:00–10:00曼谷，议案为资本与资本储备减少，非BTC增持决议；日本账户提前投票29日16:00曼谷截止，海外账户从其经纪商规则。此前12月18日因未达法定人数未审议。[公司](https://metaplanet.jp/en/events/egm-dec-2026)",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "watch:market:20261229",
+      "family_key": "watch:market:20261229",
+      "material_version": "watch:market:20261229:v1",
+      "kind": "PERSISTENT_WATCH",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "BTC观察区间47676–49288，只有进一步收线与真实成交、OI同步才能确认反弹延续；如跌回低位将削弱当前反弹假设。ZEC相对强势需结合12月28日ETF最终数据及治理实际表决，不以量子叙事代替链上状态。HYPE OI增幅明显，关注下一实际资金费率与持仓量而非单看币价。",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "watch:institution:20261229",
+      "family_key": "watch:institution:20261229",
+      "material_version": "watch:institution:20261229:v1",
+      "kind": "PERSISTENT_WATCH",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "资金流观察以12月28日完整ETF基金行、受托人新公告、上市公司正式披露为证据，不把钱包标签或媒体估算当作实际卖出或买入；量子监管看2027各阶段正式落实，非短期币种涨跌保证。",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "action:security:20261229",
+      "family_key": "action:security:20261229",
+      "material_version": "action:security:20261229:v1",
+      "kind": "ACTION_CONCLUSION",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "风险优先：核对曾使用的旧链桥或实际受影响软件版本；如曾泄露助记词，从干净设备生成新钱包，拒绝任何要求签名、授权或预付费的赔偿链接。没有证据推断个人钱包受损；不作无关交易。",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    },
+    {
+      "event_key": "action:market:20261229",
+      "family_key": "action:market:20261229",
+      "material_version": "action:market:20261229:v1",
+      "kind": "ACTION_CONCLUSION",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+      "published_at": "2026-12-29",
+      "actual_delta": "年末先确认交易所具体币种网络、合约类型及截止时刻；对ETF不完整数据保持待核实。若持有涉及停运链的实际资产，区分申请和到账，核对官方通道；不以未经确认的传闻决定加仓。",
+      "impact": "MEDIUM",
+      "status": "verified",
+      "source_confirmed": true
+    }
+  ],
+  "source_receipts": [
+    {
+      "lane": "spot",
+      "status": "checked",
+      "checked_at": "2026-12-29T02:00:04Z",
+      "query_or_url": "Binance official 9 closed 5m series",
+      "result_urls": [
+        "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+        "https://fapi.binance.com/futures/data/openInterestHist"
+      ],
+      "detail": "289 samples each contiguous; cutoff 01:19:59.999Z",
+      "raw_receipt": {
+        "commit": "768b90cb48beb57985b5c15c1aec768d5c40b040",
+        "blob": "d4fc73939ddd4972563663295c954f321fe40afd",
+        "exact": true,
+        "path": "crypto-daily/research/2026-12-29/090000-market-raw.json"
+      }
+    },
+    {
+      "lane": "derivatives",
+      "status": "checked",
+      "checked_at": "2026-12-29T02:00:04Z",
+      "query_or_url": "Binance actual OI and settled funding",
+      "result_urls": [
+        "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints",
+        "https://fapi.binance.com/futures/data/openInterestHist"
+      ],
+      "detail": "five 25-point 1h OI series through01Z; five last funding00Z",
+      "raw_receipt": {
+        "commit": "768b90cb48beb57985b5c15c1aec768d5c40b040",
+        "blob": "d4fc73939ddd4972563663295c954f321fe40afd",
+        "exact": true,
+        "path": "crypto-daily/research/2026-12-29/090000-market-raw.json"
+      }
+    },
+    {
+      "lane": "capital_flows",
+      "status": "checked",
+      "checked_at": "2026-12-29T02:02:08.537Z",
+      "query_or_url": "Farside five actual fund rows",
+      "result_urls": [
+        "https://farside.co.uk/btc/",
+        "https://farside.co.uk/eth/",
+        "https://farside.co.uk/sol/",
+        "https://farside.co.uk/zec/",
+        "https://farside.co.uk/hyp/"
+      ],
+      "detail": "partial BTC/ETH/SOL; ZEC/HYPE complete rows"
+    },
+    {
+      "lane": "onchain",
+      "status": "source_gap",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "Arkham BTC whale exchange deposit Dec28/29, Lookonchain and explorer",
+      "result_urls": [
+        "https://arkm.com/research",
+        "https://teapaw.org/lookonchain/status/2137418372161946020",
+        "https://www.mtgox.com/"
+      ],
+      "detail": "two reported BTC explorers inaccessible; label and ownership unconfirmed; no Node script executed",
+      "error": "two reported BTC explorers inaccessible; label and ownership unconfirmed; no Node script executed"
+    },
+    {
+      "lane": "policy",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "Korean FSC/FIU dated actual regulator notices",
+      "result_urls": [
+        "https://www.fsc.go.kr/eng/pr010101/88477?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText=",
+        "https://www.fsc.go.kr/no010101/88475?curPage=&srchBeginDt=&srchCtgry=&srchEndDt=&srchKey=&srchText="
+      ],
+      "detail": "official 06:20 original read via press index; 08:20 discovery corroboration"
+    },
+    {
+      "lane": "infrastructure",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "release, RWA, stablecoin official product",
+      "result_urls": [
+        "https://github.com/status-im/nimbus-eth2/releases/tag/v26.12.1",
+        "https://algorand.co/blog/beyond-layer-1-algorand-is-all-in-on-post-quantum-security-for-the-digital-economy",
+        "https://www.circle.com/transparency",
+        "https://tether.to/en/transparency/"
+      ],
+      "detail": "Circle numbers dynamic, not independent reserve audit"
+    },
+    {
+      "lane": "tge",
+      "status": "source_gap",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "StandX Surf Reya third-party compensation and Extended/Re protocol search",
+      "result_urls": [
+        "https://blog.reya.network/reya-design-distribution-and-differentiation/",
+        "https://cryptoticker.io/en/crypto-airdrops-week-53-2026-standx-extended-variational/"
+      ],
+      "detail": "old programs/aggregator, no fresh primary confirmed matched rights; no personalized inference",
+      "error": "old programs/aggregator, no fresh primary confirmed matched rights; no personalized inference"
+    },
+    {
+      "lane": "early_nft",
+      "status": "source_gap",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "OpenSea Mobile top25, BlockBond issuer collection",
+      "result_urls": [
+        "https://teapaw.org/opensea/status/2137639407641395248",
+        "https://opensea.io/traders",
+        "https://opensea.io/collection/blockbond/overview"
+      ],
+      "detail": "rank and reward terms absent, BlockBond dates/price conflict other result; no action",
+      "error": "rank and reward terms absent, BlockBond dates/price conflict other result; no action"
+    },
+    {
+      "lane": "security",
+      "status": "checked",
+      "checked_at": "2026-12-29T02:02:08.537Z",
+      "query_or_url": "wallet exploit, CEX, bridge, protocol",
+      "result_urls": [
+        "https://publicaml.org/tornado-cash-laundering-line/",
+        "https://thedefiant.io/news/blockchains/zklink-nova-to-shut-down-jan-25-with-five-exit-routes",
+        "https://thedefiant.io/news/hacks/fsl-pledges-jan-4-payouts-after-mooar-cyberattack",
+        "https://status.coinbase.com/",
+        "https://en.fnnews.com/news/202612281558112853"
+      ],
+      "detail": "not universal CEX/hardware/device coverage, issuer X partial"
+    },
+    {
+      "lane": "backend_framework_auth",
+      "status": "checked",
+      "checked_at": "2026-12-29T02:02:08.537Z",
+      "query_or_url": "Cacti, ITfoxtec SAML release/advisory",
+      "result_urls": [
+        "https://github.com/Cacti/cacti/security/advisories/GHSA-qpc4-4j9q-wc9g",
+        "https://github.com/advisories/GHSA-r7p7-37m4-8xxp",
+        "https://github.com/ITfoxtec/ITfoxtec.Identity.Saml2/releases/tag/4.23.1",
+        "https://github.com/robrichards/xmlseclibs/security/advisories/GHSA-mwcm-wf7h-hmgq"
+      ],
+      "detail": "SAML unreviewed Dec28; older Dec8 release, exact fixes need final gate"
+    },
+    {
+      "lane": "cloud_secrets_identity",
+      "status": "source_gap",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "Microsoft and ConnectWise original, Railway status and cloud identity Dec28",
+      "result_urls": [
+        "https://www.microsoft.com/en-us/security/blog/",
+        "https://www.connectwise.com/company/trust/advisories",
+        "https://status.railway.com/"
+      ],
+      "detail": "prior reports old; no independently verified fresh cloud identity event; status coverage incomplete",
+      "error": "prior reports old; no independently verified fresh cloud identity event; status coverage incomplete"
+    },
+    {
+      "lane": "ai_package_supply_chain",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "GitHub reviewed payment package, OSV, AdalFlow researcher",
+      "result_urls": [
+        "https://github.com/advisories/GHSA-m55x-6p2q-mvq6",
+        "https://osv.dev/vulnerability/MAL-2026-22348",
+        "https://www.stepsecurity.io/blog/adalflow-pypi-supply-chain-attack"
+      ],
+      "detail": "AdalFlow already delivered Dec26, do not repeat"
+    },
+    {
+      "lane": "web_pki_tls",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "CA original SECOM record",
+      "result_urls": [
+        "https://bugzilla.mozilla.org/show_bug.cgi?id=2104473#c15"
+      ],
+      "detail": "Dec26 all revoked/expired, no key compromise, follow-up Jan"
+    },
+    {
+      "lane": "web_runtime_rce",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "Apache ActiveMQ, Vim, PaperCut vendor",
+      "result_urls": [
+        "https://activemq.apache.org/components/classic/security",
+        "https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh",
+        "https://www.papercut.com/kb/Main/advance-notice-papercut-ng-mf-security-update-scheduled-for-tuesday-29-december-2026/"
+      ],
+      "detail": "publication and installed fixes distinct"
+    },
+    {
+      "lane": "macro",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "Reuters and Fed actual",
+      "result_urls": [
+        "https://www.reuters.com/world/china/global-markets-global-markets-2026-12-29/",
+        "https://www.federalreserve.gov/newsevents/2026-december.htm"
+      ],
+      "detail": "Reuters current Asian quote and US previous close"
+    },
+    {
+      "lane": "forward_catalysts",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "venue official deadlines, Metaplanet official EGM, Fed",
+      "result_urls": [
+        "https://www.okx.com/help/okx-to-delist-perpetual-futures-for-initusdt",
+        "https://announcements.bybit.com/en/article/delisting-of-2-usdc-perpetual-contracts--arta6fa23259a70/",
+        "https://metaplanet.jp/en/events/egm-dec-2026",
+        "https://www.federalreserve.gov/newsevents/2026-december.htm"
+      ],
+      "detail": "time zones checked; historical deadline subject to novelty"
+    },
+    {
+      "lane": "third_party_ipo_access",
+      "status": "checked",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "Kraken/Binance/Bitget Anthropic official terms",
+      "result_urls": [
+        "https://support.kraken.com/articles/anthropic-ipo-access",
+        "https://www.binance.com/en/support/announcement/detail/81e5668f2453429593002ad515a06b4c",
+        "https://www.bitget.com/support/articles/12560603899381"
+      ],
+      "detail": "old already-closed access, no new open window; all other venues incomplete"
+    },
+    {
+      "lane": "official_x",
+      "status": "source_gap",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "scheduled browser unavailable; public original and issuer fallback",
+      "result_urls": [
+        "https://teapaw.org/lookonchain/status/2137418372161946020",
+        "https://teapaw.org/opensea/status/2137639407641395248"
+      ],
+      "detail": "mirror attribution not original direct; no verified coverage claim",
+      "error": "mirror attribution not original direct; no verified coverage claim"
+    },
+    {
+      "lane": "native_client_renderer",
+      "status": "source_gap",
+      "checked_at": "2026-12-29T01:21:51.115Z",
+      "query_or_url": "English zero-click native renderer sweep and original Telegram/WhatsApp sources",
+      "result_urls": [
+        "https://github.com/TelegramMessenger/Telegram-iOS/releases",
+        "https://www.whatsapp.com/security/advisories",
+        "https://nebusec.ai/research/telegram-widget-hardening/"
+      ],
+      "detail": "original pages reached, no independently dated new current vulnerability; older research, incomplete platform coverage",
+      "error": "original pages reached, no independently dated new current vulnerability; older research, incomplete platform coverage"
+    }
+  ],
+  "market_core": [
+    {
+      "symbol": "BTC",
+      "price": 48968.74,
+      "observed_at": "2026-12-29T01:59:59.999Z",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints"
+    },
+    {
+      "symbol": "ETH",
+      "price": 1572.66,
+      "observed_at": "2026-12-29T01:59:59.999Z",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints"
+    },
+    {
+      "symbol": "SOL",
+      "price": 59.94,
+      "observed_at": "2026-12-29T01:59:59.999Z",
+      "source_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints"
+    }
+  ],
+  "empty_section_reasons": [
+    {
+      "section": 7,
+      "reason": "直接发行方和受益人活动查询未出现有证据的新申领窗口或个人分配，不能重复旧StandX、Reya或未核实IPO。",
+      "checked_lanes": [
+        "tge",
+        "third_party_ipo_access"
+      ]
+    },
+    {
+      "section": 8,
+      "reason": "OpenSea活动没有直接原始条款及奖励，BlockBond日期价格相冲突，没有可靠新增可执行NFT或早期机会，避免填充。",
+      "checked_lanes": [
+        "early_nft",
+        "official_x"
+      ]
+    }
+  ],
+  "previous_events": [
+    {
+      "event_key": "market:spot:20261228-0820",
+      "family_key": "market:spot",
+      "material_version": "20261228-0820",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "market:volume:20261228-0820",
+      "family_key": "market:volume",
+      "material_version": "20261228-0820",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "market:derivatives:20261228-0820",
+      "family_key": "market:derivatives",
+      "material_version": "20261228-0820",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "market:intraday-reversal:20261228-0820",
+      "family_key": "market:intraday-reversal",
+      "material_version": "20261228-0820",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "thai-sec-cyber-holiday:20261225-24h-readiness",
+      "family_key": "thai-sec-cyber-holiday",
+      "material_version": "20261225-24h-readiness",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "okx-funding-14-tradfi:20261227-announcement",
+      "family_key": "okx-funding-14-tradfi",
+      "material_version": "20261227-announcement",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "etf:weekly-20261221-24:actual-week-end",
+      "family_key": "etf:weekly-20261221-24",
+      "material_version": "actual-week-end",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "whale:btc:bc1qu9:20261227-359.3",
+      "family_key": "whale:btc:bc1qu9",
+      "material_version": "20261227-359.3",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "issuer:metaplanet:btc-transfer:20261227-2272",
+      "family_key": "issuer:metaplanet:btc-transfer",
+      "material_version": "20261227-2272",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "whale:sol:kyle:20261227-180509",
+      "family_key": "whale:sol:kyle",
+      "material_version": "20261227-180509",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "whale:btc-eth-swap:20261227-5951-190482",
+      "family_key": "whale:btc-eth-swap",
+      "material_version": "20261227-5951-190482",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "zcash:sapling:pause-proposal:20261228-miner-poll-open",
+      "family_key": "zcash:sapling:pause-proposal",
+      "material_version": "20261228-miner-poll-open",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "lighter-rwa-funding:20261227-deployment-plan",
+      "family_key": "lighter-rwa-funding",
+      "material_version": "20261227-deployment-plan",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "xrpl:escrowburn:20261224-proposal817",
+      "family_key": "xrpl:escrowburn",
+      "material_version": "20261224-proposal817",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "sifi:approval:20261227-revoke320k",
+      "family_key": "sifi:approval",
+      "material_version": "20261227-revoke320k",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:curve:legacy-fpi-frax:20261226-loss-mitigation",
+      "family_key": "security:curve:legacy-fpi-frax",
+      "material_version": "20261226-loss-mitigation",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:boss:paymenthub:20261226-11125",
+      "family_key": "security:boss:paymenthub",
+      "material_version": "20261226-11125",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:umbra:v1:20261226-research",
+      "family_key": "security:umbra:v1",
+      "material_version": "20261226-research",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "venue:coinbase:solana-delay:20261227-resolved",
+      "family_key": "venue:coinbase:solana-delay",
+      "material_version": "20261227-resolved",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "mistral-vibe-sandboxes:20261227-attributed-disclosure",
+      "family_key": "mistral-vibe-sandboxes",
+      "material_version": "20261227-attributed-disclosure",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:xmlseclibs:CVE160417",
+      "family_key": "security:xmlseclibs",
+      "material_version": "CVE160417",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "crypto:pgx:20261226-simple-protocol",
+      "family_key": "crypto:pgx",
+      "material_version": "20261226-simple-protocol",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:perforce-has:CVE149110",
+      "family_key": "security:perforce-has",
+      "material_version": "CVE149110",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:airflow-celery:20261227-cve146869-146871",
+      "family_key": "security:airflow-celery",
+      "material_version": "20261227-cve146869-146871",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:minio:55801:20261227-cna",
+      "family_key": "security:minio:55801",
+      "material_version": "20261227-cna",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "security:bank-cyprus:20261227-suspension",
+      "family_key": "security:bank-cyprus",
+      "material_version": "20261227-suspension",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "us-chip-law-signature:20261227-no-signature",
+      "family_key": "us-chip-law-signature",
+      "material_version": "20261227-no-signature",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "boj-opinions:20261228-released",
+      "family_key": "boj-opinions",
+      "material_version": "20261228-released",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "china-industrial-profits:20261227-nov",
+      "family_key": "china-industrial-profits",
+      "material_version": "20261227-nov",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "fed-fomc-dec-minutes:20261230-1400",
+      "family_key": "fed-fomc-dec-minutes",
+      "material_version": "20261230-1400",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "market:trend:20261228-0820",
+      "family_key": "market:trend",
+      "material_version": "20261228-0820",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "market:btc-risk-watch:20261228-0820",
+      "family_key": "market:btc-risk-watch",
+      "material_version": "20261228-0820",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "action:crypto:20261228-risk",
+      "family_key": "action:crypto",
+      "material_version": "20261228-risk",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "hypezion:shutdown:20261225-specialist-37900",
+      "family_key": "hypezion:shutdown",
+      "material_version": "20261225-specialist-37900",
+      "report_date": "2026-12-28"
+    },
+    {
+      "event_key": "market:spot:20261227",
+      "family_key": "market:spot",
+      "material_version": "market-20261227-snapshot",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "market:derivatives:20261227",
+      "family_key": "market:derivatives",
+      "material_version": "oi-20261227-snapshot",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "deribit:monthly-expiry:20261227",
+      "family_key": "deribit:monthly-expiry",
+      "material_version": "deribit-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:tradfi:20261227",
+      "family_key": "crypto:tradfi",
+      "material_version": "tradfi-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:bitget:20261227",
+      "family_key": "crypto:bitget",
+      "material_version": "bitget-20261227-25",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:plp:20261227",
+      "family_key": "crypto:plp",
+      "material_version": "plp-20261227-24",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "btc:tx:9800de2bf31c4fd9:20261227",
+      "family_key": "btc:tx:9800de2bf31c4fd9",
+      "material_version": "btc400-20261227-26",
+      "observation_id": "9800de2bf31c4fd9f7fc922c2ecda6ae343c98b8557e394b09a91219517c79ab",
+      "observation_date": "2026-12-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "btc:tx:2d642518d5694bd3:20261227",
+      "family_key": "btc:tx:2d642518d5694bd3",
+      "material_version": "btc1200-20261227-26",
+      "observation_id": "2d642518d5694bd359a58e2a3395f21476a99d04afb71e9e2d7ad67e7c6fd05a",
+      "observation_date": "2026-12-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:sbi:20261227",
+      "family_key": "crypto:sbi",
+      "material_version": "sbi-20261227-25",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:flop-release:20261227",
+      "family_key": "crypto:flop-release",
+      "material_version": "flop-release-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:gno:20261227",
+      "family_key": "crypto:gno",
+      "material_version": "gno-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "coinbase:corporate:bug:20261227",
+      "family_key": "coinbase:corporate:bug",
+      "material_version": "coinbase-recovery-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:antarctic:20261227",
+      "family_key": "crypto:antarctic",
+      "material_version": "antarctic-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:stepn:20261227",
+      "family_key": "crypto:stepn",
+      "material_version": "stepn-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:arcane:20261227",
+      "family_key": "crypto:arcane",
+      "material_version": "arcane-20261227-25",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:scylla:20261227",
+      "family_key": "crypto:scylla",
+      "material_version": "scylla-20261227-24",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:apinizer:20261227",
+      "family_key": "crypto:apinizer",
+      "material_version": "apinizer-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:quickfetch:20261227",
+      "family_key": "crypto:quickfetch",
+      "material_version": "quickfetch-20261227-23",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:pyghost:20261227",
+      "family_key": "crypto:pyghost",
+      "material_version": "pyghost-20261227-24",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:skills:20261227",
+      "family_key": "crypto:skills",
+      "material_version": "skills-20261227-23",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:redis:20261227",
+      "family_key": "crypto:redis",
+      "material_version": "redis-20261227-22",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:wolfssl:20261227",
+      "family_key": "crypto:wolfssl",
+      "material_version": "wolfssl-20261227-25",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:pgx:20261227",
+      "family_key": "crypto:pgx",
+      "material_version": "pgx-20261227-25",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:mysql:20261227",
+      "family_key": "crypto:mysql",
+      "material_version": "mysql-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:authentik:20261227",
+      "family_key": "crypto:authentik",
+      "material_version": "authentik-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:solace:20261227",
+      "family_key": "crypto:solace",
+      "material_version": "solace-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:rsa:20261227",
+      "family_key": "crypto:rsa",
+      "material_version": "rsa-20261227-25",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:mina:20261227",
+      "family_key": "crypto:mina",
+      "material_version": "mina-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:ibm:20261227",
+      "family_key": "crypto:ibm",
+      "material_version": "ibm-20261227-21",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:certimate:20261227",
+      "family_key": "crypto:certimate",
+      "material_version": "certimate-20261227-24",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:convex:20261227",
+      "family_key": "crypto:convex",
+      "material_version": "convex-20261227-24",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:cartography:20261227",
+      "family_key": "crypto:cartography",
+      "material_version": "cartography-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:llmd:20261227",
+      "family_key": "crypto:llmd",
+      "material_version": "llmd-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:libreoffice:20261227",
+      "family_key": "crypto:libreoffice",
+      "material_version": "libreoffice-20261227-26",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:bank-cyber:20261227",
+      "family_key": "crypto:bank-cyber",
+      "material_version": "bank-cyber-20261227-24",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:census:20261227",
+      "family_key": "crypto:census",
+      "material_version": "census-20261227-27",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "market:trend:20261227",
+      "family_key": "market:trend",
+      "material_version": "trend-20261227-snapshot",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "crypto:action:20261227",
+      "family_key": "crypto:action",
+      "material_version": "action-20261227-snapshot",
+      "report_date": "2026-12-27"
+    },
+    {
+      "event_key": "market:spot:20261226-0900",
+      "family_key": "market:spot",
+      "material_version": "20261226-0900",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "market:derivatives:20261226-0900",
+      "family_key": "market:derivatives",
+      "material_version": "20261226-0900",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "deribit:20261225:delivery",
+      "family_key": "deribit:monthly-expiry",
+      "material_version": "20261225-settled",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "japan:fsa:crypto-nisa:20261225",
+      "family_key": "japan:fsa:crypto-nisa",
+      "material_version": "20261225-tax-outline",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "farside:20261224:final-2817",
+      "family_key": "farside:daily-spot-etf",
+      "material_version": "20261224-btc2817-final",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "hype:delegation:20261224:903735",
+      "family_key": "hype:delegation:20261224",
+      "material_version": "finalized-history-903735",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "btc:tx:517358b684e27b60",
+      "family_key": "btc:tx:517358b684e27b60",
+      "material_version": "981347-confirmed",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "htx:tronx:spot:20261224",
+      "family_key": "htx:tronx:spot",
+      "material_version": "20261224-live",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "fuel:pq:20261223",
+      "family_key": "fuel:pq",
+      "material_version": "20261223-roadmap",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "amod:cyclex:20261224",
+      "family_key": "amod:cyclex",
+      "material_version": "20261224-reannouncement",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "variational:arc:tge:20261224",
+      "family_key": "variational:arc:tge",
+      "material_version": "20261224-tokenomics",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "butter:routerv3:20261225:revoke",
+      "family_key": "butter:routerv3:exploit",
+      "material_version": "20261225-official-revocation",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "binancewallet:bridge:protection:20261225",
+      "family_key": "binancewallet:bridge:protection",
+      "material_version": "20261225-1m",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "coinbase:corporate:20261225",
+      "family_key": "coinbase:corporate:bug",
+      "material_version": "20261225-issuer-confirmed",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "lido:launchnodes:20261225",
+      "family_key": "lido:launchnodes",
+      "material_version": "20261225-operator-exits",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "kaia:pala:20261225",
+      "family_key": "kaia:pala:approval",
+      "material_version": "20261225-original",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "sifi:approval:20261225",
+      "family_key": "sifi:approval",
+      "material_version": "20261225-blockaid-polygon",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "walletconnect:pay:20261224",
+      "family_key": "walletconnect:pay:data",
+      "material_version": "20261224-issuer",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "o2:fuel:20261225",
+      "family_key": "o2:fuel:spot-incident",
+      "material_version": "20261225-partial-restoration",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "platon:lat:incident:20261225:no6",
+      "family_key": "platon:lat:incident",
+      "material_version": "20261225-no6",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "anacron:cve2026159651:20261225",
+      "family_key": "anacron:cve2026159651",
+      "material_version": "20261225-patched",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "bitget:fake:pypi:20261225",
+      "family_key": "bitget:fake:pypi",
+      "material_version": "20261225-four-packages",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "adalflow:pypi:20261225",
+      "family_key": "adalflow:pypi",
+      "material_version": "20261224-malicious",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "adoptium:ci:20261224",
+      "family_key": "adoptium:ci",
+      "material_version": "20261225-restore",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "mongo:opsmanager:20261225",
+      "family_key": "mongo:opsmanager:cve159612",
+      "material_version": "20261225-ghsa",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "huginn:20261225:patches",
+      "family_key": "huginn:release",
+      "material_version": "20261225-release",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "macro:japan:jgb:20261225",
+      "family_key": "macro:japan:jgb",
+      "material_version": "20261225-actual",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "binance:scroll:20261230",
+      "family_key": "binance:scroll:network-end",
+      "material_version": "20261230-official",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "macro:boj:20261228-summary",
+      "family_key": "macro:boj:20261228-summary",
+      "material_version": "20261228-calendar",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "market:trend:20261226-0900",
+      "family_key": "market:trend",
+      "material_version": "20261226-0900",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "decision:20261226",
+      "family_key": "decision:20261226",
+      "material_version": "20261226-0820",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "bybit:collateral:20261225",
+      "family_key": "bybit:collateral:movr-init-slx-core",
+      "material_version": "bybit:collateral:20261225",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "enish:dat:20261225",
+      "family_key": "enish:dat",
+      "material_version": "enish:dat:20261225",
+      "report_date": "2026-12-26"
+    },
+    {
+      "event_key": "market:spot:20261225-0900",
+      "family_key": "market:spot",
+      "material_version": "market:spot:20261225-0900",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "market:deriv:20261225-0900",
+      "family_key": "market:deriv",
+      "material_version": "market:deriv:20261225-0900",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "trend:zec:20261225-0900",
+      "family_key": "trend:zec",
+      "material_version": "trend:zec:20261225-0900",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "treasury:genius:state:20261223",
+      "family_key": "treasury:genius:state",
+      "material_version": "treasury:genius:state:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "occ:backstop:20261222",
+      "family_key": "occ:backstop",
+      "material_version": "occ:backstop:20261222",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "ukraine:5085ix:20261223",
+      "family_key": "ukraine:5085ix",
+      "material_version": "ukraine:5085ix:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "thai:ico:travelrule:20261223",
+      "family_key": "thai:ico:travelrule",
+      "material_version": "thai:ico:travelrule:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "sfc:va:exam:20261223",
+      "family_key": "sfc:va:exam",
+      "material_version": "sfc:va:exam:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "bitget:btc:tier:20261225",
+      "family_key": "bitget:btc:tier",
+      "material_version": "bitget:btc:tier:20261225",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "farside:20261223full-24partial",
+      "family_key": "farside:daily-spot-etf",
+      "material_version": "farside:20261223full-24partial",
+      "observation_id": "2026-12-24-partial-20261225-0820",
+      "observation_date": "2026-12-24",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "btc:tx:89d94e76b20aa8e4",
+      "family_key": "btc:public-labeled-transfer",
+      "material_version": "btc:tx:89d94e76b20aa8e4",
+      "observation_id": "89d94e76b20aa8e4ab08a9ed3d829a33e864edfc20c5d9ae26875c130a912d63",
+      "observation_date": "2026-12-24",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "solstrategies:fy2026:20261223",
+      "family_key": "solstrategies:fy2026",
+      "material_version": "solstrategies:fy2026:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "wlfi:uae:equity:20261223",
+      "family_key": "wlfi:uae:equity",
+      "material_version": "wlfi:uae:equity:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "bok:financial:survey:20261223",
+      "family_key": "bok:financial:survey",
+      "material_version": "bok:financial:survey:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "boj:dlt:sandbox:20261224",
+      "family_key": "boj:dlt:sandbox",
+      "material_version": "boj:dlt:sandbox:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "tradexyz:openai:perp:20261224",
+      "family_key": "tradexyz:openai:perp",
+      "material_version": "tradexyz:openai:perp:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "reflect:v2:markets:20261224",
+      "family_key": "reflect:v2:markets",
+      "material_version": "reflect:v2:markets:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "okx:eigenlayer:exit:20261224",
+      "family_key": "okx:eigenlayer:exit",
+      "material_version": "okx:eigenlayer:exit:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "okx:zent-degen-scr:20261224",
+      "family_key": "okx:zent-degen-scr",
+      "material_version": "okx:zent-degen-scr:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "zcash:frost:migration:20261223",
+      "family_key": "zcash:frost:migration",
+      "material_version": "zcash:frost:migration:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "zcash:sapling:pause-proposal:20261222",
+      "family_key": "zcash:sapling:pause-proposal",
+      "material_version": "zcash:sapling:pause-proposal:20261222",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "coinbase:au10tix:notice:20261218",
+      "family_key": "coinbase:au10tix",
+      "material_version": "coinbase:au10tix:notice:20261218",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "sfc:trading:cyber:20261221",
+      "family_key": "sfc:trading:cyber",
+      "material_version": "sfc:trading:cyber:20261221",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "npm:codebuff-cli:20261223",
+      "family_key": "npm:codebuff-cli",
+      "material_version": "npm:codebuff-cli:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "npm:solana-wallet-tracker:20261223",
+      "family_key": "npm:solana-wallet-tracker",
+      "material_version": "npm:solana-wallet-tracker:20261223",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "keycloak:cve127227:20261221",
+      "family_key": "keycloak:cve127227",
+      "material_version": "keycloak:cve127227:20261221",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "forgejo:cve159194:20261224",
+      "family_key": "forgejo:cve159194",
+      "material_version": "forgejo:cve159194:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "zonewallet:cves:20261222",
+      "family_key": "zonewallet:cves",
+      "material_version": "zonewallet:cves:20261222",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "ivanti:storm3429:20261222",
+      "family_key": "ivanti:storm3429",
+      "material_version": "ivanti:storm3429:20261222",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "hylo:recovery:20261224-tracing",
+      "family_key": "hylo:earn-pool-security",
+      "material_version": "hylo:recovery:20261224-tracing",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "argo:auth:cve159570:20261224",
+      "family_key": "argo:auth:cve159570",
+      "material_version": "argo:auth:cve159570:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "macro:close:20261224",
+      "family_key": "macro:close",
+      "material_version": "macro:close:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "macro:tokyo:cpi:20261225",
+      "family_key": "macro:tokyo:cpi",
+      "material_version": "macro:tokyo:cpi:20261225",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "deribit:expiry:20261225",
+      "family_key": "deribit:expiry:20261225",
+      "material_version": "deribit:expiry:20261225",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "boj:jgb:forward:20261225",
+      "family_key": "boj:jgb:forward",
+      "material_version": "boj:jgb:forward:20261225",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "watch:multiwindow:20261225-0900",
+      "family_key": "watch:multiwindow",
+      "material_version": "watch:multiwindow:20261225-0900",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "action:holiday:20261225",
+      "family_key": "action:holiday",
+      "material_version": "action:holiday:20261225",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "spf:tether:recovery:20261224",
+      "family_key": "spf:tether:recovery",
+      "material_version": "spf:tether:recovery:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "initia:kr-venues:delist:20261224",
+      "family_key": "initia:kr-venues:delist",
+      "material_version": "initia:kr-venues:delist:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "gala:erc20:reopen:20261224",
+      "family_key": "gala:erc20:funding",
+      "material_version": "erc20-unpaused-bridge-paused-20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "onyx:bridge:exploit:20261224",
+      "family_key": "onyx:bridge:exploit",
+      "material_version": "onyx:bridge:exploit:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "panoptic:withdrawals:20261224",
+      "family_key": "panoptic:withdrawals",
+      "material_version": "panoptic:withdrawals:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "butter:routerv3:20261224",
+      "family_key": "butter:routerv3:exploit",
+      "material_version": "butter:routerv3:20261224",
+      "report_date": "2026-12-25"
+    },
+    {
+      "event_key": "market:spot:20261224-0900",
+      "family_key": "market:spot",
+      "material_version": "20261224-0900",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "market:deriv:20261224-0855",
+      "family_key": "market:deriv",
+      "material_version": "20261224-0855",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "kucoin:au:dual-suspension:20261222",
+      "family_key": "kucoin:au:service-pause",
+      "material_version": "20261222-crypto-aud",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "cftc:california:kalshi:20261222",
+      "family_key": "cftc:state-event-contract-jurisdiction",
+      "material_version": "california-13th-20261222",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "farside:20261223:partial-with-zec",
+      "family_key": "farside:daily-spot-etf",
+      "material_version": "20261223-asof-0900",
+      "observation_id": "2026-12-23-partial-0900",
+      "observation_date": "2026-12-23",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "wink:zec-etf:s1a:20261223",
+      "family_key": "wink:zec-etf",
+      "material_version": "20261223-conflicts",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "bnb:kgi:binance:mou:20261223",
+      "family_key": "bnb:kgi:tokenization",
+      "material_version": "20261223-mou",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "kraken:xpo:virgo-abra:20261222",
+      "family_key": "kraken:xpo:private-equity",
+      "material_version": "20261222-first-issuers",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "fortytwo:laser-blue:20261223",
+      "family_key": "fortytwo:laser-blue",
+      "material_version": "20261223-launch",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "kucoin:ace:withdrawals:20261223",
+      "family_key": "kucoin:fusionist:resolution",
+      "material_version": "20261223-1to1-distribution-withdrawal",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "binance-wallet:rwa-round3:20261223",
+      "family_key": "binance-wallet:rwa-campaign",
+      "material_version": "20261223-round3",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "eclipse:mainnet:winddown:20261222",
+      "family_key": "eclipse:network-winddown",
+      "material_version": "20261222-deadlines",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "paribu:hot-wallet:20261222:v4",
+      "family_key": "paribu:hot-wallet",
+      "material_version": "20261223-2026-restored",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "symbiosis:ton:20261222:recovered",
+      "family_key": "symbiosis:ton:incident",
+      "material_version": "20261222-recovered",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "everwallet:incident:20261223:jan4",
+      "family_key": "everwallet:key-exposure",
+      "material_version": "20261223-target-jan4",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "platon:lat:incident:20261223:no3",
+      "family_key": "platon:lat:incident",
+      "material_version": "20261223-no3",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "gcp:linux:cve-2026-145930:20261223",
+      "family_key": "gcp:linux:container-escape",
+      "material_version": "20261223-gcp-102",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "macro:bea:pce:20261223",
+      "family_key": "macro:bea:pce-release",
+      "material_version": "20261223-nov",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "macro:cash:20261223",
+      "family_key": "macro:us-session",
+      "material_version": "20261223-close",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "binance:network:20261225:closure",
+      "family_key": "binance:selected-network-sunset",
+      "material_version": "20261218-20261225-cutoff",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "macro:boj:20261224-calendar",
+      "family_key": "macro:boj:ueda-keidanren",
+      "material_version": "20261224-speech",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "market:watch:20261224:0900",
+      "family_key": "market:watch",
+      "material_version": "20261224-0900",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "action:20261224",
+      "family_key": "action:daily",
+      "material_version": "20261224",
+      "report_date": "2026-12-24"
+    },
+    {
+      "event_key": "secom:2104473:20261222",
+      "family_key": "secom:2104473",
+      "material_version": "20261222-pending4170",
+      "report_date": "2026-12-23"
+    },
+    {
+      "event_key": "fsl:incident:20261224",
+      "family_key": "fsl:mooar:incident",
+      "material_version": "20261227-loss-estimate",
+      "report_date": "2026-12-27"
+    }
+  ],
+  "history_receipts": [
+    {
+      "date": "2026-12-28",
+      "id": "1a2ba66ae5313220",
+      "subject": "Crypto Daily Brief｜2026-12-28｜Zcash矿工投票、Sifi风险与年末资金费",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "0086dd72609c33216711432ab7968437fa58cbe2",
+      "equal": true,
+      "metadata": true,
+      "chars": 8607
+    },
+    {
+      "date": "2026-12-27",
+      "id": "1a2b53c8f9a984af",
+      "subject": "Crypto Daily Brief｜2026-12-27｜Gno资产暂停、日元稳定币与TradFi派息",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "50e73b396a445cd191291181b4f2b07995d6d1cb",
+      "equal": true,
+      "metadata": true,
+      "chars": 10752
+    },
+    {
+      "date": "2026-12-26",
+      "id": "1a2b01969682a882",
+      "subject": "Crypto Daily Brief｜2026-12-26｜Coinbase企业资金、Lido节点退出与VAR代币方案",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "f82bf321eed88bb460a8c11b7acb6f81eea555a2",
+      "equal": true,
+      "metadata": true,
+      "chars": 10901
+    },
+    {
+      "date": "2026-12-25",
+      "id": "1a2aaf332a5a9c12",
+      "subject": "Crypto Daily Brief｜2026-12-25｜Butter多链授权风险、GALA恢复与稳定币监管",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "d3920886a2a305e0e6a41a3a8ccb4e7abf5f0c7f",
+      "equal": true,
+      "metadata": true,
+      "chars": 14325
+    },
+    {
+      "date": "2026-12-24",
+      "id": "1a2a5cb1fe2450eb",
+      "subject": "Crypto Daily Brief｜2026-12-24｜CFTC加州诉讼、xPO私募与Eclipse退出",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "4a4ca9852f718f4153f4128653b1b715a1d06c28",
+      "equal": true,
+      "metadata": true,
+      "chars": 7099
+    },
+    {
+      "date": "2026-12-23",
+      "id": "1a2a0c18f209baae",
+      "subject": "Crypto Daily Brief｜2026-12-23｜CoinEx终止运营、Gala桥事故与ZEC反弹",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "f64f99a9e3294885f95c6d56992199a66b321911",
+      "equal": true,
+      "metadata": true,
+      "chars": 9350
+    },
+    {
+      "date": "2026-12-22",
+      "id": "1a29b947f4d01aa2",
+      "subject": "Crypto Daily Brief｜2026-12-22｜ICE保证金、EverWallet与Hylo xONYC恢复",
+      "recipient": "lxx.run688@gmail.com",
+      "labels": [
+        "SENT",
+        "INBOX"
+      ],
+      "blob": "e08ae53355fb828d1e37a856ed44ffa78a074d15",
+      "equal": true,
+      "metadata": true,
+      "chars": 6754
+    }
+  ],
+  "candidate_dispositions": [
+    [
+      "Coinbase Christmas cash",
+      "excluded: actual Dec26 and Dec27 Sent; WSJ estimate repeats known ~86m, no new independent freeze/recovery"
+    ],
+    [
+      "AdalFlow",
+      "excluded: Dec26 §9 nine affected releases and researcher already delivered"
+    ],
+    [
+      "Curve FPI/FRAX",
+      "excluded: Dec28 already delivered 55k estimate; separate old 33ETH DAO recovery unproven new"
+    ],
+    [
+      "Zcash poll",
+      "excluded: Dec28 already delivered start; routine vote count no stage change"
+    ],
+    [
+      "Sifi",
+      "excluded: Dec28 updated estimate 32m? actual 32万美元, no new state"
+    ],
+    [
+      "Metaplanet",
+      "included §5; previous 2272 vs cumulative 7832 attribution, not additive, 10627 unverified"
+    ],
+    [
+      "MtGox",
+      "included §5, original label report + trustee + explorer source gap"
+    ],
+    [
+      "multiwallet",
+      "included §9 attributed PublicAML, one sample only"
+    ],
+    [
+      "zkLink",
+      "included §9 attributed planned closure; original source gap"
+    ],
+    [
+      "FSL",
+      "included §9 new Jan4 planned compensation vs Dec27 theft only"
+    ],
+    [
+      "SECOM",
+      "included §9 completed 0 vs Dec23 4170; direct source"
+    ],
+    [
+      "Heleket",
+      "included §9 newly reviewed separate package"
+    ],
+    [
+      "Bitget wallet impersonation",
+      "included §9 OSV genuine malicious packs; original denial source gap"
+    ],
+    [
+      "Ethereum EIP8560",
+      "included §6 client releases; exact January26 hour conflict omitted"
+    ],
+    [
+      "OpenSign",
+      "excluded pending maintainer version mapping; unreviewed critical CVE 160414, direct release 3.3.3 no known fix"
+    ],
+    [
+      "Whale 407.6 BTC/12640 ETH",
+      "excluded until exact independent transaction attribution; prior aggregate in Dec28; sum delta not proof"
+    ],
+    [
+      "VVV 411327",
+      "excluded source timing and tx unresolved"
+    ],
+    [
+      "BlockBond",
+      "excluded discordant official/secondary dates and price; no financial entitlement"
+    ],
+    [
+      "Marex",
+      "included §5 new original from 00:20; Dec22–28 actual Sent full bodies no mention, no completed deal"
+    ],
+    [
+      "PaperCut",
+      "included §9 scheduled fix, direct old download; refresh final release"
+    ],
+    [
+      "Native renderer",
+      "excluded older researcher source only; source gap"
+    ],
+    [
+      "Stablecoin issuer reserve",
+      "excluded no dated new high-confidence reserve deterioration; dynamic pages blank values"
+    ],
+    [
+      "Other old StandX/Relay/VAR/GAEA/Anthropic",
+      "excluded no new verified material rights; prior or aggregator only"
+    ],
+    [
+      "OpenSea Top25",
+      "excluded: attributed post insufficient amount or deadline; no verified new usable reward"
+    ],
+    [
+      "Binance Scroll and Fed minutes",
+      "excluded: previously sent exact same deadline"
+    ],
+    [
+      "OKX/Bybit",
+      "included §11 new delisting and amended deadline"
+    ],
+    [
+      "ITfoxtec",
+      "included §9 new unreviewed CVE and earlier patch separated"
+    ],
+    [
+      "GOPAX",
+      "included §9 attributed Korean media notice; official page source gap"
+    ],
+    [
+      "xmlseclibs",
+      "included §9 primary maintainer advisory"
+    ],
+    [
+      "PaperCut",
+      "included §9; current upgrade page older version, planned publication only"
+    ]
+  ],
+  "market_raw": {
+    "commit": "768b90cb48beb57985b5c15c1aec768d5c40b040",
+    "blob": "d4fc73939ddd4972563663295c954f321fe40afd",
+    "exact": true,
+    "path": "crypto-daily/research/2026-12-29/090000-market-raw.json"
+  },
+  "coverage": "PARTIAL_COVERAGE",
+  "clock_verified": "2026-12-29T02:00:04Z",
+  "qa_receipt": {
+    "passed": true,
+    "errors": [],
+    "warnings": [
+      "SOURCE_GAP:onchain",
+      "SOURCE_GAP:tge",
+      "SOURCE_GAP:early_nft",
+      "SOURCE_GAP:cloud_secrets_identity",
+      "SOURCE_GAP:official_x",
+      "DISCOVERY_COVERAGE_PARTIAL:onchain,tge,early_nft,cloud_secrets_identity,official_x",
+      "BLANK_SECTION_SOURCE_GAP:8:early_nft,7:tge"
+    ],
+    "metrics": {
+      "discovery_completeness": "PARTIAL",
+      "unverified_lanes": [
+        "onchain",
+        "tge",
+        "early_nft",
+        "cloud_secrets_identity",
+        "official_x"
+      ],
+      "blank_sections_with_discovery_gaps": [
+        "8:early_nft",
+        "7:tge"
+      ],
+      "checked_lane_count": 13,
+      "required_lane_count": 18,
+      "blank_sections": 2,
+      "headings": 13,
+      "numbered_items": 40,
+      "highlight_count": 3,
+      "source_lanes": 19,
+      "event_count": 37
+    }
+  }
+}
