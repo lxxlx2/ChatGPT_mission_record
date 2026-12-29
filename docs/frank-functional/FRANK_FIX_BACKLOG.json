@@ -2,7 +2,7 @@
   "version": 1,
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-30",
   "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope.",
   "items": [
     {
@@ -97,10 +97,12 @@
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/app.js",
         "crypto-300-profit-mission/local-agent/tests/test_frank_ca_report_render.mjs",
-        "crypto-300-profit-mission/local-agent/tests/test_narrative_supplement.py"
+        "crypto-300-profit-mission/local-agent/tests/test_narrative_supplement.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/ca_projection.py"
       ],
       "acceptance": "New fields do not hide valid results. Preserve evidence checks, tiny shares and all recoverable tasks. Move validated projections to the backend only after old-report parity tests.",
-      "progress": "Optional narrative fields and upstream layout updates no longer require a fixed field count or hardcoded digest. Conversion paths accept validated asset symbols. Keep integer recovery for legacy shares. Do not discard parked jobs to enforce a count."
+      "progress": "Optional narrative fields and upstream layout updates no longer require a fixed field count or hardcoded digest. Conversion paths accept validated asset symbols. Keep integer recovery for legacy shares. Do not discard parked jobs to enforce a count. 2026-12-30 candidate 2a1f69223. The read-only CA response now derives Pump LP supply, Meteora lock and eligible Top10 from the report. Chrome replay checked 20 eligible rows, desktop and narrow. Retain legacy share recovery and sample fallback. Other UI checks remain outside these three paths.",
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
     },
     {
       "id": "P1-2",
@@ -143,10 +145,14 @@
         "crypto-300-profit-mission/local-agent/scripts/frank_local_signal_service.py",
         "crypto-300-profit-mission/local-agent/tests/test_frank_collection_health.py",
         "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_legs.py",
-        "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_projection.py"
+        "crypto-300-profit-mission/local-agent/tests/test_frank_mixed_trade_projection.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/frank/store.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/frank/candidate.py",
+        "crypto-300-profit-mission/local-agent/tests/test_frank_evidence_identity.py"
       ],
       "acceptance": "Separate new source provenance from content identity with legacy digest replay. Ignore display-only changes without skipping rows. Validate Scanner health codes, timestamps and multi-leg admission separately.",
-      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility. Keep independent reference gaps through errors, retries and restart. Only a committed recheck over the relevant range clears them. Degrade unavailable references separately. Verify target balances per mint and withhold disputed quote amounts without losing sibling buys. 2026-12-28. Local Scanner and Dashboard now use f71c7f529. Stale and incomplete reference checks degrade collection health. The first observed automatic check covered 1077 durable references after installation. The projection reconciled 73 eligible two-way sales in the wider saved archive, including 56 visible sales, and 13 further one-way sales outside the visible set. Unresolved provenance and compatibility work remains separate."
+      "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility. Keep independent reference gaps through errors, retries and restart. Only a committed recheck over the relevant range clears them. Degrade unavailable references separately. Verify target balances per mint and withhold disputed quote amounts without losing sibling buys. 2026-12-28. Local Scanner and Dashboard now use f71c7f529. Stale and incomplete reference checks degrade collection health. The first observed automatic check covered 1077 durable references after installation. The projection reconciled 73 eligible two-way sales in the wider saved archive, including 56 visible sales, and 13 further one-way sales outside the visible set. Unresolved provenance and compatibility work remains separate. 2026-12-30 candidate 2a1f69223. Removed the RPC label from new normalized evidence. The pre-change v8 label is normalized for comparison only after digest verification. Both replay directions kept 500 transactions and 60 candidates unchanged. v7 replay still requires its matching parser. Manual transaction type agreement remains 48/50. Two transfer-outs were classified UNKNOWN, independently of the Meme registry. This item covers parser identity, distinct from the P1-4A file I/O work.",
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
     },
     {
       "id": "P1-4B",
@@ -178,10 +184,15 @@
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/styles.css",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/app.js",
         "crypto-300-profit-mission/local-agent/tests/test_frank_pending_browser.cjs",
-        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/frank_receipt.js"
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/frank_receipt.js",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/signals.html",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/signals.css",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/frank_signals.js",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/frank_signal_activity.js"
       ],
       "acceptance": "Single clean theme without 3-layer CSS overrides or diagonal stripes; app.js modularized below ratchet ceiling; Playwright desktop+mobile visual checks pass",
-      "progress": "Removed striped background, simplified styles, added tabular number alignment and on-demand transaction originals. Keep two main views, floating narrative and distinct denominators. Check expanded long receipts at 320, 390, 601 and 1360 pixels. Time and action stay on one line while the precise value may wrap. Further CSS and JS extraction pending."
+      "progress": "2026-12-30 candidate 2a1f69223. Two primary views. Lazy signals HTML, CSS and scripts, retry on failure and stop polling off-view. app.js 3400 lines, ceiling 3550. styles.css 931, ceiling 950. Precise receipts keep 50 fractional digits on one line with full-value copy data at 320/390/620/1390. Isolated browser checks only. No installation. 2026-12-30 candidate 2a1f69223. CI checks every static JS file. Deployment and a final whole-theme review remain separate.",
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
     },
     {
       "id": "P2-1",
@@ -200,10 +211,17 @@
         "crypto-300-profit-mission/local-agent/mission_agent/meme/dlmm_opening.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/whirlpool_opening.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/public_pool_reads.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/meme/vault_authorities.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/vault_authorities.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/issuance.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/kamino_markets.json",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/opening_common.py",
+        "crypto-300-profit-mission/local-agent/tests/test_ca_mainnet_openings.py",
+        "crypto-300-profit-mission/local-agent/tests/test_ca_issuance.py",
+        "crypto-300-profit-mission/local-agent/tests/test_meme_vault_authorities.py"
       ],
       "acceptance": "Replay sanitized real-pool inputs by family and capability. Record missing variants and unsupported states explicitly.",
-      "progress": "2026-12-29. Dashboard 3ef2991a8 installed. Two fresh, independently decoded complete opening windows. LaunchLab 2112 pool signatures, 99 successful window receipts, 70 ranked, 41 snipers, 113 holders. Standard DBC 1479 signatures, 151 successful receipts, 70 ranked, 1 sniper, 211 holders. Verified 324 nonzero account balances, supply, both global top tens, 140 ranked rows and 97 listed sales. Separate archive checks covered 3234 transactions, including two DBC TransferHookPool swaps. Six prior holder reports, two complete Pump windows, one partial Pump window and 168 wallet transactions remain separate evidence. Later on 2026-12-29 Dashboard 6789590d3 installed. Verified five additional windows from creation, with 4224 successful receipts, 309 ranked buyers, 566 sale links and 40 eligible top-ten rows after known exclusions. DBC TransferHookPool held all supply in one verified vault. Two DLMM and two Orca Whirlpool windows are per pool only. The independent sniper window was negative for all five. Positive live cases for both trading protocols, other variants and unresolved owner roles remain open."
+      "progress": "2026-12-29. Dashboard 3ef2991a8 installed. Two fresh, independently decoded complete opening windows. LaunchLab 2112 pool signatures, 99 successful window receipts, 70 ranked, 41 snipers, 113 holders. Standard DBC 1479 signatures, 151 successful receipts, 70 ranked, 1 sniper, 211 holders. Verified 324 nonzero account balances, supply, both global top tens, 140 ranked rows and 97 listed sales. Separate archive checks covered 3234 transactions, including two DBC TransferHookPool swaps. Six prior holder reports, two complete Pump windows, one partial Pump window and 168 wallet transactions remain separate evidence. Later on 2026-12-29 Dashboard 6789590d3 installed. Verified five additional windows from creation, with 4224 successful receipts, 309 ranked buyers, 566 sale links and 40 eligible top-ten rows after known exclusions. DBC TransferHookPool held all supply in one verified vault. Two DLMM and two Orca Whirlpool windows are per pool only. The independent sniper window was negative for all five. Positive live cases for both trading protocols, other variants and unresolved owner roles remain open. 2026-12-30 candidate 2a1f69223. Two positive mainnet pool windows verified, DLMM 69 ranked buyers and one sniper, Orca 70 and one. Two minimized clips cover the sniper windows only. Issuance attested for LaunchLab and both DBC forms on three archives. Two eligible Top10 lists agree on all 20 owner/balance rows after known exclusions. Kamino has a pinned 53-market data snapshot. Other variants and unknown roles remain open. No complete opening decoder claimed for PumpSwap, Raydium AMM v4/CPMM/CLMM or Meteora DAMM v2.",
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
     },
     {
       "id": "P2-2",
@@ -220,7 +238,8 @@
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_listing_labels.py"
       ],
       "acceptance": "Recorded read-only evidence and sanitized positive live E2E delivery proof committed under authorized run",
-      "progress": "2026-12-28 Dashboard acfa1c247. Verified 248 timeline rows. Of 95 confirmed buys, 55 have same-second USD estimates, 38 lack rates and 2 lack individually attributable payment. No new Meme proof for 50 pending buys across 40 mints. Isolated replay promoted 34 positive-control buys, retaining all 50 pending. Automatic CoinGecko and MEXC supplement now rejects stale IDs after platform remapping. Closed-account coverage, official narrative and natural latency and delivery remain open."
+      "progress": "2026-12-28 Dashboard acfa1c247. Verified 248 timeline rows. Of 95 confirmed buys, 55 have same-second USD estimates, 38 lack rates and 2 lack individually attributable payment. No new Meme proof for 50 pending buys across 40 mints. Isolated replay promoted 34 positive-control buys, retaining all 50 pending. Automatic CoinGecko and MEXC supplement now rejects stale IDs after platform remapping. Closed-account coverage, official narrative and natural latency and delivery remain open. 2026-12-30 candidate 2a1f69223. Matched all 38 missing-rate and 50 pending rows to 88 originals, no new unique rates or classification evidence. Preserved two unattributed payments. 15158 archived transactions, 288 SPL close instructions, eight with verified Frank pre-balances (WSOL or USDC), no verified closure on the 66 target mints. Lifetime history remains unverified. No historical or test messages.",
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
     }
   ]
 }

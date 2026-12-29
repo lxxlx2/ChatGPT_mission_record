@@ -4,6 +4,14 @@
 
 ## 当前重做主线
 
+### 2026-12-30　候选版验证，未部署
+
+代码 [2a1f69223](https://github.com/lxxlx2/ChatGPT_mission_record/commit/2a1f6922356642c2d6f0e15231cf631f1b66afb8) 的治理、离线和隔离浏览器检查通过。[候选版验证明细](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md)列出主网回放、合成用例与未覆盖项。8766 仍为 `6789590d3`，Scanner 仍为 `f71c7f529`。
+
+- DLMM Geeked 与 Orca CigarCoin 两个指定池分别有 69、70 位开盘买家，狙击窗口各确认 1 位。Orca 的建池人代付了手续费，实际买家另有签名。首次发行只按同次调用中的铸币证据认定。
+- 补充特殊地址识别后，候选版对 GPRO、INF 同一份持仓原件分别算出 29.52%、39.42%。下方 12 月 29 日的表记录当时版本，保留用于比较。
+- 对照 500 份交易原件及 60 个候选，换 RPC 来源不再改变新证据身份。38 笔缺汇率和 50 笔待核均已逐笔匹配，新增补价和确认各 0 笔。2 笔付款仍不能拆分。缺证字段继续留空。
+
 ### 2026-12-29　DBC 转账钩子变体、DLMM 与 Orca Whirlpool
 
 [本机 8766](http://127.0.0.1:8766/#cluster) 已安装 [`6789590d3`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/6789590d3869a7fd911604f2291de74e38fb1b43)。Scanner 保持 `f71c7f529`。在 CA 概览或持仓页选择或填入交易池地址，点「查本池开盘」可看 DLMM 和 Whirlpool 的建池首买与狙击。留空沿用发行平台路径。每个池按 CA、父任务和池地址分开保存。
