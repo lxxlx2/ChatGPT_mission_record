@@ -1,0 +1,371 @@
+{
+  "report_date": "2026-12-30",
+  "session_date": "2026-12-29",
+  "body": "美股每日晨报｜2026-12-30｜Gemini代码泄露、长债拍卖偏弱与量子股分化\n\n一、市场总览\n（1）12月29日美国常规交易收盘：标普500 7,393.40（−0.34%）、道指50,455.94（−0.05%）、纳指24,936.33（−0.61%）、Russell 2000 2,686.33（−0.22%）。NYSE下跌/上涨1.53:1，Nasdaq 1.63:1，成交140.6亿股，低于过去20个完整交易日平均183亿股约23%。AP统计标普约58%成分股下跌；不是只有权重科技股影响指数。[AP](https://apnews.com/article/wall-street-stocks-dow-nasdaq-a258be904578b15928e8122c9aebd531) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（2）29日跨资产：10年期美债收益率日内触及5.105%，2年期美东早盘约4.872%；Brent结算89.37美元（−0.87%）、WTI 78.93美元（−1.2%）。美元兑日元欧洲交易时段162.75，时间不同而非同步收盘；油价下降未能抵消长端融资压力。[Reuters原油](https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/) [WSJ利率](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32) [Reuters全球市场](https://live.euronext.com/en/financial-news/european-stocks-steady-us-futures-weaken-ai-fears-linger)\n（3）29日欧洲STOXX 600收662.01（+0.07%），连涨8个交易日；能源+1.5%，科技+0.3%。WSJ报道韩国及台湾股指当日收涨约2%，美国科技股却逆势走弱。亚洲30日交易尚未开盘，不把29日盘前期货当今天报价。[欧洲收盘](https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/) [亚洲对照](https://www.wsj.com/finance/stocks/nasdaq-futures-follow-asia-europe-higher-72318904)\n\n二、正常时段、盘后与异动原因\n（1）Alphabet（GOOGL）收跌1.6%。12月29日Alphabet 8-K披露，Google的独立云测试环境发生未授权访问，两个已公开Gemini 4 Hydrogen、Carbon版本的部分代码被复制。公司称已封堵访问，暂未发现用户/训练数据被访问、模型被篡改或未发布模型被获取；不等于已证实权重泄露或整个生产平台失陷。观察后续披露、新增安全成本、客户合同，而不是把全日跌幅直接计为事件损失。[Alphabet 8-K](https://d18rn0p25nwr6d.cloudfront.net/CIK-0001652044/b2782fc9-ba6b-4171-a9a1-c5914fc0ba97.html) [Reuters](https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/)\n（2）Micron（MU）−4.5%、NVDA−1.2%、AVGO−1.5%、MSFT−0.4%，S&P信息技术指数−0.7%。出口政策、AI投入与利率同时形成压力，不能单凭交易价格断言各家订单下修；更关注存储合同、数据中心资本开支和实际毛利指引。[Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（3）Anavex（AVXL）29日美东盘后发布实际财报，截至9月30日季度净亏损1,830万美元（上年980万），每股亏损0.20美元（上年0.11）；研发900万、管理1,030万。截至9月底现金1.0865亿美元，全年净亏损2,147.6万美元（上年4,637.7万），普通股数从8,666.9万增至9,272.1万。管理层预计资金可支持计划至2028财年，不代表获批或盈利；Rett儿科给药反馈使Fragile X二期启动暂停，下一关键为监管剂量一致与临床完整数据，暂不估算盘后股价。[发行人新闻稿](https://www.globenewswire.com/news-release/2026/12/29/3428218/29248/en/anavex-life-sciences-reports-fiscal-fourth-quarter-and-full-year-2026-financial-results-and-provides-business-update.html) [发行人财务表](https://anavex.com/wp-content/uploads/2026/12/2026_Financial_Results.pdf)\n\n三、行业级异动与结构性主题\n（1）IONQ收涨8.4%。S&P Dow Jones Indices已确认1月4日开盘前纳入S&P MidCap 400、替代Equitable Holdings，并更正另一项S&P500调整：Flex分拆的AXM加入，Aptiv次日转入SmallCap600。指数生效会产生跟踪资金需求，但具体被动买入量须看跟踪AUM与权重，不能把上涨等同量子计算盈利兑现。[指数公司更正原文](https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（2）FHFA 29日公布美国10月房价环比−0.6%、同比+1.5%，9月环比由0修正为+0.1%。西南中部当月−2.2%，东南中部+0.3%。对住宅建筑商、按揭和房贷服务商，地区库存与月度成交价比全国同比更能体现高融资成本影响；房价指数并非成交量。[FHFA](https://www.fhfa.gov/news/news-release/fhfa-house-price-index-down-0.6-percent-in-october-up-1.5-percent-from-last-year)\n\n四、重大主题专题分析\n（1）达拉斯联储29日服务业实际调查：收入指数3.0（前4.5），就业8.4（0.5），总体经营−3.5（−2.1），投入价格36.0、销售价格15.3，未来半年收入36.9（41.2）。218家作答，不能视为美国全国实际增速。与昨日制造业相比，服务业营收扩张放缓而招聘扩张且成本高企，企业利润率与政策利率可能面临不同方向压力；下一步关注全国就业与PCE是否验证，而非把AI投资或地区反馈外推为全国衰退。[Dallas Fed](https://www.dallasfed.org/research/surveys/tssos/2026/2612)\n\n五、AI、科技与一级市场\nIPO / Pre-IPO / 新股机会\n（1）EigenQ（EIGQ）上市阶段推进：Nasdaq原始公司行动通告确定12月29日代码转换生效，EIGQ/EIGQW开始新代码交易。Finviz报价存在不同采样且仍混有原SPAC数据，不能当作最终收盘。新SEC 8-K披露第二笔2,222.5万美元优先担保债券实际完成交割，原始发行折价10%及185.2084万份12美元行权认股权证，连同首笔合计本金4,445万美元。注意债权优先级、潜在摊薄与净入账，非普通IPO认购。[Nasdaq](https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-1001) [SEC 8-K](https://www.sec.gov/Archives/edgar/data/2085659/000121390026133246/ea0316757-8k_eigenq.htm) [Finviz行情](https://finviz.com/stock?t=EIGQ)\n（2）Soteria Battery Innovation Group（拟SOTR）12月29日SEC正式登记S-1，计划发行350万股，拟价4–6美元，中位5美元对应1,750万美元发行总额（未扣费用），另有52.5万股超额配售及24.9229万股现有股东转售计划；Bancroft Capital承销，拟NYSE American，尚无生效、定价或获准上市证明。CEO上市后预计仍掌握79.4%投票权，审计师披露持续经营重大疑虑。电池安全业务有实际产品但不能仅靠愿景判断，等最终招股及交易资格。[SEC招股书原文](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm) [SEC审计师同意函](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea031612401ex23-1.htm)\n（3）1X 29日官方年度更新披露，NEO开始向旧金山湾区已预订的团队亲友交付首批机器，San Carlos工厂开始生产，称产能提升十倍。2027年下一批为申请获准的开发者，一般用户交付无日期。公司未报确切出货或营收，预订不等于销售；真正的验证条件是付费交付量、现场故障率和售后覆盖，尚无个人投资兑现或认购权证据。[1X官方](https://www.1x.tech/discover/1x-2026-update)\n\n六、机构资金与市场观点\n（1）29日美国财政部440亿美元7年期国债拍卖，据WSJ，最高中标收益率4.985%较预发行4.971%高1.4基点（前次4.708%），投标覆盖率2.30（前次2.43），间接投标人占50.5%（58.2%）。利率较高却未改善覆盖，显示当次需求偏弱，不能单凭一次年末拍卖断言外国资本持续撤出。关注后续长债买盘与流动性。[WSJ当日拍卖](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32)\n\n七、政策、监管与全球局势\n（1）Reuters报道12月29日纽约联邦法院暂停CFTC此前批准的Kalshi、Bitnomial、Coinbase单股永续合约监管许可，并要求七天执行；CFTC主席称将上诉。是阶段性的监管争议，不是所有股票交易或所有加密永续被禁止，也没有实际个人仓位影响证明；需看正式裁定、平台执行和上诉，不把衍生品误作实际股票。[Reuters](https://www.reuters.com/legal/government/us-judge-blocks-kalshi-coinnbase-stock-perpetuals-2026-12-29/)\n\n八、风险雷达\n（1）Cboe 29日可见延迟VIX现货15.55（前收15.43，+0.78%）；标普创新高10只/新低1只，Nasdaq创新高50只/新低175只，昨日为59/188。指数跌幅加重但新低数量没有同步扩大。低成交可能放大个股跳空，不把温和VIX当作现金流或信用风险消失。[Cboe](https://www.cboe.com/tradable-products/vix/) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n\n九、未来24至72小时事件日历\n临近时点（曼谷时间）：12月31日02:00（纽约30日14:00）12月FOMC纪要；31日20:30初请失业金，23:30周度经济指数，1月1日00:45纽约联储Nowcast；1月1日美国股市休市。纪要重点看利率路径分歧，初请关注节假日季调，不把日历本身当新发布数据。[Fed](https://www.federalreserve.gov/newsevents/2026-december.htm) [纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html) [NYSE](https://www.nyse.com/trade/hours-calendars)\n\n十、今日买入观察\n无高置信新增。\n\n十一、漏检复盘与监控修正\n无高置信新增。\n\n十二、结论\n（1）新的证据是科技股相对弱势、七年债拍卖尾差及服务业收入放缓并存，但就业扩散指标反弹；不支持直接以单一“全面衰退”或“全面反弹”概括。12月FOMC纪要后若利率回落且新低数量继续下降，再检验风险偏好改善；当前不把量子股被动调仓行情当成基本面重新定价。\n",
+  "items": [
+    {
+      "section": 1,
+      "item_number": 1,
+      "text": "12月29日美国常规交易收盘：标普500 7,393.40（−0.34%）、道指50,455.94（−0.05%）、纳指24,936.33（−0.61%）、Russell 2000 2,686.33（−0.22%）。NYSE下跌/上涨1.53:1，Nasdaq 1.63:1，成交140.6亿股，低于过去20个完整交易日平均183亿股约23%。AP统计标普约58%成分股下跌；不是只有权重科技股影响指数。[AP](https://apnews.com/article/wall-street-stocks-dow-nasdaq-a258be904578b15928e8122c9aebd531) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)",
+      "event_key": "us-cash-close:2026-12-29"
+    },
+    {
+      "section": 1,
+      "item_number": 2,
+      "text": "29日跨资产：10年期美债收益率日内触及5.105%，2年期美东早盘约4.872%；Brent结算89.37美元（−0.87%）、WTI 78.93美元（−1.2%）。美元兑日元欧洲交易时段162.75，时间不同而非同步收盘；油价下降未能抵消长端融资压力。[Reuters原油](https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/) [WSJ利率](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32) [Reuters全球市场](https://live.euronext.com/en/financial-news/european-stocks-steady-us-futures-weaken-ai-fears-linger)",
+      "event_key": "macro-cross-asset:2026-12-29"
+    },
+    {
+      "section": 1,
+      "item_number": 3,
+      "text": "29日欧洲STOXX 600收662.01（+0.07%），连涨8个交易日；能源+1.5%，科技+0.3%。WSJ报道韩国及台湾股指当日收涨约2%，美国科技股却逆势走弱。亚洲30日交易尚未开盘，不把29日盘前期货当今天报价。[欧洲收盘](https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/) [亚洲对照](https://www.wsj.com/finance/stocks/nasdaq-futures-follow-asia-europe-higher-72318904)",
+      "event_key": "global-session:2026-12-29-close"
+    },
+    {
+      "section": 2,
+      "item_number": 1,
+      "text": "Alphabet（GOOGL）收跌1.6%。12月29日Alphabet 8-K披露，Google的独立云测试环境发生未授权访问，两个已公开Gemini 4 Hydrogen、Carbon版本的部分代码被复制。公司称已封堵访问，暂未发现用户/训练数据被访问、模型被篡改或未发布模型被获取；不等于已证实权重泄露或整个生产平台失陷。观察后续披露、新增安全成本、客户合同，而不是把全日跌幅直接计为事件损失。[Alphabet 8-K](https://d18rn0p25nwr6d.cloudfront.net/CIK-0001652044/b2782fc9-ba6b-4171-a9a1-c5914fc0ba97.html) [Reuters](https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/)",
+      "event_key": "alphabet-gemini-code-incident:2026-12-29-8k"
+    },
+    {
+      "section": 2,
+      "item_number": 2,
+      "text": "Micron（MU）−4.5%、NVDA−1.2%、AVGO−1.5%、MSFT−0.4%，S&P信息技术指数−0.7%。出口政策、AI投入与利率同时形成压力，不能单凭交易价格断言各家订单下修；更关注存储合同、数据中心资本开支和实际毛利指引。[Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)",
+      "event_key": "semiconductor-session:2026-12-29"
+    },
+    {
+      "section": 2,
+      "item_number": 3,
+      "text": "Anavex（AVXL）29日美东盘后发布实际财报，截至9月30日季度净亏损1,830万美元（上年980万），每股亏损0.20美元（上年0.11）；研发900万、管理1,030万。截至9月底现金1.0865亿美元，全年净亏损2,147.6万美元（上年4,637.7万），普通股数从8,666.9万增至9,272.1万。管理层预计资金可支持计划至2028财年，不代表获批或盈利；Rett儿科给药反馈使Fragile X二期启动暂停，下一关键为监管剂量一致与临床完整数据，暂不估算盘后股价。[发行人新闻稿](https://www.globenewswire.com/news-release/2026/12/29/3428218/29248/en/anavex-life-sciences-reports-fiscal-fourth-quarter-and-full-year-2026-financial-results-and-provides-business-update.html) [发行人财务表](https://anavex.com/wp-content/uploads/2026/12/2026_Financial_Results.pdf)",
+      "event_key": "anavex-earnings:fy2026-q4-actual-2026-12-29"
+    },
+    {
+      "section": 3,
+      "item_number": 1,
+      "text": "IONQ收涨8.4%。S&P Dow Jones Indices已确认1月4日开盘前纳入S&P MidCap 400、替代Equitable Holdings，并更正另一项S&P500调整：Flex分拆的AXM加入，Aptiv次日转入SmallCap600。指数生效会产生跟踪资金需求，但具体被动买入量须看跟踪AUM与权重，不能把上涨等同量子计算盈利兑现。[指数公司更正原文](https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)",
+      "event_key": "ionq-index-inclusion:2026-12-29-price-2027-01-04-effective"
+    },
+    {
+      "section": 3,
+      "item_number": 2,
+      "text": "FHFA 29日公布美国10月房价环比−0.6%、同比+1.5%，9月环比由0修正为+0.1%。西南中部当月−2.2%，东南中部+0.3%。对住宅建筑商、按揭和房贷服务商，地区库存与月度成交价比全国同比更能体现高融资成本影响；房价指数并非成交量。[FHFA](https://www.fhfa.gov/news/news-release/fhfa-house-price-index-down-0.6-percent-in-october-up-1.5-percent-from-last-year)",
+      "event_key": "fhfa-hpi:2026-10-released-2026-12-29"
+    },
+    {
+      "section": 4,
+      "item_number": 1,
+      "text": "达拉斯联储29日服务业实际调查：收入指数3.0（前4.5），就业8.4（0.5），总体经营−3.5（−2.1），投入价格36.0、销售价格15.3，未来半年收入36.9（41.2）。218家作答，不能视为美国全国实际增速。与昨日制造业相比，服务业营收扩张放缓而招聘扩张且成本高企，企业利润率与政策利率可能面临不同方向压力；下一步关注全国就业与PCE是否验证，而非把AI投资或地区反馈外推为全国衰退。[Dallas Fed](https://www.dallasfed.org/research/surveys/tssos/2026/2612)",
+      "event_key": "dallas-service-survey:2026-12-29"
+    },
+    {
+      "section": 5,
+      "item_number": 1,
+      "text": "EigenQ（EIGQ）上市阶段推进：Nasdaq原始公司行动通告确定12月29日代码转换生效，EIGQ/EIGQW开始新代码交易。Finviz报价存在不同采样且仍混有原SPAC数据，不能当作最终收盘。新SEC 8-K披露第二笔2,222.5万美元优先担保债券实际完成交割，原始发行折价10%及185.2084万份12美元行权认股权证，连同首笔合计本金4,445万美元。注意债权优先级、潜在摊薄与净入账，非普通IPO认购。[Nasdaq](https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-1001) [SEC 8-K](https://www.sec.gov/Archives/edgar/data/2085659/000121390026133246/ea0316757-8k_eigenq.htm) [Finviz行情](https://finviz.com/stock?t=EIGQ)",
+      "event_key": "eigenq-public-listing:2026-12-29-marketplace-effective-and-financing"
+    },
+    {
+      "section": 5,
+      "item_number": 2,
+      "text": "Soteria Battery Innovation Group（拟SOTR）12月29日SEC正式登记S-1，计划发行350万股，拟价4–6美元，中位5美元对应1,750万美元发行总额（未扣费用），另有52.5万股超额配售及24.9229万股现有股东转售计划；Bancroft Capital承销，拟NYSE American，尚无生效、定价或获准上市证明。CEO上市后预计仍掌握79.4%投票权，审计师披露持续经营重大疑虑。电池安全业务有实际产品但不能仅靠愿景判断，等最终招股及交易资格。[SEC招股书原文](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm) [SEC审计师同意函](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea031612401ex23-1.htm)",
+      "event_key": "soteria-ipo:2026-12-29-s1"
+    },
+    {
+      "section": 5,
+      "item_number": 3,
+      "text": "1X 29日官方年度更新披露，NEO开始向旧金山湾区已预订的团队亲友交付首批机器，San Carlos工厂开始生产，称产能提升十倍。2027年下一批为申请获准的开发者，一般用户交付无日期。公司未报确切出货或营收，预订不等于销售；真正的验证条件是付费交付量、现场故障率和售后覆盖，尚无个人投资兑现或认购权证据。[1X官方](https://www.1x.tech/discover/1x-2026-update)",
+      "event_key": "1x-neo-delivery:2026-12-29-friends-family"
+    },
+    {
+      "section": 6,
+      "item_number": 1,
+      "text": "29日美国财政部440亿美元7年期国债拍卖，据WSJ，最高中标收益率4.985%较预发行4.971%高1.4基点（前次4.708%），投标覆盖率2.30（前次2.43），间接投标人占50.5%（58.2%）。利率较高却未改善覆盖，显示当次需求偏弱，不能单凭一次年末拍卖断言外国资本持续撤出。关注后续长债买盘与流动性。[WSJ当日拍卖](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32)",
+      "event_key": "treasury-7y-auction:2026-12-29"
+    },
+    {
+      "section": 7,
+      "item_number": 1,
+      "text": "Reuters报道12月29日纽约联邦法院暂停CFTC此前批准的Kalshi、Bitnomial、Coinbase单股永续合约监管许可，并要求七天执行；CFTC主席称将上诉。是阶段性的监管争议，不是所有股票交易或所有加密永续被禁止，也没有实际个人仓位影响证明；需看正式裁定、平台执行和上诉，不把衍生品误作实际股票。[Reuters](https://www.reuters.com/legal/government/us-judge-blocks-kalshi-coinnbase-stock-perpetuals-2026-12-29/)",
+      "event_key": "us-equity-perps-court:2026-12-29-preliminary-order"
+    },
+    {
+      "section": 8,
+      "item_number": 1,
+      "text": "Cboe 29日可见延迟VIX现货15.55（前收15.43，+0.78%）；标普创新高10只/新低1只，Nasdaq创新高50只/新低175只，昨日为59/188。指数跌幅加重但新低数量没有同步扩大。低成交可能放大个股跳空，不把温和VIX当作现金流或信用风险消失。[Cboe](https://www.cboe.com/tradable-products/vix/) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)",
+      "event_key": "market-risk-breadth:2026-12-29"
+    },
+    {
+      "section": 12,
+      "item_number": 1,
+      "text": "新的证据是科技股相对弱势、七年债拍卖尾差及服务业收入放缓并存，但就业扩散指标反弹；不支持直接以单一“全面衰退”或“全面反弹”概括。12月FOMC纪要后若利率回落且新低数量继续下降，再检验风险偏好改善；当前不把量子股被动调仓行情当成基本面重新定价。",
+      "event_key": "daily-synthesis:2026-12-29"
+    }
+  ],
+  "events": [
+    {
+      "event_key": "us-cash-close:2026-12-29",
+      "family_key": "us-cash-close",
+      "material_version": "2026-12-29",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 1,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://apnews.com/article/wall-street-stocks-dow-nasdaq-a258be904578b15928e8122c9aebd531"
+    },
+    {
+      "event_key": "macro-cross-asset:2026-12-29",
+      "family_key": "macro-cross-asset",
+      "material_version": "2026-12-29",
+      "kind": "ROUTINE_QUOTE",
+      "primary_section": 1,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/"
+    },
+    {
+      "event_key": "global-session:2026-12-29-close",
+      "family_key": "global-session",
+      "material_version": "2026-12-29-close",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 1,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/"
+    },
+    {
+      "event_key": "alphabet-gemini-code-incident:2026-12-29-8k",
+      "family_key": "alphabet-gemini-code-incident",
+      "material_version": "2026-12-29-8k",
+      "kind": "ISSUER_EVENT",
+      "primary_section": 2,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://d18rn0p25nwr6d.cloudfront.net/CIK-0001652044/b2782fc9-ba6b-4171-a9a1-c5914fc0ba97.html"
+    },
+    {
+      "event_key": "semiconductor-session:2026-12-29",
+      "family_key": "semiconductor-session",
+      "material_version": "2026-12-29",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 2,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/"
+    },
+    {
+      "event_key": "anavex-earnings:fy2026-q4-actual-2026-12-29",
+      "family_key": "anavex-earnings",
+      "material_version": "fy2026-q4-actual-2026-12-29",
+      "kind": "ACTUAL_EARNINGS",
+      "primary_section": 2,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.globenewswire.com/news-release/2026/12/29/3428218/29248/en/anavex-life-sciences-reports-fiscal-fourth-quarter-and-full-year-2026-financial-results-and-provides-business-update.html"
+    },
+    {
+      "event_key": "ionq-index-inclusion:2026-12-29-price-2027-01-04-effective",
+      "family_key": "ionq-index-inclusion",
+      "material_version": "2026-12-29-price-2027-01-04-effective",
+      "kind": "ISSUER_EVENT",
+      "primary_section": 3,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices"
+    },
+    {
+      "event_key": "fhfa-hpi:2026-10-released-2026-12-29",
+      "family_key": "fhfa-hpi",
+      "material_version": "2026-10-released-2026-12-29",
+      "kind": "MACRO_RELEASE",
+      "primary_section": 3,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.fhfa.gov/news/news-release/fhfa-house-price-index-down-0.6-percent-in-october-up-1.5-percent-from-last-year"
+    },
+    {
+      "event_key": "dallas-service-survey:2026-12-29",
+      "family_key": "dallas-service-survey",
+      "material_version": "2026-12-29",
+      "kind": "MACRO_RELEASE",
+      "primary_section": 4,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.dallasfed.org/research/surveys/tssos/2026/2612"
+    },
+    {
+      "event_key": "eigenq-public-listing:2026-12-29-marketplace-effective-and-financing",
+      "family_key": "eigenq-public-listing",
+      "material_version": "2026-12-29-marketplace-effective-and-financing",
+      "kind": "IPO_ISSUER_STAGE",
+      "primary_section": 5,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-1001"
+    },
+    {
+      "event_key": "soteria-ipo:2026-12-29-s1",
+      "family_key": "soteria-ipo",
+      "material_version": "2026-12-29-s1",
+      "kind": "IPO_ISSUER_STAGE",
+      "primary_section": 5,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm"
+    },
+    {
+      "event_key": "1x-neo-delivery:2026-12-29-friends-family",
+      "family_key": "1x-neo-delivery",
+      "material_version": "2026-12-29-friends-family",
+      "kind": "ISSUER_EVENT",
+      "primary_section": 5,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.1x.tech/discover/1x-2026-update"
+    },
+    {
+      "event_key": "treasury-7y-auction:2026-12-29",
+      "family_key": "treasury-7y-auction",
+      "material_version": "2026-12-29",
+      "kind": "MACRO_RELEASE",
+      "primary_section": 6,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32"
+    },
+    {
+      "event_key": "us-equity-perps-court:2026-12-29-preliminary-order",
+      "family_key": "us-equity-perps-court",
+      "material_version": "2026-12-29-preliminary-order",
+      "kind": "POLICY",
+      "primary_section": 7,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.reuters.com/legal/government/us-judge-blocks-kalshi-coinnbase-stock-perpetuals-2026-12-29/"
+    },
+    {
+      "event_key": "market-risk-breadth:2026-12-29",
+      "family_key": "market-risk-breadth",
+      "material_version": "2026-12-29",
+      "kind": "ROUTINE_MARKET",
+      "primary_section": 8,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.cboe.com/tradable-products/vix/"
+    },
+    {
+      "event_key": "daily-synthesis:2026-12-29",
+      "family_key": "daily-synthesis",
+      "material_version": "2026-12-29",
+      "kind": "SYNTHESIS",
+      "primary_section": 12,
+      "published_at": "2026-12-29",
+      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observation_date": "2026-12-29",
+      "source_url": "https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/"
+    }
+  ],
+  "previous_events": [],
+  "previous_days_checked": [],
+  "previous_day_receipts": [],
+  "ipo_status_receipts": [
+    {
+      "issuer_name": "EigenQ",
+      "official_url": "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-1001",
+      "stage": "LISTING_EFFECTIVE",
+      "last_official_stage_changed_at": "2026-12-29",
+      "checked_at": "2026-12-29T22:41:52.727Z",
+      "new_delta_or_none": "MATERIAL_DELTA"
+    },
+    {
+      "issuer_name": "Soteria Battery Innovation Group",
+      "official_url": "https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm",
+      "stage": "PUBLIC_S1_NOT_EFFECTIVE",
+      "last_official_stage_changed_at": "2026-12-29",
+      "checked_at": "2026-12-29T22:41:52.727Z",
+      "new_delta_or_none": "NEW"
+    },
+    {
+      "issuer_name": "OpenAI",
+      "official_url": "https://openai.com/index/openai-submits-confidential-s-1/",
+      "stage": "CONFIDENTIAL_S1",
+      "last_official_stage_changed_at": "2026-06-08",
+      "checked_at": "2026-12-29T22:41:52.727Z",
+      "new_delta_or_none": "NO_DELTA"
+    },
+    {
+      "issuer_name": "Anthropic",
+      "official_url": "https://www.anthropic.com/news/ipo-close?format=full",
+      "stage": "ALREADY_TRADING",
+      "last_official_stage_changed_at": "2026-11-20",
+      "checked_at": "2026-12-29T22:41:52.727Z",
+      "new_delta_or_none": "NO_DELTA"
+    }
+  ],
+  "x_source_receipt": {
+    "checked_at": "2026-12-29T22:41:52.727Z",
+    "browser_session": "UNAVAILABLE",
+    "status": "SOURCE_GAP",
+    "error": "No attached browser session; direct X OpenAI/AnthropicAI unavailable. Issuer official and SEC fallback.",
+    "fallback_url": "https://www.anthropic.com/news/ipo-close?format=full"
+  },
+  "empty_section_reasons": [
+    {
+      "section": 10,
+      "reason": "Market evidence and IPO conditions do not establish a new high-confidence entry decision."
+    },
+    {
+      "section": 11,
+      "reason": "No separate verified missed analytical event identified; avoid duplicating current events."
+    }
+  ],
+  "section_source_receipts": [
+    {
+      "section": 10,
+      "status": "checked",
+      "source_original_read": true,
+      "source_url": "https://www.cboe.com/tradable-products/vix/",
+      "checked_at": "2026-12-29T22:41:52.727Z"
+    },
+    {
+      "section": 11,
+      "status": "checked",
+      "source_original_read": true,
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm",
+      "checked_at": "2026-12-29T22:41:52.727Z"
+    }
+  ],
+  "draft_metrics": {
+    "headings": 12,
+    "numbered_items": 16,
+    "chars": 5946
+  },
+  "gate_execution": "NOT_EXECUTED: 06:40 seven-day authoritative body and novelty work pending",
+  "status": "DRAFT_UNVERIFIED",
+  "source_gaps": [
+    "30 Dec Asian current premarket not open yet, refresh 06:40/08:00",
+    "complete primary official court order and Treasury direct auction result unverified",
+    "EIGQ actual close conflicting cached Finviz, Nasdaq market data unavailable",
+    "X direct unavailable",
+    "IPO Soteria proposed, not effective; no eligibility proof",
+    "Current active private investment rights not authenticated; no fresh user-specific claim inferred",
+    "BGC guidance reaffirmed only, not actual earnings; no separate material revised guidance verified",
+    "Teamshares S-1 resale registration not IPO; legal opinion directly read; exclude false candidate",
+    "seven consecutive historical full-body comparisons and semantic gates pending"
+  ],
+  "final_qa": "QA_PENDING",
+  "monthly": "not day 1; previous-month delivery check at publisher"
+}
