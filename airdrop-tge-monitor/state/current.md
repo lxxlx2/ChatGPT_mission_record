@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-29/150000-final.md (2026-12-29 15:00 ICT; commit 111bb64434f5f8abf2e3db6d9331fe047e379ef7; 7 attempted, 0 full rights; Crusoe Dec1 multi-LoRA and PM15%/24%, Apptronik Nov17 LOI, Thalassa lab, Fortytwo Jan retirement, 1X year-end generic, Aalo Dec10 grant, rTTOK no qualifying liquidity, Reflect Recovery108.23K; no action/email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-29/190000-final.md (2026-12-29 19:00 ICT; commit b92a22f12e840c2959ef194dc245ca8a2768b30c; 7 attempted, 0 matched/full rights; Crusoe generic tutorial/PM15%/24%, Apptronik LOI, Thalassa lab, Fortytwo model retirement, 1X generic post, Aalo Dec10 grant, rTTOK no qualifying event, NPM stale estimate, Reflect Recovery108.32K; no action/email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-29/160000-final.md (2026-12-29 16:00 ICT; commit 5cfe8aa7889d82e173845bb37635beb447a4ad73; 8 attempted, 0 matched/full rights; TurboFlow campaign metrics only, USD*6,757,388.824101, xONYC1,433,119.914254 xSOL315,329,938.191317 eHYUSD8,584,720.907558 pEHYUSD373,648.074473 slots487338324–31, treasury484016330 unchanged, Reflect Recovery108.28K; no action/email, complete marker unchanged).
 
