@@ -1,8 +1,27 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 29 日本机 8766 为 `3ef2991a8`，Scanner 为 `f71c7f529`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 29 日本机 8766 为 `6789590d3`，Scanner 为 `f71c7f529`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
+
+### 2026-12-29　DBC 转账钩子变体、DLMM 与 Orca Whirlpool
+
+[本机 8766](http://127.0.0.1:8766/#cluster) 已安装 [`6789590d3`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/6789590d3869a7fd911604f2291de74e38fb1b43)。Scanner 保持 `f71c7f529`。在 CA 概览或持仓页选择或填入交易池地址，点「查本池开盘」可看 DLMM 和 Whirlpool 的建池首买与狙击。留空沿用发行平台路径。每个池按 CA、父任务和池地址分开保存。
+
+| 协议和样本 | 拼接核验后的池签名 | 窗口内成功交易 | 首买榜 | 狙击 | 持仓槽位 | 正余额地址 | 排除已识别特殊地址后前十 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Meteora DBC · PUMPCAT | 128 | 97 | 29 | 0 | 487144000 | 1 | 0% |
+| Meteora DLMM · GPRO | 186,346 | 1,529 | 70 | 0 | 487144806 | 15,984 | 30.69% |
+| Meteora DLMM · USELESS | 17,787 | 1,063 | 70 | 0 | 487196893 | 73,587 | 39.93% |
+| Orca Whirlpool · PERC | 95,308 | 1,405 | 70 | 0 | 487144319 | 1,012 | 22.048% |
+| Orca Whirlpool · INF | 10,925 | 130 | 70 | 0 | 487194975 | 41,351 | 39.56% |
+
+- 新样本与 705 个排除地址均无交集。抽样时 USELESS 和 INF 的市值均超过 1 亿美元。GPRO、PERC 的指定池流动性分别为 $14.65K 和 $61.41，流动性口径限该池。PUMPCAT 地址以 pump 结尾，链上初始化与交易指令确认是 DBC TransferHookPool。全部供应量在一个已核实金库，排除后无可列钱包。
+- 从建池核到第 70 位所在槽结束或池记录结束，并独立覆盖创建槽至 +3，狙击排除创建者。四个交易池只能证明该池的开盘。五组均无符合条件的狙击地址，正例另见之前的 LaunchLab 和标准 DBC。GPRO 第 70、71 位同槽，区块内顺序为 84、665。USELESS 核回 45 笔伴随返费的卖出。PERC 排除 240 次双零探测。PUMPCAT 核回一笔仅改变关闭权限的买入。
+- 以 Alchemy、Solana 官方公共节点和 PublicNode 留存原件交叉核对。独立开盘窗口的签名数与后续采集开头存在时间差，表内取核实重叠并去重后的完整签名序列。GPRO 从限流游标补 8 页，与原件重叠 309 条。三次签名分页限流均在隔离回放中验证自动切换。未联网重跑五条完整流程。
+- 按同一持仓快照合并地址。GPRO 的索引余额合计比供应量少 3,945 个最小单位，USELESS 多 756,588,298,307 个最小单位，分别改用官方整份枚举与同槽 Mint。USELESS 供应量较旧概览减少 2,745 个最小单位。两个来源在四个非空榜单的 40 个名次上地址与原始余额逐行一致，两次快照的持有人总数分别为 GPRO 15,938 和 15,984、USELESS 73,600 和 73,587，采用与供应量相符的后者。GPRO 两个、INF 一个入榜地址身份待核。PERC 一项辅助查池限流，USELESS 一组附加池账户没有同批原件，未据此推断地址归属。
+- 真实采集结合原件回放，隔离 Chrome 走完概览、持仓、开盘。安装后用 8766 的页面加载隔离报告，在桌面与窄屏核对 309 行首买、566 条卖出交易链接和 40 行前十。95 笔已确认买入、50 笔待核、55 笔有美元折算。33 份历史报告、25 份进度与对应标记共 91 份文件哈希不变，信号和邮件表未变。未查旧 CA、未发信、未动服务器。
+- [主线验收记录](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52516743381)。本机离线 Python 4,924 项通过，2 项不在该组内，Node 301 项通过。隔离 Chrome 单独通过。未将分组通过计为全部实时业务验收。
 
 ### 2026-12-29　LaunchLab 与 DBC 开盘、狙击和全局前十
 

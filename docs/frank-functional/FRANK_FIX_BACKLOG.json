@@ -196,10 +196,14 @@
         "crypto-300-profit-mission/local-agent/mission_agent/meme/wallet_route_history.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/opening_pools.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/launchlab_opening.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/meme/dbc_hook_opening.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/dbc_hook_opening.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/dlmm_opening.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/whirlpool_opening.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/public_pool_reads.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/meme/vault_authorities.py"
       ],
       "acceptance": "Replay sanitized real-pool inputs by family and capability. Record missing variants and unsupported states explicitly.",
-      "progress": "2026-12-29. Dashboard 3ef2991a8 installed. Two fresh, independently decoded complete opening windows. LaunchLab 2112 pool signatures, 99 successful window receipts, 70 ranked, 41 snipers, 113 holders. Standard DBC 1479 signatures, 151 successful receipts, 70 ranked, 1 sniper, 211 holders. Verified 324 nonzero account balances, supply, both global top tens, 140 ranked rows and 97 listed sales. Separate archive checks covered 3234 transactions, including two DBC TransferHookPool swaps. Six prior holder reports, two complete Pump windows, one partial Pump window and 168 wallet transactions remain separate evidence. Full hook launch, DLMM and Orca coverage remain open."
+      "progress": "2026-12-29. Dashboard 3ef2991a8 installed. Two fresh, independently decoded complete opening windows. LaunchLab 2112 pool signatures, 99 successful window receipts, 70 ranked, 41 snipers, 113 holders. Standard DBC 1479 signatures, 151 successful receipts, 70 ranked, 1 sniper, 211 holders. Verified 324 nonzero account balances, supply, both global top tens, 140 ranked rows and 97 listed sales. Separate archive checks covered 3234 transactions, including two DBC TransferHookPool swaps. Six prior holder reports, two complete Pump windows, one partial Pump window and 168 wallet transactions remain separate evidence. Later on 2026-12-29 Dashboard 6789590d3 installed. Verified five additional windows from creation, with 4224 successful receipts, 309 ranked buyers, 566 sale links and 40 eligible top-ten rows after known exclusions. DBC TransferHookPool held all supply in one verified vault. Two DLMM and two Orca Whirlpool windows are per pool only. The independent sniper window was negative for all five. Positive live cases for both trading protocols, other variants and unresolved owner roles remain open."
     },
     {
       "id": "P2-2",
