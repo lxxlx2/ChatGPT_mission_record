@@ -1,0 +1,2 @@
+# Crypto 00:20 ICT attempt
+scheduled_for: 2026-12-29T17:20:00Z; started_at: 2026-12-29T17:17:01.352Z; planned fallback deep0; prior exact 16:20/20:20 partial terminals reviewed. Rules read, proceed market/security/cross-domain/deep. No email.
