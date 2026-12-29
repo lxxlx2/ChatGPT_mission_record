@@ -8,6 +8,7 @@ import base64
 import hashlib
 from functools import lru_cache
 
+from .opening_common import direct_children, valid_pool_query
 from .dbc_history_payment import PROGRAM, SYSTEM, _pda
 from .holder_ranks import (
     LEGACY_TOKEN_PROGRAM, PROGRAMS, TOKEN_2022_PROGRAM, _b58, b58decode32, find_program_address, valid_pubkey,
@@ -42,14 +43,7 @@ def pool_query(mint, slot):
 
 
 def valid_query(params):
-    try:
-        program, options = params
-        slot = options["minContextSlot"]
-        mint = options["filters"][2]["memcmp"]["bytes"]
-        return (program == PROGRAM and type(slot) is int and slot > 0 and valid_pubkey(mint)
-                and params == pool_query(mint, slot))
-    except (KeyError, IndexError, TypeError, ValueError):
-        return False
+    return valid_pool_query(params, pool_query)
 
 
 def decode_account(mint, observed, pool, account):
@@ -361,13 +355,7 @@ def actions(pool, names, signers, instructions, grouped, meta):
                 continue
             if not valid_pubkey(payer) or (not pos and payer not in signers) or bp not in PROGRAMS or qp not in PROGRAMS:
                 raise OpeningEvidenceError(unknown)
-            depth = ix.get("stackHeight", 1)
-            children = []
-            for child in group[pos + 1:]:
-                if child["stackHeight"] <= depth:
-                    break
-                if child["stackHeight"] == depth + 1:
-                    children.append(child)
+            children = direct_children(group, pos)
             # Two independently bound token movements. A CPI to a sibling route
             # or a fee transfer to another account cannot supply a missing leg.
             fills = []

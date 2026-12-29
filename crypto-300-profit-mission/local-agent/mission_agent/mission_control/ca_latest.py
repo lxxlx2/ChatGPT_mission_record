@@ -311,3 +311,41 @@ def select_report(manager, mint):
         return opening
     holders = scoped_child(manager, *base, "holders")
     return holders[0] if holders else base[0]
+
+
+def pinned_opening(manager, base, digest, venue):
+    """A trading pool can use only a sibling tied to its exact report family."""
+    snapshot = opening_snapshot(manager, base, digest)
+    if not venue or not snapshot:
+        return snapshot
+    from ..meme.issuance import confirmed_origin
+    origin = confirmed_origin(snapshot.get("launch_flow"), base["mint"], base.get("token_profile"))
+    if origin and snapshot["mint"] == base["mint"]:
+        return {"origin": origin, "issuer_job_id": snapshot["ca_job_id"],
+                "base_job_id": base["ca_job_id"], "base_report_sha256": digest}
+    return None
+
+
+def apply_opening_query(report, query, checkpoint):
+    """Bind issuance separately. Never substitute sibling trades or holder balances."""
+    from ..meme.issuance import confirmed_origin
+    report.update(query)
+    flow = report.get("launch_flow")
+    if not isinstance(flow, dict):
+        return
+    if not query.get("opening_pool"):
+        origin = confirmed_origin(flow, report.get("mint"), report.get("token_profile"))
+        if origin:
+            flow["origin"] = origin
+        return
+    prior = _fields(getattr(checkpoint, "opening_prior", None))
+    origin, create = _fields(prior.get("origin")), _fields(flow.get("create"))
+    if (not origin or flow.get("opening_scope") != "POOL" or flow.get("address") != query["opening_pool"]
+            or origin.get("mint") != report.get("mint") or origin.get("address") == flow["address"]
+            or not prior.get("issuer_job_id") or not query.get("base_job_id") or not query.get("base_report_sha256")
+            or any(prior.get(k) != query[k] for k in ("base_job_id", "base_report_sha256"))
+            or create.get("create_instruction_observed") is not True or type(create.get("slot")) is not int
+            or type(origin.get("slot")) is not int or origin["slot"] > create["slot"]):
+        return
+    flow["origin"] = dict(origin, issuer_job_id=prior["issuer_job_id"],
+                          relation="SAME_SLOT" if origin["slot"] == create["slot"] else "LATER_POOL")

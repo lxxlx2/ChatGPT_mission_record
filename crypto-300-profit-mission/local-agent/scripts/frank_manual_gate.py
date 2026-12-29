@@ -2,7 +2,7 @@
 import argparse,gzip,hashlib,json
 from pathlib import Path
 from collections import Counter
-from mission_agent.frank.parser import normalize,PARSER_VERSION
+from mission_agent.frank.parser import normalize,PARSER_VERSION,matches_replay
 from mission_agent.hashing import digest,canonical
 from mission_agent.frank.archive import publish
 LABELS={'MANUAL_ACTIVE':'ACTIVE_SWAP_LIKE','MANUAL_PASSIVE':'PASSIVE_RECEIPT_LIKE','MANUAL_TRANSFER_OUT':'TRANSFER_OUT_LIKE','MANUAL_TRANSFER_IN':'TRANSFER_IN_LIKE','MANUAL_UNKNOWN':'UNKNOWN','MANUAL_FAILED':'FAILED','MANUAL_LP':'LP_LIKE','MANUAL_STAKE':'STAKE_LIKE'}
@@ -30,7 +30,7 @@ def verify(manual,raw,processed):
             if not path.is_file() or not path.stat().st_size:raise ValueError('EXPLORER_CAPTURE_MISSING:'+name)
         sig=r['signature'];record=json.loads(gzip.decompress((raw/(sig+'.json.gz')).read_bytes()))
         e=normalize(sig,record['transaction']);stored=json.loads(gzip.decompress((processed/'normalized500'/(sig+'.json.gz')).read_bytes()))
-        if e!=stored:raise ValueError('REPLAY_PARSER_DRIFT')
+        if not matches_replay(stored, e):raise ValueError('REPLAY_PARSER_DRIFT')
         if r['wallet_is_signer']!=e['wallet_is_signer'] or r['wallet_is_fee_payer']!=e['wallet_is_fee_payer']:raise ValueError('REVIEW_SIGNER_BINDING_MISMATCH')
         expected_deltas=r.get('canonical_owned_deltas',r.get('canonical_owned_token_deltas'))
         if expected_deltas is not None and expected_deltas!=[d for d in e['token_balance_deltas'] if d['wallet_owned'] and (int(d['delta']) or not any(int(x['delta']) for x in e['token_balance_deltas'] if x['wallet_owned']))]:
@@ -46,7 +46,7 @@ def verify(manual,raw,processed):
             axes['token_delta']+=r.get('token_delta_exact_agreement') is True
             axes['signer']+=r.get('signer_agreement',r.get('signer_fee_payer_agreement')) is True
             axes['authority']+=r.get('authority_agreement') is True
-        reviews.append({'signature':sig,'record_sha256':hashlib.sha256(canonical(r)).hexdigest(),'evidence_sha256':e['evidence_sha256']})
+        reviews.append({'signature':sig,'record_sha256':hashlib.sha256(canonical(r)).hexdigest(),'evidence_sha256':stored['evidence_sha256']})
     active=fixed['active_all13']
     active_final={s:normalize(s,json.loads(gzip.decompress((raw/(s+'.json.gz')).read_bytes()))['transaction'])['mechanical_classification'] for s in active}
     if any(label!='ACTIVE_SWAP_LIKE' for label in active_final.values()):raise ValueError('ACTIVE13_FINAL_FALSE_NEGATIVE')
@@ -57,8 +57,8 @@ def verify(manual,raw,processed):
         record=json.loads(gzip.decompress(path.read_bytes()))
         if record['status']!='AVAILABLE':raise ValueError('RAW500_UNAVAILABLE')
         e=normalize(record['signature'],record['transaction']);saved=json.loads(gzip.decompress((processed/'normalized500'/path.name).read_bytes()))
-        if e!=saved:raise ValueError('FULL500_REPLAY_DRIFT')
-        replay.append(e)
+        if not matches_replay(saved, e):raise ValueError('FULL500_REPLAY_DRIFT')
+        replay.append(saved)  # The frozen manifest covers the originals, including legacy provenance.
     replay.sort(key=lambda e:(e['block_time'],e['slot'],e['signature']))
     if len(replay)!=500 or digest(replay)!=summary['evidence_hash']:raise ValueError('FULL500_HASH_MISMATCH')
     passed=summary['parsed']==500 and not summary['parser_errors'] and axes['classification']>=48 and axes['token_delta']==50 and axes['signer']==50 and axes['authority']>=49 and false_active==0

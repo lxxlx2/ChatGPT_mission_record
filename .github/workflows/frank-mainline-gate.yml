@@ -33,7 +33,11 @@ jobs:
           python -m pip install -e '.[dev]'
           python -m pip install 'numpy>=2,<3'
       - name: Check JS syntax
-        run: node --check crypto-300-profit-mission/local-agent/mission_agent/mission_control/static/app.js
+        working-directory: crypto-300-profit-mission/local-agent/mission_agent/mission_control
+        run: |
+          for file in static/*.js; do
+            node --check "$file"
+          done
       - name: Check Frank governance ratchets and inventory
         working-directory: crypto-300-profit-mission/local-agent
         run: python -B scripts/check_frank_governance.py

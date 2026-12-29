@@ -4,7 +4,7 @@ from pathlib import Path
 from mission_agent.db.repository import Repository
 from mission_agent.db.connection import transaction
 from mission_agent.frank.collector import FrankCollector
-from mission_agent.frank.parser import normalize
+from mission_agent.frank.parser import normalize,matches_replay
 from mission_agent.frank.rpc import WALLET
 from mission_agent.frank.store import FrankStore
 from mission_agent.hashing import canonical,loads,seal,digest
@@ -46,7 +46,7 @@ def validate_forward(run,repo,registry,root,source_roots):
                 row=src.db.execute('SELECT t.evidence_json FROM frank_transactions t JOIN frank_observations o USING(signature) WHERE signature=?',(f['signature'],)).fetchone()
                 if row is None:raise ValueError('REAL_FORWARD_OBSERVATION_REQUIRED')
                 e=loads(row[0]);raw=srcroot/'raw'/(f['signature']+'.json.gz')
-                if normalize(f['signature'],json.loads(gzip.decompress(raw.read_bytes())),f['wallet'])!=e:raise ValueError('REAL_RAW_HASH_BINDING')
+                if not matches_replay(e, normalize(f['signature'],json.loads(gzip.decompress(raw.read_bytes())),f['wallet'])):raise ValueError('REAL_RAW_HASH_BINDING')
                 if e['mechanical_classification']!='ACTIVE_SWAP_LIKE' or e['evidence_sha256']!=f['source_evidence_hash']:raise ValueError('REAL_ACTIVE_BINDING')
                 total=sum(int(d['delta']) for d in e['token_balance_deltas'] if d['wallet_owned'] and d['mint']==f['mint'])
                 if str(total)!=f['buy_amount']['raw'] or total<=0:raise ValueError('BUY_AMOUNT_BINDING')

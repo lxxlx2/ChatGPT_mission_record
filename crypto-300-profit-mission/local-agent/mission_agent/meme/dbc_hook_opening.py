@@ -7,6 +7,7 @@ import base64
 from collections import Counter
 
 from . import dbc_opening as dbc
+from .opening_common import child_indices, valid_pool_query
 from .dbc_history_payment import PROGRAM, SYSTEM, _pda
 from .holder_ranks import (
     PROGRAMS, TOKEN_2022_PROGRAM, _b58, b58decode32, find_program_address, on_ed25519_curve, valid_pubkey,
@@ -34,16 +35,7 @@ def pool_query(mint, slot):
 
 
 def valid_query(params):
-    try:
-        program, options = params
-        slot, filters = options["minContextSlot"], options["filters"]
-        mint = filters[2]["memcmp"]["bytes"]
-        return (program == PROGRAM and valid_pubkey(mint) and type(slot) is int and slot > 0
-                and options["withContext"] is True and type(filters[0]["dataSize"]) is int
-                and all(type(rule["memcmp"]["offset"]) is int for rule in filters[1:])
-                and params == pool_query(mint, slot))
-    except (KeyError, IndexError, TypeError, ValueError):
-        return False
+    return valid_pool_query(params, pool_query)
 
 
 def decode_account(mint, observed, pool, account):
@@ -85,15 +77,6 @@ def discover(mint, slot, rpc):
         return None, "DBC_HOOK_POOL_SOURCE_UNVERIFIED"
 
 
-def _children(group, pos):
-    depth = group[pos].get("stackHeight", 1)
-    for i in range(pos + 1, len(group)):
-        if group[i]["stackHeight"] <= depth:
-            break
-        if group[i]["stackHeight"] == depth + 1:
-            yield i
-
-
 def _check_pool(pool, config, auth, mint, quote, address, bv, qv):
     _require(config == pool["config"] and auth == dbc._authority() and mint == pool["mint"]
              and valid_pubkey(quote) and quote != mint and address == pool["pool"]
@@ -115,7 +98,7 @@ def _creation(pool, a, data, signers, group, pos):
     # A pool creator can change later. Bind the original account creation and
     # the Token-2022 extension to this instruction, not to the current creator.
     created, installed = [], []
-    for i in _children(group, pos):
+    for i in child_indices(group, pos):
         child = group[i]
         parsed = child.get("parsed", {})
         info = parsed.get("info", {})
@@ -150,7 +133,7 @@ def _hook_amount(group, i, extra, mint, src, dst, owner):
     ix = group[i]
     if not extra:
         # The program may have revoked the extension. Require a plain transfer.
-        _require(not list(_children(group, i)))
+        _require(not list(child_indices(group, i)))
         return dbc._amount(ix, TOKEN_2022_PROGRAM, src, dst, mint, owner)
     parsed = ix.get("parsed", {})
     info = parsed.get("info", {})
@@ -161,7 +144,7 @@ def _hook_amount(group, i, extra, mint, src, dst, owner):
     # executable program must actually run below this transfer with this amount.
     checked = {**ix, "parsed": {**parsed, "info": {**info, "authority": owner}}}
     amount = dbc._amount(checked, TOKEN_2022_PROGRAM, src, dst, mint, owner)
-    children = list(_children(group, i))
+    children = list(child_indices(group, i))
     _require(amount and len(children) == 1)
     execute = group[children[0]]
     program = execute.get("programId")
@@ -182,7 +165,7 @@ def _swap(pool, a, data, signers, group, pos, ordered, names, meta, owners):
     _require(bp == TOKEN_2022_PROGRAM and qp in PROGRAMS and _authorized(payer, signers, pos > 0)
              and payer not in (auth, address) and len({src, dst, bv, qv}) == 4)
     extra = _slices(data, a[15:])
-    children = list(_children(group, pos))
+    children = list(child_indices(group, pos))
     # process_swap always collects the input, pays the output, then (optionally)
     # sends a referral. Only direct children can prove either leg.
     transfers = [i for i in children if group[i].get("programId") in PROGRAMS

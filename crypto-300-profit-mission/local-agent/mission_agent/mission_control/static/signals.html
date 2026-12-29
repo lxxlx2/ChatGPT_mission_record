@@ -1,0 +1,352 @@
+<div id="signals-view" class="view-pane">
+    <section class="panel priority-panel" id="follow-opportunities">
+      <div class="panel-title">
+        <div><h2>Frank 近期来源信号（只读）</h2><p>仅展示近 10 分钟的本地已索引来源 BUY。WAIT / NO_BUY 保留在历史判断里。交易金额和买卖均由用户决定。</p></div>
+        <span id="updated">未刷新</span>
+      </div>
+      <p id="f01-source-status" class="frank-watch-footnote">近期来源信号尚未核实，不展示可跟结论。</p>
+      <p id="f01-timing-status" class="frank-watch-footnote">本页尚无新事件观测样本；真实索引延迟尚未测量。</p>
+      <div id="candidates" class="candidate-list"></div>
+    </section>
+    <details class="panel ended-panel" id="f01-history">
+      <summary><div><h2>Frank 历史判断 <span id="f01-history-count">0</span></h2>
+      <p>查看过去的模型判断及其依据。</p></div><span class="summary-hint">展开</span></summary>
+      <p id="f01-history-cache-note" class="frank-watch-footnote"></p>
+      <div id="f01-history-cards" class="candidate-list"></div>
+    </details>
+    <section class="panel" id="frank-intelligence-panel">
+      <div class="panel-title">
+        <div>
+          <h2>Frank 智能分析（只读预览）</h2>
+          <p>复用已有钱包信号与真实交易记录；风险提示依据已核实的动作。不预设交易金额、不发新通知，也不把历史价格或模型仓位当成实时链上事实。</p>
+        </div>
+        <span id="frank-intelligence-updated">等待本地数据</span>
+      </div>
+      <div class="frank-watch-controls">
+        <label for="frank-intelligence-search">筛选代币 CA、买卖方向或证据</label>
+        <input type="search" id="frank-intelligence-search" autocomplete="off" placeholder="仅本地筛选，不触发额外 RPC">
+        <button class="link-btn" type="button" id="frank-intelligence-reload">刷新事实</button>
+      </div>
+      <div class="frank-watch-summary" id="frank-intelligence-summary">仅限本机已索引的信号和交易；没有新的行情采集。</div>
+      <div class="candidate-list" id="frank-intelligence-cards"></div>
+      <p class="frank-watch-footnote">原 ACCUMULATION/MULTIPLE 提醒保持不变。本区所有风险词汇仅用于进一步调查；卖出可证明时才提示复核。当前市场参考价未采集就显示“无法核实”，不计算跟单盈亏或执行滑点。</p>
+    </section>
+    <details class="panel" id="frank-risk-updates">
+      <summary>Frank 风险更新记录</summary>
+      <p>根据本机已有事实记录变化。可指定已有事实快照，或留空使用本机可用的事实与行情。</p>
+      <div class="frank-watch-controls">
+        <label for="frank-risk-manifest">事实快照 ID（可选）</label>
+        <input id="frank-risk-manifest" type="text" autocomplete="off" spellcheck="false">
+        <button class="link-btn" type="button" id="frank-risk-use-manifest">使用已选事实快照</button>
+        <button class="link-btn" type="button" id="frank-risk-refresh">计算并记录风险更新</button>
+      </div>
+      <div class="frank-watch-controls">
+        <label for="frank-risk-run">分析运行 ID</label>
+        <input id="frank-risk-run" type="text" autocomplete="off" spellcheck="false">
+        <button class="link-btn" type="button" id="frank-risk-read-run">读取这次分析</button>
+      </div>
+      <p id="frank-risk-run-status" role="status" aria-live="polite"></p>
+      <div id="frank-risk-run-details"></div>
+      <div class="frank-watch-controls">
+        <label for="frank-risk-mint">筛选 Mint（可选）</label>
+        <input id="frank-risk-mint" type="search" autocomplete="off" spellcheck="false">
+        <label for="frank-risk-kind">变化类型</label>
+        <select id="frank-risk-kind">
+          <option value="">全部</option>
+          <option value="SELL_OBSERVED">观察到卖出</option>
+          <option value="POSITION_REDUCTION_OBSERVED">观察到减仓</option>
+          <option value="REENTRY_OBSERVED">观察到重新买入</option>
+          <option value="PRICE_REFERENCE_STALE">参考行情过期</option>
+          <option value="ABOVE_VERIFIED_BUY_REFERENCE">参考价高于已核实买价</option>
+          <option value="EVIDENCE_GAP">证据缺口</option>
+        </select>
+        <button class="link-btn" type="button" id="frank-risk-read-updates">读取风险记录</button>
+      </div>
+      <p id="frank-risk-updates-status" role="status" aria-live="polite"></p>
+      <div id="frank-risk-rows" class="candidate-list"></div>
+      <button class="link-btn" type="button" id="frank-risk-next" disabled>下一页风险记录</button>
+    </details>
+    <details class="panel" id="frank-execution-quote">
+      <summary>执行资格与手动报价</summary>
+      <p id="f01-eligibility-status">执行资格尚未评估。手动报价只提供指定入参的临时路由参考。</p>
+      <div class="frank-watch-controls">
+        <label for="frank-quote-mint">输出 Mint</label>
+        <input id="frank-quote-mint" type="text" autocomplete="off" spellcheck="false">
+        <label for="frank-quote-input-mint">输入 Mint</label>
+        <input id="frank-quote-input-mint" type="text" autocomplete="off" spellcheck="false">
+        <label for="frank-quote-amount">输入金额（原始整数单位）</label>
+        <input id="frank-quote-amount" type="text" inputmode="numeric" autocomplete="off">
+        <label for="frank-quote-slippage">滑点（基点）</label>
+        <input id="frank-quote-slippage" type="text" inputmode="numeric" autocomplete="off">
+        <button class="link-btn" type="button" id="frank-quote-read">请求报价</button>
+      </div>
+      <p id="frank-quote-status" role="status" aria-live="polite"></p>
+      <div id="frank-quote-details"></div>
+    </details>
+    <details class="panel" id="frank-notification-panel">
+      <summary>Frank 通知审计</summary>
+      <p>核对通知入队、发送尝试、Gmail Sent 回读和归档标记。归档只改变本机备注状态。</p>
+      <div class="frank-watch-controls">
+        <label for="frank-notification-channel">通道</label>
+        <select id="frank-notification-channel"><option value="">全部</option><option value="gmail">Gmail</option><option value="local">本地</option></select>
+        <button class="link-btn" type="button" id="frank-notification-read">读取通知审计</button>
+      </div>
+      <p id="frank-notification-status" role="status" aria-live="polite"></p>
+      <div id="frank-notification-rows" class="candidate-list"></div>
+      <button class="link-btn" type="button" id="frank-notification-next" disabled>下一页通知</button>
+    </details>
+    <section class="panel" id="frank-activity-panel">
+      <div class="panel-title">
+        <div>
+          <h2>Frank 买卖与风险观察（只读）</h2>
+          <p>包含未进入当前候选的真实卖出；独立于原买入信号。卖出不代表清仓，也不代表此前收到过提醒。</p>
+        </div>
+        <span id="frank-activity-updated">等待本地索引</span>
+      </div>
+      <div class="frank-watch-controls">
+        <label for="frank-activity-type">只看</label>
+        <select id="frank-activity-type">
+          <option value="SELL" selected>卖出与退出</option>
+          <option value="UNRESOLVED">仓位无法确定的卖出</option>
+          <option value="BUY">买入与重新买入</option>
+          <option value="ALL">全部买卖</option>
+        </select>
+        <label for="frank-activity-search">代币 CA / 交易签名</label>
+        <input id="frank-activity-search" type="search" autocomplete="off" placeholder="仅筛选已索引活动，不触发新 RPC">
+        <button type="button" class="link-btn" id="frank-activity-reload">重新读取</button>
+      </div>
+      <div class="frank-watch-summary" id="frank-activity-summary">正在读取本机已有的最新交易活动…</div>
+      <div class="feed" id="frank-activity-feed"></div>
+      <p class="frank-watch-footnote">只覆盖本地最近 100 条交易，每次最多展示筛选后的 15 条，不是完整链或现时钱包余额。没有可靠行情就不计算涨跌、利润或跟单金额。本面板不产生、发送或重发任何通知。</p>
+    </section>
+    <section class="stats" id="stats"></section>
+
+    <section class="panel">
+      <div class="panel-title"><div><h2>Frank 最近买卖</h2></div></div>
+      <div id="trades" class="feed"></div>
+    </section>
+    <section class="panel" id="frank-signed-activity-panel">
+      <div class="panel-title">
+        <h2>钱包流水</h2>
+        <span id="signed-activity-updated" aria-live="polite">未读取</span>
+      </div>
+      <div class="frank-watch-controls">
+        <label for="signed-activity-days">时间范围</label>
+        <select id="signed-activity-days">
+          <option value="1" selected>最近 24 小时</option><option value="7">最近 7 天</option>
+          <option value="30">最近 30 天</option><option value="all">全部</option>
+        </select>
+        <label for="signed-activity-kind">类型</label>
+        <select id="signed-activity-kind">
+          <option value="ALL">全部</option><option value="BUY">买入</option><option value="SELL">卖出</option>
+          <option value="ACTIVE_TRADE">主动交易</option><option value="PASSIVE_TRANSFER">被动转入</option>
+          <option value="ATA_CREATE">创建账户</option><option value="FAILED_TX">失败</option>
+          <option value="UNKNOWN_NEEDS_REVIEW">待核实</option><option value="OTHER_OR_UNKNOWN">其他</option>
+        </select>
+        <label for="signed-activity-search">代币 CA 或交易签名</label>
+        <input id="signed-activity-search" type="search" autocomplete="off" spellcheck="false" placeholder="输入完整地址或签名">
+        <button type="button" class="link-btn" id="signed-activity-reload">重新读取</button>
+      </div>
+      <div class="frank-watch-summary" id="signed-activity-summary" role="status">正在读取钱包签名索引…</div>
+      <div class="frank-watch-table-wrap">
+        <table class="frank-watch-table" id="signed-activity-table">
+          <thead><tr><th>时间（本地）</th><th>签名</th><th>类型</th><th>交易明细</th><th>核验状态</th></tr></thead>
+          <tbody id="signed-activity-rows"><tr><td colspan="5">正在读取…</td></tr></tbody>
+        </table>
+      </div>
+      <button type="button" class="link-btn" id="signed-activity-more" hidden>加载更早流水</button>
+    </section>
+    <section class="panel" id="frank-d2-panel">
+      <details id="frank-source-panel" open>
+        <summary>全钱包余额刷新与市场参考</summary>
+        <p>手动刷新读取已有来源；重新读取和翻页仅使用本机已捕获数据。两个 Token Program 的 finalized slot 分别保留。</p>
+        <div class="frank-watch-controls">
+          <button type="button" class="link-btn" id="frank-source-balance">刷新全钱包余额</button>
+          <button type="button" class="link-btn" id="frank-source-market">刷新非零持仓行情</button>
+          <button type="button" class="link-btn" id="frank-source-signals">刷新信号行情</button>
+          <button type="button" class="link-btn" id="frank-source-read">重新读取本机结果</button>
+          <button type="button" class="link-btn" id="frank-source-resume" disabled>恢复余额任务</button>
+          <input type="search" id="frank-source-mint" placeholder="完整 Mint，留空读取全部" aria-label="全钱包结果Mint筛选">
+          <button type="button" class="link-btn" id="frank-source-find">筛选</button>
+          <button type="button" class="link-btn" id="frank-source-next" disabled>下一页</button>
+        </div>
+        <div id="frank-source-status" role="status">尚未读取；不会自动发起来源请求。</div>
+        <div id="frank-source-summary"></div>
+        <div id="frank-source-age"></div>
+        <div class="frank-watch-table-wrap"><table class="frank-watch-table">
+          <thead><tr><th>Mint</th><th>捕获余额</th><th>账户数</th><th>市场参考（USD）</th><th>模型／链状态</th></tr></thead>
+          <tbody id="frank-source-rows"><tr><td colspan="5">尚未读取</td></tr></tbody>
+        </table></div>
+        <p>余额有效期300秒、市场参考60秒，来源时间保留；USD与USDC不默认等价。成本与盈亏不由市场参考价推算。下方D2保留历史导入证据。</p>
+      </details>
+      <div class="panel-title">
+        <div><h2>Frank 链上余额证据（D2，按采集时点）</h2>
+          <p>单独使用经离线核验并手动导入的全钱包双程序余额来源，不改变原有交易信号、观察池或通知。</p>
+        </div><span id="frank-d2-updated">未读取</span>
+      </div>
+      <div class="frank-watch-controls">
+        <button type="button" class="link-btn" id="frank-d2-read">读取已导入快照</button>
+        <label for="frank-d2-mint">按完整 Mint 精确查询（不限于首 100 行）</label>
+        <input type="search" id="frank-d2-mint" autocomplete="off" spellcheck="false" placeholder="输入完整 Solana Mint 地址">
+        <button type="button" class="link-btn" id="frank-d2-find">查询 Mint</button>
+        <button type="button" class="link-btn" id="frank-d2-page-prev" disabled>上一页</button>
+        <button type="button" class="link-btn" id="frank-d2-page-next" disabled>下一页</button>
+      </div>
+      <div class="frank-watch-summary" id="frank-d2-summary" role="status">尚未请求私有 D2 来源。只有显式点击才会读取本机已手动导入的数据，不触发 RPC。</div>
+      <div class="frank-watch-table-wrap">
+        <table class="frank-watch-table" id="frank-d2-table">
+          <thead><tr><th>Mint</th><th>指定 slot 的账户余额</th><th>账户数</th><th>来源 slot</th><th>本地历史模型／交易（独立信息）</th></tr></thead>
+          <tbody id="frank-d2-rows"><tr><td colspan="5">未读取</td></tr></tbody>
+        </table>
+      </div>
+      <p class="frank-watch-footnote">数据仅代表显示的 finalized slot 及采集时间；SPL Token 与 Token-2022 不属于同一原子快照。观察到零不代表卖出；未观察到活跃账户不等于从未持有。钱包当前余额、实时美元估值、成本与盈亏均未得到持续核实。每页最多 100 个 Mint，本页面不发起任何链上请求。</p>
+    </section>
+    <section class="panel frank-watch-panel" id="frank-watch-panel">
+      <div class="panel-title">
+        <div>
+          <h2>Frank 持续观察池 <span id="watch-total-count">0</span></h2>
+          <p>默认聚焦模型持有及仓位待核对象；历史买卖、被动转入和其他账户活动可分别筛选，不把空投当买入信号。</p>
+        </div>
+        <span id="watch-scope">等待索引</span>
+      </div>
+      <div class="frank-watch-controls">
+        <label for="watch-filter">类别</label>
+        <select id="watch-filter">
+          <option value="WATCH_NOW" selected>当前待观察（模型持有/仓位待核）</option>
+          <option value="PRIMARY">全部交易及模型历史</option>
+          <option value="ALL">全部本地账户活动</option>
+          <option value="USER_FOLLOW">用户关注</option>
+          <option value="USER_HIDDEN">用户隐藏</option>
+          <option value="USER_PINNED">用户收藏</option>
+          <option value="PASSIVE_RECEIPT_ONLY">仅被动转入（不代表值得买入）</option>
+          <option value="OTHER_ACCOUNT_ACTIVITY">其他账户活动（未核实）</option>
+          <option value="SNAPSHOT_NONZERO">链上样本余额非零</option>
+          <option value="MODEL_MISMATCH">模型与链上有差异</option>
+          <option value="MODEL_OPEN">本地模型持有</option>
+          <option value="NEEDS_INVENTORY_REVIEW">持仓待核实</option>
+          <option value="WATCH_UNRESOLVED">继续观察</option>
+          <option value="HISTORICAL_EXIT">历史退出</option>
+          <option value="HISTORY_SELL_ONLY">只有卖出记录</option>
+        </select>
+        <label for="watch-search">搜索 CA</label>
+        <input id="watch-search" type="search" autocomplete="off" placeholder="输入代币 CA"/>
+      </div>
+      <div class="frank-watch-summary" id="watch-summary">正在读取观察代币…</div>
+      <div class="frank-watch-table-wrap">
+        <table class="frank-watch-table">
+          <thead><tr>
+            <th>代币 CA</th><th>观察分类</th><th>本地交易</th>
+            <th>最近已索引动作</th><th>余额及来源证据</th><th>研究入口</th>
+          </tr></thead>
+          <tbody id="watch-rows"></tbody>
+        </table>
+      </div>
+      <p class="frank-watch-footnote">数据来自 Frank 本地已索引的买卖、模型状态及钱包代币余额变化；这不等于完整链史。被动转入不等于 Frank 主动买入；未核实转出方、实时余额、美元价值与成本均不能自行推断。观察池不触发提醒或交易。</p>
+      <details id="frank-watch-metadata-editor">
+        <summary>收藏、备注与观察选择</summary>
+        <p>关注会加入默认观察，隐藏会从默认观察移除；“全部”和用户隐藏筛选仍可找回。收藏优先排列。备注只保存在本机，不改模型仓位或链上事实。</p>
+        <label for="frank-watch-meta-mint">Mint（留空读取全部保存记录）</label>
+        <input id="frank-watch-meta-mint" type="text" autocomplete="off" placeholder="完整 Solana Mint"/>
+        <button type="button" id="frank-watch-meta-load">读取观察记录</button>
+        <label><input id="frank-watch-meta-pinned" type="checkbox" disabled/>收藏</label>
+        <label for="frank-watch-meta-override">用户观察选择</label>
+        <select id="frank-watch-meta-override" disabled>
+          <option value="DEFAULT">默认观察</option><option value="FOLLOW">用户关注</option><option value="HIDE">用户隐藏</option>
+        </select>
+        <label for="frank-watch-meta-note">备注</label>
+        <textarea id="frank-watch-meta-note" rows="4" maxlength="4000" disabled></textarea>
+        <button type="button" id="frank-watch-meta-save" disabled>保存观察记录</button>
+        <p id="frank-watch-meta-status" role="status">先读取 Mint 后编辑；读取和重载不自动保存。</p>
+        <div class="frank-watch-table-wrap"><table class="frank-watch-table">
+          <thead><tr><th>Mint</th><th>收藏</th><th>备注</th><th>观察选择</th><th>版本</th><th>编辑</th></tr></thead>
+          <tbody id="frank-watch-meta-rows"></tbody>
+        </table></div>
+        <button type="button" id="frank-watch-meta-next" disabled>下一页保存记录</button>
+        <details><summary>该 Mint 变更审计</summary><div id="frank-watch-meta-history"></div></details>
+      </details>
+    </section>
+
+    <details class="panel" id="frank-history-manifest">
+      <summary>固定历史证据快照</summary>
+      <p>固定交易事实时逐笔核对已有归档，保留原分类、按原文重算的分类和转账指令。账户初始注资与网络费分列，租金和每笔买卖成本仍待核实。</p>
+      <button type="button" id="frank-manifest-create">固定当前本地历史</button>
+      <button type="button" id="frank-manifest-create-facts">固定交易事实</button>
+      <label for="frank-manifest-parent">修订自快照 ID（可选）</label>
+      <input id="frank-manifest-parent" type="text" autocomplete="off"/>
+      <button type="button" id="frank-manifest-list">读取快照列表</button>
+      <button type="button" id="frank-manifest-more" disabled>下一页快照列表</button>
+      <label for="frank-manifest-id">manifest_id</label><input id="frank-manifest-id" type="text" autocomplete="off"/>
+      <button type="button" id="frank-manifest-read">读取固定历史</button>
+      <button type="button" id="frank-manifest-next" disabled>下一页固定历史</button>
+      <p id="frank-manifest-status" role="status">重载不自动创建或查询。每页容量不限制历史总量。</p>
+      <details><summary>固定版本列表及来源</summary><pre id="frank-manifest-list-data"></pre></details>
+      <details><summary>本页事实与原始交易腿</summary><pre id="frank-manifest-data"></pre></details>
+    </details>
+    <details class="panel" id="frank-wallet-cost">
+      <summary>Frank 钱包 FIFO 成本与盈亏</summary>
+      <p>按固定钱包事实和原始计价币种重建成本。参考估值使用本机已捕获的行情。</p>
+      <div class="frank-watch-controls">
+        <label for="frank-cost-manifest">事实快照 ID</label>
+        <input id="frank-cost-manifest" type="text" autocomplete="off" spellcheck="false"/>
+        <button type="button" id="frank-cost-use-manifest">使用上方快照</button>
+        <button type="button" id="frank-cost-rebuild">重建 FIFO 账本</button>
+      </div>
+      <div class="frank-watch-controls">
+        <label for="frank-cost-run">账本 ID（留空读取最新）</label>
+        <input id="frank-cost-run" type="text" autocomplete="off" spellcheck="false"/>
+        <label for="frank-cost-mint">按 Mint 筛选（可选）</label>
+        <input id="frank-cost-mint" type="search" autocomplete="off" spellcheck="false"/>
+        <button type="button" id="frank-cost-read">读取账本</button>
+      </div>
+      <p id="frank-cost-status" role="status">请选择事实快照，或读取已建账本。</p>
+      <div id="frank-cost-summary"></div>
+      <div class="frank-watch-table-wrap" id="frank-cost-table" hidden>
+        <table class="frank-watch-table">
+          <thead><tr><th>Mint</th><th>索引余额与成本覆盖</th><th>剩余原币成本</th><th>已实现盈亏</th><th>参考估值与未实现盈亏</th><th>批次与资金变动</th></tr></thead>
+          <tbody id="frank-cost-rows"></tbody>
+        </table>
+      </div>
+      <button type="button" id="frank-cost-next" disabled>下一页成本</button>
+    </details>
+    <details class="panel" id="frank-history-coverage">
+      <summary>Frank 钱包历史覆盖</summary>
+      <label for="frank-coverage-window">时间范围</label>
+      <select id="frank-coverage-window">
+        <option value="all">全部本地历史</option>
+        <option value="1">最近 24 小时</option>
+        <option value="7">最近 7 天</option>
+        <option value="30">最近 30 天</option>
+      </select>
+      <button type="button" id="frank-coverage-read">读取历史覆盖</button>
+      <p id="frank-coverage-status" role="status">选择时间范围后读取本地索引。</p>
+      <div id="frank-coverage-detail"></div>
+    </details>
+    <details class="panel ended-panel" id="decision-history">
+      <summary><div><h2>历史判断记录</h2></div><span class="summary-hint">展开</span></summary>
+      <div id="decisions" class="feed"></div>
+    </details>
+
+    <details class="panel ended-panel" id="ended-panel" hidden>
+      <summary>
+        <div>
+          <h2>最近结束 <span id="ended-count">0</span></h2>
+          <p>Frank 已退出的项目从“当前候选”移到这里，仅保留最近 24 小时，默认折叠。</p>
+        </div>
+        <span class="summary-hint">展开查看</span>
+      </summary>
+      <div id="ended" class="ended-list"></div>
+    </details>
+
+    <details class="panel ended-panel" id="review-activity-panel" hidden>
+      <summary>
+        <div>
+          <h2>待复核链上行为 <span id="review-activity-count">0</span></h2>
+          <p>Frank 已签名且存在链上经济流；部分事件已具备 swap 证据，部分仍缺市场/指令绑定或无法归约成单目标交易。这里只展示事实，不进入跟随信号。</p>
+        </div>
+        <span class="summary-hint">展开查看</span>
+      </summary>
+      <div id="review-activity" class="feed"></div>
+    </details>
+    <details class="panel ended-panel" id="coverage-details"><summary>数据来源与覆盖范围</summary><div class="coverage-strip" id="coverage">正在读取本地索引范围…</div></details>
+
+    </div>

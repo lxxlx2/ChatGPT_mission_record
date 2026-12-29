@@ -440,6 +440,8 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             nonzero+=1;owner=owner_key;balances[owner]=balances.get(owner,0)+raw;counts[owner]=counts.get(owner,0)+1
     ranked_balances=sorted(balances.items(),key=lambda item:(-item[1],item[0]))
     owner_ids=[owner for owner,_ in ranked_balances] if top10_roles_only else sorted(balances)
+    from .vault_authorities import pool_related_authority
+    related_roles = {}
     roles={};role_slots=[];owner_role_slots={};role_reason=None;pool_hints=[]
     if top10_roles_only:
         from .pump_mayhem import MAYHEM_SOL_VAULT
@@ -447,6 +449,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
     account_owners={r['token_account']:r['owner'] for r in accounts}
     for offset in range(0,len(owner_ids),100):
         batch=owner_ids[offset:offset+100]
+        candidates = set(batch)
         response=owner_reader(batch,snapshot_slot) if owner_reader else rpc.call('getMultipleAccounts',[batch,{'encoding':'jsonParsed','commitment':'finalized','minContextSlot':snapshot_slot}],ttl=60)
         if not isinstance(response,dict) or not isinstance(response.get('context'),dict) or not _slot(response['context'].get('slot')) or response['context']['slot']<snapshot_slot or not isinstance(response.get('value'),list) or len(response['value'])!=len(batch):
             role_reason='OWNER_METADATA_UNAVAILABLE';role_slots.append(None)
@@ -460,9 +463,31 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
                 roles[owner]=role_resolver(owner,{'value':account});owner_role_slots[owner]=role_slot
                 hint=discover_owner_pool_hint(mint,owner,account,role_slot,snapshot_slot,enumeration_hash,metadata_hash,account_owners)
                 if hint:pool_hints.append(hint)
+                binding = pool_related_authority(mint, program, owner, account, hint, account_owners)
+                if binding:
+                    authority, role, ata = binding
+                    if account_balances[ata] > 0 and authority not in related_roles:
+                        candidates.add(authority)
+                        related_roles[authority] = (role, account["owner"], dict(
+                            pool=owner, token_account=ata, pool_metadata_slot=role_slot,
+                            pool_metadata_sha256=metadata_hash, enumeration_sha256=enumeration_hash))
+        # The creator vault may sort before or after its pool, including in
+        # a different batch. Never rewrite a registry attribution.
+        for authority in candidates.intersection(related_roles.keys()):
+            resolved, pool_program, evidence = related_roles[authority]
+            prior = roles.get(authority)
+            if authority == evidence['pool']:
+                # Only an observed DEX-owned pool can supply its own role.
+                if prior != ('PROGRAM_OWNED_UNRESOLVED', 'RPC_DEX_PROGRAM_OWNER_NOT_VAULT_PROOF:' + pool_program):
+                    continue
+            elif prior not in (('UNRESOLVED', 'RPC_NO_ACCOUNT_OFF_CURVE_PDA'),
+                               ('UNRESOLVED', 'RPC_SYSTEM_OWNED_OFF_CURVE')):
+                # A different program owning a fee PDA contradicts this binding.
+                continue
+            roles[authority] = resolved
         if top10_roles_only:
-            # Tail roles cannot change an established top ten, or resolve
-            # an unknown address that is already inside its prefix.
+            # Never expand the read budget to search for a missing pool.
+            # An unresolved prefix keeps strict Top10 metrics unavailable.
             verified_pools={hint['authority'] for hint in pool_hints}
             for owner in batch:
                 role=roles[owner][0]
@@ -512,6 +537,8 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
         role,role_source=roles.get(owner,('UNRESOLVED','OUTSIDE_TOP10_ROLE_PREFIX'))
         owners.append({'owner':owner,'raw':str(raw),'account_count':counts[owner],'role':role,
                        'role_source':role_source,'role_slot':owner_role_slots.get(owner),'supply_pct':pct(raw)})
+        if owner in related_roles and related_roles[owner][0] == (role, role_source):
+            owners[-1]['role_binding'] = related_roles[owner][2]
     # Pool authorities proven from the same enumeration: the authority's stored
     # vault is in this snapshot and owned by it. Pool vault pointers are fixed at
     # pool creation, so a later metadata slot does not change this binding.

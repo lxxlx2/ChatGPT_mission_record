@@ -116,8 +116,8 @@ def test_queryless_local_route_and_native_dashboard_filters():
     assert handler.do_GET()[0] == 421
 
     static = Path(server.__file__).parent / "static"
-    html = (static/"index.html").read_text()
-    js = (static/"app.js").read_text()
+    html = (static/"signals.html").read_text()
+    js = (static / "frank_signals.js").read_text() + (static / "frank_signal_activity.js").read_text()
     assert 'id="frank-activity-panel"' in html
     assert 'id="frank-activity-type"' in html
     assert "get('/api/frank-activity-watch')" in js

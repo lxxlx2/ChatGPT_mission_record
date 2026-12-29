@@ -4,14 +4,18 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 
 const app=readFileSync(new URL('../mission_agent/mission_control/static/app.js',import.meta.url),'utf8');
-const html=readFileSync(new URL('../mission_agent/mission_control/static/index.html',import.meta.url),'utf8');
-const begin=app.indexOf('// D2: MANUAL/EXPLICIT local GET only.');
-const end=app.indexOf("$('watch-filter').addEventListener",begin);
+const activity=readFileSync(new URL('../mission_agent/mission_control/static/frank_signal_activity.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../mission_agent/mission_control/static/signals.html',import.meta.url),'utf8');
+const begin=activity.indexOf('// D2: MANUAL/EXPLICIT local GET only.');
+const end=activity.indexOf("$('watch-filter').addEventListener",begin);
 assert.ok(begin>=0 && end>begin,'isolate the real D2 page handlers, not a mocked replica');
 const numberBegin=app.indexOf('function decimalDisplay');
 const numberEnd=app.indexOf('const short',numberBegin);
 assert.ok(numberBegin>=0 && numberEnd>numberBegin);
-const realSource=app.slice(numberBegin,numberEnd)+'\n'+app.slice(begin,end);
+const unitsBegin=app.indexOf('function frankD2Decimal');
+const unitsEnd=app.indexOf('function clusterShowRecovery',unitsBegin);
+assert.ok(unitsBegin>=0 && unitsEnd>unitsBegin);
+const realSource=[app.slice(numberBegin,numberEnd),app.slice(unitsBegin,unitsEnd),activity.slice(begin,end)].join('\n');
 const allControls=['frank-d2-panel','frank-d2-read','frank-d2-mint','frank-d2-find',
  'frank-d2-page-prev','frank-d2-page-next','frank-d2-summary','frank-d2-rows',
  'frank-d2-updated'];

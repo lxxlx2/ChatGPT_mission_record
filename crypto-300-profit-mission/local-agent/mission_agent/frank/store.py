@@ -1,7 +1,9 @@
 """Separate Frank tables on existing WAL repository; atomic evidence/cursor transactions."""
 from ..db.connection import transaction
 from ..clock import stamp
-from ..hashing import canonical,digest,loads
+from ..hashing import canonical,loads
+from .candidate import bind_candidate
+from .parser import evidence_identity
 
 class FrankStore:
     def __init__(self,repo):
@@ -13,18 +15,23 @@ class FrankStore:
             if 'block_time' not in {r[1] for r in self.db.execute('PRAGMA table_info(frank_cursor)')}:
                 self.db.execute('ALTER TABLE frank_cursor ADD COLUMN block_time INTEGER')
     def put(self,evidence,advance=False,fail=False,candidates=(),observation=None):
-        body={k:v for k,v in evidence.items() if k!='evidence_sha256'}
-        if digest(body)!=evidence['evidence_sha256']:raise ValueError('FRANK_EVIDENCE_HASH_MISMATCH')
+        identity = evidence_identity(evidence)
+        stored = evidence
         with transaction(self.db):
-            old=self.db.execute('SELECT evidence_sha FROM frank_transactions WHERE signature=?',(evidence['signature'],)).fetchone()
+            old=self.db.execute('SELECT evidence_sha,evidence_json FROM frank_transactions WHERE signature=?',(evidence['signature'],)).fetchone()
             if old:
-                if old[0]!=evidence['evidence_sha256']:raise ValueError('FRANK_SIGNATURE_CONTENT_CONFLICT')
+                stored = loads(old[1])
+                if old[0] != stored.get('evidence_sha256'):
+                    raise ValueError('FRANK_EVIDENCE_HASH_MISMATCH')
+                if evidence_identity(stored) != identity:
+                    raise ValueError('FRANK_SIGNATURE_CONTENT_CONFLICT')
             else:
                 self.db.execute('INSERT INTO frank_transactions VALUES(?,?,?,?,?)',(evidence['signature'],evidence['slot'],evidence['block_time'],evidence['evidence_sha256'],canonical(evidence).decode()))
             if observation is not None:
                 self.db.execute('INSERT INTO frank_observations VALUES(?,?,?) ON CONFLICT(signature) DO NOTHING',(evidence['signature'],observation['detected_at'],observation['normalized_at']))
             from ..fm.queue import ingest
-            for candidate in candidates:ingest(self.repo,candidate,within_transaction=True)
+            for candidate in candidates:
+                ingest(self.repo,bind_candidate(candidate, evidence, stored),within_transaction=True)
             if fail:raise RuntimeError('INJECTED_PARTIAL_PARSER_COMMIT')
             if advance:
                 prior=self.db.execute("SELECT slot FROM frank_cursor WHERE name='latest'").fetchone()

@@ -838,6 +838,13 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
                 creator = creations[0]
             create = {"signature": signature, "slot": slot, "block_time": row.get("blockTime"),
                       "create_instruction_observed": True, "basis": basis}
+            if opening_pool is None:
+                from .issuance import attest
+                proof, reason = attest(tx, mint, curve, pool, create)
+                if proof:
+                    create["issuance"] = proof
+                else:
+                    create["issuance_gap"] = reason
         if (create is None or slot == create["slot"]) and any(side in {"BUY", "SELL"} for side, _, _ in actions):
             possible_launch_trades.add(signature)
         tx_buyers, tx_sellers = Counter(), Counter()

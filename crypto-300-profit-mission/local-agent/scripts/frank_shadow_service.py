@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from mission_agent.db.repository import Repository
 from mission_agent.frank.collector import FrankCollector
-from mission_agent.frank.parser import normalize,PARSER_VERSION
+from mission_agent.frank.parser import normalize,PARSER_VERSION,matches_replay
 from mission_agent.frank.rpc import SolanaRPC
 from mission_agent.frank.archive import publish as archive
 from mission_agent.hashing import canonical, loads
@@ -83,7 +83,7 @@ def transport_once(root, run_id):
             raw_path=root/'raw'/(sig+'.json.gz')
             if not raw_path.is_file():raise ValueError('REAL_FORWARD_RAW_REQUIRED')
             evidence=loads(row[0])
-            if normalize(sig,json.loads(gzip.decompress(raw_path.read_bytes())))!=evidence:raise ValueError('FORWARD_RAW_NORMALIZED_BINDING_REQUIRED')
+            if not matches_replay(evidence, normalize(sig,json.loads(gzip.decompress(raw_path.read_bytes())))):raise ValueError('FORWARD_RAW_NORMALIZED_BINDING_REQUIRED')
             if value['payload']['active_evidence']['evidence_sha256']!=evidence['evidence_sha256']:raise ValueError('FORWARD_CANDIDATE_EVIDENCE_BINDING_REQUIRED')
         transport = ForwardTransport(run_id)
         try: expected = transport.read(transport.branch, transport.namespace + '/ingest/current.json').blob_sha

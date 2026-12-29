@@ -94,7 +94,7 @@ def discover(mint, slot, rpc, market):
 
 
 def valid_query(params):
-    return dbc.valid_query(params) or lab.valid_query(params) or hook.valid_query(params)
+    return any(protocol.valid_query(params) for protocol in (dbc, lab, hook))
 
 def trading_pool(mint, slot, rpc, address):
     """Only report the specified trading venue, never an inferred issuance."""

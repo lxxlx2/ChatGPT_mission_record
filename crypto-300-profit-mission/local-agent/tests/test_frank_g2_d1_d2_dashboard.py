@@ -147,8 +147,8 @@ class G2ReadOnlyIntegrationTests(unittest.TestCase):
 
     def test_frontend_integrated_into_existing_ui(self):
         path = Path(server.__file__).with_name("static")
-        html = (path / "index.html").read_text("utf-8")
-        js = (path / "app.js").read_text("utf-8")
+        html = (path / "signals.html").read_text("utf-8")
+        js = (path / "frank_signals.js").read_text() + (path / "frank_signal_activity.js").read_text()
         self.assertIn('id="signed-activity-rows"', html)
         self.assertIn("refreshSignedActivity(true);", js)
         self.assertIn("get('/api/frank-signed-activity?days='", js)

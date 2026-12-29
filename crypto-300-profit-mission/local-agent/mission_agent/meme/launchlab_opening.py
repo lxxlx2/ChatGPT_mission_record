@@ -6,6 +6,7 @@ raydium-io/raydium-sdk-V2@50aba7c4 src/raydium/launchpad/{layout,pda,instrument}
 import base64
 from functools import lru_cache
 
+from .opening_common import direct_children, valid_pool_query
 from .dbc_history_payment import SYSTEM
 from .dbc_opening import _amount, _credited_target_amount, _forwarded_credit, _match_leg, discriminator
 from .holder_ranks import (
@@ -46,16 +47,7 @@ def pool_query(mint, slot):
 
 
 def valid_query(params):
-    try:
-        program, options = params
-        slot, filters = options["minContextSlot"], options["filters"]
-        mint = filters[2]["memcmp"]["bytes"]
-        return (program == PROGRAM and type(slot) is int and slot > 0 and valid_pubkey(mint)
-                and options["withContext"] is True and type(filters[0]["dataSize"]) is int
-                and all(type(rule["memcmp"]["offset"]) is int for rule in filters[1:])
-                and params == pool_query(mint, slot))
-    except (KeyError, IndexError, TypeError, ValueError):
-        return False
+    return valid_pool_query(params, pool_query)
 
 
 def _valid_pool(pool):
@@ -173,15 +165,6 @@ def _valid_create(pool, accounts, data, signers, nested):
             and accounts[13:18] == [METAPLEX_PROGRAM, SYSTEM, RENT, EVENT, PROGRAM])
 
 
-def _children(group, pos):
-    depth = group[pos].get("stackHeight", 1)
-    for child in group[pos + 1:]:
-        if child["stackHeight"] <= depth:
-            break
-        if child["stackHeight"] == depth + 1:
-            yield child
-
-
 def actions(pool, names, signers, instructions, grouped, meta):
     from .launch_flow import OpeningEvidenceError, _cpi_stack, _instruction_data, _program, _token_accounts
 
@@ -228,7 +211,7 @@ def actions(pool, names, signers, instructions, grouped, meta):
                 token, payment = (bp, bv, user_base, mint, AUTHORITY), (qp, user_quote, qv, quote, payer)
             else:
                 token, payment = (bp, user_base, bv, mint, payer), (qp, qv, user_quote, quote, AUTHORITY)
-            children = list(_children(group, pos))
+            children = direct_children(group, pos)
             tokens = [(child, n) for child in children if (n := _amount(child, *token)) is not None]
             payments = [child for child in children if _amount(child, *payment) is not None]
             if len(tokens) != 1 or len(payments) != 1:

@@ -8,7 +8,7 @@ const context = vm.createContext({});
 for (const [start,end] of [
   ['function decimalDisplay','const short'],
   ['function marketMoney','function authorityText'],
-  ['function frankD2Decimal','function frankD2Paint'],
+  ['function frankD2Decimal','function clusterShowRecovery'],
 ]) {
   const from = app.indexOf(start);
   const to = app.indexOf(end,from);

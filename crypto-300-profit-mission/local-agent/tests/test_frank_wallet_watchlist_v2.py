@@ -144,8 +144,9 @@ def test_reader_is_read_only_and_missing_source_is_explicit(tmp_path):
 def test_watch_page_has_source_and_accessibility_labels():
     root = Path(__file__).resolve().parents[1]
     server = (root / "mission_agent" / "mission_control" / "server.py").read_text()
-    js = (root / "mission_agent" / "mission_control" / "static" / "app.js").read_text()
-    html = (root / "mission_agent" / "mission_control" / "static" / "index.html").read_text()
+    static = root / "mission_agent" / "mission_control" / "static"
+    js = (static / "frank_signals.js").read_text() + (static / "frank_signal_activity.js").read_text()
+    html = (static / "signals.html").read_text()
     service = (root / "mission_agent" / "mission_control" / "service.py").read_text()
     assert '"/api/frank-observed-watchlist"' in server
     assert "get('/api/frank-observed-watchlist?personal=1')" in js
@@ -330,7 +331,7 @@ def test_v2_ata_scope_distinguishes_old_window_and_verified_passive_credit():
 
 def test_dashboard_uses_window_split_evidence_without_old_gap_label():
     root = Path(__file__).resolve().parents[1] / "mission_agent" / "mission_control"
-    ui = (root / "static" / "app.js").read_text()
+    ui = (root / "static" / "frank_signal_activity.js").read_text()
     server = (root / "server.py").read_text()
     assert "窗口前" in ui and "窗口内" in ui
     assert "历史索引缺口：" not in ui

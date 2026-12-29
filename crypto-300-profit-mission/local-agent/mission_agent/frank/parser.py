@@ -13,7 +13,7 @@ flows and a swap instruction bound to the invoked recognized program.
 import hashlib
 import json
 from ..hashing import digest
-from .rpc import RPC,WALLET
+from .rpc import LEGACY_EVIDENCE_RPC, WALLET
 
 INFRA_PROGRAMS=frozenset({'11111111111111111111111111111111','TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb','ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL','ComputeBudget111111111111111111111111111111','MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'})
 DEX_PROGRAMS=frozenset({'675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8',
@@ -45,7 +45,32 @@ def _program_id(ix,names):
         raise IncompleteTransaction('PROGRAM_INDEX_INVALID')
     return names[index]
 
+def evidence_identity(record):
+    """Verify the complete envelope before comparing its transaction content.
+
+    Only the known v8 legacy format can alias a fresh parse. In particular,
+    parser revisions, raw receipts and all decoded fields stay in the digest.
+    """
+    body = {k: v for k, v in record.items() if k != 'evidence_sha256'}
+    original = digest(body)
+    if original != record.get('evidence_sha256'):
+        raise ValueError('FRANK_EVIDENCE_HASH_MISMATCH')
+    if body.get('parser_version') == 'frank-v8' and body.get('source_rpc') == LEGACY_EVIDENCE_RPC:
+        del body['source_rpc']
+        return digest(body)
+    return original
+
+
+def matches_replay(saved, parsed):
+    try:
+        return isinstance(saved, dict) and evidence_identity(saved) == evidence_identity(parsed)
+    except ValueError:
+        return False
+
+
 def normalize(signature,tx,wallet=WALLET):
+    # The raw reference and observation identify the acquisition. The parser
+    # has no way to know which provider originally supplied an archived tx.
     if tx is None:raise IncompleteTransaction('UNAVAILABLE_ON_PUBLIC_RPC')
     if tx.get('version','legacy') not in ('legacy',0,1):raise IncompleteTransaction('UNSUPPORTED_VERSION')
     meta=tx.get('meta');message=tx.get('transaction',{}).get('message')
@@ -181,7 +206,7 @@ def normalize(signature,tx,wallet=WALLET):
     elif programs<=INFRA_PROGRAMS and active and any(k in ('transfer','transferChecked') for k in types) and values and all(x<=0 for x in values):label='TRANSFER_OUT_LIKE'
     elif programs<=INFRA_PROGRAMS and any(k in ('transfer','transferChecked') for k in types) and values and all(x>=0 for x in values):label='TRANSFER_IN_LIKE'
     else:label='UNKNOWN'
-    evidence={'parser_version':PARSER_VERSION,'decoded_transient_token_flows':transient,'wallet_token_transfer_flows':wallet_token_transfer_flows,'native_incoming_transfer_evidence':native_incoming,'event_id':f'frank:tx:{signature}','signature':signature,'slot':tx['slot'],'block_time':tx.get('blockTime'),'tx_err':meta['err'],'fee':fee,'version':tx.get('version','legacy'),'wallet':wallet,'wallet_is_signer':signer,'wallet_is_fee_payer':fee_payer,'wallet_token_owner':any(d['wallet_owned'] for d in deltas),'authority_accounts':authorities,'inner_instruction_authority_evidence':[a for a in authorities if a['scope']=='inner' and a['is_authority_evidence']],'program_ids':sorted(programs),'pre_SOL_lamports':str(pre[i]),'post_SOL_lamports':str(post[i]),'SOL_delta_lamports':str(sol_delta),'fee_adjusted_SOL_delta_lamports':str(economic_sol),'token_balance_deltas':deltas,'created_token_accounts':created,'closed_token_accounts':closed,'instruction_count':len(outer),'inner_instruction_count':len(all_ix)-len(outer),'source_rpc':RPC,'mechanical_classification':label,'classification_evidence':{'wallet_authority':auth,'dex_program_interaction':dex,'swap_instruction_evidence':swap_instruction,'opposing_economic_flows':paired},'raw_transaction_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest(),'limitations':['SOL delta includes account rent; fee adjustment is not a swap cost','Unknown program decoders remain UNKNOWN; no PnL','Owner-level changes alone do not establish active swap']}
+    evidence={'parser_version':PARSER_VERSION,'decoded_transient_token_flows':transient,'wallet_token_transfer_flows':wallet_token_transfer_flows,'native_incoming_transfer_evidence':native_incoming,'event_id':f'frank:tx:{signature}','signature':signature,'slot':tx['slot'],'block_time':tx.get('blockTime'),'tx_err':meta['err'],'fee':fee,'version':tx.get('version','legacy'),'wallet':wallet,'wallet_is_signer':signer,'wallet_is_fee_payer':fee_payer,'wallet_token_owner':any(d['wallet_owned'] for d in deltas),'authority_accounts':authorities,'inner_instruction_authority_evidence':[a for a in authorities if a['scope']=='inner' and a['is_authority_evidence']],'program_ids':sorted(programs),'pre_SOL_lamports':str(pre[i]),'post_SOL_lamports':str(post[i]),'SOL_delta_lamports':str(sol_delta),'fee_adjusted_SOL_delta_lamports':str(economic_sol),'token_balance_deltas':deltas,'created_token_accounts':created,'closed_token_accounts':closed,'instruction_count':len(outer),'inner_instruction_count':len(all_ix)-len(outer),'mechanical_classification':label,'classification_evidence':{'wallet_authority':auth,'dex_program_interaction':dex,'swap_instruction_evidence':swap_instruction,'opposing_economic_flows':paired},'raw_transaction_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest(),'limitations':['SOL delta includes account rent; fee adjustment is not a swap cost','Unknown program decoders remain UNKNOWN; no PnL','Owner-level changes alone do not establish active swap']}
     evidence['evidence_sha256']=digest(evidence);return evidence
 
 

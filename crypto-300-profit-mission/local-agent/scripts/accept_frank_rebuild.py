@@ -108,6 +108,7 @@ CHROME_TESTS = tuple(CHROME_NODE_PHASES.values())
 BUNDLED_IN_REBUILD_CHROME_TESTS = (
     "tests/test_frank_live_list_browser.cjs",
     "tests/test_frank_pending_browser.cjs",
+    "tests/test_frank_signals_browser.cjs",
 )
 NODE_TESTS = tuple(sorted({path for path in _INVENTORY if path.endswith("js")} | {
     "tests/test_frank_ca_get_resume.mjs", "tests/test_frank_ca_report_render.mjs",
@@ -230,7 +231,7 @@ def _fixture_env():
     env = {key: os.environ[key] for key in (
         "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ", "FRANK_PLAYWRIGHT_MODULE",
     ) if key in os.environ}
-    env.update(NO_PROXY="*", no_proxy="*", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+    env.update(FRANK_PYTHON=sys.executable, NO_PROXY="*", no_proxy="*", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
                FRANK_EXPECT_REAL_GIT_REPLAY="1")
     return env
 

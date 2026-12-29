@@ -150,6 +150,7 @@ tests/test_frank_scanner_service_recovery.py
 tests/test_frank_scanner_source_integrity.py
 tests/test_frank_shadow_service.py
 tests/test_frank_shared_provider_pacing.py
+tests/test_frank_signal_activity_ui.mjs
 tests/test_frank_signal_loop_recovery.py
 tests/test_frank_signal_replay.py
 tests/test_frank_source_evidence.py

@@ -7,8 +7,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const APP = path.join(__dirname, '../mission_agent/mission_control/static/app.js');
-const js = fs.readFileSync(APP, 'utf8');
+const js = ['app.js', 'frank_signals.js'].map(file =>
+  fs.readFileSync(path.join(__dirname, '../mission_agent/mission_control/static', file), 'utf8')
+).join('\n');
 
 // Extract the top-level functions we need, by name, up to the next top-level declaration.
 function sliceFunction(name) {
@@ -135,7 +136,7 @@ async function runRefresh(getImpl) {
     sliceFunction('invalidateF01OnFailure'),
     sliceFunction('refresh'),
   ].join('\n');
-  // Use the stub renderers already on ctx; keep only F01-owned logic from app.js.
+  // Use the stub renderers already on ctx; keep only F01-owned logic from the shipped scripts.
   vm.createContext(ctx);
   vm.runInContext(code + '\nthis.__refresh = refresh; this.__invalidate = invalidateF01OnFailure;', ctx);
   await ctx.__refresh();

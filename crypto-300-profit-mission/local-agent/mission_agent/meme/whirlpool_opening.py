@@ -8,10 +8,11 @@ import base64
 from functools import lru_cache
 import re
 
+from .opening_common import direct_children
 from .dbc_history_payment import SYSTEM
 from .dbc_opening import _amount, _credited_target_amount, _forwarded_credit, discriminator
 from .holder_ranks import LEGACY_TOKEN_PROGRAM as TOKEN, PROGRAMS, TOKEN_2022_PROGRAM, _b58, b58decode32, find_program_address, valid_pubkey
-from .launchlab_opening import RENT, _authorized, _children
+from .launchlab_opening import RENT, _authorized
 from .pool_programs import WHIRLPOOL as PROGRAM, decode_pool
 from .pool_vaults import _data
 
@@ -218,7 +219,7 @@ def _trade(pool, sides, a, data, signers, group, position, names, meta, ordered,
         children = group[1:]
     else:
         _cpi_stack(group[0], group[1:])
-        children = list(_children(group, pos))
+        children = direct_children(group, pos)
     transfers = [ix for ix in children if ix.get("programId") in PROGRAMS]
     _check(len(transfers) == {SWAP: 2, SWAP_V2: 2, TWO: 4, TWO_V2: 3}[op])
     checked = op in (SWAP_V2, TWO_V2)

@@ -18,6 +18,9 @@ mission-agent = "mission_agent.cli:main"
 [tool.setuptools.packages.find]
 include = ["mission_agent*"]
 
+[tool.setuptools.package-data]
+"mission_agent.meme" = ["kamino_markets.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

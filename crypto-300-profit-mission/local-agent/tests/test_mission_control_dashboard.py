@@ -149,7 +149,7 @@ def test_frank_review_activity_exposes_ambiguous_active_swap_without_signal(tmp_
 
 def test_dashboard_frontend_fetches_and_renders_review_activity():
     from mission_agent.mission_control.server import Handler
-    js=(Handler.static_root/"app.js").read_text()
+    js=(Handler.static_root/"frank_signals.js").read_text()
     assert "/api/review-activity" in js
     assert "renderReviewActivity" in js
     assert "多资产/多结算腿" in js
@@ -210,7 +210,9 @@ def test_dashboard_static_contains_buys_and_cluster_tabs_and_retains_audit():
     html=(Handler.static_root/"index.html").read_text()
     assert 'data-view="buys"' in html
     assert 'data-view="signals"' not in html
-    assert 'id="signals-view"' in html
+    signals=(Handler.static_root/"signals.html").read_text()
+    assert 'id="signals-view"' not in html and 'id="signals-slot"' in html
+    assert 'id="signals-view"' in signals
     assert 'data-view="cluster"' in html
     assert 'id="cluster-form"' in html
     assert 'id="cluster-result"' in html
@@ -221,8 +223,9 @@ def test_dashboard_static_contains_buys_and_cluster_tabs_and_retains_audit():
     assert 'id="cluster-frank"' not in html
     app=(Handler.static_root/"app.js").read_text()
     assert 'id="cluster-narrative-popover"' in html and 'id="cluster-narrative"' in html
-    assert 'id="review-activity-panel"' in html
-    assert 'id="review-activity"' in html
+    assert "/static/signals.html" in app
+    assert 'id="review-activity-panel"' in signals
+    assert 'id="review-activity"' in signals
     assert 'id="cluster-preset"' not in html
 
 
@@ -681,8 +684,9 @@ def test_frank_trade_tape_observed_quote_not_synthetic_price(tmp_path):
 
 def test_dashboard_prioritizes_trade_tape_and_states_scope():
     from mission_agent.mission_control.server import Handler
-    html=(Handler.static_root/"index.html").read_text()
-    js=(Handler.static_root/"app.js").read_text()
+    html=(Handler.static_root/"index.html").read_text() + (Handler.static_root/"signals.html").read_text()
+    js="\n".join((Handler.static_root/file).read_text() for file in
+                 ("app.js", "frank_signals.js", "frank_signal_activity.js"))
     server=(Handler.static_root.parent/"server.py").read_text()
     assert html.index('id="candidates"') < html.index('id="trades"')
     assert 'id="coverage"' in html

@@ -224,7 +224,9 @@
     controls();
   }
 
-  install('frank-watch-meta-');
+  const installSignals = () => install('frank-watch-meta-');
+  if (document.getElementById('frank-watch-meta-mint')) installSignals();
+  else document.addEventListener('frank-signals-ready', installSignals, {once:true});
   const buyPanel = document.getElementById('frank-buy-watch-panel');
   if (buyPanel) install('frank-buy-watch-meta-', buyPanel);
 })();

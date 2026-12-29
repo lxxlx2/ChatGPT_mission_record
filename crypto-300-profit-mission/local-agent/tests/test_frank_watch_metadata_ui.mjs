@@ -132,7 +132,7 @@ test('notes and audit changes render as inert text; source and sender APIs are n
 });
 
 test('watch selection and pin sorting affect the user view while all and hidden remain reachable',()=>{
-  const app=fs.readFileSync(new URL('../mission_agent/mission_control/static/app.js',import.meta.url),'utf8');
+  const app=fs.readFileSync(new URL('../mission_agent/mission_control/static/frank_signal_activity.js',import.meta.url),'utf8');
   const start=app.indexOf('const watchLabels =');
   const end=app.indexOf('// D1:',start);
   const elements=new Map();

@@ -24,6 +24,11 @@ class HTMLIds(HTMLParser):
 
 def parsed():
     markup = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="signals-view"' not in markup
+    assert 'id="signals-slot"' in markup
+    signals = (STATIC / "signals.html").read_text(encoding="utf-8")
+    slot_end = markup.index('</div>', markup.index('id="signals-slot"'))
+    markup = markup[:slot_end] + signals + markup[slot_end:]
     page = HTMLIds()
     page.feed(markup)
     return markup, page
@@ -64,8 +69,8 @@ def test_no_duplicate_dom_ids_and_all_runtime_bindings_retained():
 
 def test_priority_panel_states_are_explanatory_not_executable():
     markup, _page = parsed()
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "signals.css").read_text(encoding="utf-8")
+    js = (STATIC / "frank_signals.js").read_text() + (STATIC / "frank_signal_activity.js").read_text()
     assert 'id="follow-opportunities"' in markup
     assert "WAIT / NO_BUY 保留在历史判断里" in markup
     assert "观察池不触发提醒或交易" in markup
@@ -92,12 +97,12 @@ def test_ca_research_form_and_history_sections_not_removed():
 
 def test_nonactionable_sell_moves_to_history_with_model_and_historical_payment():
     import subprocess
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    js = (STATIC / "frank_signals.js").read_text() + (STATIC / "frank_signal_activity.js").read_text()
     assert "MULTIPLE:'多次强加仓（本轮历史模型记录）'" in js
     assert "Frank 最近一次买入支付（历史）" in js
     script = r"""
 const fs=require('fs'), vm=require('vm'), assert=require('assert');
-const js=fs.readFileSync(process.argv[1],'utf8');
+const js=process.argv.slice(1).map(file=>fs.readFileSync(file,'utf8')).join('\n');
 const extract=(a,b)=> {
   const i=js.indexOf(a), j=js.indexOf(b,i+1);
   assert(i>=0 && j>i,'source function missing');
@@ -148,7 +153,7 @@ assert(html.includes('最近动作：卖出'));
 assert(!html.includes('当前跟单结论：“可跟”'));
 assert(!html.includes('近期来源信号（仅观察）'));
 """
-    subprocess.run(["node", "-e", script, str(STATIC / "app.js")],
+    subprocess.run(["node", "-e", script, str(STATIC / "app.js"), str(STATIC / "frank_signals.js")],
                    check=True, text=True, timeout=10)
 
 
@@ -157,7 +162,7 @@ def test_quote_certainty_with_real_js_formatting_and_timestamp():
     import subprocess
     script = r"""
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const js=fs.readFileSync(process.argv[1],'utf8');
+const js=process.argv.slice(1).map(file=>fs.readFileSync(file,'utf8')).join('\n');
 const cut=(a,b)=> {
   const i=js.indexOf(a), j=js.indexOf(b,i+1);
   assert(i>=0 && j>i,'source function missing');
@@ -166,8 +171,8 @@ const cut=(a,b)=> {
 const constants=js.slice(0,js.indexOf('const esc ='));
 const ctx={Date,Intl};
 vm.createContext(ctx);
-vm.runInContext(constants+cut('const esc =','const decisionLabel'),ctx);
-vm.runInContext(cut('function quoteAsset','function reasonFor(x) {'),ctx);
+vm.runInContext(constants+cut('const esc =','const sideLabel'),ctx);
+vm.runInContext(cut('function quoteAsset(asset)','function reasonFor(x) {'),ctx);
 function rendered(fields) {
   return vm.runInContext('frankQuote('+JSON.stringify({
     latest_buy_original_quote_asset:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
@@ -194,14 +199,14 @@ const missing=rendered({latest_buy_original_quote_quantity:null,
   latest_buy_quote_quantity:null,latest_buy_amount_predicate:'USDC_DIRECT_NUMERIC'});
 assert(missing.includes('未确认（原始支付数据不足）') && !missing.includes('0 USDC'));
 """
-    subprocess.run(["node", "-e", script, str(STATIC / "app.js")],
+    subprocess.run(["node", "-e", script, str(STATIC / "app.js"), str(STATIC / "frank_signals.js")],
                    check=True, text=True, timeout=10)
 
 
 def test_watch_pool_stays_secondary_and_defaults_to_high_priority_rows():
     markup, page = parsed()
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    js = (STATIC / "frank_signals.js").read_text() + (STATIC / "frank_signal_activity.js").read_text()
+    css = (STATIC / "signals.css").read_text(encoding="utf-8")
     assert page.identifiers.index("trades") < page.identifiers.index("frank-watch-panel")
     assert '<option value="WATCH_NOW" selected>' in markup
     assert "['MODEL_OPEN', 'NEEDS_INVENTORY_REVIEW', 'WATCH_UNRESOLVED'].includes(x.watch_state)" in js

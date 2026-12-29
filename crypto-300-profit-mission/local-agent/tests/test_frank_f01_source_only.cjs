@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const js = fs.readFileSync(path.join(__dirname,
-  '../mission_agent/mission_control/static/app.js'), 'utf8');
+  '../mission_agent/mission_control/static/frank_signals.js'), 'utf8');
 const first = js.indexOf('function verifiedF01SourceView(');
 const last = js.indexOf('function renderF01History(', first);
 assert.ok(first > 0 && last > first, 'actual F01 UI verifier must exist');

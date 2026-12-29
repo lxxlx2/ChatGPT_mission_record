@@ -5,7 +5,9 @@ import time
 import urllib.error
 import urllib.request
 
-RPC = 'https://api.mainnet.solana.com'
+# The old parser sealed this exact public label, even when using an archive.
+LEGACY_EVIDENCE_RPC = 'https://api.mainnet.solana.com'
+RPC = LEGACY_EVIDENCE_RPC
 WALLET = '498g1rVnFcnjBjpfw1xyqA1WvgQXUU8RWuELjxkjAayQ'
 
 class RPCFailure(RuntimeError):

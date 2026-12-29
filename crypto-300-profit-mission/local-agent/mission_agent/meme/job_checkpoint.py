@@ -237,7 +237,7 @@ class JobCheckpoint:
             db.execute('CREATE TABLE metadata(id INTEGER PRIMARY KEY,body TEXT NOT NULL,sha TEXT NOT NULL)')
             db.execute('CREATE TABLE reads(seq INTEGER PRIMARY KEY,body TEXT NOT NULL,sha TEXT NOT NULL)')
             db.execute('CREATE TABLE source_errors(id INTEGER PRIMARY KEY,body TEXT NOT NULL,sha TEXT NOT NULL)')
-            if job.get('query_scope') == 'full' and job.get('base_job_id'):
+            if job.get('base_job_id') and (job.get('query_scope') == 'full' or job.get('opening_pool')):
                 prior = canonical(opening_prior)  # null also freezes absence
                 meta['opening_prior_sha256'] = digest(prior)
                 db.execute('CREATE TABLE opening_prior(id INTEGER PRIMARY KEY,body TEXT NOT NULL)')

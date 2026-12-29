@@ -22,7 +22,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ..meme.public_pool_reads import enable
-from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness, saved_report_permissions
+from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness
+from .ca_projection import display_report
 from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest
 from ..meme.market import DexScreenerMarketClient
 from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequestBudget
@@ -460,8 +461,8 @@ class ClusterJobManager:
             # Persist before acknowledging the POST or queuing any source work.
             if getattr(self, "checkpoint_root", None):
                 job["checkpoint_version"] = 1
-                from .ca_latest import opening_snapshot
-                prior = opening_snapshot(self, base, base_sha) if bound_full else None
+                from .ca_latest import pinned_opening
+                prior = pinned_opening(self, base, base_sha, opening_pool) if bound_full or opening_pool else None
                 JobCheckpoint.create(self.checkpoint_root, job, self._checkpoint_binding(preset, query),
                                      CLUSTER_RPC_JOB_BUDGETS[preset], opening_prior=prior)
                 if recover:_atomic_write_text(self.checkpoint_root / pointer(base_job_id), job_id)
@@ -817,7 +818,8 @@ class ClusterJobManager:
                    if query else {}),
             ).analyze()
             if query:
-                report.update(query)
+                from .ca_latest import apply_opening_query
+                apply_opening_query(report, query, checkpoint)
             if scope == "full" and base_report is not None:
                 # An earlier checkpoint without a pinned opening must never
                 # pick up a newer sibling that appeared during the interruption.
@@ -836,12 +838,10 @@ class ClusterJobManager:
                 if checkpoint.meta["resume_count"]:
                     report["completed_at"] = time.time()
                     report["observed_at"] = checkpoint.meta["started_at"]
-            # Recompute for every newly produced report; legacy GETs remain unchanged.
             report["analysis_completeness"] = report_completeness(report)
             # Do not persist/publish a successful job after an exhausted RPC deadline
             # or a terminal failed attempt, even if a future analyzer catches an error.
             rpc.assert_can_publish()
-            # Bind a successful saved CA report to the actual submitted job.
             # Historical reports without this field remain unverified by job ID.
             report["ca_job_id"] = job_id
             if not self._valid_completed_report(report, job_id, mint):
@@ -2123,12 +2123,12 @@ class Handler(BaseHTTPRequestHandler):
                     if saved and saved[0]["mint"] == jobs.validate_mint(mint):
                         from .ca_holder_retry import recovery_plan
                         report = {**saved[0], "saved_report_sha256": saved[1]}
-                        if recovery_plan(jobs, report):return self._json(saved_report_permissions(report), recover_holders=True)
+                        if recovery_plan(jobs, report):return self._json(display_report(report), recover_holders=True)
                 else:
                     report = jobs.latest(mint, job_id=job_id)
             except ValueError:
                 return self._json({"error":"INVALID_CLUSTER_REPORT_QUERY"},400)
-            return self._json(saved_report_permissions(report) if report is not None else {"error":"CLUSTER_REPORT_NOT_FOUND"}, 200 if report is not None else 404)
+            return self._json(display_report(report) if report is not None else {"error":"CLUSTER_REPORT_NOT_FOUND"}, 200 if report is not None else 404)
         if path in {"/", "/index.html"}:
             return self._file(self.static_root / "index.html")
         if path.startswith("/static/"):

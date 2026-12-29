@@ -284,3 +284,15 @@ def test_output_rebate_is_not_part_of_the_fill(selling):
     fee["parsed"]["info"]["authority"] = OWNER
     with pytest.raises(launch_flow.OpeningEvidenceError):
         read(tx)
+
+
+@pytest.mark.parametrize("pad", [4, 28])
+def test_swap2_padded_router_buffer_keeps_both_legs_and_rejects_unknown_tail(pad):
+    tx = swap(nested=True)
+    ix = tx["meta"]["innerInstructions"][0]["instructions"][0]
+    command = launch_flow._instruction_data(ix["data"])
+    ix["data"] = _b58(command + bytes(pad))
+    assert read(tx) == [("BUY", OWNER, 125)]
+    ix["data"] = _b58(command + bytes(pad - 1) + b"\1")
+    with pytest.raises(launch_flow.OpeningEvidenceError):
+        read(tx)

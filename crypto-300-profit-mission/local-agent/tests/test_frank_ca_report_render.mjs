@@ -3,6 +3,18 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+// Exercise the same server projection as /api/cluster-latest for each
+// original and mutated report. Preserve all negative UI assertions.
+function displayReport(report) {
+  const script='import json,sys; from mission_agent.mission_control.ca_projection import project; print(json.dumps(project(json.load(sys.stdin))))';
+  return JSON.parse(execFileSync(process.env.FRANK_PYTHON || 'python3',['-B','-c',script],{
+    cwd:fileURLToPath(new URL('..',import.meta.url)),input:JSON.stringify(report),encoding:'utf8',
+  }));
+}
+
 import {harness, fixture, jobId, mint, source} from './frank_ca_render_harness.mjs';
 
 test('technical notes in a saved CA report stay off the workspace',()=>{
@@ -541,101 +553,6 @@ test('GET success returns the unchanged payload with one fetch and one JSON read
   assert.equal(jsonReads,1);
   assert.equal(h.requests.length,before+1);
 });
-
-const observedPanelConfigs=[
-  {kind:'intelligence',refresh:'refreshFrankIntelligence',endpoint:'/api/frank-intelligence',
-   root:'frank-intelligence-cards',summary:'frank-intelligence-summary',updated:'frank-intelligence-updated',
-   filter:'frank-intelligence-search',status:'LOCAL_SOURCE_RESEARCH_ONLY'},
-  {kind:'activity',refresh:'refreshFrankActivity',endpoint:'/api/frank-activity-watch',
-   root:'frank-activity-feed',summary:'frank-activity-summary',updated:'frank-activity-updated',
-   filter:'frank-activity-search',status:'LOCAL_SOURCE_ACTIVITY_RESEARCH_ONLY'},
-];
-function observedPayload(config,target,side='SELL') {
-  const row=config.kind==='intelligence'
-    ? {mint:target,latest_side:side,latest_action_at:1,source_signal_id:'FIXTURE_'+side,
-       facts:side==='SELL'?['FRANK_SELL_OBSERVED_REVIEW_RISK']:[],missing:[],price:{}}
-    : {mint:target,source_side:side,signature:'5'.repeat(64),block_time:1};
-  return {status:config.status,rows:[row],source_rows_considered:1,counts:{}};
-}
-function invokeObserved(h,config) {
-  return vm.runInContext(config.refresh+'()',h.context,{timeout:2500});
-}
-function observedHarness(config) {
-  const h=harness();
-  h.element('frank-activity-type').value='ALL';
-  return h;
-}
-for (const config of observedPanelConfigs) {
-  const newerMint='3'.repeat(32);
-  test(config.kind+': delayed older BUY cannot overwrite the newer SELL response or filtering snapshot',async()=>{
-    const h=observedHarness(config),old=deferred();
-    let calls=0;
-    h.setResponse(async()=>++calls===1?old.promise:
-      {ok:true,status:200,json:async()=>observedPayload(config,newerMint)});
-    const pending=invokeObserved(h,config);
-    await invokeObserved(h,config);
-    assert.ok(h.element(config.root).innerHTML.includes(newerMint));
-    old.resolve({ok:true,status:200,json:async()=>observedPayload(config,mint,'BUY')});
-    await pending;
-    assert.ok(h.element(config.root).innerHTML.includes(newerMint));
-    assert.ok(!h.element(config.root).innerHTML.includes(mint));
-    h.element(config.filter).listeners.get('input')();
-    assert.ok(h.element(config.root).innerHTML.includes(newerMint));
-    assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
-  });
-  test(config.kind+': late old success cannot resurrect rows after the latest GET failure',async()=>{
-    const h=observedHarness(config),old=deferred();
-    let calls=0;
-    h.setResponse(async()=>{
-      if(++calls===1)return old.promise;
-      throw new TypeError('fixture connection failure');
-    });
-    const pending=invokeObserved(h,config);
-    await invokeObserved(h,config);
-    assert.equal(h.element(config.updated).textContent,'来源不可用');
-    old.resolve({ok:true,status:200,json:async()=>observedPayload(config,mint,'BUY')});
-    await pending;
-    assert.equal(h.element(config.updated).textContent,'来源不可用');
-    assert.ok(!h.element(config.root).innerHTML.includes(mint));
-  });
-  test(config.kind+': late old failure cannot clear a newer successful response',async()=>{
-    const h=observedHarness(config),old=deferred();
-    let calls=0;
-    h.setResponse(async()=>++calls===1?old.promise:
-      {ok:true,status:200,json:async()=>observedPayload(config,newerMint)});
-    const pending=invokeObserved(h,config);
-    await invokeObserved(h,config);
-    old.reject(new TypeError('old fixture failure'));
-    await pending;
-    assert.ok(h.element(config.root).innerHTML.includes(newerMint));
-    assert.notEqual(h.element(config.updated).textContent,'来源不可用');
-  });
-  test(config.kind+': filter after a failed refresh cannot restore a last-good snapshot',async()=>{
-    const h=observedHarness(config);
-    h.element('frank-d2-rows').innerHTML='KEEP_D2';
-    h.element('cluster-status').innerHTML='KEEP_CA';
-    h.setResponse(async()=>({ok:true,status:200,json:async()=>observedPayload(config,mint,'BUY')}));
-    await invokeObserved(h,config);
-    assert.ok(h.element(config.root).innerHTML.includes(mint));
-    h.setResponse(async()=>{throw new TypeError('fixture failure');});
-    await invokeObserved(h,config);
-    h.element(config.filter).listeners.get('input')();
-    assert.ok(!h.element(config.root).innerHTML.includes(mint));
-    assert.equal(h.element(config.updated).textContent,'来源不可用');
-    assert.equal(h.element('frank-d2-rows').innerHTML,'KEEP_D2');
-    assert.equal(h.element('cluster-status').innerHTML,'KEEP_CA');
-  });
-  test(config.kind+': a subsequent successful GET restores normal rendering after a failure',async()=>{
-    const h=observedHarness(config);
-    h.setResponse(async()=>{throw new TypeError('fixture failure');});
-    await invokeObserved(h,config);
-    h.setResponse(async()=>({ok:true,status:200,json:async()=>observedPayload(config,newerMint)}));
-    await invokeObserved(h,config);
-    assert.ok(h.element(config.root).innerHTML.includes(newerMint));
-    assert.notEqual(h.element(config.updated).textContent,'来源不可用');
-    assert.equal(h.requests.filter(x=>x.method==='POST').length,0);
-  });
-}
 
 test('CA has one visible query entry and no accuracy preset selector',()=>{
   const html=readFileSync(new URL('../mission_agent/mission_control/static/index.html',import.meta.url),'utf8');
@@ -1329,54 +1246,6 @@ test('buy history distinguishes a known lag, missing progress, and a caught-up e
   }
 });
 
-test('signed activity follows its cursor and reaches past the old 200-row ceiling',async()=>{
-  const h=harness();
-  h.element('signed-activity-days').value='all';
-  const seen=[];
-  h.setResponse(async path=>{
-    const query = new URL(path,'http://test.invalid').searchParams;
-    const after = Number(query.get('cursor') || 0);
-    seen.push(query);
-    return {ok:true,json:async()=>({
-      status:'INDEXED_LOCAL_ONLY',as_of:1792683606,total_signatures:201,
-      next_cursor:after < 200 ? String(after + 100) : null,
-      rows:Array.from({length:Math.min(100,201-after)},(_,i)=>({sig:'fixture-'+(after+i),trades:[]})),
-    })};
-  });
-  await h.context.refreshSignedActivity(true);
-  await h.element('signed-activity-more').listeners.get('click')();
-  await h.element('signed-activity-more').listeners.get('click')();
-  assert.deepEqual(seen.map(q=>[q.get('days'),q.get('limit'),q.get('cursor')]),
-    [['all','100',null],['all','100','100'],['all','100','200']]);
-  assert.equal((h.element('signed-activity-rows').innerHTML.match(/<tr>/g)||[]).length,201);
-  assert.match(h.element('signed-activity-rows').innerHTML,/fixture-200/);
-  assert.match(h.element('signed-activity-summary').textContent,/已显示 201 条.*匹配 201 条/);
-  assert.equal(h.element('signed-activity-more').hidden,true);
-});
-
-test('signed activity binds subsequent pages to the submitted filters and resets on new filters',async()=>{
-  const h=harness();
-  h.element('signed-activity-days').value='30';
-  h.element('signed-activity-kind').value='BUY';
-  h.element('signed-activity-search').value=mint;
-  const paths=[];
-  h.setResponse(async path=>{
-    paths.push(path);
-    const hasCursor = path.includes('cursor=');
-    return {ok:true,json:async()=>({status:'INDEXED_LOCAL_ONLY',rows:[{sig:hasCursor?'older':'recent'}],
-      as_of:1792683606,total_signatures:2,next_cursor:hasCursor?null:'stable'})};
-  });
-  await h.context.refreshSignedActivity(true);
-  h.element('signed-activity-search').value='3'.repeat(88);
-  await h.element('signed-activity-more').listeners.get('click')();
-  assert.match(paths[1],new RegExp('mint='+mint+'&cursor=stable$'));
-  await h.element('signed-activity-reload').listeners.get('click')();
-  assert.deepEqual(paths,[ '/api/frank-signed-activity?days=30&limit=100&kind=BUY&mint='+mint,
-    '/api/frank-signed-activity?days=30&limit=100&kind=BUY&mint='+mint+'&cursor=stable',
-    '/api/frank-signed-activity?days=30&limit=100&kind=BUY&signature='+'3'.repeat(88)]);
-  assert.doesNotMatch(h.element('signed-activity-rows').innerHTML,/older/);
-});
-
 test('Frank money keeps every integer digit and rounds only the significant fraction',()=>{
   const {context}=harness();
   for (const [value,expected] of [
@@ -1582,36 +1451,6 @@ function pairedBatchesFixture(status='NEAR_TIME_DIFFERENCES'){
       {index:2,address_offset:20,address_count:5,primary_slot:410,secondary_slot:410,matches:4,differences:1,missing:0},
     ]};
 }
-test('signed activity retains loaded rows when paging fails and restarts after a ledger change',async()=>{
-  const h=harness();
-  let status=200;
-  const urls=[];
-  h.setResponse(async url=>{
-    urls.push(url);
-    return {ok:status===200,status,json:async()=>({
-      status:'INDEXED_LOCAL_ONLY',rows:[{sig:'first-activity'}],as_of:1792683606,next_cursor:'stable',
-    })};
-  });
-  await h.context.refreshSignedActivity(true);
-  status=503;
-  const more=h.element('signed-activity-more');
-  const click=()=>more.listeners.get('click')();
-  await click();
-  assert.match(h.element('signed-activity-rows').innerHTML,/first-activity/);
-  assert.match(h.element('signed-activity-updated').textContent,/读取更早流水失败/);
-  assert.equal(more.hidden,false);
-  status=409;
-  await click();
-  assert.match(h.element('signed-activity-rows').innerHTML,/first-activity/);
-  assert.match(h.element('signed-activity-updated').textContent,/账本已更换/);
-  assert.equal(more.hidden,true);
-  status=200;
-  await h.element('signed-activity-reload').listeners.get('click')();
-  assert.deepEqual(urls.map(url=>new URL(url,'http://test.invalid').searchParams.get('cursor')),
-    [null,'stable','stable',null]);
-  assert.equal(more.hidden,false);
-});
-
 test('local CA translation uses installed browser models and keeps the evidence link', async()=>{
   const h=harness(),c=h.context, block=h.element('cluster-story-translation');
   block.setAttribute=(key,value)=>{block[key]=value;};
@@ -1744,7 +1583,7 @@ test('compact PumpSwap LP supply retains selected-pool and chain evidence checks
     lp_mint:'9'.repeat(32),token_program:'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
     pool_counter_raw:'901',mint_supply_raw:'300',counter_minus_mint_supply_raw:'601',decimals:0};
   pool.lp_supply_evidence=evidence;
-  const render=()=>{h.context.renderClusterReport(r);return h.element('cluster-market').innerHTML;};
+  const render=()=>{h.context.renderClusterReport(displayReport(r));return h.element('cluster-market').innerHTML;};
   assert.match(render(),/LP 供应量.*300 枚.*锁仓与销毁未核实/);
   pool.lp_supply_evidence={...evidence,pool_counter_raw:'1000000601',mint_supply_raw:'1000000000',decimals:6};
   assert.match(render(),/LP 供应量.*1K 枚.*锁仓与销毁未核实/);
@@ -1770,7 +1609,7 @@ test('compact Meteora permanent lock only shows verified native pool units',()=>
     layout_version:1,liquidity_raw:'143634367777540396383832646846',permanent_lock_liquidity_raw:'8589934592000000001'};
   r.pool_vaults={status:'INCOMPLETE_EVIDENCE',reason:'VAULTS_NOT_VERIFIED_FOR_METEORA_DAMM_V2',mint,pool_address:pool,
     discovery_slot:101,protocol:'METEORA_DAMM_V2',pool_program:program,pool_lock_evidence:lock};
-  const render=()=>{h.context.renderClusterReport(r);return h.element('cluster-market').innerHTML;};
+  const render=()=>{h.context.renderClusterReport(displayReport(r));return h.element('cluster-market').innerHTML;};
   assert.match(render(),/永久锁仓.*流动性单位/);
   assert.doesNotMatch(render(),/\$|%/);
   r.pool_vaults.pool_lock_evidence={...lock,permanent_lock_liquidity_raw:'0'};
@@ -2042,8 +1881,8 @@ test('verified ordinary Top10 projects the same ranked wallets in its headline a
     verified_pool_authorities:[pool],metrics:{GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT:'76.3000'},
     role_sufficient_top10:proof,
   };
-  const render=holder_rankings=>h.context.renderClusterReport({...fixture,query_scope:'opening',
-    ca_job_id:jobId,decimals:0,supply_raw:'1000',holder_rankings});
+  const render=holder_rankings=>h.context.renderClusterReport(displayReport({...fixture,query_scope:'opening',
+    ca_job_id:jobId,decimals:0,supply_raw:'1000',holder_rankings}));
   render(ranks);
   assert.match(panel.innerHTML,/<dt>前十持仓<\/dt><dd>27%<\/dd><small>普通钱包 · 排除已识别特殊地址<\/small>/);
   await h.element('cluster-result').listeners.get('click')({
@@ -2104,7 +1943,7 @@ test('verified ordinary holder projection includes all wallets when fewer than t
       prefix:{[key]:{owners_scanned:2,excluded_owners:[pool],blocker:null}},
     },
   };
-  const result=h.context.clusterVisibleTopHolders({...fixture,decimals:0,supply_raw:'1000',holder_rankings:source});
+  const result=h.context.clusterVisibleTopHolders(displayReport({...fixture,decimals:0,supply_raw:'1000',holder_rankings:source}));
   assert.equal(result.basis,'普通钱包 · 排除已识别特殊地址');
   assert.equal(result.share,'20.0000');
   assert.deepEqual(Array.from(result.rows,({owner,raw})=>[owner,raw]),[[wallet,'200']]);
@@ -2879,9 +2718,9 @@ test('DAMM v2 displays shared-authority raw reserves and same-batch lock indepen
   const report={...fixture,decimals:6,token_profile:{status:'OK',is_initialized:true,program_id:token},
     market:{status:'OK',source:'DEXSCREENER_API',mint,chain:'solana',main_pair:pair},pool_vaults:reserve};
   assert.match(h.context.renderPoolReserveSnapshot(report,pair,'TEST'),/链上储备.*槽位 102/);
-  assert.match(h.context.renderMeteoraPoolLock(report),/永久锁仓.*23/);
+  assert.match(h.context.renderMeteoraPoolLock(displayReport(report)),/永久锁仓.*23/);
   assert.equal(h.context.renderPoolReserveSnapshot({...report,pool_vaults:{...reserve,shared_vault_authority:false}},pair,'TEST'),'');
-  assert.equal(h.context.renderMeteoraPoolLock({...report,pool_vaults:{...reserve,pool_lock_evidence:{...lock,response_sha256:'b'.repeat(64)}}}),'');
+  assert.equal(h.context.renderMeteoraPoolLock(displayReport({...report,pool_vaults:{...reserve,pool_lock_evidence:{...lock,response_sha256:'b'.repeat(64)}}})),'');
 });
 
 test('linked profile exact statement is not promoted to independent official recognition',()=>{

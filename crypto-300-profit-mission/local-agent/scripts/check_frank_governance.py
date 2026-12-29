@@ -9,10 +9,10 @@ REPO_ROOT = ROOT.parents[1]
 
 # Monolith ceilings: shrink-only ratchets until files are modularized below 800 lines.
 MONOLITH_LINE_CEILINGS = {
-    "mission_agent/mission_control/static/app.js": 4707,
+    "mission_agent/mission_control/static/app.js": 3550,
     "mission_agent/meme/cluster.py": 3345,
     "mission_agent/mission_control/server.py": 2225,
-    "mission_agent/mission_control/static/styles.css": 1442,
+    "mission_agent/mission_control/static/styles.css": 950,
     "tests/test_frank_ca_report_render.mjs": 2980,
 }
 

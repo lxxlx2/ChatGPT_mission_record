@@ -2,8 +2,11 @@
 function frankTradeReceipt(item,sold,split) {
   const lines=[];
   const line=(label,value,unit)=>{
-    if (typeof value==='string' && /^\d+(?:\.\d+)?$/.test(value))
-      lines.push('<div><dt>'+label+'</dt><dd>'+esc(value)+' '+esc(unit)+'</dd></div>');
+    if (typeof value!=='string' || !/^\d+(?:\.\d+)?$/.test(value)) return;
+    const long=value.length+unit.length>22;
+    const copy=long ? copyButton(value,'复制数值') : '';
+    const focus=long ? ' tabindex="0" title="可横向滚动查看完整数值"' : '';
+    lines.push('<div><dt>'+label+copy+'</dt><dd'+focus+'>'+esc(value)+' '+esc(unit)+'</dd></div>');
   };
   const route=frankRoutePayment(item,true,x=>x);
   if (!route && ['USDC','USDT','SOL'].includes(item.currency)) {

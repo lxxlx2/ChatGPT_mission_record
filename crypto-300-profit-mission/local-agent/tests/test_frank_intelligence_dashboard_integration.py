@@ -88,8 +88,8 @@ def test_new_route_is_restricted_to_read_only_queryless_local_source():
 
 def test_html_and_browser_bind_into_existing_dashboard_without_touching_old_senders():
     static = Path(server.__file__).parent / "static"
-    html = (static / "index.html").read_text(encoding="utf-8")
-    js = (static / "app.js").read_text(encoding="utf-8")
+    html = (static / "signals.html").read_text(encoding="utf-8")
+    js = (static / "frank_signals.js").read_text() + (static / "frank_signal_activity.js").read_text()
     assert 'id="frank-intelligence-panel"' in html
     assert 'id="frank-intelligence-cards"' in html
     assert "get('/api/frank-intelligence')" in js

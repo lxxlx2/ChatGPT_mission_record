@@ -6,13 +6,14 @@ A pair's first swap says nothing about earlier trades in other pools.
 from functools import lru_cache
 
 from ..signals.multi_buy_proof import _amount as raw_amount, _balances
+from .opening_common import direct_children
 from .dbc_history_payment import SYSTEM
 from .dbc_opening import _amount, _changes_close_authority, _match_leg, discriminator
 from .holder_ranks import (
     LEGACY_TOKEN_PROGRAM, PROGRAMS, TOKEN_2022_PROGRAM, _b58, b58decode32,
     find_program_address, valid_pubkey,
 )
-from .launchlab_opening import RENT, UNKNOWN, _authorized, _children
+from .launchlab_opening import RENT, UNKNOWN, _authorized
 from .pool_programs import DLMM as PROGRAM, decode_pool
 from .pool_vaults import _data
 
@@ -142,7 +143,9 @@ def _swap_shape(data, a):
         _require(remaining <= len(a) - 16)
     else:
         _require(a[13:15] == [EVENT, PROGRAM])
-    _require(end == len(data))
+    # Finalized swap2 invocations include fixed-size router buffers. Only
+    # padding after a complete remaining-account vector can be ignored.
+    _require(end == len(data) or (v2 and mode == "" and not any(data[end:])))
     return mode
 
 
@@ -300,7 +303,7 @@ def actions(pool, names, signers, instructions, grouped, meta):
                     _require(data[:8] in SWAPS)
                     if balances is None:
                         balances = _balances(meta["preTokenBalances"], names), _balances(meta["postTokenBalances"], names)
-                    result.append(_swap(pool, layout, a, data, signers, pos > 0, list(_children(group, pos)),
+                    result.append(_swap(pool, layout, a, data, signers, pos > 0, direct_children(group, pos),
                                         ordered, names, meta, balances))
         return result
     except (KeyError, ValueError, TypeError, IndexError, AttributeError) as exc:

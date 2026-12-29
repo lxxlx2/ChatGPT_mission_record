@@ -5,8 +5,8 @@ import vm from 'node:vm';
 // Runs the COMPLETE shipped browser app.js instead of extracting or mocking
 // renderClusterReport. The DOM is deliberately small: actual Chrome behavior
 // remains gated by the separate Mac fixture-browser acceptance.
-const source=['frank_ca_tasks.js','app.js'].map(file=>
-  readFileSync(new URL('../mission_agent/mission_control/static/'+file,import.meta.url),'utf8')).join('\n');
+const shipped=file=>readFileSync(new URL('../mission_agent/mission_control/static/'+file,import.meta.url),'utf8');
+const source=['frank_ca_tasks.js','app.js'].map(shipped).join('\n');
 const mint='22222222222222222222222222222222';
 const jobId='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const fixture={
@@ -68,6 +68,13 @@ function harness(options = {}) {
   if (options.initialMint) element('cluster-mint').value=options.initialMint;
   element('frank-buy-days').value='7';
   vm.runInContext(source,context,{timeout:2500,filename:'app.js'});
+  // Evaluate the shipped audit scripts separately, after the entry point.
+  // The Chrome fixture exercises the actual DOM and asset loader.
+  if (options.signals) {
+    for (const filename of ['frank_signals.js','frank_signal_activity.js']) {
+      vm.runInContext(shipped(filename),context,{timeout:2500,filename});
+    }
+  }
   return {context,element,requests,store,setResponse(fn){responseFor=fn;}};
 }
 
