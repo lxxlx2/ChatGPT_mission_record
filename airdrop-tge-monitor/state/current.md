@@ -30,7 +30,7 @@ Latest provisional Shard 1 partial review: runs/2026-12-16/130108-final.md (13:0
 
 Latest provisional Shard 2 partial review: runs/2026-12-16/140328-final.md (14:03:28 ICT, INFERRED nearest 14:00; 7 attempted, 0 full rights; no email; automatic shard pointers and last_verified_complete_at unchanged).
 
-Latest exact Shard 3 partial terminal (Dot): runs/2026-12-29/190000-final.md (2026-12-29 19:00 ICT; commit b92a22f12e840c2959ef194dc245ca8a2768b30c; 7 attempted, 0 matched/full rights; Crusoe generic tutorial/PM15%/24%, Apptronik LOI, Thalassa lab, Fortytwo model retirement, 1X generic post, Aalo Dec10 grant, rTTOK no qualifying event, NPM stale estimate, Reflect Recovery108.32K; no action/email, complete marker unchanged).
+Latest exact Shard 3 partial terminal (Dot): runs/2026-12-29/230000-final.md (2026-12-29 23:00 ICT; commit 66e8c327d1800af94b29b5ca76cf8e6e3f874ca7; 7 attempted, 0 matched/full rights; Crusoe Multi-LoRA old Dec1 article recirculated, PM15%/24%, Apptronik LOI, Thalassa early lab, Fortytwo catalogue, 1X generic, Aalo grant, rTTOK no qualifying event/NPM stale estimate, Reflect Recovery108.32K; no action/email, complete marker unchanged).
 
 Latest exact Shard 0 partial terminal (Dot): runs/2026-12-29/200000-final.md (2026-12-29 20:00 ICT; commit 97465e9be75866f6ee05396b2d65d2fcd6a48702; 8 attempted, 0 matched/full rights; TurboFlow Jan4 00Z claim lead VERIFYING only, original/eligibility unavailable; USD*6,757,388.812384, xONYC1,433,494.081489 xSOL315,137,690.538799 eHYUSD8,584,720.907270 pEHYUSD373,648.074473 slots487402771–79; treasury484016330 unchanged, Reflect Recovery108.32K; no action/email, complete marker unchanged).
 
