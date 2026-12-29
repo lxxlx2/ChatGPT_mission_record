@@ -28,8 +28,15 @@ def candidate_addresses(mint, market):
     return addresses
 
 
-def _direct(mint, slot, rpc, market):
-    hints = candidate_addresses(mint, market)
+def _direct(mint, slot, rpc, market, *, hook_config=False):
+    # A DBC hook pool can be invisible to market indexes. A public launch
+    # config is only a PDA hint, never evidence that a mint was launched here.
+    # Keep this separate from the original batch for checkpoint replay.
+    if hook_config:
+        config = "4VLnAdRXcm8npBqxeAt5ZuQZtXZApsex6e7WAbz57MYm"
+        hints = {dbc._pool_and_vault(mint, WSOL, config)[0]: {WSOL}}
+    else:
+        hints = candidate_addresses(mint, market)
     keys = sorted(hints)
     pools = []
     for offset in range(0, len(keys), 100):
@@ -70,6 +77,9 @@ def discover(mint, slot, rpc, market):
             result = _direct(mint, slot, rpc, market)
             if result:
                 return result
+            result = _direct(mint, slot, rpc, market, hook_config=True)
+            if result:
+                return result
         except RPCJobBudgetExceeded:
             raise
         except (ValueError, KeyError, TypeError, IndexError, RuntimeError, OSError):
@@ -85,3 +95,27 @@ def discover(mint, slot, rpc, market):
 
 def valid_query(params):
     return dbc.valid_query(params) or lab.valid_query(params) or hook.valid_query(params)
+
+def trading_pool(mint, slot, rpc, address):
+    """Only report the specified trading venue, never an inferred issuance."""
+    from . import dlmm_opening, whirlpool_opening
+    from .cluster import RPCJobBudgetExceeded
+    if not valid_pubkey(address) or address == mint or type(slot) is not int or slot <= 0:
+        return None, "INVALID_TRADING_POOL"
+    params = [[address], {"commitment": "finalized", "encoding": "base64", "minContextSlot": slot}]
+    try:
+        result = rpc.call("getMultipleAccounts", params, ttl=60)
+        observed = result["context"]["slot"]
+        if type(observed) is not int or observed < slot or result.get("pageKey"):
+            raise ValueError
+        account, = result["value"]
+        for protocol in (dlmm_opening, whirlpool_opening):
+            if isinstance(account, dict) and account.get("owner") == protocol.PROGRAM:
+                pool = protocol.decode_account(mint, observed, address, account)
+                if pool:
+                    return pool, None
+        return None, "TRADING_POOL_NOT_VERIFIED"
+    except RPCJobBudgetExceeded:
+        raise
+    except (ValueError, KeyError, TypeError, IndexError, RuntimeError, OSError):
+        return None, "TRADING_POOL_SOURCE_UNVERIFIED"

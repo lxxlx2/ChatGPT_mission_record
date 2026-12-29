@@ -11,7 +11,7 @@ from functools import lru_cache
 LEGACY_TOKEN_PROGRAM='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 TOKEN_2022_PROGRAM='TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 PROGRAMS={LEGACY_TOKEN_PROGRAM,TOKEN_2022_PROGRAM}
-MAX_RESPONSE_BYTES=64*1024*1024
+MAX_RESPONSE_BYTES=256*1024*1024
 INDEXED_HOLDER_LIMIT=10_000
 INDEXED_HOLDER_METHOD='getTokenHoldersAtSlot'
 INDEXED_HOLDER_SOURCE='ALCHEMY_FINALIZED_GET_TOKEN_HOLDERS_AT_SLOT'
@@ -479,8 +479,20 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
     pool_hints.sort(key=lambda h:(-balances[h['authority']],h['pair_address']))
     total=sum(balances.values())
     top_reconciled=(all(account_balances.get(k, 0 if source==INDEXED_HOLDER_SOURCE else None)==v for k,v in expected_top_accounts.items()) if expected_top_accounts is not None and largest_slot==snapshot_slot else None)
+    public_receipt = getattr(rpc, "public_holder_read", None)
+    public_scan = (source != INDEXED_HOLDER_SOURCE and isinstance(public_receipt, tuple)
+                   and public_receipt[:3] == (mint, program, snapshot_slot))
+    # The public enumeration is a separate snapshot. A burn between the
+    # overview and this slot changes its denominator, never the earlier sample.
+    conflict = False
+    if public_scan and public_receipt[3] is not None:
+        observed_supply, observed_decimals = public_receipt[3]
+        if observed_decimals != decimals or (snapshot_slot == supply_slot and supply and observed_supply != supply):
+            conflict = True
+        else:
+            supply, supply_slot = observed_supply, snapshot_slot
     supply_bracket=None
-    if (supply>0 and total==supply and supply_recheck is not None and _slot(supply_slot)
+    if (not conflict and supply>0 and total==supply and supply_recheck is not None and _slot(supply_slot)
             and _slot(mint_authority_slot) and mint_authority_slot<=supply_slot<snapshot_slot):
         # Supply can only shrink after a permanent mint-authority revocation.
         # The caller has also ruled out closing and reinitializing the Mint.
@@ -488,9 +500,10 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
         if isinstance(after,tuple) and len(after)==2 and after[0]==supply and _slot(after[1]) and after[1]>=snapshot_slot:
             supply_bracket={'before_slot':supply_slot,'after_slot':after[1],'mint_authority_slot':mint_authority_slot,
                             'method':'NO_MINT_AUTHORITY_MONOTONIC_SUPPLY_BRACKET'}
-    complete=supply>0 and total==supply and (snapshot_slot==supply_slot or supply_bracket is not None) and top_reconciled is not False
+    complete=not conflict and supply>0 and total==supply and (snapshot_slot==supply_slot or supply_bracket is not None) and top_reconciled is not False
     reason=None if complete else 'SUPPLY_UNAVAILABLE' if supply==0 else 'SUPPLY_SUM_MISMATCH' if total!=supply else 'SNAPSHOT_SLOT_UNRECONCILED'
     if top_reconciled is False:reason='TOP20_RECONCILIATION_MISMATCH'
+    if conflict:reason='MINT_SUPPLY_SAME_SLOT_CONFLICT'
     role_complete=(bool(owner_ids) and normalization_declared is True and len(roles)==len(owner_ids) and all(s==snapshot_slot for s in role_slots)
                    and all(role in special_roles or role in ORDINARY_ROLES for role,_ in roles.values()))
     def pct(raw):return holder_percent(raw,supply) if complete else 'UNRESOLVED'
@@ -515,6 +528,7 @@ def collect_mint_holder_ranks(mint,program,supply,decimals,supply_slot,rpc,role_
             'source':source,'mint':mint,'program_id':program,
             'snapshot_slot':snapshot_slot,'supply_slot':supply_slot,'supply_bracket':supply_bracket,'encoding':'indexed_positive_accounts' if source==INDEXED_HOLDER_SOURCE else 'base64','largest_slot':largest_slot,'top20_reconciled':top_reconciled,'owner_metadata_slots':role_slots,
             'response_sha256':enumeration_hash,
+            **({'provider':'SOLANA_PUBLIC_MAINNET','same_slot_mint':public_receipt[3]==(supply,decimals)} if public_scan else {}),
             **({'source_page_count':indexed_pages} if indexed_pages is not None else {}),
             **({'indexed_account_reconciliation':resolution} if resolution else {}),
             'owner_pool_hints':pool_hints,'verified_pool_authorities':sorted(all_pool_authorities),'verified_pool_exclusion_scope':'SELF_AUTHORITY_POOLS_BOUND_IN_THIS_ENUMERATION_OTHER_POOLS_CEX_LOCKS_STAY_INCLUDED','owner_pool_discovery':{'scope':'SELF_AUTHORITY_POOL_OWNERS_NOT_GLOBAL_AUTHORITY_REVERSE_LOOKUP',

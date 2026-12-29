@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from ..meme.public_pool_reads import enable
 from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness, saved_report_permissions
 from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest
 from ..meme.market import DexScreenerMarketClient
@@ -148,7 +149,7 @@ def _atomic_write_text(path: Path, text_value: str):
 
 
 SOLANA_PUBKEY_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
-CA_QUERY_FIELDS = ("query_scope", "focus_owner", "base_job_id", "base_report_sha256", "wallet_pnl_version")
+CA_QUERY_FIELDS = ("query_scope", "focus_owner", "base_job_id", "base_report_sha256", "wallet_pnl_version", "opening_pool")
 # Bump when the CA analyzer can no longer replay responses from the previous version.
 CA_CHECKPOINT_REPLAY_VERSION = 1
 
@@ -220,8 +221,7 @@ class ClusterJobManager:
             ]
         self.rpc_endpoints=list(dict.fromkeys(self.rpc_endpoints))
         self.rpc_endpoint=self.rpc_endpoints[0]
-        # CA reads use only the primary. Keep prior mixed-provider cache rows out
-        # of fresh CA jobs and preserve them in their original local file.
+        # The public fallback has its own journal and never touches the primary cache.
         primary = _ca_primary_identity(self.rpc_endpoint)
         primary_id = digest(primary if isinstance(primary, str) else canonical(primary))
         self.cache_path = self.control_root / f"wallet-cluster-primary-{primary_id}.sqlite"
@@ -284,7 +284,6 @@ class ClusterJobManager:
     def _rpc_pacing_kwargs(self):
         pacing = getattr(self, "_shared_rpc_pacing", None)
         return {"shared_pacing": pacing} if pacing is not None else {}
-
     def _prune_jobs_locked(self):
         finished=[
             job for job in self.jobs.values()
@@ -375,16 +374,12 @@ class ClusterJobManager:
             return {**saved[0], "_holder_retry": plan}
         return saved[0]
 
-    def _scoped_child(self, parent, digest, scope):
-        from .ca_latest import scoped_child
-        return scoped_child(self, parent, digest, scope)
-
     def _opening_for_overview(self, overview, digest):
         from .ca_latest import opening_for_overview
         return opening_for_overview(self, overview, digest)
 
     def submit(self, mint: str, preset: str = "standard", *, scope=None, owner=None, base_job_id=None,
-               base_report_sha256=None, full_job_id=None) -> dict:
+               base_report_sha256=None, full_job_id=None, opening_pool=None) -> dict:
         mint = self.validate_mint(mint)
         if not isinstance(preset, str) or preset not in CLUSTER_PRESETS:
             raise ValueError("INVALID_CLUSTER_PRESET")
@@ -392,6 +387,9 @@ class ClusterJobManager:
         scope = "full" if scope is None else scope
         if scope not in ("full", "overview", "wallet", "opening", "holders") or (scope != "full" and preset != "standard"):
             raise ValueError("INVALID_CA_QUERY_SCOPE")
+        if opening_pool is not None:
+            if scope != "opening" or opening_pool == mint:raise ValueError("INVALID_CA_BASE_SCOPE")
+            query["opening_pool"] = self.validate_mint(opening_pool)
         bound_full = scope == "full" and base_job_id is not None
         recover = scope == "holders" and base_job_id is not None and base_report_sha256 is not None
         if not bound_full and (not recover and base_report_sha256 is not None or full_job_id is not None):
@@ -438,7 +436,8 @@ class ClusterJobManager:
             # Recheck committed results under the publication lock. A stale
             # in-memory DONE flag cannot substitute for the saved job bytes.
             if scope in {"holders", "opening"}:
-                existing = self._scoped_child(base, base_sha, scope)
+                from .ca_latest import scoped_child
+                existing = scoped_child(self, base, base_sha, scope, query.get("opening_pool"))
                 if existing and reusable_child(existing[0]):
                     return self._restored_job(existing[0])
             elif scope == "wallet":
@@ -781,7 +780,8 @@ class ClusterJobManager:
                 **active_budget,
                 **self._rpc_pacing_kwargs(),
             )
-            if checkpoint is not None:rpc = CheckpointRPC(checkpoint, rpc)
+            if checkpoint is not None:
+                rpc = enable(CheckpointRPC(checkpoint, rpc), getattr(self, "rpc_endpoints", ()))
             def source_client(name, enabled=True):
                 client = getattr(self, name, None) if enabled else None
                 return CheckpointClient(checkpoint, client, name) if checkpoint is not None and client is not None else client
@@ -813,7 +813,7 @@ class ClusterJobManager:
                     "collect_wallet_pnl": query.get("wallet_pnl_version") in {1, 2, 3},
                     "wallet_pnl_version": query.get("wallet_pnl_version", 1),
                     "read_launch_flow": scope == "full",
-                    **({"opening_base": base_report} if scope in {"opening","holders"} else {})}
+                    **({"opening_base": {**base_report, "_opening_pool": query.get("opening_pool")}} if scope in {"opening","holders"} else {})}
                    if query else {}),
             ).analyze()
             if query:
@@ -876,7 +876,8 @@ class ClusterJobManager:
                 if publish and scope == "overview":
                     _atomic_write_text(out / "latest-overview-job.txt", job_id)
                 elif publish and scope in {"opening","holders"}:
-                    _atomic_write_text(out / f"{scope}-{report['base_job_id']}.txt", job_id)
+                    from .ca_latest import child_pointer
+                    _atomic_write_text(out / child_pointer(scope, report["base_job_id"], report.get("opening_pool")), job_id)
                 elif publish and scope == "wallet":
                     _atomic_write_text(out / f"wallet-{report['base_job_id']}-{report['focus_owner']}.txt", job_id)
             if checkpoint is not None:checkpoint.finish("DONE")
@@ -2171,8 +2172,8 @@ class Handler(BaseHTTPRequestHandler):
                 job = self.state.cluster_jobs.resume(body["resume_job_id"], body.get("mint", ""))
             else:
                 scoped = {key: body[key] for key in ("scope", "owner", "base_job_id",
-                          "base_report_sha256", "full_job_id") if key in body}
-                if any(body.get(k) is None for k in ("base_report_sha256", "full_job_id") if k in body):
+                          "base_report_sha256", "full_job_id", "opening_pool") if key in body}
+                if any(body.get(k) is None for k in ("base_report_sha256", "full_job_id", "opening_pool") if k in body):
                     raise ValueError("INVALID_CA_BASE_SCOPE")
                 job = self.state.cluster_jobs.submit(body.get("mint",""), body.get("preset","standard"), **scoped)
         except ValueError as exc:

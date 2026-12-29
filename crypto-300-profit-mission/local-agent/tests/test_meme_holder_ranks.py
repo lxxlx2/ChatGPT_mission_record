@@ -12,6 +12,21 @@ def key(n):
     while n:n,r=divmod(n,58);out=alphabet[r]+out
     return '1'*(len(data)-len(data.lstrip(b'\0')))+out
 
+# Funded PDAs can be system-owned too. These ten Ed25519 public keys
+# were generated with OpenSSL and need no runtime signing dependency.
+SIGNER_IDS = tuple(int(h, 16) for h in (
+    "e210c6b94e4f304c9c23d5d2beb0c23e385747443fdebab74d1b3aa1c204efce",
+    "78c29fb57a5ad8ea189216daa841e3f208fccc39f934ed6ab352a6bbbbf2d194",
+    "043c737ad7e2183e4c4582449258d7cb8bb34a3b117c67c604a60584c4e78342",
+    "1680b44154d9dbb1cdf063f8d02be92ec934e67e84027e87a87390a319843adc",
+    "3e84f19bda2e7e1d238f7290c7e32268593aa26936f2fa245e5de4f42c9b1ab6",
+    "9b0fda8dea701cc6bc5f06cf6d7f9ee1874b57e0ae4c4e782ebe20583ca14054",
+    "8cda47bfe63cdf1b1d13e2a2d7651045c41c9ae2a100c2710b9cf884964588de",
+    "8b3b27aab2df4122dd84b841ddc834d58309bc14cf50288d9b0b09f6d9bb1a9e",
+    "4fe73164aad42068ee6084ed39eea95752a700fa557dc3814b0c1a7dead99320",
+    "ede75b12be1f0a174b607774edd67337477ae18eed577e498a205271260ca97a",
+))
+
 MINT=key(1000)
 
 def account(n,owner,amount,program=P):
@@ -129,7 +144,7 @@ def profile():return {'status':'OK','program_id':P,'is_initialized':True,'mint_a
 
 def test_actual_analyzer_adds_full_owner_rank_without_replacing_top20_history_sample():
     from mission_agent.meme.cluster import Holder,WalletClusterAnalyzer
-    records=[account(i,200,40) for i in range(1,21)]+[account(30+i,300+i,20) for i in range(10)]
+    records=[account(i,200,40) for i in range(1,21)]+[account(30+i,SIGNER_IDS[i],20) for i in range(10)]
     a=WalletClusterAnalyzer(MINT,rpc=RPC(records),enumerate_holder_ranks=True,special_registry={'normalization_complete':True,'addresses':{key(200):{'role':'LP','source':'fixture'}}})
     def sample():
         a._snapshot_slots={'supply':100,'largest_accounts':100,'account_batches':[100,100]}
@@ -810,9 +825,9 @@ def test_meteora_dbc_authority_is_not_a_personal_wallet_even_in_old_system_owned
     analyzer = WalletClusterAnalyzer(MINT, rpc=RPC([]))
     expected = ('PROTOCOL_VAULT', 'METEORA_DBC_POOL_AUTHORITY_PDA')
     assert analyzer._role(vault, system) == analyzer._role(vault, None) == expected
-    assert analyzer._role(key(200), system)[0] == 'ORDINARY'
+    assert analyzer._role(key(SIGNER_IDS[0]), system)[0] == 'ORDINARY'
     rows = [dict(owner=vault, raw='900', role='ORDINARY', token_account=key(2)),
-            dict(owner=key(200), raw='100', role='ORDINARY', token_account=key(3))]
+            dict(owner=key(SIGNER_IDS[0]), raw='100', role='ORDINARY', token_account=key(3))]
     old = dict(holders=rows, decimals=0, supply_raw='1000',
                holder_rankings=dict(status='COMPLETE_SNAPSHOT', supply_raw='1000',
                                     nonzero_owner_count=2, owners=rows, metrics={}))

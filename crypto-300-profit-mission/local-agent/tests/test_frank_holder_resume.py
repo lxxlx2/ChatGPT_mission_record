@@ -40,6 +40,9 @@ def fallback(slot=SLOT):
 
 @pytest.fixture
 def sources(monkeypatch):
+    # This fixture models two reads (index and GPA) from one provider.
+    # The independent public fallback is exercised below with a third reply.
+    monkeypatch.setenv("SOLANA_RPC_PUBLIC_FALLBACK", "0")
     calls, replies = [], {INDEXED: [], GPA: []}
 
     def read(self, method, params, *, ttl=0):
@@ -305,3 +308,65 @@ def test_historical_holder_link_requires_parent_slot_and_is_terminal():
     assert _linked(recovery, parent, "e"*64)
     child = dict(parent, base_job_id="b"*32, base_report_sha256="f"*64)
     assert not _linked(child, recovery, "f"*64)
+
+
+def test_recovery_with_independently_verified_supply_keeps_only_new_snapshot():
+    from mission_agent.meme.pool_holder_roles import recovered_holder_report
+    base = dict(mint=MINT, supply_raw="120", market={"stale": True}, holders=[{"raw": "120"}],
+                decimals=6, _holder_retry={"requested_slot": SLOT})
+    ranks = dict(mint=MINT, source="SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS",
+                 provider="SOLANA_PUBLIC_MAINNET", same_slot_mint=True, decimals=6,
+                 snapshot_slot=SLOT+1, supply_slot=SLOT+1, supply_raw="100", total_raw="100",
+                 status="COMPLETE_SNAPSHOT", owners=[dict(raw="100", supply_pct="100.0000")])
+    child = recovered_holder_report(base, deepcopy(ranks), 100)
+    assert child["supply_raw"] == "100" and child["holder_rankings"] == ranks
+    assert child["coverage"]["snapshot_slots"] == {"supply": SLOT+1, "holder_rankings": SLOT+1}
+    assert not child["holders"] and "market" not in child and base["supply_raw"] == "120"
+    for change in (dict(mint=key(66)), dict(supply_slot=SLOT), dict(same_slot_mint=False), dict(total_raw="98")):
+        child = recovered_holder_report(base, dict(deepcopy(ranks), **change), 100)
+        assert child["holder_rankings"]["status"] == "INCOMPLETE_EVIDENCE"
+        assert child["holder_rankings"]["owners"][0]["supply_pct"] == "UNRESOLVED"
+        assert "supply_raw" not in child
+
+
+def test_venue_opening_cannot_replace_sibling_or_mint_launch():
+    from mission_agent.mission_control.ca_latest import _linked, child_pointer
+    root = "e"*32
+    parent = dict(mint=MINT, ca_job_id=root, query_scope="overview", coverage={})
+    one, two = key(78), key(79)
+    assert len({child_pointer("opening", root, x) for x in [None, one, two]}) == 3
+    flow = dict(address=one, opening_scope="POOL", status="OK")
+    report = dict(mint=MINT, base_job_id=root, base_report_sha256="b"*64, query_scope="opening",
+                  coverage={}, opening_pool=one, launch_flow=flow)
+    assert _linked(report, parent, "b"*64)
+    for bad in (dict(opening_pool=two), dict(opening_pool=MINT), dict(launch_flow={}),
+                dict(launch_flow=dict(flow, opening_scope="MINT"))):
+        assert not _linked(dict(report, **bad), parent, "b"*64)
+
+
+def test_public_gpa_failure_preserves_read_prefix_across_rotated_key(service, sources, monkeypatch):
+    monkeypatch.setenv("SOLANA_RPC_PUBLIC_FALLBACK", "1")
+    start, queued = service
+    calls, replies = sources
+    jobs = start()
+    parent = overview(jobs)
+    job = full(jobs, parent)["job_id"]
+    replies[INDEXED].append("RPC_-32601")
+    replies[GPA].extend(["HTTP_429", "HTTP_429"])
+    jobs._run(job)
+    assert jobs.get(job)["status"] == "PAUSED"
+    assert jobs.get(job)["resume_available"] and not jobs.latest(MINT, job)
+    assert [m for m, _ in calls][-4:] == [INDEXED, GPA, "getMultipleAccounts", GPA]
+    assert calls[-3] == calls[-1]
+    count = len(calls)
+    replies[GPA].append(fallback())
+    second = start("rotated")
+    assert full(second, parent)["job_id"] == job
+    second._run(job)
+    assert second.get(job)["status"] == "DONE"
+    assert calls[count] == calls[count-1]
+    assert [m for m, _ in calls[count+1:]] == ["getMultipleAccounts"]*2 + ["getSignaturesForAddress"]*2
+    ranks = second.latest(MINT, job)["holder_rankings"]
+    assert ranks["provider"] == "SOLANA_PUBLIC_MAINNET" and ranks["status"] == "COMPLETE_SNAPSHOT"
+    assert [r["raw"] for r in ranks["owners"]] == ["613", "387"]
+    assert queued == [job, job]

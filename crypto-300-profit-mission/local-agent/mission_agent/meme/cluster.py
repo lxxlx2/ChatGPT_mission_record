@@ -28,30 +28,17 @@ from ..market.sol_usd import USDC, WSOL
 from .market import DexScreenerMarketClient
 from .market_parity import attach_market_comparison, number
 from .token_avatar import report_token_avatar
-from .dbc_history_payment import _pda as dbc_pda
-from .holder_ranks import find_program_address
-from .pool_vaults import METEORA_DAMM_V2_AUTHORITY
-from .pump_mayhem import MAYHEM_BUY, MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE
+from .vault_authorities import STATIC_VAULT_ROLES, saved_owner_role, system_owner_role
+from .pump_mayhem import MAYHEM_BUY, MAYHEM_SOL_VAULT, MAYHEM_VAULT_ROLE
 from .wallet_pnl import project_wallet_pnl, wallet_quote_pair, MAX_MARK_SKEW_SECONDS
 from .wallet_pnl_evidence import owned_accounts, wallet_movement
 from .historical_accounts import (
     observe_token_accounts, HistoricalAccountEvidenceError, MAX_OBSERVATIONS,
     canonical_token_account, bind_seeded_ata_transaction,
 )
-from .holder_ranks import (JUPITER_LIQUIDITY_AUTHORITY, hylo_vault_authorities, holder_percent, collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
+from .holder_ranks import (hylo_vault_authorities, holder_percent, collect_mint_holder_ranks, decode_holder_token_account, valid_pubkey, valid_enumeration_query,
                            valid_paged_enumeration_query, observed_self_authority_pool, on_ed25519_curve, valid_indexed_holder_query, INDEXED_HOLDER_METHOD, HolderRankSourceError, MAX_RESPONSE_BYTES,
                            TOKEN_2022_PROGRAM)
-
-# These global vault authorities can themselves have system-owned accounts.
-DBC_POOL_AUTHORITY = dbc_pda(b"pool_authority")
-LAUNCHLAB_AUTHORITY = find_program_address(
-    [b"vault_auth_seed"], "LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj")[0]
-STATIC_VAULT_ROLES = {
-    LAUNCHLAB_AUTHORITY: ("PROTOCOL_VAULT", "RAYDIUM_LAUNCHLAB_VAULT_PDA"),
-    METEORA_DAMM_V2_AUTHORITY: ("PROTOCOL_VAULT", "METEORA_DAMM_V2_POOL_AUTHORITY_PDA"),
-    DBC_POOL_AUTHORITY: ("PROTOCOL_VAULT", "METEORA_DBC_POOL_AUTHORITY_PDA"),
-    MAYHEM_SOL_VAULT: (MAYHEM_VAULT_ROLE, MAYHEM_VAULT_ROLE_SOURCE),
-}
 
 DEFAULT_RPC = "https://api.mainnet.solana.com"
 DEFAULT_RPC_FALLBACKS = (
@@ -572,7 +559,7 @@ class SolanaReadOnlyRPC:
         body=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode()
         last_error=None
         null_seen=0
-        max_attempts=1 if indexed_holder_scan else max(6,len(self.endpoints)*3)
+        max_attempts=1 if indexed_holder_scan or (method=="getProgramAccounts" and getattr(self,"public_pool_reads",False)) else max(6,len(self.endpoints)*3)
         for attempt in range(max_attempts):
             self._check_job_budget()
             endpoint=self._next_endpoint()
@@ -849,6 +836,8 @@ class WalletClusterAnalyzer:
         self._wallet_invalid_movements=set()
         self._wallet_pnl_version=wallet_pnl_version
         self.opening_base=opening_base
+        self._vault_roles = {**STATIC_VAULT_ROLES, **dict.fromkeys(
+            hylo_vault_authorities(mint), ("PROTOCOL_VAULT", "HYLO_COLLATERAL_VAULT_PDA"))}
         self.mint=mint;self.rpc=rpc;self.registry=special_registry or {};self.history_per_holder=int(history_per_holder);self.deep_holders=int(deep_holders);self.funding_lookback=int(funding_lookback);self.material_pct=Decimal(material_pct)
         self.audit_holder_binary=audit_holder_binary is True
         if isinstance(independent_rpc, str):
@@ -1311,11 +1300,7 @@ class WalletClusterAnalyzer:
         return (token_cfg.get("addresses") or {}).get(address) or (self.registry.get("addresses") or {}).get(address)
 
     def _role(self,address,account_info):
-        if address in STATIC_VAULT_ROLES:return STATIC_VAULT_ROLES[address]
-        if address == JUPITER_LIQUIDITY_AUTHORITY:
-            return "PROTOCOL_VAULT", "JUPITER_LEND_LIQUIDITY_PDA"
-        if address in hylo_vault_authorities(self.mint):
-            return "PROTOCOL_VAULT", "HYLO_COLLATERAL_VAULT_PDA"
+        if address in self._vault_roles:return self._vault_roles[address]
         explicit=self._entry(address)
         if explicit:return explicit.get("role","UNRESOLVED"),explicit.get("source","LOCAL_REGISTRY")
         launch=getattr(self,"_launch_roles",{}).get(address)
@@ -1329,7 +1314,7 @@ class WalletClusterAnalyzer:
             return "UNRESOLVED","ACCOUNT_INFO_UNAVAILABLE"
         program=value.get("owner")
         if value.get("executable"):return "PUBLIC_PROGRAM","RPC_EXECUTABLE_ACCOUNT"
-        if program==SYSTEM_PROGRAM:return "ORDINARY","RPC_SYSTEM_OWNED"
+        if program==SYSTEM_PROGRAM:return system_owner_role(address)
         if program in DEX_PROGRAMS:return "PROGRAM_OWNED_UNRESOLVED","RPC_DEX_PROGRAM_OWNER_NOT_VAULT_PROOF:"+str(program)
         if program in TOKEN_PROGRAMS:
             data=value.get("data")
@@ -2323,7 +2308,7 @@ class WalletClusterAnalyzer:
         pool_holder_roles=attach_pool_holder_roles(self.mint,holder_rankings,pool_vaults)
         special_address_roles=self.special_role_snapshot(holder_rankings,market)
         from .special_roles import apply_sufficient_top10,refresh_vault_roles,withhold_legacy_normalization
-        refresh_vault_roles(holder_rankings, STATIC_VAULT_ROLES)
+        refresh_vault_roles(holder_rankings, self._vault_roles, replay=False)
         withhold_legacy_normalization(holder_rankings,special_address_roles)
         apply_sufficient_top10(holder_rankings)
         return supply,decimals,holders,holder_rankings,pool_vaults,pool_holder_roles,special_address_roles
@@ -2397,11 +2382,11 @@ class WalletClusterAnalyzer:
                         r.get("role_source","BOUND_REPORT"),r.get("account_program"))
                  for r in base.get("holders") or []]
         for holder in holders:
-            if holder.owner in STATIC_VAULT_ROLES:
-                holder.role, holder.role_source = STATIC_VAULT_ROLES[holder.owner]
+            holder.role, holder.role_source = saved_owner_role(
+                holder.owner, holder.role, holder.role_source, self._vault_roles)
         rankings=evidence["holder_rankings"]
         from .special_roles import refresh_vault_roles
-        refresh_vault_roles(rankings, STATIC_VAULT_ROLES)
+        refresh_vault_roles(rankings, self._vault_roles)
         self._top_accounts_requested=coverage.get("top_accounts_requested",len(holders))
         token_profile=_saved_permission_profile(evidence["token_profile"])
         self._expected_mint_program=token_profile.get("program_id") if token_profile.get("status")=="OK" else None
@@ -2418,21 +2403,26 @@ class WalletClusterAnalyzer:
         from .launch_flow import collect_launch_flow
         verified=self._usable_holder_snapshot(holder_rankings,pool_holder_roles)
         owners=holder_rankings.get("owners") or []
+        if verified and holder_rankings.get("same_slot_mint") is True:
+            supply=int(holder_rankings["supply_raw"])
         balances={r["owner"]:int(r["raw"]) for r in owners} if verified else None
         excluded=set(holder_rankings.get("verified_pool_authorities") or [])
+        excluded.update(r["owner"] for r in owners if r.get("role") in {"LP","AMM_POOL","PROTOCOL_VAULT",MAYHEM_VAULT_ROLE})
         excluded.update(r["owner"] for r in self._protocol_history_exclusions
                         if r.get("owner") and r.get("scope")!="EXACT_VAULT_PERSONAL_HISTORY_ONLY")
         self._progress("LAUNCH_FLOW",completed=0)
         flow=collect_launch_flow(self.mint,self.rpc,launch=launch,market=market,current_balances=balances,supply_raw=supply,
                                  excluded_owners=excluded,progress=lambda parsed:self._progress("LAUNCH_FLOW",completed=parsed),
                                  prefetch_page_transactions=self.query_scope!="opening",
-                                 prefetch_slot_transactions=self.query_scope=="opening")
+                                 prefetch_slot_transactions=self.query_scope=="opening", opening_pool=(self.opening_base or {}).get("_opening_pool"))
         summary=flow.get("summary") or {}
-        adjusted=(holder_rankings.get("metrics") or {}).get("GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT")
+        metrics=holder_rankings.get("metrics") or {}
+        adjusted=metrics.get("GLOBAL_EX_VERIFIED_POOLS_OWNER_TOP10_PCT")
         quick_check={
             "version":1,"dev":flow.get("dev"),"launch_flow_status":flow.get("status"),
             "first_buyers":summary.get("first_buyers"),"snipers":summary.get("snipers"),"bundles":summary.get("bundles"),
             "top10_ex_pool_program_pct":adjusted if verified else "UNRESOLVED",
+            "top10_ex_known_special_pct":metrics.get("GLOBAL_EX_KNOWN_SPECIAL_OWNER_TOP10_PCT","UNRESOLVED") if verified else "UNRESOLVED",
             "top10_raw_pct":(holder_rankings.get("metrics") or {}).get("GLOBAL_OWNER_TOP10_PCT") if verified else None,
             "pool_like_owners_excluded":sorted(excluded),
         }

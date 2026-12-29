@@ -504,6 +504,7 @@
               <h2>筹码与风险</h2>
               <div id="cluster-full-query-controls" class="cluster-detail-actions" hidden>
                 <button type="button" class="link-btn" id="cluster-holders-query">查完整持仓</button>
+                <label id="cluster-venue-control" hidden><input type="text" id="cluster-venue" aria-label="指定交易池地址" placeholder="DLMM / Orca 池地址（可选）" autocomplete="off" spellcheck="false" maxlength="44" list="cluster-venues"><datalist id="cluster-venues"></datalist></label>
                 <button type="button" class="link-btn" id="cluster-opening-query">查开盘与持仓</button>
                 <button type="button" class="link-btn" id="cluster-full-query">完整尽调</button>
               </div>
@@ -534,7 +535,7 @@
           </nav>
         </details>
         <details id="cluster-launch-buyers-details" class="panel cluster-detail-fold" open hidden>
-          <summary>开盘买家</summary>
+          <summary id="cluster-opening-heading">开盘买家</summary>
           <div class="holder-table-wrap">
             <table class="holder-table">
               <thead><tr><th>顺序</th><th>交易地址</th><th>开盘买入</th><th>当前余额</th><th>余额变化</th><th>已核实卖出</th><th>首笔证据</th></tr></thead>

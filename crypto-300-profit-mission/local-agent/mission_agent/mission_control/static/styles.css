@@ -1196,7 +1196,11 @@ body:has(#cluster-view.active) main { max-width: 1368px; padding-top: 20px; }
   justify-content: space-between;
   gap: 8px 12px;
 }
-.ca-risk-bar .cluster-detail-actions { flex-wrap: wrap; gap: 6px; }
+.ca-risk-bar .cluster-detail-actions { flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+#cluster-venue-control { max-width: 100%; margin: 0; }
+#cluster-venue-control[hidden] { display: none; }
+#cluster-view #cluster-venue { width: 232px; max-width: 100%; font: inherit; font-size: 13px; height: 34px; padding: 4px 9px; }
+#cluster-venue::placeholder { color: #536970; opacity: 1; }
 #cluster-view .ca-risk-bar .link-btn { min-height: 34px; padding: 4px 10px; }
 #cluster-opening-query:not(:disabled) {
   border-color: var(--control-border);

@@ -30,7 +30,7 @@ function clusterSolana(record) {
 
 function clusterTaskBinding(payload) {
   return {scope:payload.query_scope,baseJobId:payload.base_job_id,
-    baseReportSha256:payload.base_report_sha256,owner:payload.focus_owner};
+    baseReportSha256:payload.base_report_sha256,owner:payload.focus_owner,openingPool:payload.opening_pool};
 }
 
 function clusterValidTask(row,history=false) {
@@ -41,6 +41,7 @@ function clusterValidTask(row,history=false) {
   if (baseReportSha256!=null && (!baseJobId || !clusterValidDigest(baseReportSha256))) return false;
   // Older history entries recorded a scope but omitted parent and owner.
   if (!history && ['opening','holders','wallet'].includes(scope) && !baseJobId) return false;
+  if (row.openingPool!=null && (scope!=='opening' || !seriesAddress(row.openingPool) || row.mint===row.openingPool)) return false;
   if (owner!=null) return scope==='wallet' && seriesAddress(owner);
   return history || scope!=='wallet';
 }
@@ -65,7 +66,10 @@ function clusterQueryMatches(payload,request) {
   if (!clusterValidTask({id,mint:payload.mint,...actual})) return false;
   if (actual.scope==='wallet' && payload.wallet_detail?.owner!=null &&
       payload.wallet_detail.owner!==actual.owner) return false;
-  return ['scope','baseJobId','baseReportSha256','owner']
+  if (actual.openingPool && payload.launch_flow &&
+      (payload.launch_flow.address!==actual.openingPool || payload.launch_flow.opening_scope!=='POOL')) return false;
+  if (request?.scope==='opening' && (request.openingPool??null)!==(actual.openingPool??null)) return false;
+  return ['scope','baseJobId','baseReportSha256','owner','openingPool']
     .every(key=>request?.[key]==null || request[key]===actual[key]);
 }
 
@@ -75,6 +79,7 @@ function boundPriorOpening(report) {
       !clusterSolana(report) || !clusterSolana(saved) || saved.ca_job_id===report.ca_job_id ||
       base===report.ca_job_id || (saved.mint!=null && saved.mint!==report.mint)) return null;
   // Old embedded parent snapshots did not include a mint or a digest.
+  if (saved.opening_pool || saved.launch_flow?.opening_scope==='POOL') return null;
   if (saved.focus_owner!=null || (saved.query_scope!=null && saved.query_scope!=='opening')) return null;
   const holderLink=saved.holder_job_id!=null || saved.holder_report_sha256!=null;
   const ancestorLink=saved.ancestor_overview_id!=null || saved.ancestor_overview_sha256!=null;
@@ -137,7 +142,7 @@ function clusterSavedReports() {
 let clusterDirectory=null, clusterDirectoryVersion=0;
 
 function clusterDirectoryFilter(row,term) {
-  return !term || [row.name,row.mint,row.owner,row.id,clusterScopeLabel(row.scope)]
+  return !term || [row.name,row.mint,row.owner,row.openingPool,row.id,clusterScopeLabel(row.scope)]
     .some(v=>typeof v==='string' && v.toLowerCase().includes(term));
 }
 
@@ -151,7 +156,7 @@ function clusterRenderSavedReports() {
   const list=$('cluster-reports');
   list.innerHTML=rows.length ? rows.map(row=>{
     const name=typeof row.name==='string' && row.name ? row.name : '';
-    const owner=row.owner?' · '+short(row.owner,4,4):'';
+    const owner=row.owner?' · '+short(row.owner,4,4):row.openingPool?' · 池 '+short(row.openingPool,4,4):'';
     const state={QUEUED:'排队中',RUNNING:'查询中',PAUSED:'已暂停',ERROR:'未完成'}[row.status];
     const label=(state?state+' · ':'')+clusterScopeLabel(row.scope)+' · '+row.id.slice(0,8);
     const title=(name?esc(name)+' ':'')+'<small>'+esc(short(row.mint,6,4)+owner)+'</small>';
@@ -285,6 +290,8 @@ function clusterRefreshDetailActions() {
   $('cluster-full-query').disabled=clusterFullLookupVersion===clusterPollVersion || clusterSubmitting || (busy && !clusterResumableFull());
   const opening=$('cluster-opening-query');
   if (opening) opening.disabled=busy;
+  const input=$('cluster-venue');
+  if (input) input.disabled=busy;
   const holders=$('cluster-holders-query');
   if (holders) holders.disabled=busy;
   for (const button of $('cluster-result').querySelectorAll?.('[data-cluster-owner]') || []) {
@@ -319,4 +326,59 @@ function clusterPresentReport(report) {
   }
   renderClusterReport(report);
   void loadClusterNarrativeSupplement(report);
+}
+
+
+function clusterVenueControl(report) {
+  const label=$('cluster-venue-control'), input=$('cluster-venue');
+  if (!label || !input) return;
+  label.hidden=!['overview','holders'].includes(report.query_scope);
+  input.value='';
+  const choices=$('cluster-venues');
+  if (choices) choices.innerHTML=(report.market?.pool_candidates || [])
+    .filter(p=>['meteora','orca'].includes(p?.dex_id) && seriesAddress(p.pair_address))
+    .map(p=>'<option value="'+esc(p.pair_address)+'">'+(p.dex_id==='orca'?'Orca':'Meteora')+'</option>').join('');
+  input.oninput=()=>{
+    $('cluster-opening-query').textContent=input.value.trim()?'查本池开盘':
+      report.query_scope==='holders'?'查开盘（复用持仓）':'查开盘与持仓';
+  };
+}
+
+function clusterVenueName(flow) {
+  if (flow?.opening_scope!=='POOL') return '';
+  return ({ORCA_WHIRLPOOL_POOL:'Orca Whirlpool',METEORA_DLMM_POOL:'Meteora DLMM'})[flow.address_kind] || '指定池';
+}
+
+function clusterOpeningHeading(flow) {
+  const el=$('cluster-opening-heading');
+  if (el) el.textContent=clusterVenueName(flow)?clusterVenueName(flow)+' · 本池首买':'开盘买家';
+}
+
+function clusterRequestedVenue(scope,mint) {
+  if (scope!=='opening') return;
+  const value=$('cluster-venue')?.value?.trim();
+  if (!value) return;
+  if (value===mint || !seriesAddress(value)) {
+    clusterDetailStatus('请输入有效的交易池地址');
+    return false;
+  }
+  return value;
+}
+
+function clusterSubmitDetail(report,scope) {
+  const eligible=scope==='holders' ? report?.query_scope==='overview' || clusterHolderRetry(report) : scope==='opening' ? ['overview','holders'].includes(report?.query_scope)
+    : ['overview','opening','holders'].includes(report?.query_scope);
+  if (eligible && report.mint===$('cluster-mint').value.trim()) {
+    const openingPool=clusterRequestedVenue(scope,report.mint);
+    if (openingPool!==false) return clusterStartQuery({mint:report.mint,scope,openingPool,baseJobId:report.ca_job_id});
+  }
+}
+
+function clusterHasSeparateSupply(report) {
+  const h=report.holder_rankings;
+  return h?.status==='COMPLETE_SNAPSHOT' && h.provider==='SOLANA_PUBLIC_MAINNET' &&
+    h.source==='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' && h.same_slot_mint===true &&
+    Number.isSafeInteger(h.snapshot_slot) && h.snapshot_slot>0 && h.supply_slot===h.snapshot_slot &&
+    h.mint===report.mint && h.decimals===report.decimals && tokenU64(h.supply_raw)>0n &&
+    h.supply_raw===h.total_raw && clusterNarrativeDigest(h.response_sha256);
 }

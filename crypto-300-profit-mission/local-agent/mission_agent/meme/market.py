@@ -146,6 +146,8 @@ class DexScreenerMarketClient:
             if mint not in (base_address,quote_address):
                 continue
             candidate={"pair_address":item.get("pairAddress"),"base_address":base_address,"quote_address":quote_address}
+            if item.get("dexId") in ("meteora", "orca"):
+                candidate["dex_id"] = item["dexId"]
             if quote_address==mint and base_address!=mint:
                 candidate.update(target_name=quote.get("name"),target_symbol=quote.get("symbol"))
             pool_candidates.append(candidate)

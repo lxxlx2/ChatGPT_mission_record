@@ -161,7 +161,14 @@ def recovered_holder_report(base, ranks, now):
     request = base["_holder_retry"]
     slot = ranks.get("snapshot_slot")
     anchored = slot == request["requested_slot"]
-    if not anchored and slot is not None:
+    independent = (not anchored and type(slot) is int and slot > request["requested_slot"]
+                   and ranks.get("source") == "SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS"
+                   and ranks.get("provider") == "SOLANA_PUBLIC_MAINNET"
+                   and ranks.get("same_slot_mint") is True and ranks.get("supply_slot") == slot
+                   and ranks.get("mint") == base["mint"] and ranks.get("decimals") == base["decimals"]
+                   and ranks.get("status") == "COMPLETE_SNAPSHOT"
+                   and ranks.get("supply_raw") == ranks.get("total_raw") and int(ranks["supply_raw"]) > 0)
+    if not anchored and not independent and slot is not None:
         ranks.update(status="INCOMPLETE_EVIDENCE", reason="SUPPLY_UNAVAILABLE", supply_raw="0",
                      supply_slot=None, supply_bracket=None, top20_reconciled=None, largest_slot=None)
         ranks["metrics"] = {key: "UNRESOLVED" for key in ranks.get("metrics", {})}
@@ -174,6 +181,10 @@ def recovered_holder_report(base, ranks, now):
     result.update(query_scope="holders", observed_at=now, holder_rankings=ranks, holder_recovery=request,
                   coverage=coverage, metrics=dict(ranks.get("metrics", {})), holders=[], limitations=[],
                   assessment={}, token_profile={})
+    if independent:
+        # No fields or market quotes from the earlier observation.
+        result["supply_raw"] = ranks["supply_raw"]
+        coverage["snapshot_slots"]["supply"] = slot
     if anchored:
         for k in ("supply_raw", "token_profile", "holders", "largest_account_sample", "market", "launch_identity"):
             if k in base:

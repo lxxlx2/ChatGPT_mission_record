@@ -148,7 +148,7 @@ def _valid_create_accounts(op, accounts, mint, signers, nested):
             and (system, event, program) == (SYSTEM, _event_authority(), PROGRAM))
 
 
-def _amount(ix, program, source, dest, mint, authority):
+def _amount(ix, program, source, dest, mint, authority, *, allow_zero=False):
     if ix.get("programId") != program:
         return None
     parsed = ix.get("parsed")
@@ -160,7 +160,7 @@ def _amount(ix, program, source, dest, mint, authority):
         return None
     token_amount = info.get("tokenAmount")
     raw = token_amount.get("amount") if isinstance(token_amount, dict) else None
-    if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 20 and 0 < int(raw) < 2**64:
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 20 and (0 if allow_zero else 1) <= int(raw) < 2**64:
         return int(raw)
     return None
 
@@ -186,6 +186,17 @@ def _match_leg(leg, names, meta, mint, vault, account, owner, authority):
         return False
 
 
+def _changes_close_authority(ix, account, program):
+    """Changing who can close a token account does not transfer its balance or ownership."""
+    parsed = ix.get("parsed", {})
+    if ix.get("programId") != program or parsed.get("type") != "setAuthority":
+        return False
+    info = parsed["info"]
+    return (info.get("account") == account and info.get("authorityType") == "closeAccount"
+            and valid_pubkey(info.get("authority")) and "newAuthority" in info
+            and (info["newAuthority"] is None or valid_pubkey(info["newAuthority"])))
+
+
 def _credited_target_amount(ix, wallet_account, recipient, mint, names, meta, all_instructions, gross):
     """Token-2022 can withhold fees even on transferChecked. Use the unique account credit."""
     from ..signals.multi_buy_proof import _balances
@@ -197,6 +208,8 @@ def _credited_target_amount(ix, wallet_account, recipient, mint, names, meta, al
             if not isinstance(parsed, dict):
                 if wallet_account in other.get("accounts", ()):
                     return None
+                continue
+            if _changes_close_authority(other, wallet_account, ix["programId"]):
                 continue
             if wallet_account in parsed["info"].values() and parsed["type"] not in {
                 "initializeAccount", "initializeAccount2", "initializeAccount3", "initializeImmutableOwner"
@@ -249,7 +262,7 @@ def _forwarded_credit(leg, account, payer, mint, vault, names, meta, ordered, gr
                     return None
                 continue
             info = ix["parsed"]["info"]
-            if account not in info.values():
+            if account not in info.values() or _changes_close_authority(ix, account, program):
                 continue
             kind = ix["parsed"]["type"]
             if not credited and account not in before and ix["programId"] == program and info.get("account") == account:

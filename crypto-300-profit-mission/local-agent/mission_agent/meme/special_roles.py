@@ -353,18 +353,35 @@ def sufficient_top10_exclusions(ranks,special_roles=None):
 def apply_sufficient_top10(ranks):
     res=sufficient_top10_exclusions(ranks)
     if not res:return
+    # The visible list keeps unresolved wallets, unlike the strict proof.
+    # Report known exclusions separately so neither metric overstates identity.
+    from .pump_mayhem import MAYHEM_SOL_VAULT,MAYHEM_VAULT_ROLE
+    pools=set(ranks.get('verified_pool_authorities') or [])|{MAYHEM_SOL_VAULT}
+    special=DEFAULT_SPECIAL|{MAYHEM_VAULT_ROLE}
+    total=count=0
+    for row in ranks.get('owners') or []:
+        if row.get('owner') in pools or row.get('role') in special:
+            continue
+        total+=int(row['raw'])
+        count+=1
+        if count==10:
+            break
+    ranks.setdefault('metrics',{})['GLOBAL_EX_KNOWN_SPECIAL_OWNER_TOP10_PCT']=holder_percent(total,int(ranks['supply_raw']))
     ranks['role_sufficient_top10']=res
     for name,value in res['metrics'].items():
         if value!='UNRESOLVED':ranks.setdefault('metrics',{})[name]=value
 
 
-def refresh_vault_roles(rankings, roles):
+def refresh_vault_roles(rankings, roles, *, replay=True):
     """Apply current global authorities to an older, already bound owner table."""
+    from .vault_authorities import saved_owner_role
     changed = False
     for row in rankings.get("owners") or []:
-        vault = roles.get(row["owner"])
-        if vault and (row.get("role"), row.get("role_source")) != vault:
-            row.update(role=vault[0], role_source=vault[1])
+        old = (row.get("role"), row.get("role_source"))
+        resolved = (saved_owner_role(row["owner"], *old, roles) if replay
+                    else roles.get(row["owner"], old))
+        if old != resolved:
+            row.update(role=resolved[0], role_source=resolved[1])
             changed = True
     if changed:
         # The previous tenth wallet might have been a vault. Re-evaluate the

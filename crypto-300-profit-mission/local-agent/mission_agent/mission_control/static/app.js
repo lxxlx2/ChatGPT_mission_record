@@ -8,6 +8,9 @@ const WSOL_MINT = 'So11111111111111111111111111111111111111112';
 // Older reports can label the protocol's global pool_authority PDA as system-owned.
 const METEORA_DAMM_V2_AUTHORITY = 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC';
 const globalPoolVaults = new Map([
+  ['7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z','Jupiter 借贷金库'],
+  ['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL','Raydium CPMM 金库'],
+  ['5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1','Raydium AMM V4 金库'],
   ['WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh','Raydium LaunchLab 金库'],
   ['FhVo3mqL8PW5pH5U2CN4XE33DokiyZnUwuGpH2hmHLuM','Meteora DBC 金库'],
   [METEORA_DAMM_V2_AUTHORITY,'Meteora DAMM V2 金库'],
@@ -2731,7 +2734,7 @@ function holderEvidenceConflict(report,slot) {
 }
 
 function holderSnapshotConflict(report,slot) {
-  return holderEvidenceConflict(report,slot) || report.coverage?.gaps?.includes?.('SUPPLY_UNAVAILABLE');
+  return holderEvidenceConflict(report,slot) || (report.coverage?.gaps?.includes?.('SUPPLY_UNAVAILABLE') && !clusterHasSeparateSupply(report));
 }
 
 function clusterHolderSnapshotMatches(report,rows) {
@@ -2741,7 +2744,7 @@ function clusterHolderSnapshotMatches(report,rows) {
       ranks.mint!==report.mint || ranks.top20_reconciled===false || ranks.nonzero_owner_count!==rows.length ||
       !clusterNarrativeDigest(ranks.response_sha256) || holderSnapshotConflict(report,ranks.snapshot_slot)) return false;
   const supply=tokenU64(ranks.supply_raw);
-  return supply>0n && supply===tokenU64(ranks.total_raw) && supply===tokenU64(report.supply_raw);
+  return supply>0n && supply===tokenU64(ranks.total_raw) && (supply===tokenU64(report.supply_raw) || clusterHasSeparateSupply(report));
 }
 
 function clusterVerifiedHolderCount(report) {
@@ -2764,7 +2767,7 @@ function clusterQuantityRankedOwners(report) {
   // Older archives can prove the account enumeration but omit the mint
   // authority slot needed to use their supply bracket as a denominator.
   const quantityOnly=ranks?.status==='INCOMPLETE_EVIDENCE' &&
-    ['SUPPLY_UNAVAILABLE','SUPPLY_SUM_MISMATCH','SNAPSHOT_SLOT_UNRECONCILED'].includes(ranks.reason);
+    ['SUPPLY_UNAVAILABLE','SUPPLY_SUM_MISMATCH','SNAPSHOT_SLOT_UNRECONCILED','MINT_SUPPLY_SAME_SLOT_CONFLICT'].includes(ranks.reason);
   const legacy=ranks?.status==='COMPLETE_SNAPSHOT' && holderRankSupplyBasis(ranks)===null &&
     ranks.source==='SOLANA_FINALIZED_GET_PROGRAM_ACCOUNTS' && ranks.decimals===report.decimals;
   if (!(quantityOnly || legacy) ||
@@ -2888,7 +2891,8 @@ function clusterOrdinaryTopHolders(report,ranked,mayhem,supply) {
     const delta=reported*supply-total*1000000n;
     if (delta*2n>supply || delta*2n< -supply) return null;
   } else if (observedShare!==holderShare(total,supply)) return null;
-  return clusterHolderSummary(rows,supply,['普通钱包','排除已识别特殊地址']);
+  return rows.length ? clusterHolderSummary(rows,supply,['普通钱包','排除已识别特殊地址']) :
+    {rows:[],share:'0',basis:'无普通钱包 · 已排除特殊地址'};
 }
 
 // Some historical LP tags described just one token account. Only use the
@@ -2915,12 +2919,12 @@ function legacyVaultTopHolders(report,ranked,mayhem,supply) {
   let deducted=0n,mixed=false;
   for (const holder of ranked) {
     const group=groups.get(holder.owner);
-    if (!group || group.raw!==holder.raw || globalPoolVaults.has(holder.owner) || mayhem.has(holder.owner)) return null;
+    if (!group || group.raw!==holder.raw || mayhem.has(holder.owner)) return null;
     const vault=holderRaw(group.chain_role_raw),raw=holderRaw(group.unknown_role_raw);
     if (vault===null || raw===null || vault+raw!==holderRaw(group.raw) ||
         (vault && (group.chain_roles?.length!==1 || group.chain_roles[0]!=='PROTOCOL_VAULT'))) return null;
     if (holder.role==='LP' && group.mixed_evidence===true && vault && raw) mixed=true;
-    else if (raw && poolHolderRoles.has(holder.role)) return null;
+    else if (raw && (poolHolderRoles.has(holder.role) || globalPoolVaults.has(holder.owner))) return null;
     deducted+=vault;
     if (raw) rows.push({holder:vault ? {...holder,role:'UNKNOWN'} : holder,raw});
   }
@@ -2955,7 +2959,7 @@ function clusterTopHolders(report) {
   const ranks=report.holder_rankings || {};
   if (holderEvidenceConflict(report,ranks.snapshot_slot)) return null;
   const supply=holderRaw(report.supply_raw);
-  const supplyUnavailable=report.coverage?.gaps?.includes?.('SUPPLY_UNAVAILABLE');
+  const supplyUnavailable=report.coverage?.gaps?.includes?.('SUPPLY_UNAVAILABLE') && !clusterHasSeparateSupply(report);
   const ranked=clusterRankedOwners(report);
   const quantityRanked=ranked ? null : clusterQuantityRankedOwners(report);
   const quantityOnly=Boolean(quantityRanked) || !sampleSupplyKnown(report);
@@ -2984,7 +2988,7 @@ function clusterTopHolders(report) {
         previousOwner=holder.owner;
         if (mayhem.has(holder.owner)) excludesMayhem=true;
         else if (globalPoolVaults.has(holder.owner) || pools.has(holder.owner) || poolHolderRoles.has(holder.role)) excludesPool=true;
-        else if (eligible.length<10) eligible.push({holder,raw});
+        else if (!specialHolderRoles.has(holder.role) && eligible.length<10) eligible.push({holder,raw});
       }
       if (seen.size===ranked.length && total===supply) {
         const ordinary=tiedOwnersOrdered ? clusterOrdinaryTopHolders(report,ranked,mayhem,supply) : null;
@@ -3157,7 +3161,7 @@ function renderClusterHolders(report,price=clusterHolderUsdPrice(report)) {
       clusterHolderAddress(report,row.owner)+'</td><td>'+esc(amount)+'</td><td>'+(share===null ? '—' : clusterMetricValue(share))+'</td><td>'+
       role+'</td><td>'+acquisition+'</td><td>'+esc(clusterHolderQuantity(row.raw,report.decimals))+'</td></tr>';
   }).join('') || '<tr><td colspan="7" class="empty">'+
-    esc(holderLargestAccountsFailure(report) || '暂无持有人数据')+'</td></tr>';
+    esc(top && verifiedRanked && !holders.length ? '排除特殊地址后无可列钱包' : holderLargestAccountsFailure(report) || '暂无持有人数据')+'</td></tr>';
   const pages=$('cluster-holder-pages');
   if (pages) {
     pages.hidden=holders.length<=clusterHolderPageSize;
@@ -3217,7 +3221,7 @@ function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,hol
   const snipers=selection?.snipers || openingMetric(current,true);
   const dev=quick?.dev;
   const pump=identity?.pump;
-  const owner=pump?.status==='VERIFIED_CHAIN_STATE' ? pump.creator : dev?.creator;
+  const venue=flow?.opening_scope==='POOL', owner=venue ? dev?.creator : pump?.status==='VERIFIED_CHAIN_STATE' ? pump.creator : dev?.creator;
   const hasPct=value=>value!=null && value!=='' && Number.isFinite(Number(value))
     && Number(value)>=0 && Number(value)<=100;
   const group=buyers.exact ? flow?.summary || quick || {} : {};
@@ -3248,13 +3252,14 @@ function renderClusterOpeningSummary(quick,flow,identity,contract,topHolders,hol
     }
     return metric(label,item.count===null ? null : item.count+' 个地址',notes.filter(Boolean).join(' · '));
   };
-  const cards=topCard+openingCard('开盘买家',buyers)+openingCard('狙击',snipers)+
+  const cards=topCard+openingCard(venue?'本池首买':'开盘买家',buyers)+openingCard(venue?'本池狙击':'狙击',snipers)+
     metric('合约检查',contract.headline,contract.note);
   const devDetail=[
     hasPct(dev?.current_pct) ? '持有 '+pctText(dev.current_pct) : '',
     dev?.verified_sell ? '有已核实卖出' : '',
   ].filter(Boolean).join('　');
-  const related=(seriesAddress(owner) ? fact('创建者',ownerCell(owner),esc(devDetail)) : '')+
+  const related=(venue ? fact(clusterVenueName(flow),ownerCell(flow.address),flow.reason==='TRADING_POOL_NOT_VERIFIED'?'池与代币未匹配':'') : '')+
+    (seriesAddress(owner) ? fact(venue?'建池人':'创建者',ownerCell(owner),esc(devDetail)) : '')+
     (bundles===null ? '' : fact('疑似捆绑',esc(bundles)+' 个钱包'));
   return '<dl class="ca-risk-indicators">'+cards+'</dl>'+
     (related ? '<div class="cluster-metrics ca-risk-related">'+related+'</div>' : '');
@@ -3294,6 +3299,7 @@ function renderClusterOpening(report,price=clusterHolderUsdPrice(report)) {
   $('cluster-quick-check').innerHTML=renderClusterOpeningSummary(view,flow,report.launch_identity,contract,
     top,holderAction,top ? '' : holderTopUnavailableNote(report),price,{buyers,snipers,prior});
   const rows=Array.isArray(flow?.buyers) ? flow.buyers : [];
+  clusterOpeningHeading(flow);
   $('cluster-launch-buyers-details').hidden=!flow || flow.status==='NOT_REQUESTED';
   const panel=$('cluster-quick-check').closest?.('section');
   if (panel) panel.hidden=!$('cluster-quick-check').innerHTML && $('cluster-launch-buyers-details').hidden;
@@ -3761,6 +3767,7 @@ function renderClusterReport(report) {
   $('cluster-full-query').hidden=recover;
   $('cluster-holders-query').hidden=!recover && report.query_scope!=='overview';
   $('cluster-holders-query').textContent=recover?'续查持仓':'查完整持仓';
+  clusterVenueControl(report);
   $('cluster-opening-query').hidden=!['overview','holders'].includes(report.query_scope);
   $('cluster-opening-query').textContent=report.query_scope==='holders'?'查开盘（复用持仓）':'查开盘与持仓';
   clusterDetailStatus('');
@@ -4062,14 +4069,14 @@ function clusterShowRecovery(show) {
   if (!clusterCanResumeScan()) $('cluster-continuation').hidden=true;
 }
 
-function clusterSetJob(jobId,mint,{scope,owner,baseJobId,baseReportSha256}={}) {
+function clusterSetJob(jobId,mint,{scope,owner,baseJobId,openingPool,baseReportSha256}={}) {
   clusterHistoryView(null);
   clusterClearNarrativeSupplement();
   clearTimeout(clusterPollTimer);
   clusterPollVersion += 1;
   if (clusterActiveJob && clusterActiveJob.id!==jobId) clusterParkedJobs.set(clusterActiveJob.id,clusterActiveJob);
   clusterParkedJobs.delete(jobId);
-  clusterActiveJob = {id:jobId,mint,scope,owner,baseJobId,baseReportSha256};
+  clusterActiveJob = {id:jobId,mint,scope,owner,baseJobId,openingPool,baseReportSha256};
   clusterForegroundJobId=jobId;
   clusterRefreshDetailActions();
   $('cluster-continuation').hidden=true;
@@ -4363,7 +4370,7 @@ $('cluster-form').addEventListener('submit', async event => {
   await clusterStartQuery({mint:$('cluster-mint').value.trim(),scope:'overview'});
 });
 
-async function clusterStartQuery({mint,scope,owner,baseJobId}) {
+async function clusterStartQuery({mint,scope,owner,baseJobId,openingPool}) {
   const full=scope==='full' && !!baseJobId;
   if (clusterSubmitting || (scope!=='overview' && clusterJobOwnsForeground() && !(full && clusterResumableFull()))) return;
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
@@ -4410,6 +4417,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
   clusterStatus('running','查询中',scope==='overview'?'':clusterScopeLabel(scope));
   const request={mint,preset:'standard',scope};
   if (baseJobId) request.base_job_id=baseJobId;
+  if (openingPool) request.opening_pool=openingPool;
   if (prior) request.base_report_sha256=prior.baseReportSha256;
   if (prior?.resumeId) request.full_job_id=prior.resumeId;
   if (scope==='wallet') request.owner=owner;
@@ -4427,7 +4435,7 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
       throw new Error('CA_SUBMISSION_UNCONFIRMED');
     }
     if (!/^[0-9a-f]{32}$/.test(payload.job_id || '') || payload.mint!==mint ||
-        !clusterQueryMatches(payload,{scope,owner,baseJobId,baseReportSha256:prior?.baseReportSha256,id:prior?.resumeId})) throw new Error('无有效任务编号或查询归属不符');
+        !clusterQueryMatches(payload,{scope,owner,baseJobId,openingPool,baseReportSha256:prior?.baseReportSha256,id:prior?.resumeId})) throw new Error('无有效任务编号或查询归属不符');
     clusterSetJob(payload.job_id,mint,clusterTaskBinding(payload));
     if ($('cluster-mint').value.trim()===mint) void pollClusterJob(payload.job_id,0,full && payload.status==='DONE'?payload:null);
     else { clusterLeaveForeground(); $('cluster-submit').disabled=false; $('cluster-submit').textContent='开始查询'; clusterShowRecovery(true); }
@@ -4446,13 +4454,9 @@ async function clusterStartQuery({mint,scope,owner,baseJobId}) {
 }
 
 function clusterStartDetail(scope) {
-  const report=clusterVisibleReport;
-  const eligible=scope==='holders' ? report?.query_scope==='overview' || clusterHolderRetry(report) : scope==='opening' ? ['overview','holders'].includes(report?.query_scope)
-    : ['overview','opening','holders'].includes(report?.query_scope);
-  if (eligible && report.mint===$('cluster-mint').value.trim()) {
-    return clusterStartQuery({mint:report.mint,scope,baseJobId:report.ca_job_id});
-  }
+  return clusterSubmitDetail(clusterVisibleReport,scope);
 }
+
 $('cluster-holders-query').addEventListener('click',()=>clusterStartDetail('holders'));
 $('cluster-opening-query').addEventListener('click',()=>clusterStartDetail('opening'));
 $('cluster-full-query').addEventListener('click',()=>clusterStartDetail('full'));

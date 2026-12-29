@@ -257,3 +257,52 @@ def test_history_replay_does_not_issue_a_missing_optional_query():
     rpc.can_read_optional = lambda *a, **kw: False
     rpc.call = lambda *a, **kw: pytest.fail("old report must not acquire a hook query")
     assert hook.discover(MINT, SLOT, rpc) == (None, hook.ABSENT)
+
+
+def routed_buy_with_close_authority(*, forward=False):
+    # A router creates the buyer's ATA and delegates only the right to reclaim
+    # its rent. There is no pre-balance for that ATA in this transaction.
+    case = args("BUY", nested=True, fee=2)
+    _, _, _, _, grouped, meta = case
+    del meta["preTokenBalances"][0]
+    meta["postTokenBalances"][0]["uiTokenAmount"]["amount"] = "47" if forward else "87"
+    grouped[0][:0] = [
+        parsed(T22, 2, "initializeAccount3", account=A, mint=MINT, owner=BUYER),
+        parsed(T22, 2, "setAuthority", account=A, authorityType="closeAccount",
+               authority=BUYER, newAuthority=PAYER),
+    ]
+    if forward:
+        grouped[0].append(parsed(T22, 2, "transferChecked", source=A, destination=FOREIGN,
+                                 authority=BUYER, mint=MINT, tokenAmount={"amount": "40", "decimals": 6}))
+    return case
+
+
+@pytest.mark.parametrize("forward", [False, True])
+@pytest.mark.parametrize("new_authority", [None, PAYER])
+def test_close_authority_grant_or_revocation_preserves_net_credit(forward, new_authority):
+    case = routed_buy_with_close_authority(forward=forward)
+    case[4][0][1]["parsed"]["info"]["newAuthority"] = new_authority
+    assert hook.actions(*case) == [("BUY", BUYER, 87)]
+
+
+@pytest.mark.parametrize("forward", [False, True])
+@pytest.mark.parametrize("bad", ["owner", "wrong_program", "missing", "unknown", "invalid", "second_credit"])
+def test_close_authority_is_not_an_owner_or_balance_exemption(forward, bad):
+    case = routed_buy_with_close_authority(forward=forward)
+    group = case[4][0]
+    info = group[1]["parsed"]["info"]
+    if bad == "owner":
+        info["authorityType"] = "accountOwner"
+    elif bad == "wrong_program":
+        group[1]["programId"] = TOKEN
+    elif bad == "missing":
+        del info["newAuthority"]
+    elif bad == "unknown":
+        info["authorityType"] = "unknown"
+    elif bad == "invalid":
+        info["authority"] = "invalid"
+    else:
+        group.append(parsed(T22, 2, "transferChecked", source=FOREIGN, destination=A, authority=PAYER,
+                            mint=MINT, tokenAmount={"amount": "1", "decimals": 6}))
+    with pytest.raises(OpeningEvidenceError):
+        hook.actions(*case)

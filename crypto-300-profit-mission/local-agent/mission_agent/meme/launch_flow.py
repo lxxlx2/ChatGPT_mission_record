@@ -144,6 +144,22 @@ def _token_accounts(meta, names, mint):
     return owners, observed if complete_indexes else None
 
 
+def _token_batch_members(ix):
+    """Preserve the CPI tree. Expand only SPL account effects in execution order."""
+    parsed = ix.get("parsed")
+    if ix.get("programId") in TOKEN_PROGRAMS and isinstance(parsed, dict) and parsed.get("type") == "batch":
+        inner = parsed.get("info", {}).get("instructions")
+        if not isinstance(inner, list) or not inner:
+            raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+        for member in inner:
+            if (not isinstance(member, dict) or not isinstance(member.get("info"), dict)
+                    or not isinstance(member.get("type"), str) or member["type"] == "batch"):
+                raise OpeningEvidenceError("TRANSACTION_EVIDENCE_INCOMPLETE")
+            yield {**ix, "parsed": member}
+    else:
+        yield ix
+
+
 def _transient_sell_sources(instructions, grouped, names, mint, observed):
     """Prove the lifetime of a token account absent from both balance snapshots."""
     if observed is None:
@@ -482,8 +498,10 @@ def _opening_actions(tx, row, mint, curve, pool=None):
 
     if pool is not None:
         if pool.get("program") is not None:
-            from .launchlab_opening import PROGRAM, actions as pool_actions
-            if pool["program"] != PROGRAM:
+            from . import dlmm_opening, launchlab_opening, whirlpool_opening
+            pool_actions = {module.PROGRAM: module.actions for module in (
+                launchlab_opening, dlmm_opening, whirlpool_opening)}.get(pool["program"])
+            if pool_actions is None:
                 raise OpeningEvidenceError("UNSUPPORTED_POOL_PROGRAM")
         elif pool.get("hook") is True:
             from .dbc_hook_opening import actions as pool_actions
@@ -664,7 +682,7 @@ def holding_status(bought_raw, current_raw):
 
 def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply_raw=None,
                         excluded_owners=(), progress=None, prefetch_page_transactions=True,
-                        prefetch_slot_transactions=False, market=None):
+                        prefetch_slot_transactions=False, market=None, opening_pool=None):
     """Read the verified curve's finalized history, then classify its opening.
 
     The source is read to an explicit empty page. The parse stops only once the
@@ -672,7 +690,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     Full wallet history and the Scanner do not use this opening view.
     """
     pump = (launch or {}).get("pump") or {}
-    verified = (pump.get("status") == "VERIFIED_CHAIN_STATE"
+    verified = (opening_pool is None and pump.get("status") == "VERIFIED_CHAIN_STATE"
                 and isinstance(pump.get("bonding_curve"), str) and bool(pump["bonding_curve"]))
     curve = pump["bonding_curve"] if verified else None
     creator = pump.get("creator") if verified else None
@@ -705,17 +723,25 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     basis = "PUMP_MINT_AND_CURVE_CREATE"
     if not verified:
         reason = "MARKET_LAUNCH_ADDRESS_NOT_VERIFIED"
-        if (pump.get("status") == "NOT_PUMP_LAUNCH" and valid_pubkey(mint)
+        from . import opening_pools, launchlab_opening
+        if opening_pool is not None:
+            out.update(address=opening_pool, address_kind="TRADING_POOL", opening_scope="POOL")
+            pool, reason = opening_pools.trading_pool(mint, pump.get("slot"), rpc, opening_pool)
+        elif (pump.get("status") == "NOT_PUMP_LAUNCH" and valid_pubkey(mint)
                 and type(pump.get("slot")) is int and pump["slot"] > 0):
-            from . import opening_pools, launchlab_opening
             pool, reason = opening_pools.discover(mint, pump["slot"], rpc, market)
         if pool is None:
             return {**out, "status": "UNAVAILABLE", "reason": reason}
         curve = pool["pool"]
         ray = pool.get("program") == launchlab_opening.PROGRAM
         family = "RAYDIUM_LAUNCHLAB" if ray else "METEORA_DBC"
+        if opening_pool is not None:
+            from .pool_programs import LAYOUTS
+            family = LAYOUTS[pool["program"]]["name"]
+            out["quote_mint"] = pool["quote"]
+            out["definitions"]["sniper"] = "BUY_WITHIN_3_SLOTS_AFTER_POOL_INIT_EXCLUDING_INITIALIZER"
         basis = family + "_POOL_INITIALIZE"
-        out.update(address=curve, address_kind=family + ("_POOL" if ray else "_VIRTUAL_POOL"))
+        out.update(address=curve, address_kind=family + ("_VIRTUAL_POOL" if family == "METEORA_DBC" else "_POOL"))
         if pool.get("hook"):
             out["pool_variant"] = "TRANSFER_HOOK_POOL"
         out["definitions"]["purchase"] = family + "_SWAP_AND_BOUND_TOKEN_TRANSFERS"
@@ -817,7 +843,8 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
         tx_buyers, tx_sellers = Counter(), Counter()
         for action, owner, amount in actions:
             if action == "BUY" and owner not in excluded:
-                tx_buyers[owner] += amount
+                prior = tx_buyers[owner]
+                tx_buyers[owner] = None if amount is None or prior is None else prior + amount
             if action == "SELL":
                 # The creator may be learned later in this very slot, even
                 # on a different page. Bind the full fill by owner first.
@@ -868,12 +895,16 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     ranked_cutoff = {}
     outside_cutoff = set()
     positions = {}
+    order_incomplete = False
     if pool and not ranked_errors:
         try:
             ranked_cutoff, positions, proofs = _pool_order(
                 rpc, pages, buy_evidence, leg_order, create, possible_launch_trades, out)
         except OpeningEvidenceError as exc:
             return {**out, "status": "PARTIAL", "reason": str(exc)}
+        order_incomplete = any(
+            owner not in ranked_cutoff and (slot_counts[item["slot"]] > 1 or len(item["purchases"]) > 1)
+            for owner, item in ordered_buyers)
         ordered_buyers.sort(key=lambda pair: (pair[1]["slot"], ranked_cutoff.get(pair[0], 0)))
         if tie_overflow and cutoff in proofs:
             out["cutoff_order"] = proofs[cutoff]
@@ -943,7 +974,7 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
             rows = tied if tie_overflow and slot == cutoff else excluded_at_cutoff if owner in outside_cutoff else result
             rows.append(row)
     if pool:
-        dev = creator_details(creator, "LAUNCH_CREATOR_INSTRUCTION")
+        dev = creator_details(creator, "POOL_INITIALIZER" if opening_pool else "LAUNCH_CREATOR_INSTRUCTION")
         out.update(creator=creator, dev=dev)
     if dev is not None:
         # The creator window also covers sniper slots beyond the buyer
@@ -990,4 +1021,6 @@ def collect_launch_flow(mint, rpc, *, launch=None, current_balances=None, supply
     if transaction_errors or tie_overflow:
         return {**out, "status": "PARTIAL", "reason": ("TRANSACTION_EVIDENCE_INCOMPLETE"
                 if transaction_errors else "BUYER_ORDER_AT_CUTOFF_UNRESOLVED")}
+    if order_incomplete and opening_pool is not None:
+        return {**out, "status": "PARTIAL", "reason": "BUYER_ORDER_UNRESOLVED"}
     return {**out, "status": "OK", "reason": None}

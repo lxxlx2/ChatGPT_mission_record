@@ -22,6 +22,12 @@ def _fields(value):
 def _scope_matches(report):
     scope = report.get("query_scope", "full")
     coverage = report["coverage"].get("scope")
+    selected = report.get("opening_pool")
+    if selected is not None:
+        flow = _fields(report.get("launch_flow"))
+        if (scope != "opening" or selected == report.get("mint") or not isinstance(selected, str)
+                or not selected or flow.get("address") != selected or flow.get("opening_scope") != "POOL"):
+            return False
     if scope == "full":
         return coverage not in _SCOPED_COVERAGE.values()
     return isinstance(scope, str) and scope in _SCOPED_COVERAGE and (
@@ -144,12 +150,21 @@ def _full_or_legacy(manager, mint):
     return saved if saved and saved[0] == report else None
 
 
-def scoped_child(manager, parent, digest, scope):
+def child_pointer(scope, key, pool):
+    if pool is not None:
+        from ..meme.holder_ranks import valid_pubkey
+        if scope != "opening" or not valid_pubkey(pool):
+            raise ValueError("INVALID_SOLANA_CA")
+        return f"opening-{key}-{pool}.txt"
+    return f"{scope}-{key}.txt"
+
+
+def scoped_child(manager, parent, digest, scope, pool=None):
     key = parent.get("ca_job_id")
     if not manager._valid_job_id(key) or scope not in ("opening", "holders"):
         return None
-    saved = _pointed(manager, parent["mint"], f"{scope}-{key}.txt")
-    if saved and saved[0].get("query_scope") == scope and _linked(saved[0], parent, digest):
+    saved = _pointed(manager, parent["mint"], child_pointer(scope, key, pool))
+    if saved and saved[0].get("opening_pool") == pool and saved[0].get("query_scope") == scope and _linked(saved[0], parent, digest):
         return saved
     return None
 
@@ -200,7 +215,7 @@ def opening_for_overview(manager, base, digest):
 
 
 def opening_fields(prior):
-    if not isinstance(prior.get("launch_flow"), dict):
+    if prior.get("opening_pool") or not isinstance(prior.get("launch_flow"), dict):
         return None
     return {key: prior.get(key) for key in ("ca_job_id", "mint", "observed_at", "launch_flow", "quick_check")}
 
@@ -258,7 +273,7 @@ def should_publish(manager, report, created, base):
         digest = report["base_report_sha256"]
         if not _linked(report, base, digest):
             return False
-        prior = scoped_child(manager, base, digest, scope)
+        prior = scoped_child(manager, base, digest, scope, report.get("opening_pool"))
         return not prior or _child_order(manager, report, created=created) >= _child_order(manager, *prior)
     if scope == "wallet":
         prior = saved_wallet(manager, base, report["base_report_sha256"], report["focus_owner"])

@@ -9,6 +9,7 @@ from .holder_ranks import ALPHABET, valid_pubkey
 
 CPMM='CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C'
 AMM_V4='675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8'
+RAYDIUM_VAULT_SEEDS={CPMM:b'vault_and_lp_mint_auth_seed',AMM_V4:b'amm authority'}
 CLMM='CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK'
 WHIRLPOOL='whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc'
 DLMM='LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo'
@@ -54,8 +55,8 @@ def decode_pool(account,address):
     if program==AMM_V4 and not 1<=int.from_bytes(b[:8],'little')<=7:raise PoolSourceError('POOL_STATE_INVALID')
     authority=address
     try:
-        if program==CPMM:authority=stored_bump_authority(program,b'vault_and_lp_mint_auth_seed',b[328])
-        if program==AMM_V4:authority=stored_bump_authority(program,b'amm authority',int.from_bytes(b[8:16],'little'))
+        if program==CPMM:authority=stored_bump_authority(program,RAYDIUM_VAULT_SEEDS[program],b[328])
+        if program==AMM_V4:authority=stored_bump_authority(program,RAYDIUM_VAULT_SEEDS[program],int.from_bytes(b[8:16],'little'))
     except ValueError:raise PoolSourceError('POOL_BUMP_INVALID')
     ids={name:_key(b[o:o+32]) for name,o in zip(('base_mint','quote_mint','base_vault','quote_vault'),spec['offsets'])}
     if len(set(ids.values()))!=4 or address in ids.values():raise PoolSourceError('POOL_ADDRESSES_INVALID')

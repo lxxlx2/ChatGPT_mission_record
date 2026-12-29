@@ -4,7 +4,7 @@ from copy import deepcopy
 import pytest
 
 from mission_agent.meme.cluster import RPCError, RPCJobBudgetExceeded, SYSTEM_PROGRAM, WalletClusterAnalyzer
-from test_meme_holder_ranks import key, profile
+from test_meme_holder_ranks import key, profile, SIGNER_IDS
 from test_meme_pool_vaults import (
     BASE_VAULT, MINT, P, POOL, PROGRAM, QUOTE, QUOTE_VAULT, account, k, market, mint, pool, vault,
 )
@@ -22,7 +22,7 @@ class HolderBank:
                          QUOTE: account(P, mint()), QUOTE_VAULT: account(P, vault(2000, 250))}
         self.holders = {}
         for address, holder, raw in [(4000, 3000, 600), (4001, 3001, 100)] + [
-            (4000 + i, 3000 + i, 30) for i in range(2, 12)
+            (4000 + i, SIGNER_IDS[i-2], 30) for i in range(2, 12)
         ]:
             token = vault(1000, raw)
             token[32:64] = k(holder)

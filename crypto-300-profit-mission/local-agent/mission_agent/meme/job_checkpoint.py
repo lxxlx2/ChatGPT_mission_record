@@ -20,6 +20,7 @@ import sqlite3
 import time
 
 from .cluster import RPCError, RPCJobBudgetExceeded
+from .public_pool_reads import OPENING_READS, opening_retry, paired_opening_failure
 from .holder_ranks import INDEXED_HOLDER_METHOD, valid_enumeration_query, valid_indexed_holder_query
 
 MAX_BYTES = 128 * 1024 * 1024
@@ -229,7 +230,7 @@ class JobCheckpoint:
                 'endpoint_last_at': {}, 'endpoint_cooldown_until': {},
                 'bytes_used': 0, 'entry_count': 0, 'head': '', 'last_saved_at': now,
                 'last_source_read_at': None, 'resume_count': 0, 'status': 'QUEUED'}
-        for key in ('query_scope', 'focus_owner', 'base_job_id', 'base_report_sha256', 'wallet_pnl_version'):
+        for key in ('query_scope', 'focus_owner', 'base_job_id', 'base_report_sha256', 'wallet_pnl_version', 'opening_pool'):
             if key in job:
                 meta[key] = job[key]
         with sqlite3.connect(path) as db:
@@ -311,6 +312,10 @@ class JobCheckpoint:
                         if last['response']['code'] not in _TRANSIENT:
                             self.meta['unavailable_holder_fallback'] = {
                                 'request': request, 'code': last['response']['code']}
+                        last = self.entries.pop()
+                    elif paired_opening_failure(self, request):
+                        # Both attempts failed. Keep both error receipts but
+                        # retry the exact logical read on the primary first.
                         last = self.entries.pop()
                     if last['request']['channel'] == 'rpc':
                         # Keep the exact cursor and parameters bound until the
@@ -556,6 +561,15 @@ class CheckpointRPC:
         except RPCJobBudgetExceeded:
             raise
         except RPCError as exc:
+            if method in OPENING_READS and str(exc) in {"HTTP_429", "RPC_RATE_LIMITED"}:
+                recovered = opening_retry(self, method, params, ttl)
+                if recovered is not None:
+                    return recovered
+            if method == "getProgramAccounts" and str(exc) in {"HTTP_429", "RPC_RATE_LIMITED", "RPC_HOLDER_RANK_RESPONSE_LIMIT"}:
+                from .public_pool_reads import public_scan
+                public_result = public_scan(self, params)
+                if public_result is not None:
+                    return public_result
             options = params[1] if isinstance(params, list) and len(params) == 2 else None
             continuation = isinstance(options, dict) and (
                 (method == 'getProgramAccounts' and 'pageKey' in options)
@@ -691,10 +705,14 @@ class CheckpointSecondaryRPC:
     @property
     def cache_hits(self):return (self.replay_state or self.state)['cache_hits']
 
-    def call(self, method, params, *, ttl=0):
+    def call(self, method, params, *, ttl=0, validate=None):
         def read():
             self.replay_state=None
-            try:return self.rpc.call(method,params,ttl=ttl)
+            try:
+                result = self.rpc.call(method, params, ttl=ttl)
+                if validate is not None:
+                    validate(result)
+                return result
             finally:self._store_transport()
         return self.checkpoint.invoke('secondary_rpc',method,[params],{'ttl':ttl},read,
                                       transport_evidence=lambda:json.loads(canonical(self.state)),
