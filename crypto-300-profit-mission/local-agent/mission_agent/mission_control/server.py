@@ -22,8 +22,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ..meme.public_pool_reads import enable
-from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness
-from .ca_projection import display_report
+from ..meme.cluster import RpcCache, RPCJobBudgetExceeded, SolanaReadOnlyRPC, WalletClusterAnalyzer, load_registry, markdown, report_completeness, saved_report_permissions
+from .ca_projection import project as project_ca_report
 from ..meme.job_checkpoint import JobCheckpoint, CheckpointRPC, CheckpointClient, CheckpointError, canonical, digest
 from ..meme.market import DexScreenerMarketClient
 from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequestBudget
@@ -2114,21 +2114,21 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True, max_num_fields=2)
                 if set(query) - {"mint", "job_id"} or any(len(v) != 1 for v in query.values()):
                     raise ValueError("INVALID_REPORT_QUERY")
-                mint = (query.get("mint") or [""])[0]
-                job_id = (query.get("job_id") or [None])[0]
-                jobs = self.state.cluster_jobs
+                mint, job_id = query.get("mint", [""])[0], query.get("job_id", [None])[0]
+                jobs, recover_holders = self.state.cluster_jobs, False
                 if job_id and self.headers.get("X-Frank-Report-Digest") == "1":
                     saved = jobs._saved_job_report_with_digest(job_id)
                     report = None
                     if saved and saved[0]["mint"] == jobs.validate_mint(mint):
                         from .ca_holder_retry import recovery_plan
                         report = {**saved[0], "saved_report_sha256": saved[1]}
-                        if recovery_plan(jobs, report):return self._json(display_report(report), recover_holders=True)
+                        recover_holders = bool(recovery_plan(jobs, report))
                 else:
                     report = jobs.latest(mint, job_id=job_id)
             except ValueError:
                 return self._json({"error":"INVALID_CLUSTER_REPORT_QUERY"},400)
-            return self._json(display_report(report) if report is not None else {"error":"CLUSTER_REPORT_NOT_FOUND"}, 200 if report is not None else 404)
+            if report is None: return self._json({"error": "CLUSTER_REPORT_NOT_FOUND"}, 404)
+            return self._json(project_ca_report(saved_report_permissions(report)), recover_holders=recover_holders)
         if path in {"/", "/index.html"}:
             return self._file(self.static_root / "index.html")
         if path.startswith("/static/"):

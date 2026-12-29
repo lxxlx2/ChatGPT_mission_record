@@ -129,8 +129,3 @@ def project(report):
             "role_sufficient_top10" in ranks or "ca_display" in report):
         return report
     return {**report, "ca_display": {"pool": _pool_fact(report, pool), "ordinary": _ordinary(report, ranks)}}
-
-
-def display_report(report):
-    from ..meme.cluster import saved_report_permissions
-    return project(saved_report_permissions(report))
