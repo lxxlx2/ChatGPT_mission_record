@@ -1,7 +1,7 @@
 {
   "report_date": "2026-12-30",
   "session_date": "2026-12-29",
-  "body": "美股每日晨报｜2026-12-30｜Gemini代码泄露、长债拍卖偏弱与量子股分化\n\n一、市场总览\n（1）12月29日美国常规交易收盘：标普500 7,393.40（−0.34%）、道指50,455.94（−0.05%）、纳指24,936.33（−0.61%）、Russell 2000 2,686.33（−0.22%）。NYSE下跌/上涨1.53:1，Nasdaq 1.63:1，成交140.6亿股，低于过去20个完整交易日平均183亿股约23%。AP统计标普约58%成分股下跌；不是只有权重科技股影响指数。[AP](https://apnews.com/article/wall-street-stocks-dow-nasdaq-a258be904578b15928e8122c9aebd531) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（2）29日跨资产：10年期美债收益率日内触及5.105%，2年期美东早盘约4.872%；Brent结算89.37美元（−0.87%）、WTI 78.93美元（−1.2%）。29日纽约17:00 MarketWatch 10年期5.071%；17:33美元兑日元162.72，Reuters纽约美元指数106.76（+0.36%），时间不同而非同步收盘；油价下降未能抵消长端融资压力。[Reuters原油](https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/) [WSJ利率](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32) [美元](https://www.reuters.com/world/africa/dollar-stands-strong-strikes-cuba-lift-safe-haven-demand-yen-lingers-2026-12-29/) [美债](https://www.marketwatch.com/investing/bond/tmubmusd10y?countrycode=bx) [日元](https://www.marketwatch.com/investing/currency/usdjpy)\n（3）29日欧洲STOXX 600收662.01（+0.07%），连涨8个交易日；能源+1.5%，科技+0.3%。WSJ报道韩国及台湾股指当日收涨约2%，美国科技股却逆势走弱。29日日经官方收60,755.81（+1.35%），KOSPI 5,238.44（+1.93%）；30日曼谷06:21澳洲ASX200延迟报9,061.5（−0.18%），为已开盘早段，日本与韩国现金市场07:00曼谷才开盘。29日芝加哥15:59延迟电子盘ES00 7,452（−0.38%）、NQ00 28,013.75（−0.61%），不是30日新电子盘报价。[欧洲收盘](https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/) [日经官方](https://indexes.nikkei.co.jp/en/nkave) [ASX](https://www.marketwatch.com/investing/index/xjo?countrycode=au) [ES](https://www.marketwatch.com/investing/future/es00) [NQ](https://www.marketwatch.com/investing/future/nq00)\n\n二、正常时段、盘后与异动原因\n（1）Alphabet（GOOGL）收跌1.6%。12月29日Alphabet 8-K披露，Google的独立云测试环境发生未授权访问，两个已公开Gemini 4 Hydrogen、Carbon版本的部分代码被复制。公司称已封堵访问，暂未发现用户/训练数据被访问、模型被篡改或未发布模型被获取；不等于已证实权重泄露或整个生产平台失陷。观察后续披露、新增安全成本、客户合同，而不是把全日跌幅直接计为事件损失。[Alphabet 8-K](https://d18rn0p25nwr6d.cloudfront.net/CIK-0001652044/b2782fc9-ba6b-4171-a9a1-c5914fc0ba97.html) [Reuters](https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/)\n（2）Micron（MU）−4.5%、NVDA−1.2%、AVGO−1.5%、MSFT−0.4%，S&P信息技术指数−0.7%。出口政策、AI投入与利率同时形成压力，不能单凭交易价格断言各家订单下修；更关注存储合同、数据中心资本开支和实际毛利指引。[Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（3）Anavex（AVXL）29日美东盘后发布实际财报，截至9月30日季度净亏损1,830万美元（上年980万），每股亏损0.20美元（上年0.11）；研发900万、管理1,030万。截至9月底现金1.0865亿美元，全年净亏损2,147.6万美元（上年4,637.7万），普通股数从8,666.9万增至9,272.1万。管理层预计资金可支持计划至2028财年，不代表获批或盈利；FDA对儿科剂量提出反馈，Rett三期与Fragile X二期启动均暂停，下一关键为监管剂量一致与临床完整数据，23:18 UTC可见行情0.7132美元（不作常规收盘或单独财报涨跌比较）。[发行人新闻稿](https://www.globenewswire.com/news-release/2026/12/29/3428218/29248/en/anavex-life-sciences-reports-fiscal-fourth-quarter-and-full-year-2026-financial-results-and-provides-business-update.html) [SEC财报附件](https://www.sec.gov/Archives/edgar/data/1314052/000173112226001574/e8146_ex99-1.htm)\n（4）GEE Group（JOB）29日实际公布第四季营收2,170万美元（上年2,350万），持续经营净亏1,400万（上年61.3万），其中商誉减值1,330万；调整EBITDA由−30.6万转为+52.3万。全年营收8,250万（上年9,650万），直接招聘业务增、合同派遣业务缩减，期末现金2,080万，CEO 31日离任。净亏不能全视为现金流出；下一步核实新管理安排、派遣需求和经营现金流。[发行人实际财报](https://www.newswire.com/newsroom/en/business-and-professional-services/gee-group-announces-financial-results-for-the-fiscal-2026-fourth-quart-1566077)\n（5）Concord Medical（CCM）29日SEC披露上半年净收入为零，原因是此前旗下医院主体不再并表；归属普通股股东净亏人民币1.933亿元（上年重述8.494亿），投资公允价值亏损1.842亿。6月底现金仅130万元、营运资本缺口6.706亿元，调整EBITDA亏损扩大，持续经营存在重大疑虑。拟拓展海外设备及软件，不能以少量设备销售推断持续收入；应先核实融资与经营现金流。[SEC实际财报](https://www.sec.gov/Archives/edgar/data/1472072/000110465926141395/tm2632883d1_ex99-1.htm)\n（6）iHuman（IH）29日披露三季度营收人民币1.923亿元（上年重述2.184亿）、净亏1,780万元（上年盈利1,960万）、毛利率61.8%（67.0%），平均MAU 2,159万（2,638万，跨App不去重），研发支出同比+10.9%。AI产品投入与用户、毛利下滑同时存在；观察新功能变现、留存和成本，而非将研发增加当作盈利改善。[发行人新闻稿](https://www.streetinsider.com/PRNewswire/iHuman%2BInc.%2BAnnounces%2BThird%2BQuarter%2B2026%2BUnaudited%2BFinancial%2BResults/27520013.html)\n（7）Delixy（DLXY）29日SEC披露新加坡油品贸易业务上半年营收1.19171亿美元（上年1.02亿）、毛利167.7万（107.5万）、营业利润19.1万（38.3万），6月底应收款5,650.8万（上年末2,239.9万），现金297.3万。营业利润下降与周转资金占用表明成交额扩张并未同步改善盈利；关注应收款回收和融资，而非仅依赖油价方向。[SEC](https://www.sec.gov/Archives/edgar/data/2025218/000121390026133346/ea031657601ex99-2.htm)\n\n三、行业级异动与结构性主题\n（1）IONQ收涨8.4%。S&P Dow Jones Indices已确认1月4日开盘前纳入S&P MidCap 400、替代Equitable Holdings，并更正另一项S&P500调整：Flex分拆的AXM加入，Aptiv次日转入SmallCap600。指数生效会产生跟踪资金需求，但具体被动买入量须看跟踪AUM与权重，不能把上涨等同量子计算盈利兑现。[指数公司更正原文](https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（2）FHFA 29日公布美国10月房价环比−0.6%、同比+1.5%，9月环比由0修正为+0.1%。西南中部当月−2.2%，东南中部+0.3%。对住宅建筑商、按揭和房贷服务商，地区库存与月度成交价比全国同比更能体现高融资成本影响；房价指数并非成交量。[FHFA](https://www.fhfa.gov/news/news-release/fhfa-house-price-index-down-0.6-percent-in-october-up-1.5-percent-from-last-year)\n（3）同日另一住房指标S&P Case-Shiller 10月全国房价同比+1.9%（9月+2.1%），未经季调环比−0.4%，季调后+0.1%，底特律10月因记录延迟缺值；Chicago同比+6.5%而Seattle−2.8%。与FHFA环比下降的不同样本和处理方法并列，不等于全市场单边下跌；实际购买力与按揭利率对建商库存更关键。[指数发行方](https://press.spglobal.com/2026-12-29-S-P-Cotality-Case-Shiller-Index-Reports-Annual-Gain-in-October-2026)\n\n四、重大主题专题分析\n（1）达拉斯联储29日服务业实际调查：收入指数3.0（前4.5），就业8.4（0.5），总体经营−3.5（−2.1），投入价格36.0、销售价格15.3，未来半年收入36.9（41.2）。218家作答，不能视为美国全国实际增速。与昨日制造业相比，服务业营收扩张放缓而招聘扩张且成本高企，企业利润率与政策利率可能面临不同方向压力；下一步关注全国就业与PCE是否验证，而非把AI投资或地区反馈外推为全国衰退。[Dallas Fed](https://www.dallasfed.org/research/surveys/tssos/2026/2612)\n\n五、AI、科技与一级市场\nIPO / Pre-IPO / 新股机会\n（1）IPO / Pre-IPO：EigenQ（EIGQ）上市阶段推进：Nasdaq原始公司行动通告确定12月29日代码转换生效，EIGQ/EIGQW新代码上市生效；首日收盘尚不能据盘中价确认。新SEC 8-K披露第二笔2,222.5万美元优先担保债券实际完成交割，原始发行折价10%及185.2084万份12美元行权认股权证，连同首笔合计本金4,445万美元。注意债权优先级、潜在摊薄与净入账，非普通IPO认购。[Nasdaq](https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-1001) [SEC 8-K](https://www.sec.gov/Archives/edgar/data/2085659/000121390026133246/ea0316757-8k_eigenq.htm) [Finviz行情](https://finviz.com/stock?t=EIGQ)\n（2）IPO / Pre-IPO：Soteria Battery Innovation Group（拟SOTR）12月29日SEC正式登记S-1，计划发行350万股，拟价4–6美元，中位5美元对应1,750万美元发行总额（未扣费用），另有52.5万股超额配售及24.9229万股现有股东转售计划；Bancroft Capital承销，拟NYSE American，尚无生效、定价或获准上市证明。CEO上市后预计仍掌握79.4%投票权，审计师披露持续经营重大疑虑。电池安全业务有实际产品但不能仅靠愿景判断，等最终招股及交易资格。[SEC招股书原文](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm) [SEC审计师同意函](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea031612401ex23-1.htm)\n（3）1X 29日官方年度更新披露，NEO开始向旧金山湾区已预订的团队亲友交付首批机器，San Carlos工厂开始生产，称产能提升十倍。2027年下一批为申请获准的开发者，一般用户交付无日期。公司未报确切出货或营收，预订不等于销售；真正的验证条件是付费交付量、现场故障率和售后覆盖，尚无个人投资兑现或认购权证据。[1X官方](https://www.1x.tech/discover/1x-2026-update)\n\n六、机构资金与市场观点\n（1）29日美国财政部440亿美元7年期国债拍卖，据WSJ，最高中标收益率4.985%较预发行4.971%高1.4基点（前次4.708%），投标覆盖率2.30（前次2.43），间接投标人占50.5%（58.2%）。利率较高却未改善覆盖，显示当次需求偏弱，不能单凭一次年末拍卖断言外国资本持续撤出。关注后续长债买盘与流动性。[WSJ当日拍卖](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32)\n\n七、政策、监管与全球局势\n（1）Reuters报道12月29日纽约联邦法院暂停CFTC此前批准的Kalshi、Bitnomial、Coinbase单股永续合约监管许可，并要求七天执行；CFTC主席称将上诉。是阶段性的监管争议，不是所有股票交易或所有加密永续被禁止，也没有实际个人仓位影响证明；需看正式裁定、平台执行和上诉，不把衍生品误作实际股票。[Reuters](https://www.reuters.com/legal/government/us-judge-blocks-kalshi-coinnbase-stock-perpetuals-2026-12-29/)\n\n八、风险雷达\n（1）Cboe 29日可见延迟VIX现货15.55（前收15.43，+0.78%）；标普创新高10只/新低1只，Nasdaq创新高50只/新低175只，昨日为59/188。指数跌幅加重但新低数量没有同步扩大。低成交可能放大个股跳空，不把温和VIX当作现金流或信用风险消失。[Cboe](https://www.cboe.com/tradable-products/vix/) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n\n九、未来24至72小时事件日历\n（1）宜人数字（YRD）公司28日原公告确认30日美股盘前发布Q3实际业绩，曼谷20:00（纽约08:00）电话会。重点看金融业务收益、信贷损失、AI业务收入与实际用户付费，当前不是已公布财报。[公司](https://ir.yiren.com/2026-12-28-Yiren-Digital-to-Report-Third-Quarter-2026-Financial-Results-on-December-30,-2026)\n（2）纽约联储官方日历列1月1日00:45曼谷（12月31日12:45纽约）发布Staff Nowcast，核对四季度和明年一季度增长估算是否随新数据调整；该模型不是正式GDP或联储政策预测。[官方日历](https://www.newyorkfed.org/research/calendars/i-dec26.html)\n既定临近时点（曼谷时间）：12月31日02:00（纽约30日14:00）12月FOMC纪要；31日20:30初请失业金，23:30周度经济指数；1月1日美国股市休市。纪要重点看利率路径分歧，初请关注节假日季调，不把日历本身当新发布数据。[Fed](https://www.federalreserve.gov/newsevents/2026-december.htm) [纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html) [NYSE](https://www.nyse.com/trade/hours-calendars)\n\n十、今日买入观察\n无高置信新增。\n\n十一、漏检复盘与监控修正\n无高置信新增。\n\n十二、结论\n（1）新的证据是科技股相对弱势、七年债拍卖尾差及服务业收入放缓并存，但就业扩散指标反弹；不支持直接以单一“全面衰退”或“全面反弹”概括。12月FOMC纪要后若利率回落且新低数量继续下降，再检验风险偏好改善；当前不把量子股被动调仓行情当成基本面重新定价。\n",
+  "body": "美股每日晨报｜2026-12-30｜Gemini代码泄露、长债拍卖偏弱与量子股分化\n\n一、市场总览\n（1）12月29日美国常规交易收盘：标普500 7,393.40（−0.34%）、道指50,455.94（−0.05%）、纳指24,936.33（−0.61%）、Russell 2000 2,686.33（−0.22%）。NYSE下跌/上涨1.53:1，Nasdaq 1.63:1，成交140.6亿股，低于过去20个完整交易日平均183亿股约23%。AP统计标普约58%成分股下跌；不是只有权重科技股影响指数。[AP](https://apnews.com/article/wall-street-stocks-dow-nasdaq-a258be904578b15928e8122c9aebd531) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（2）29日跨资产：10年期美债收益率日内触及5.105%，2年期美东早盘约4.872%；Brent结算89.37美元（−0.87%）、WTI 78.93美元（−1.2%）。30日曼谷07:05 MarketWatch 10年期5.063%（纽约29日17:00为5.071%）；07:16美元兑日元162.76，Reuters纽约29日美元指数106.76（+0.36%），时间不同而非同步收盘；油价下降未能抵消长端融资压力。[Reuters原油](https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/) [WSJ利率](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32) [美元](https://www.reuters.com/world/africa/dollar-stands-strong-strikes-cuba-lift-safe-haven-demand-yen-lingers-2026-12-29/) [美债](https://www.marketwatch.com/investing/bond/tmubmusd10y?countrycode=bx) [日元](https://www.marketwatch.com/investing/currency/usdjpy)\n（3）29日欧洲STOXX 600收662.01（+0.07%），连涨8个交易日；能源+1.5%，科技+0.3%。WSJ报道韩国及台湾股指当日收涨约2%，美国科技股却逆势走弱。29日日经官方收60,755.81（+1.35%），KOSPI 5,238.44（+1.93%）；30日曼谷07:42日经官方60,734.69（−0.03%）；韩国开盘5,160.62，较昨收约−1.49%，当前盘中时间标记未明确，不引用其即时涨跌。澳洲ASX200最新可取得06:21延迟报9,061.5（−0.18%）。30日曼谷07:48新电子盘ES00 7,453（−0.03%）、06:52 NQ00 27,991.25（−0.11%，均较29日结算），仅隔夜指示，非美国现货开盘。[欧洲收盘](https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/) [韩国开盘](https://www.investing.com/indices/kospi) [日经官方](https://indexes.nikkei.co.jp/en/nkave) [ASX](https://www.marketwatch.com/investing/index/xjo?countrycode=au) [ES](https://www.marketwatch.com/investing/future/es00) [NQ](https://www.marketwatch.com/investing/future/nq00)\n\n二、正常时段、盘后与异动原因\n（1）Alphabet（GOOGL）收跌1.6%。12月29日Alphabet 8-K披露，Google的独立云测试环境发生未授权访问，两个已公开Gemini 4 Hydrogen、Carbon版本的部分代码被复制。公司称已封堵访问，暂未发现用户/训练数据被访问、模型被篡改或未发布模型被获取；不等于已证实权重泄露或整个生产平台失陷。观察后续披露、新增安全成本、客户合同，而不是把全日跌幅直接计为事件损失。[Alphabet 8-K](https://d18rn0p25nwr6d.cloudfront.net/CIK-0001652044/b2782fc9-ba6b-4171-a9a1-c5914fc0ba97.html) [Reuters](https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/)\n（2）Micron（MU）−4.5%、NVDA−1.2%、AVGO−1.5%、MSFT−0.4%，S&P信息技术指数−0.7%。出口政策、AI投入与利率同时形成压力，不能单凭交易价格断言各家订单下修；更关注存储合同、数据中心资本开支和实际毛利指引。[Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（3）Anavex（AVXL）29日美东盘后发布实际财报，截至9月30日季度净亏损1,830万美元（上年980万），每股亏损0.20美元（上年0.11）；研发900万、管理1,030万。截至9月底现金1.0865亿美元，全年净亏损2,147.6万美元（上年4,637.7万），普通股数从8,666.9万增至9,272.1万。管理层预计资金可支持计划至2028财年，不代表获批或盈利；FDA对儿科剂量提出反馈，Rett三期与Fragile X二期启动均暂停，下一关键为监管剂量一致与临床完整数据，23:18 UTC可见行情0.7132美元（不作常规收盘或单独财报涨跌比较）。[发行人新闻稿](https://www.globenewswire.com/news-release/2026/12/29/3428218/29248/en/anavex-life-sciences-reports-fiscal-fourth-quarter-and-full-year-2026-financial-results-and-provides-business-update.html) [SEC财报附件](https://www.sec.gov/Archives/edgar/data/1314052/000173112226001574/e8146_ex99-1.htm)\n（4）GEE Group（JOB）29日实际公布第四季营收2,170万美元（上年2,350万），持续经营净亏1,400万（上年61.3万），其中商誉减值1,330万；调整EBITDA由−30.6万转为+52.3万。全年营收8,250万（上年9,650万），直接招聘业务增、合同派遣业务缩减，期末现金2,080万，CEO 31日离任。净亏不能全视为现金流出；下一步核实新管理安排、派遣需求和经营现金流。[发行人实际财报](https://www.newswire.com/newsroom/en/business-and-professional-services/gee-group-announces-financial-results-for-the-fiscal-2026-fourth-quart-1566077)\n（5）Concord Medical（CCM）29日SEC披露上半年净收入为零，原因是此前旗下医院主体不再并表；归属普通股股东净亏人民币1.933亿元（上年重述8.494亿），投资公允价值亏损1.842亿。6月底现金仅130万元、营运资本缺口6.706亿元，调整EBITDA亏损扩大，持续经营存在重大疑虑。拟拓展海外设备及软件，不能以少量设备销售推断持续收入；应先核实融资与经营现金流。[SEC实际财报](https://www.sec.gov/Archives/edgar/data/1472072/000110465926141395/tm2632883d1_ex99-1.htm)\n（6）iHuman（IH）29日披露三季度营收人民币1.923亿元（上年重述2.184亿）、净亏1,780万元（上年盈利1,960万）、毛利率61.8%（67.0%），平均MAU 2,159万（2,638万，跨App不去重），研发支出同比+10.9%。AI产品投入与用户、毛利下滑同时存在；观察新功能变现、留存和成本，而非将研发增加当作盈利改善。[发行人新闻稿](https://www.streetinsider.com/PRNewswire/iHuman%2BInc.%2BAnnounces%2BThird%2BQuarter%2B2026%2BUnaudited%2BFinancial%2BResults/27520013.html)\n（7）Delixy（DLXY）29日SEC披露新加坡油品贸易业务上半年营收1.19171亿美元（上年1.02亿）、毛利167.7万（107.5万）、营业利润19.1万（38.3万），6月底应收款5,650.8万（上年末2,239.9万），现金297.3万。营业利润下降与周转资金占用表明成交额扩张并未同步改善盈利；关注应收款回收和融资，而非仅依赖油价方向。[SEC](https://www.sec.gov/Archives/edgar/data/2025218/000121390026133346/ea031657601ex99-2.htm)\n\n三、行业级异动与结构性主题\n（1）IONQ收涨8.4%。S&P Dow Jones Indices已确认1月4日开盘前纳入S&P MidCap 400、替代Equitable Holdings，并更正另一项S&P500调整：Flex分拆的AXM加入，Aptiv次日转入SmallCap600。指数生效会产生跟踪资金需求，但具体被动买入量须看跟踪AUM与权重，不能把上涨等同量子计算盈利兑现。[指数公司更正原文](https://press.spglobal.com/2026-12-28-C-O-R-R-E-C-T-I-O-N-S-P-Dow-Jones-Indices) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n（2）FHFA 29日公布美国10月房价环比−0.6%、同比+1.5%，9月环比由0修正为+0.1%。西南中部当月−2.2%，东南中部+0.3%。对住宅建筑商、按揭和房贷服务商，地区库存与月度成交价比全国同比更能体现高融资成本影响；房价指数并非成交量。[FHFA](https://www.fhfa.gov/news/news-release/fhfa-house-price-index-down-0.6-percent-in-october-up-1.5-percent-from-last-year)\n（3）同日另一住房指标S&P Case-Shiller 10月全国房价同比+1.9%（9月+2.1%），未经季调环比−0.4%，季调后+0.1%，底特律10月因记录延迟缺值；Chicago同比+6.5%而Seattle−2.8%。与FHFA环比下降的不同样本和处理方法并列，不等于全市场单边下跌；实际购买力与按揭利率对建商库存更关键。[指数发行方](https://press.spglobal.com/2026-12-29-S-P-Cotality-Case-Shiller-Index-Reports-Annual-Gain-in-October-2026)\n\n四、重大主题专题分析\n（1）达拉斯联储29日服务业实际调查：收入指数3.0（前4.5），就业8.4（0.5），总体经营−3.5（−2.1），投入价格36.0、销售价格15.3，未来半年收入36.9（41.2）。218家作答，不能视为美国全国实际增速。与昨日制造业相比，服务业营收扩张放缓而招聘扩张且成本高企，企业利润率与政策利率可能面临不同方向压力；下一步关注全国就业与PCE是否验证，而非把AI投资或地区反馈外推为全国衰退。[Dallas Fed](https://www.dallasfed.org/research/surveys/tssos/2026/2612)\n\n五、AI、科技与一级市场\nIPO / Pre-IPO / 新股机会\n（1）IPO / Pre-IPO：EigenQ（EIGQ）上市阶段推进：Nasdaq原始公司行动通告确定12月29日代码转换生效，EIGQ/EIGQW新代码上市生效；首日收盘尚不能据盘中价确认。新SEC 8-K披露第二笔2,222.5万美元优先担保债券实际完成交割，原始发行折价10%及185.2084万份12美元行权认股权证，连同首笔合计本金4,445万美元。注意债权优先级、潜在摊薄与净入账，非普通IPO认购。[Nasdaq](https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-1001) [SEC 8-K](https://www.sec.gov/Archives/edgar/data/2085659/000121390026133246/ea0316757-8k_eigenq.htm) [Finviz行情](https://finviz.com/stock?t=EIGQ)\n（2）IPO / Pre-IPO：Soteria Battery Innovation Group（拟SOTR）12月29日SEC正式登记S-1，计划发行350万股，拟价4–6美元，中位5美元对应1,750万美元发行总额（未扣费用），另有52.5万股超额配售及24.9229万股现有股东转售计划；Bancroft Capital承销，拟NYSE American，尚无生效、定价或获准上市证明。CEO上市后预计仍掌握79.4%投票权，审计师披露持续经营重大疑虑。电池安全业务有实际产品但不能仅靠愿景判断，等最终招股及交易资格。[SEC招股书原文](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea0316124-s1_soteria.htm) [SEC审计师同意函](https://www.sec.gov/Archives/edgar/data/1807687/000121390026133301/ea031612401ex23-1.htm)\n（3）1X 29日官方年度更新披露，NEO开始向旧金山湾区已预订的团队亲友交付首批机器，San Carlos工厂开始生产，称产能提升十倍。2027年下一批为申请获准的开发者，一般用户交付无日期。公司未报确切出货或营收，预订不等于销售；真正的验证条件是付费交付量、现场故障率和售后覆盖，尚无个人投资兑现或认购权证据。[1X官方](https://www.1x.tech/discover/1x-2026-update)\n\n六、机构资金与市场观点\n（1）29日美国财政部440亿美元7年期国债拍卖，据WSJ，最高中标收益率4.985%较预发行4.971%高1.4基点（前次4.708%），投标覆盖率2.30（前次2.43），间接投标人占50.5%（58.2%）。利率较高却未改善覆盖，显示当次需求偏弱，不能单凭一次年末拍卖断言外国资本持续撤出。关注后续长债买盘与流动性。[WSJ当日拍卖](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32)\n\n七、政策、监管与全球局势\n（1）Reuters报道12月29日纽约联邦法院暂停CFTC此前批准的Kalshi、Bitnomial、Coinbase单股永续合约监管许可，并要求七天执行；CFTC主席称将上诉。是阶段性的监管争议，不是所有股票交易或所有加密永续被禁止，也没有实际个人仓位影响证明；需看正式裁定、平台执行和上诉，不把衍生品误作实际股票。[Reuters](https://www.reuters.com/legal/government/us-judge-blocks-kalshi-coinnbase-stock-perpetuals-2026-12-29/)\n\n八、风险雷达\n（1）Cboe 29日可见延迟VIX现货15.55（前收15.43，+0.78%）；标普创新高10只/新低1只，Nasdaq创新高50只/新低175只，昨日为59/188。指数跌幅加重但新低数量没有同步扩大。低成交可能放大个股跳空，不把温和VIX当作现金流或信用风险消失。[Cboe](https://www.cboe.com/tradable-products/vix/) [Reuters](https://www.reuters.com/business/us-stock-futures-slip-ai-trade-cuba-jitters-persist-yields-jump-2026-12-29/)\n\n九、未来24至72小时事件日历\n（1）宜人数字（YRD）公司28日原公告确认30日美股盘前发布Q3实际业绩，曼谷20:00（纽约08:00）电话会。重点看金融业务收益、信贷损失、AI业务收入与实际用户付费，当前不是已公布财报。[公司](https://ir.yiren.com/2026-12-28-Yiren-Digital-to-Report-Third-Quarter-2026-Financial-Results-on-December-30,-2026)\n（2）纽约联储官方日历列1月1日00:45曼谷（12月31日12:45纽约）发布Staff Nowcast，核对四季度和明年一季度增长估算是否随新数据调整；该模型不是正式GDP或联储政策预测。[官方日历](https://www.newyorkfed.org/research/calendars/i-dec26.html)\n既定临近时点（曼谷时间）：12月31日02:00（纽约30日14:00）12月FOMC纪要；31日20:30初请失业金，23:30周度经济指数；1月1日美国股市休市。纪要重点看利率路径分歧，初请关注节假日季调，不把日历本身当新发布数据。[Fed](https://www.federalreserve.gov/newsevents/2026-december.htm) [纽约联储](https://www.newyorkfed.org/research/calendars/i-dec26.html) [NYSE](https://www.nyse.com/trade/hours-calendars)\n\n十、今日买入观察\n无高置信新增。\n\n十一、漏检复盘与监控修正\n无高置信新增。\n\n十二、结论\n（1）新的证据是科技股相对弱势、七年债拍卖尾差及服务业收入放缓并存，但就业扩散指标反弹；不支持直接以单一“全面衰退”或“全面反弹”概括。12月FOMC纪要后若利率回落且新低数量继续下降，再检验风险偏好改善；当前不把量子股被动调仓行情当成基本面重新定价。\n",
   "items": [
     {
       "section": 1,
@@ -12,13 +12,13 @@
     {
       "section": 1,
       "item_number": 2,
-      "text": "29日跨资产：10年期美债收益率日内触及5.105%，2年期美东早盘约4.872%；Brent结算89.37美元（−0.87%）、WTI 78.93美元（−1.2%）。29日纽约17:00 MarketWatch 10年期5.071%；17:33美元兑日元162.72，Reuters纽约美元指数106.76（+0.36%），时间不同而非同步收盘；油价下降未能抵消长端融资压力。[Reuters原油](https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/) [WSJ利率](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32) [美元](https://www.reuters.com/world/africa/dollar-stands-strong-strikes-cuba-lift-safe-haven-demand-yen-lingers-2026-12-29/) [美债](https://www.marketwatch.com/investing/bond/tmubmusd10y?countrycode=bx) [日元](https://www.marketwatch.com/investing/currency/usdjpy)",
+      "text": "29日跨资产：10年期美债收益率日内触及5.105%，2年期美东早盘约4.872%；Brent结算89.37美元（−0.87%）、WTI 78.93美元（−1.2%）。30日曼谷07:05 MarketWatch 10年期5.063%（纽约29日17:00为5.071%）；07:16美元兑日元162.76，Reuters纽约29日美元指数106.76（+0.36%），时间不同而非同步收盘；油价下降未能抵消长端融资压力。[Reuters原油](https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/) [WSJ利率](https://www.wsj.com/finance/jgbs-decline-amid-mild-risk-on-sentiment-3a9e0f32) [美元](https://www.reuters.com/world/africa/dollar-stands-strong-strikes-cuba-lift-safe-haven-demand-yen-lingers-2026-12-29/) [美债](https://www.marketwatch.com/investing/bond/tmubmusd10y?countrycode=bx) [日元](https://www.marketwatch.com/investing/currency/usdjpy)",
       "event_key": "macro-cross-asset:2026-12-29"
     },
     {
       "section": 1,
       "item_number": 3,
-      "text": "29日欧洲STOXX 600收662.01（+0.07%），连涨8个交易日；能源+1.5%，科技+0.3%。WSJ报道韩国及台湾股指当日收涨约2%，美国科技股却逆势走弱。29日日经官方收60,755.81（+1.35%），KOSPI 5,238.44（+1.93%）；30日曼谷06:21澳洲ASX200延迟报9,061.5（−0.18%），为已开盘早段，日本与韩国现金市场07:00曼谷才开盘。29日芝加哥15:59延迟电子盘ES00 7,452（−0.38%）、NQ00 28,013.75（−0.61%），不是30日新电子盘报价。[欧洲收盘](https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/) [日经官方](https://indexes.nikkei.co.jp/en/nkave) [ASX](https://www.marketwatch.com/investing/index/xjo?countrycode=au) [ES](https://www.marketwatch.com/investing/future/es00) [NQ](https://www.marketwatch.com/investing/future/nq00)",
+      "text": "29日欧洲STOXX 600收662.01（+0.07%），连涨8个交易日；能源+1.5%，科技+0.3%。WSJ报道韩国及台湾股指当日收涨约2%，美国科技股却逆势走弱。29日日经官方收60,755.81（+1.35%），KOSPI 5,238.44（+1.93%）；30日曼谷07:42日经官方60,734.69（−0.03%）；韩国开盘5,160.62，较昨收约−1.49%，当前盘中时间标记未明确，不引用其即时涨跌。澳洲ASX200最新可取得06:21延迟报9,061.5（−0.18%）。30日曼谷07:48新电子盘ES00 7,453（−0.03%）、06:52 NQ00 27,991.25（−0.11%，均较29日结算），仅隔夜指示，非美国现货开盘。[欧洲收盘](https://www.reuters.com/markets/europe/european-shares-climb-cuba-does-not-retaliate-us-strikes-2026-12-29/) [韩国开盘](https://www.investing.com/indices/kospi) [日经官方](https://indexes.nikkei.co.jp/en/nkave) [ASX](https://www.marketwatch.com/investing/index/xjo?countrycode=au) [ES](https://www.marketwatch.com/investing/future/es00) [NQ](https://www.marketwatch.com/investing/future/nq00)",
       "event_key": "global-session:2026-12-29-close"
     },
     {
@@ -163,7 +163,7 @@
       "kind": "ROUTINE_QUOTE",
       "primary_section": 1,
       "published_at": "2026-12-29",
-      "observed_at": "2026-12-29T22:41:52.727Z",
+      "observed_at": "2026-12-30T01:02:24.607Z",
       "observation_date": "2026-12-29",
       "source_url": "https://www.reuters.com/business/energy/oil-edges-up-hormuz-attacks-stoke-supply-concern-2026-12-29/",
       "status": "ROUTINE_DATED_FACT",
@@ -172,13 +172,13 @@
     {
       "event_key": "global-session:2026-12-29-close",
       "family_key": "asia-us-futures",
-      "material_version": "2026-12-30-ASX-0621",
+      "material_version": "2026-12-30-ASIA-FUTURES-0748",
       "kind": "ROUTINE_QUOTE",
       "primary_section": 1,
       "published_at": "2026-12-30",
-      "observed_at": "2026-12-29T23:42:44.188Z",
+      "observed_at": "2026-12-30T01:02:24.607Z",
       "observation_date": "2026-12-30",
-      "source_url": "https://www.marketwatch.com/investing/index/xjo?countrycode=au",
+      "source_url": "https://indexes.nikkei.co.jp/en/nkave",
       "status": "ROUTINE_DATED_FACT",
       "first_published_at": "2026-12-30"
     },
@@ -1396,7 +1396,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-29｜贸易逆差扩大、稀土异动与科技资金分化",
       "body_chars": 7300,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     },
     {
       "date": "2026-12-28",
@@ -1410,7 +1410,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-28｜芯片法案转折、工业利润分化与AI减值",
       "body_chars": 7262,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     },
     {
       "date": "2026-12-27",
@@ -1424,7 +1424,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-27｜AI桥贷成本、量子上市与截尾通胀",
       "body_chars": 8177,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     },
     {
       "date": "2026-12-26",
@@ -1438,7 +1438,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-26｜日本国债供需、亚洲收盘与AI融资",
       "body_chars": 8506,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     },
     {
       "date": "2026-12-25",
@@ -1452,7 +1452,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-25｜圣诞前广度、东京CPI与融资风险",
       "body_chars": 9658,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     },
     {
       "date": "2026-12-24",
@@ -1466,7 +1466,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-24｜芯片反弹、美中贸易延期与PCE",
       "body_chars": 8063,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     },
     {
       "date": "2026-12-23",
@@ -1480,7 +1480,7 @@
       "recipient": "lxx.run688@gmail.com",
       "subject": "美股每日晨报｜2026-12-23｜芯片评级下调、住房财报与消费信心",
       "body_chars": 6124,
-      "checked_at": "2026-12-29T23:42:44.188Z"
+      "checked_at": "2026-12-30T01:02:24.607Z"
     }
   ],
   "ipo_status_receipts": [
@@ -1583,10 +1583,11 @@
       }
     ],
     "median_chars": 8177,
-    "median_items": 21
+    "median_items": 21,
+    "body_chars": 8531
   },
-  "gate_execution": "V8_VALIDATOR_FUNCTION_PASS (exact checked-in function; imports/CLI harness omitted; no Node/CI run)",
-  "status": "READY_FOR_0800_REFRESH",
+  "gate_execution": "Actual existing JS validator invoked in V8; 12/23; 7/7 actual full Gmail/Git exact re-read; final per-item semantic review; CI_NOT_PROVEN",
+  "status": "READY",
   "source_gaps": [
     "30 Dec Japan/Korea not yet open at 06:40; ASX current 06:21, CME delayed previous electronic session; refresh at 08:00",
     "Treasury original result not yet posted, WSJ corroborated; court direct order unavailable, Reuters/Bloomberg",
@@ -1596,8 +1597,8 @@
     "Actual after-hours financial results AVXL/CCM/GEE etc independently confirmed; DLXY is H1 not FY; BLIN actual Dec23 already reported; HOWL Dec29 reverse split is not earnings; scheduled J-Long full result not confirmed",
     "BGC reiterated guidance unchanged; Teamshares resale not IPO"
   ],
-  "final_qa": "PASS_PREBUILD_SEMANTIC",
-  "monthly": "not day 1; previous-month delivery check at publisher",
+  "final_qa": "QA_PASS",
+  "monthly": "Last closed month 2026-11 already Sent 1a2308934265c24d; no new monthly due.",
   "novelty_evidence": {
     "source": "7 authoritative actual full-body Sent/Git; prior structured events when present and targeted stable family extraction from missing manifests, manual review all bodies",
     "not_reemitted": [
@@ -1623,8 +1624,6 @@
   },
   "coverage": "PARTIAL_COVERAGE",
   "novelty_gate": {
-    "source_blob": "afbc4571a8f7aee48243cdf52a189df75183c728",
-    "checked_at": "2026-12-29T23:43:11.129Z",
     "passed": true,
     "errors": [],
     "warnings": [],
@@ -1642,7 +1641,7 @@
     "cross_section_dedupe_lint": "PASS seven full historical bodies reviewed + stable family compare",
     "decision_value_lint": "PASS manual each 23 items includes dated data/material new fact/catalyst and decision context",
     "section11_semantic_lint": "PASS neutral + actual issuer/source receipts",
-    "freshness_lint": "PASS completed Dec29 US date, time-labelled Dec30 ASX and prior CME; 08:00 refresh required",
+    "freshness_lint": "PASS complete Dec29 regular session plus real Dec30 timestamped market data; Korean open, ASX delayed, explicit time/coverage limits",
     "prior_body_integrity": "7/7 exact Sent/Git and metadata matched",
     "ci": "CI_NOT_PROVEN"
   },
@@ -1650,5 +1649,17 @@
     "fresh 30 Dec Japan/Korea/ASX/global futures and FX from actual timestamp",
     "scan newly published issuer/major news/IPO after 06:40",
     "re-run complete exact-body novelty/lints after refresh; sole formal send 08:00 and exact Sent/Git"
-  ]
+  ],
+  "publisher_refresh": {
+    "checked_at": "2026-12-30T01:02:24.607Z",
+    "nikkei": "07:42 ICT 60734.69 -0.03%",
+    "kospi": "opening 5160.62; intraday source timezone unclear",
+    "asx": "06:21 ICT 9061.5 -0.18% latest readable",
+    "es": "07:48 ICT 7453 -0.03%",
+    "nq": "06:52 ICT 27991.25 -0.11%",
+    "usd_jpy": "07:16 ICT 162.76",
+    "us10y": "07:05 ICT 5.063%",
+    "earnings_ipo": "new search no further qualifying actual filings found; earlier original issuer evidence retained; SEC direct refresh unavailable"
+  },
+  "qa_status": "PASS"
 }
