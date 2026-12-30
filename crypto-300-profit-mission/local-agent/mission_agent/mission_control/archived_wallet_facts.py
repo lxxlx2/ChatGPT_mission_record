@@ -126,13 +126,19 @@ def _native_transfers(tx, names, wallet, signature, effect):
     return items, "PARTIAL_INVALID_RECORDS" if invalid else "RECORDED"
 
 
-def _verified_exchange(replay, projection):
+def _verified_exchange(replay, projection, *, original=None):
     detail = replay.get("trade")
     if (projection["execution_status"] != "SUCCEEDED" or replay.get("classification") != "ACTIVE_TRADE"
-            or not isinstance(detail, dict) or detail.get("route_intermediate_evidence_status") !=
-            "NO_INTERMEDIATE_TRANSFER_OBSERVED"):
+            or not isinstance(detail, dict)):
         return None
     mint, side = detail.get("mint"), detail.get("direction")
+    proof = None
+    if detail.get("route_intermediate_evidence_status") != "NO_INTERMEDIATE_TRANSFER_OBSERVED":
+        if original is None:
+            return None
+        proof = _route_proof(original, replay, projection)
+        if proof is None:
+            return None
     amount, decimals = _raw(detail.get("token_amount_raw")), _integer(detail.get("token_decimals"), high=255)
     quotes = detail.get("quote_legs")
     if (not valid_pubkey(mint) or side not in {"BUY", "SELL"} or amount in {None, "0"} or decimals is None
@@ -158,10 +164,20 @@ def _verified_exchange(replay, projection):
                 (quote_mint, quote_decimals): int(quote_amount)}
     if {k: v for k, v in net.items() if v} != expected:
         return None
-    return {"basis": "VERIFIED_WALLET_BOUNDARY_SINGLE_TARGET", "mint": mint, "side": side,
+    return {**({"route_amounts": proof} if proof else {}),
+            "basis": "VERIFIED_WALLET_BOUNDARY_SINGLE_TARGET", "mint": mint, "side": side,
             "token_amount_raw": amount, "token_decimals": decimals,
             "quotes": [{"mint": quote_mint, "denomination": _denomination(quote_mint),
                         "raw_delta": quote_amount, "decimals": quote_decimals}]}
+
+
+def _route_proof(tx, event, fact):
+    from .frank_swap_amounts import prove_swap_amounts
+    trade = event["trade"]
+    return prove_swap_amounts(tx, event, mint=trade.get("mint"), direction=trade.get("direction"),
+                              wallet=fact["wallet"], signature=fact["signature"], slot=fact["slot"],
+                              block_time=fact["event_at"],
+                              raw_hash=fact["source_ref"]["raw_transaction_sha256"])
 
 
 def _supplement_transfers(projection, instructions, names, wallet, signature, effect):
@@ -513,7 +529,7 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
             _archive_closures(tx, projected, evidence.get("closed_token_accounts"), instructions)
         projected["account_funding"] = ata_account_funding(tx, wallet, closures=projected.get("account_closures") or ())
         projected["account_close_refunds"] = _close_refunds(tx, instructions, names, wallet, effect, projected)
-        projected["economic_exchange"] = _verified_exchange(replay, projected)
+        projected["economic_exchange"] = _verified_exchange(replay, projected, original=tx)
         projected["source_ref"]["scope"] = "LOCAL_HASH_VERIFIED_ARCHIVED_TRANSACTION"
         # Indexed trade rows belong to the original projection. An empty list
         # here would be ambiguous about whether the current parser found trades.

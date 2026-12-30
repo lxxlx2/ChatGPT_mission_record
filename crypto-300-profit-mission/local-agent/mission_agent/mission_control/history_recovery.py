@@ -11,7 +11,7 @@ import sqlite3
 
 from ..meme.holder_ranks import valid_pubkey
 from ..signals.runtime_io import parse_unique_json
-from .archived_wallet_facts import PARSER_VERSION, _signature, _classify_archive, _verified_exchange
+from .archived_wallet_facts import PARSER_VERSION, _signature, _classify_archive, _verified_exchange, _route_proof
 from .ata_backfill import PROGRAMS, TOKEN
 from ..signals.classifier import USDC, USDT
 from .recovered_observation import observe
@@ -60,6 +60,10 @@ def reference(row):
             or row.get("transactionIndex") is not None and _integer(row["transactionIndex"]) is None):
         raise ValueError("INVALID_FINALIZED_REFERENCE")
     return {k: row[k] for k in ("signature", "slot", "blockTime", "err", "transactionIndex") if k in row}
+
+
+def reconcile_empty(scope):
+    return all(p["raw"] == scope["post_raw"] for p in scope.get("checkpoints", ()))
 
 
 def reconcile(gap, rows):
@@ -139,12 +143,19 @@ def project(tx, ref, target):
     fact = build_fact(indexed, evidence, [])
     if fact["coverage"]["normalized_evidence"] != "BOUND":
         return item
-    swap = _verified_exchange(replay, fact)
+    swap = _verified_exchange(replay, fact, original=tx)
     delta = int(item["change_raw"])
     try:
         paid = swap and _quote_verified(tx, ref, target, swap["quotes"][0])
     except (ValueError, TypeError, KeyError, IndexError):
         paid = False
+    # The wallet may both receive quote tokens and pay a separate fee.
+    # Only a fully reconciled route can override a failed one-way transfer test.
+    if swap and not paid:
+        proof = swap.get("route_amounts") or _route_proof(tx, replay, fact)
+        if proof:
+            swap["route_amounts"] = proof
+            paid = True
     if (paid and item["classification"] == ("TRANSFER_IN" if delta > 0 else "TRANSFER_OUT")
             and swap["mint"] == target["mint"] and swap["token_decimals"] == item["decimals"]
             and swap["side"] == ("BUY" if delta > 0 else "SELL") and int(swap["token_amount_raw"]) == abs(delta)):
@@ -167,16 +178,20 @@ def observations(db, job, target):
     return result
 
 
-def _verify_pages(db, key, scope):
+def _verify_pages(db, key, scope, *, terminal=False):
     cursor = scope["right"]
     references = []
     for before, raw, digest in db.execute("SELECT cursor,body,digest FROM pages WHERE job=? ORDER BY rowid", (key,)):
         if before != cursor or sha256(raw.encode()).hexdigest() != digest:
             raise ValueError("INVALID_RECOVERY_PAGE")
         page = json.loads(raw)
+        if cursor is None or not isinstance(page, list):
+            raise ValueError("INVALID_RECOVERY_PAGE_ORDER")
         references.extend(reference(item) for item in page)
         cursor = page[-1]["signature"] if page else None
     members = [json.loads(row[0]) for row in db.execute("SELECT ref FROM members WHERE job=? ORDER BY rowid", (key,))]
+    if terminal and cursor is not None:
+        raise ValueError("UNFINISHED_RECOVERY_INDEX")
     if encode(references) != encode(members):
         raise ValueError("RECOVERY_INDEX_MISMATCH")
 
@@ -184,10 +199,16 @@ def _verify_pages(db, key, scope):
 def match(db, gap):
     """Repeat validation against *this* snapshot, not a cached status bit."""
     key = sha(bounds(gap))
-    state = db.execute("SELECT state FROM jobs WHERE id=?", (key,)).fetchone()
+    state = db.execute("SELECT state,scope FROM jobs WHERE id=?", (key,)).fetchone()
     if not state or state[0] != "BRIDGED":
         return None
-    _verify_pages(db, key, gap)
+    scope = json.loads(state[1])
+    # Older balance-only jobs were not required to exhaust a signature
+    # window. Never promote one to an equal-balance audit.
+    exhaustive = scope.get("index_until_end") is True
+    if not exhaustive and gap.get("status") == "CHECK_SIGNATURES":
+        return None
+    _verify_pages(db, key, gap, terminal=exhaustive)
     rows = observations(db, key, target_of(gap))
     if rows and reconcile(gap, rows):
         return {**bounds(gap), "observations": rows, "status": "BRIDGED", "full_chain_verified": False}
@@ -217,6 +238,7 @@ class RecoveryStore:
         request = bounds(gap)
         key = sha(request)
         request["checkpoints"] = gap.get("checkpoints", [])
+        request["index_until_end"] = True
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO jobs(id,scope,cursor,state) VALUES(?,?,?,'PAGE')",
                             (key, encode(request), request["right"]))
@@ -273,15 +295,25 @@ class RecoveryStore:
                 self.db.execute("INSERT INTO members VALUES(?,?,?)", (key, sig, encode(ref)))
                 top = ref["slot"]
             self.db.execute("INSERT INTO pages VALUES(?,?,?,?,?)", (key, cursor, source, encode(page), sha(page)))
+            # Provider limits differ. Even a one-row suffix may balance to
+            # zero, so a matching balance is never a pagination stop rule.
+            state = "PAGE" if page else "BODY"
+            if (not page and last is None and scope["post_raw"] == scope["next_pre_raw"]
+                    and reconcile_empty(scope)):
+                state = "EMPTY_INDEX"
             self.db.execute("UPDATE jobs SET cursor=?,state=?,reason=NULL,failures=0 WHERE id=?",
-                            (page[-1]["signature"] if page else None, "PAGE" if len(page)==size else "BODY", key))
+                            (page[-1]["signature"] if page else None, state, key))
 
     def _body(self, job, scope, rpc, source, now):
         key = job["id"]
         if "left" in scope:
             if key != sha(bounds(scope)):
                 raise ValueError("INVALID_HISTORY_WINDOW")
-            _verify_pages(self.db, key, scope)
+            if job["cursor"]:
+                with self.db:
+                    self.db.execute("UPDATE jobs SET state='PAGE' WHERE id=?", (key,))
+                return
+            _verify_pages(self.db, key, scope, terminal=True)
         pending = self.db.execute("""SELECT m.sig, m.ref FROM members m LEFT JOIN originals o ON o.sig=m.sig
                                    LEFT JOIN attempts a ON a.job=m.job AND a.sig=m.sig
                                    WHERE m.job=? AND o.sig IS NULL AND (a.due IS NULL OR a.due<=?)
@@ -292,7 +324,7 @@ class RecoveryStore:
             if (not _signature(sig) or ref["signature"] != sig
                     or "left" not in scope and sha([scope,ref]) != key):
                 raise ValueError("INVALID_RECOVERY_REFERENCE")
-            tx = rpc.call("getTransaction", [sig, {"encoding":"jsonParsed", "maxSupportedTransactionVersion":0,
+            tx = rpc.call("getTransaction", [sig, {"encoding":"jsonParsed", "maxSupportedTransactionVersion":1,
                                                    "commitment":"finalized"}])
             if tx is None:
                 # A lagging archive may return null on a single signature.
@@ -312,17 +344,13 @@ class RecoveryStore:
             state = "ORIGINAL_VERIFIED"
         elif reconcile(scope, rows):
             state = "BRIDGED"
-        elif job["cursor"]:
-            # A short nonempty page can be a provider limit. Keep walking
-            # only the same bounded window if the balance path still breaks.
-            state = "PAGE"
         else:
             state = "UNRESOLVED"
         with self.db:
             self.db.execute("UPDATE jobs SET state=?,result=?,reason=NULL WHERE id=?", (state, encode(rows), key))
 
     def tick(self, rpc, now, *, source="solana-public", page_size=1000):
-        """At most one remote read per turn. Work survives shutdown and throttling."""
+        """At most one logical read per turn. The transport can compare two providers."""
         if not re.fullmatch("[a-z0-9-]{1,40}", source) or not _integer(page_size, low=1, high=1000):
             raise ValueError("INVALID_HISTORY_SOURCE")
         # Empty/truncated archival indexes can catch up later. Rebuild that
@@ -368,13 +396,27 @@ def freeze_windows(folder, frozen, history):
     try:
         if db is not None:
             db.execute("BEGIN")
-        for gap in history.gaps():
-            verified = match(db, gap) if db is not None else None
-            if verified and not any(frozen.execute(
+        available = {r[0] for r in db.execute("SELECT id FROM jobs WHERE state='BRIDGED'")} if db else set()
+        for gap in history.gaps(include_flat=bool(available)):
+            flat = gap["status"] == "CHECK_SIGNATURES"
+            if flat and sha(bounds(gap)) not in available:
+                continue
+            verified = match(db, gap) if available else None
+            if verified:
+                # An already indexed failed or no-op signature can sit between
+                # two anchors. It contributes no movement and must not suppress
+                # the other missing trades or be counted again as a new body.
+                existing = {row["signature"] for row in verified["observations"] if frozen.execute(
                     "SELECT 1 FROM signatures WHERE signature=? AND wallet=?",
-                    (row["signature"], gap["wallet"])).fetchone() for row in verified["observations"]):
-                restored.append(verified)
-            else:
+                    (row["signature"], gap["wallet"])).fetchone()}
+                if any(o["signature"] in existing and o["change_raw"] not in (None, "0")
+                       for o in verified["observations"]):
+                    verified = None
+                elif len(existing) < len(verified["observations"]):
+                    verified["already_indexed"] = sorted(existing)
+                    verified["signature_only"] = flat
+                    restored.append(verified)
+            if not verified and not flat:
                 pending.append(gap)
     finally:
         if db is not None:
@@ -389,8 +431,11 @@ def freeze_windows(folder, frozen, history):
     frozen.executemany("INSERT INTO frank_manifest_recovery VALUES(?,?,?)",
                        ((g["wallet"],g["right"],encode(g)) for g in restored))
     frozen.execute("CREATE INDEX frank_recovery_endpoint ON frank_manifest_recovery(wallet, sig)")
-    events = {row["signature"]:row for g in restored for row in g["observations"]}
-    return dict(bridged=len(restored), remaining=len(pending), body_count=len(events),
+    events = {row["signature"]:row for g in restored for row in g["observations"]
+              if row["signature"] not in g["already_indexed"]}
+    flat = sum(g["signature_only"] for g in restored)
+    return dict(bridged=len(restored)-flat, signature_windows=flat, remaining=len(pending), body_count=len(events),
+                signed_sells=sum(e["classification"]=="SELL" for e in events.values()),
                 signed_buys=sum(e["classification"]=="BUY" for e in events.values()),
                 windows_sha256=sha(restored), full_chain_verified=False)
 

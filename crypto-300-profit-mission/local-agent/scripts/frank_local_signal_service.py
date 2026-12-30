@@ -57,7 +57,7 @@ def source_hash():
         root/'mission_agent/meme/dbc_history_payment.py',root/'mission_agent/meme/historical_accounts.py',
         root/'mission_agent/meme/holder_ranks.py',
         *(root/'mission_agent/mission_control'/name for name in
-          ('history_worker.py','history_recovery.py','recovered_observation.py','archived_wallet_facts.py',
+          ('history_worker.py','history_witness.py','frank_swap_amounts.py','history_recovery.py','recovered_observation.py','archived_wallet_facts.py',
            'archived_balance_points.py','wallet_close_history.py')),
     ]
     for p in files:h.update(p.name.encode());h.update(p.read_bytes())
@@ -356,7 +356,7 @@ def main():
     historical = None
     if wallets.get(WALLET) == "frank":
         try:
-            historical = BackgroundHistory(a.root, WALLET)
+            historical = BackgroundHistory(a.root, WALLET, endpoint)
         except Exception:
             health["history_recovery"] = {"status":"RETRY_PENDING"}
     while not stopped:
@@ -381,7 +381,7 @@ def main():
         independent = independent_tick(scanner, a.independent_recheck_from, independent, health, time.time())
         if wallets.get(WALLET) == "frank":
             try:
-                historical = historical or BackgroundHistory(a.root, WALLET)
+                historical = historical or BackgroundHistory(a.root, WALLET, endpoint)
                 health["history_recovery"] = historical.tick()
             except Exception:
                 health["history_recovery"] = {"status":"RETRY_PENDING"}

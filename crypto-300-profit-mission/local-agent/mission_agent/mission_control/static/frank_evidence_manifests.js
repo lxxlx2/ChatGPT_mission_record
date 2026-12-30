@@ -71,8 +71,15 @@
       if(Number.isSafeInteger(differences)&&differences>0)
         el('status').textContent+=' Token-2022 钱包实收与指令金额不同 '+differences+' 条。';
       const repair=result.account_recovery;
-      if(repair&&[repair.bridged,repair.body_count,repair.signed_buys].every(n=>Number.isSafeInteger(n)&&n>=0))
-        el('status').textContent+=' 已补齐 '+repair.bridged+' 处余额断点，补入 '+repair.body_count+' 笔原件，其中买入 '+repair.signed_buys+' 笔。';
+      if(repair&&[repair.bridged,repair.body_count,repair.signed_buys].every(n=>Number.isSafeInteger(n)&&n>=0)){
+        if(repair.bridged)el('status').textContent+=' 已补齐 '+repair.bridged+' 处余额断点。';
+        if(Number.isSafeInteger(repair.signature_windows)&&repair.signature_windows>0)
+          el('status').textContent+=' 签名核对补齐 '+repair.signature_windows+' 个余额不变区间。';
+        el('status').textContent+=' 补入 '+repair.body_count+' 笔原件，其中买入 '+repair.signed_buys+' 笔';
+        if(Number.isSafeInteger(repair.signed_sells)&&repair.signed_sells>=0)
+          el('status').textContent+='，卖出 '+repair.signed_sells+' 笔';
+        el('status').textContent+='。';
+      }
       if(Number.isSafeInteger(result.balance_gap_count)&&result.balance_gap_count>0)
         el('status').textContent+=' 快照内余额断点 '+result.balance_gap_count+' 处。';
     }catch(_){if(token===epoch){next=null;el('status').textContent='固定快照读取失败；未改读当前索引，旧快照和页面内容保留。';}}

@@ -18,7 +18,7 @@ _ACCOUNT_COUNTS = (
 )
 
 
-def _account(key, events, points):
+def _account(key, events, points, *, include_flat=False):
     wallet, account, mint, program = key
     counts = Counter(dict.fromkeys(_ACCOUNT_COUNTS, 0))
     gaps = []
@@ -30,7 +30,7 @@ def _account(key, events, points):
         if not counts["observations"]:
             first = current
         counts["same_slot_groups"] += current is None
-        gap = gap_details(previous, current, points)
+        gap = gap_details(previous, current, points, include_flat=include_flat)
         if gap:
             gaps.append(gap)
         previous = current
@@ -50,7 +50,7 @@ def _account(key, events, points):
                 counts["initialized_closes"] += close["initialized_in_transaction"] is True
                 counts["other_authority_closes"] += close["close_authority"] != wallet
                 counts["reinitialized_after_close"] += close["reinitialized_after_close"] is True
-    counts["balance_discontinuities"] = len(gaps)
+    counts["balance_discontinuities"] = sum(bool(g["intervals"]) for g in gaps)
     return {"wallet": wallet, "account": account, "mint": mint, "program_id": program, **counts,
             "first_slot": ordered[0]["slot"], "last_slot": ordered[-1]["slot"],
             "first_signature": first and first["signature"], "first_pre": first and first["pre"],
@@ -141,8 +141,11 @@ class WalletCloseHistory:
     def accounts(self):
         return [_account(key, self._events[key], self._points.get(key, {})) for key in sorted(self._events)]
 
-    def gaps(self):
-        for account in self.accounts():
+    def gaps(self, *, include_flat=False):
+        # Only the index checker needs equal-balance pairs. Keep amounts and
+        # discontinuity counts in existing reports independent of that check.
+        for key in sorted(self._events):
+            account = _account(key, self._events[key], self._points.get(key, {}), include_flat=include_flat)
             identity = {k: account[k] for k in ("wallet", "account", "mint", "program_id")}
             for gap in account["balance_gaps"]:
                 yield {**identity, **gap}

@@ -42,7 +42,8 @@ def gap():
 
 
 class Source:
-    def __init__(self, *answers):
+    def __init__(self, *answers, account=ACCOUNT):
+        self.account = account
         self.answers = list(answers)
         self.requests = []
 
@@ -50,7 +51,7 @@ class Source:
         target, opts = params
         assert opts["commitment"] == "finalized"
         if method == "getSignaturesForAddress":
-            assert target == ACCOUNT and opts["before"] and opts["until"]
+            assert target == self.account and opts["before"] and opts["until"]
         else:
             assert method == "getTransaction" and opts["encoding"] == "jsonParsed"
         self.requests.append((method,target,opts))
@@ -64,7 +65,7 @@ class Source:
 def test_short_pages_reboot_mid_capture_and_frozen_identity(tmp_path):
     a, first = item(1, 20, 0, 95)
     b, last = item(2, 30, 95, 105)
-    rpc = Source([b], last, [a], first)
+    rpc = Source([b], [a], [], last, first)
     store = RecoveryStore(tmp_path)
     g = gap()
     key = store.enqueue(g)
@@ -74,11 +75,12 @@ def test_short_pages_reboot_mid_capture_and_frozen_identity(tmp_path):
     store.db.close()
     store = RecoveryStore(tmp_path)
     assert store.enqueue(g) == key
-    for now in (5,6):
+    for now in (5,6,7):
         store.tick(rpc,now)
     assert store.tick(rpc,100000) is None
-    assert [r[2]["before"] for r in rpc.requests[::2]] == [sig(9),b["signature"]]
-    assert all(r[2]["until"] == g["left"] for r in rpc.requests[::2])
+    assert [r[2]["before"] for r in rpc.requests[:3]] == [sig(9),b["signature"],a["signature"]]
+    assert all(r[2]["until"] == g["left"] for r in rpc.requests[:3])
+    assert [r[1] for r in rpc.requests[3:]] == [b["signature"],a["signature"]]
     assert [e["change_raw"] for e in match(store.db,g)["observations"]] == ["95","10"]
     assert not match(store.db,dict(g,left_sha256="3"*64))
     assert not match(store.db,dict(g,checkpoints=[dict(slot=25,raw="96")]))
@@ -95,20 +97,22 @@ def test_short_pages_reboot_mid_capture_and_frozen_identity(tmp_path):
 def test_retry_throttle_null_and_another_body_first(tmp_path):
     a, first = item(1, 20, 0, 95)
     b, last = item(2, 30, 95, 105)
-    rpc = Source(RuntimeError("429"), [b,a], None, first, last)
+    rpc = Source(RuntimeError("429"), [b,a], [], None, first, last)
     store = RecoveryStore(tmp_path)
     store.enqueue(gap())
     store.tick(rpc,0)
     store.db.close()
     store = RecoveryStore(tmp_path)
     assert store.tick(rpc,59) is None
-    for now in (60,61,62):
+    for now in (60,61,62,63):
         store.tick(rpc,now)
     assert store.db.execute("SELECT sig FROM originals").fetchone()[0] == sig(1)
     assert not match(store.db,gap())
     store.tick(rpc,181)
+    assert not match(store.db,gap())
+    store.tick(rpc,182)
     assert match(store.db,gap())
-    assert [target for _,target,_ in rpc.requests[2:]] == [sig(2),sig(1),sig(2)]
+    assert [target for _,target,_ in rpc.requests[3:]] == [sig(2),sig(1),sig(2)]
     store.db.close()
 
 
@@ -116,12 +120,12 @@ def test_empty_index_not_complete_and_late_publication(tmp_path):
     a, original = item(1, 20, 0, 105)
     store = RecoveryStore(tmp_path)
     store.enqueue(gap())
-    rpc = Source([], [a], original)
+    rpc = Source([], [a], [], original)
     for now in (0,1):
         store.tick(rpc,now)
     assert not match(store.db,gap())
     assert store.tick(rpc,3600) is None
-    for now in (3601,3602):
+    for now in (3601,3602,3603):
         store.tick(rpc,now)
     assert match(store.db,gap())
     store.db.close()
@@ -175,7 +179,7 @@ def test_incremental_from_local_neighbor_to_snapshot_and_fifo(tmp_path):
     left = snapshot(raw,10,100,0)
     insert(source,left)
     row, tx = item(4,20,0,105)
-    rpc = Source([row],tx)
+    rpc = Source([row],[],tx)
     worker = HistoryWorker(tmp_path,WALLET,rpc)
     assert worker.cycle(1)["status"] == "IDLE" and not rpc.requests
     insert(source,snapshot(raw,40,105,110))
@@ -187,8 +191,9 @@ def test_incremental_from_local_neighbor_to_snapshot_and_fifo(tmp_path):
     assert worker.cycle(2)["outstanding"] == 1
     worker.db.close()
     worker = HistoryWorker(tmp_path,WALLET,rpc)
-    assert worker.cycle(3)["windows"] == {"BRIDGED":1}
-    assert worker.cycle(10000)["outstanding"] == 0 and len(rpc.requests)==2
+    assert worker.cycle(3)["outstanding"] == 1
+    assert worker.cycle(4)["windows"] == {"BRIDGED":1}
+    assert worker.cycle(10000)["outstanding"] == 0 and len(rpc.requests)==3
     after = manifests.create("facts","after",prior["manifest_id"])
     page = manifests.activity(after["manifest_id"],limit=1)
     assert page["balance_gap_count"] == 0 and page["account_recovery"]["body_count"] == 1
@@ -276,7 +281,8 @@ def test_uninspected_signatures_remain_pending_after_local_batch(tmp_path):
     raw.mkdir()
     source = tmp_path / "forward.sqlite"
     make_db(source, 0)
-    worker = HistoryWorker(tmp_path, WALLET, Source())
+    rpc = Source(*[[] for _ in range(64)])
+    worker = HistoryWorker(tmp_path, WALLET, rpc)
     worker.cycle(0)
     template = snapshot(raw, 10, 10, 10)
     tx = json.loads(gzip.decompress((raw / (template["fact"]["signature"] + ".json.gz")).read_bytes()))
@@ -290,5 +296,10 @@ def test_uninspected_signatures_remain_pending_after_local_batch(tmp_path):
                             raw_sha256=hashlib.sha256(body).hexdigest()))
     status = worker.cycle(1)
     assert status["status"] == "PENDING" and status["uninspected"] == 1
-    assert worker.cycle(2)["status"] == "IDLE"
+    assert worker.cycle(2)["uninspected"] == 0
+    for turn in range(3, 64):
+        assert worker.cycle(turn)["status"] == "PENDING"
+    assert worker.cycle(64)["status"] == "IDLE"
+    assert worker.cycle(65)["windows"] == {"EMPTY_INDEX": 64}
+    assert len(set(r[2]["before"] for r in rpc.requests)) == 64
     worker.db.close()

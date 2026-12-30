@@ -41,7 +41,7 @@ def owner_points(raw, *, wallet, program_id, slot, sha256_hex):
     return points
 
 
-def gap_details(left, right, points):
+def gap_details(left, right, points, *, include_flat=False):
     if (left is None or right is None or left["post"] is None or right["pre"] is None
             or left["decimals"] != right["decimals"]
             or left["closes"] and not left["closes"][-1]["reinitialized_after_close"]):
@@ -53,7 +53,7 @@ def gap_details(left, right, points):
     spans = [{"from_slot": a["slot"], "to_slot": b["slot"], "from_raw": a["raw"], "to_raw": b["raw"],
               "change_raw": str(int(b["raw"]) - int(a["raw"]))}
              for a, b in zip(path, path[1:]) if a["raw"] != b["raw"]]
-    if not spans:
+    if not spans and not include_flat:
         return None
     # A change between two observations is neither a transfer instruction
     # nor a priced lot. Rebuild from the original sequence on every replay.
@@ -62,5 +62,5 @@ def gap_details(left, right, points):
             "left_sha256": left["sha256"], "right_sha256": right["sha256"],
             "unobserved_change_raw": str(int(right["pre"]) - int(left["post"])),
             "decimals": left["decimals"], "checkpoints": interior, "intervals": spans,
-            "status": "UNATTRIBUTED_BALANCE_CHANGE", "transaction_signature": None,
+            "status": "UNATTRIBUTED_BALANCE_CHANGE" if spans else "CHECK_SIGNATURES", "transaction_signature": None,
             "classification": None, "cost_raw": None}
