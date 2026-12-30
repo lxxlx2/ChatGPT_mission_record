@@ -4,6 +4,12 @@
 
 ## 当前重做主线
 
+### 2026-12-30　Token-2022 实收与余额断点，未部署
+
+[f5e342d1a](https://github.com/lxxlx2/ChatGPT_mission_record/commit/f5e342d1a59298eaef0adef1491b2d1230579ed3) 逐笔核实指定 63 笔，扩大到 24,843 份原件后另有 320 笔同类差异。383 笔涉及 1,353 条收款记录，285 条归 Frank。合计到账均可复算，40 条无法按指令唯一拆分，22 条有明确费用。
+
+8 枚币的 15 处断点已核对两端，14 份原始持仓快照收窄其中 2 处。15 处缺中间交易归因，另 2 条签名缺交易正文。金额、成本及关户缺证字段继续留空。[核对与验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#token-receipts) · [GitHub 离线及隔离浏览器检查](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52763789063)。本机和服务器保持原版本。
+
 ### 2026-12-30　关户历史与转回金额，未部署
 
 候选 [c80a7981d](https://github.com/lxxlx2/ChatGPT_mission_record/commit/c80a7981dbbed44c0e4a29cbab1c4066fc52d106) 在冻结的 15,158 条主账本上新增核实 188 笔 WSOL 关户转回。连同原有 5 笔，193 笔共 47,350,829,187 lamports。金额包含 WSOL 本金，不作为租金或盈利。另有 940 笔来自补充归档，未并入主账本。
