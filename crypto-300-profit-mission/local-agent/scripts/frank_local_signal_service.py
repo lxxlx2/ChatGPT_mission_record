@@ -11,6 +11,7 @@ from mission_agent.signals.model_recovery import hold_pending
 from mission_agent.signals import scanner_recheck
 from mission_agent.signals.independent_recheck import IndependentRecheck, PUBLIC, reference_progress, saved_reference
 from mission_agent.frank.rpc import WALLET
+from mission_agent.mission_control.history_worker import BackgroundHistory
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
@@ -55,6 +56,9 @@ def source_hash():
         Path(__file__).resolve(),root/'mission_agent/frank/parser.py',root/'mission_agent/frank/rpc.py',
         root/'mission_agent/meme/dbc_history_payment.py',root/'mission_agent/meme/historical_accounts.py',
         root/'mission_agent/meme/holder_ranks.py',
+        *(root/'mission_agent/mission_control'/name for name in
+          ('history_worker.py','history_recovery.py','recovered_observation.py','archived_wallet_facts.py',
+           'archived_balance_points.py','wallet_close_history.py')),
     ]
     for p in files:h.update(p.name.encode());h.update(p.read_bytes())
     return h.hexdigest()
@@ -349,6 +353,12 @@ def main():
         _restore_reference(scanner, health)
     atomic_json(path,health)
     independent = None
+    historical = None
+    if wallets.get(WALLET) == "frank":
+        try:
+            historical = BackgroundHistory(a.root, WALLET)
+        except Exception:
+            health["history_recovery"] = {"status":"RETRY_PENDING"}
     while not stopped:
         started=time.monotonic();health['last_poll_at']=utc();health['poll_count']+=1
         try:
@@ -369,6 +379,12 @@ def main():
         except Exception as exc:
             health.update(status='RETRY_PENDING',last_error=safe_error(exc),consecutive_errors=health['consecutive_errors']+1)
         independent = independent_tick(scanner, a.independent_recheck_from, independent, health, time.time())
+        if wallets.get(WALLET) == "frank":
+            try:
+                historical = historical or BackgroundHistory(a.root, WALLET)
+                health["history_recovery"] = historical.tick()
+            except Exception:
+                health["history_recovery"] = {"status":"RETRY_PENDING"}
         health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
         deadline=time.monotonic()+max(0,30-(time.monotonic()-started))
         while not stopped:

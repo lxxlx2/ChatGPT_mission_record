@@ -364,6 +364,45 @@ def _fee_summary(facts):
             "rent_refunded_unknown_transactions": unknown["wallet_refunded_lamports"]}
 
 
+def _supplement_history(windows, facts, slot_events, precision_by_mint):
+    """Only add the recovered account movement. Never create wallet activity,
+    charge an inferred network fee or treat an inbound transfer as a purchase.
+    """
+    from .history_recovery import reconcile
+    touched = set()
+    for gap in windows:
+        wallet, mint, account = gap["wallet"], gap["mint"], gap["account"]
+        for side in ("left", "right"):
+            entry = facts.get((wallet, gap[side]))
+            if not entry or not entry[1] or entry[1]["slot"] != gap[side+"_slot"]:
+                raise ValueError("RECOVERY_ENDPOINT_MISSING")
+            snapshot = entry[1]
+            index = "post" if side == "left" else "pre"
+            if (snapshot["source_ref"]["raw_transaction_sha256"] != gap[side+"_sha256"]
+                    or not any(b["account"] == account and b["mint"] == mint
+                               and b["decimals"] == gap["decimals"] and b["program_id"] == gap["program_id"]
+                               and b[index+"_observed"] and b[index+"_raw"] == gap["post_raw" if side=="left" else "next_pre_raw"]
+                               for b in snapshot["token_account_balances"])):
+                raise ValueError("RECOVERY_ENDPOINT_MISMATCH")
+        if gap["status"] != "BRIDGED" or not reconcile(gap, gap["observations"]):
+            raise ValueError("RECOVERY_DISCONTINUITY")
+        for row in gap["observations"]:
+            if row["status"] == "FAILED" or row["pre"] == row["post"]:
+                continue
+            sig, slot = row["signature"], row["slot"]
+            key = wallet, sig, account
+            if key in touched or (wallet, sig) in facts:
+                raise ValueError("DUPLICATE_RECOVERED_MOVEMENT")
+            touched.add(key)
+            precision_by_mint[mint].add(gap["decimals"])
+            identity = digest(["account_recovery", wallet, sig, account, row["raw_sha256"]])
+            records = [(gap["decimals"], account, int(row["pre"]), int(row["post"]))]
+            # No extra fee or unrelated quote inventory is synthesized from an
+            # account-scoped window. Only a verified signed exchange can price a lot.
+            source = dict(wallet=wallet, signature=sig, economic_exchange=row.get("economic_exchange"))
+            slot_events[slot][mint].append((identity, source, source, records))
+
+
 def build_cost_ledger(rows, *, opening_known=False):
     """Build the replay of observed token inventory and conditional gross PnL.
 
@@ -377,6 +416,7 @@ def build_cost_ledger(rows, *, opening_known=False):
     unresolved, mints_without_order = set(), set()
     slot_events = defaultdict(lambda: defaultdict(list))
     precision_by_mint = defaultdict(set)
+    recovered = []
     for row_number, row in enumerate(rows):
         fact = row.get("transaction_fact")
         if not isinstance(fact, dict):
@@ -395,6 +435,7 @@ def build_cost_ledger(rows, *, opening_known=False):
                 raise ValueError("CONFLICTING_DUPLICATE_COST_FACT")
             duplicates += 1
             continue
+        recovered.extend(row.get("recovered_windows", ()))
         archived = _verified_archive(fact)
         bound = archived or fact
         evidence_bound = bound.get("coverage", {}).get("normalized_evidence") == "BOUND"
@@ -418,6 +459,8 @@ def build_cost_ledger(rows, *, opening_known=False):
                 unresolved.add(key)
                 continue
             slot_events[slot][mint].append((fact_id, fact, archived, records))
+    if recovered:
+        _supplement_history(recovered, facts, slot_events, precision_by_mint)
     assets, conflicts = {}, set()
     for mint, precisions in precision_by_mint.items():
         if len(precisions) == 1:

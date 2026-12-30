@@ -18,6 +18,7 @@ import uuid
 from .wallet_activity import activity, connect
 from .wallet_activity_paging import _where, _encode, _decode, KINDS
 from .wallet_close_history import WalletCloseHistory
+from .history_recovery import freeze_windows, attach_windows
 from .wallet_facts import build_fact
 from .archived_wallet_facts import read_archived_fact
 
@@ -276,6 +277,11 @@ class EvidenceManifests:
                             if replay_archive:
                                 replay = read_archived_fact(self.archive_root, row,
                                                             legacy_archive_root=self.legacy_archive_root)
+                                recovered = self.source.parent / "frank-recovered-originals"
+                                if replay["reason"] == "ARCHIVE_NOT_FOUND" and recovered.is_dir():
+                                    restored = read_archived_fact(recovered, row)
+                                    if restored["status"] == "VERIFIED":
+                                        replay = {**restored, "archive_tier":"RECOVERED"}
                                 fact["archived_replay"] = replay
                                 count_archived_replay(archive_summary, replay)
                                 close_history.add(replay)
@@ -317,10 +323,7 @@ class EvidenceManifests:
                               "all_source_trade_legs": frozen.execute("SELECT count(*) FROM trades").fetchone()[0],
                               "frank_activity_rows": len(projection["rows"])}
                     if replay_archive:
-                        frozen.execute("CREATE TABLE frank_manifest_gaps(wallet TEXT, sig TEXT, body TEXT)")
-                        frozen.executemany("INSERT INTO frank_manifest_gaps VALUES(?,?,?)", (
-                            (g["wallet"], g["right"], canonical(g)) for g in close_history.gaps()))
-                        frozen.execute("CREATE INDEX frank_gap_endpoint ON frank_manifest_gaps(wallet, sig)")
+                        recovery = freeze_windows(self.source.parent, frozen, close_history)
                     frozen.commit()
                 finally:
                     frozen.close()
@@ -332,6 +335,7 @@ class EvidenceManifests:
                 if replay_archive:
                     parser_files.extend(["archived_wallet_facts.py", "archived_account_funding.py", "ata_backfill.py",
                                          "wallet_close_history.py", "archived_balance_points.py",
+                                         "history_recovery.py", "recovered_observation.py", "../meme/historical_accounts.py",
                                          "archived_token_receipts.py", "archived_close_refunds.py", "archived_route_legs.py",
                                          "archived_pump_native.py", "frank_swap_amounts.py", "../meme/history_classification.py",
                                          "../meme/pool_programs.py", "../signals/multi_buy_proof.py", "../meme/launch_identity.py",
@@ -354,6 +358,11 @@ class EvidenceManifests:
                         counts["archive_replay"] = archive_summary
                         counts["wallet_close_history"] = close_history.summary()
                         counts["balance_gap_version"] = 1
+                        if recovery:
+                            counts["account_recovery"] = recovery
+                            counts["wallet_close_history"]["original_balance_discontinuities"] = (
+                                counts["wallet_close_history"]["balance_discontinuities"])
+                            counts["wallet_close_history"]["balance_discontinuities"] = recovery["remaining"]
                         if references:
                             counts["owner_receipts"] = references
                 metadata["manifest_sha256"] = digest(metadata)
@@ -442,6 +451,8 @@ class EvidenceManifests:
                 db.execute("BEGIN")
                 rows = [json.loads(record[0]) for record in
                         db.execute("SELECT body FROM frank_manifest_activity ORDER BY index_rowid")]
+                if metadata["counts"].get("account_recovery"):
+                    attach_windows(db, rows)
             finally:
                 db.close()
             if len(rows) != metadata["counts"]["frank_activity_rows"] or file_hash(path) != metadata["artifact_sha256"]:
@@ -501,6 +512,9 @@ class EvidenceManifests:
                         gaps = db.execute("SELECT body FROM frank_manifest_gaps WHERE wallet=? AND sig=?",
                                           (row["wallet"], row["sig"]))
                         row["balance_gaps_before"] = [json.loads(gap[0]) for gap in gaps]
+                    if metadata["counts"].get("account_recovery"):
+                        result["account_recovery"] = metadata["counts"]["account_recovery"]
+                        attach_windows(db, result["rows"])
                 if file_hash(path) != metadata["artifact_sha256"]:
                     raise ManifestError("MANIFEST_ARTIFACT_INTEGRITY_FAILED",503)
                 return result
