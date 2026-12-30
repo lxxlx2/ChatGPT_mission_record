@@ -238,8 +238,13 @@ def _closure_rows(message, meta, names, *, projected=False):
 def closed_pre_accounts(message, meta, names):
     """Match only the original balance's lifetime. Never synthesize a balance."""
     projected = not all(isinstance(key, dict) and "signer" in key for key in message["accountKeys"])
-    return {(r["account"], r["owner"], r["mint"], r["program_id"])
-            for r in _closure_rows(message, meta, names, projected=projected)
+    try:
+        rows = _closure_rows(message, meta, names, projected=projected)
+    except HistoricalAccountEvidenceError:
+        # A malformed instruction tree cannot prove any close. Keep independently
+        # validated balance observations. The dedicated closure API remains strict.
+        return set()
+    return {(r["account"], r["owner"], r["mint"], r["program_id"]) for r in rows
             if r["closed_at_transaction_end"] and not r["initialized_in_transaction"]}
 
 

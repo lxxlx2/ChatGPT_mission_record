@@ -257,3 +257,22 @@ def test_failed_transaction_and_identity_checks():
     tx["meta"]["innerInstructions"] *= 2
     with pytest.raises(HistoricalAccountEvidenceError, match="ORDER"):
         observe(tx)
+
+
+@pytest.mark.parametrize("case", ["duplicate_group", "unbound_program", "bad_batch"])
+def test_balance_survives_unprovable_close_order(case):
+    tx = fragment("delegated")
+    if case == "duplicate_group":
+        tx["meta"]["innerInstructions"] *= 2
+    elif case == "unbound_program":
+        steps(tx)[0]["programIdIndex"] = NAMES.index(P22)
+    else:
+        steps(tx).insert(0, ix("batch", instructions=[]))
+    with pytest.raises(HistoricalAccountEvidenceError):
+        observe(tx)
+    before, = observe_token_accounts(tx, SIG, MINT, WALLET, 0)
+    assert before["balance_phase"] == "pre" and before["raw"] == "0"
+    assert before["closure_at_transaction_end"] == "NOT_PROVEN"
+    seeded = bind_seeded_ata_transaction(tx, SIG, 123, WALLET, MINT, P, ACCOUNT, 0)
+    assert not seeded["closed_at_transaction_end"]
+    assert not seeded["positive_owner_delta"]

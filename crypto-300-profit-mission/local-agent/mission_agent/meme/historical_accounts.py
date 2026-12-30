@@ -49,7 +49,9 @@ def observe_token_accounts(tx,signature,mint,owner,decimals,*,expected_slot=None
             if row['mint']==mint and amount['decimals']!=decimals:reject('TOKEN_BALANCE_DECIMALS_INVALID')
             parsed[index]=row
         phases[phase]=parsed
-    closed=closed_pre_accounts(message,meta,names)
+    disappeared = any(index not in phases['post'] and row['owner']==owner and row['mint']==mint
+                      for index,row in phases['pre'].items())
+    closed=closed_pre_accounts(message,meta,names) if disappeared else set()
     digest=hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     when=tx.get('blockTime')
     when=when if type(when) is int and when>0 else None
