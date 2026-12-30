@@ -17,6 +17,7 @@ import uuid
 
 from .wallet_activity import activity, connect
 from .wallet_activity_paging import _where, _encode, _decode, KINDS
+from .wallet_close_history import WalletCloseHistory
 from .wallet_facts import build_fact
 from .archived_wallet_facts import read_archived_fact
 
@@ -71,7 +72,8 @@ def count_archived_replay(summary, replay):
     summary["confirmed_initial_fundings"] += sum(
         item["status"] == "CONFIRMED_INITIAL_FUNDING" for item in fact["account_funding"]["items"])
     summary["confirmed_close_refunds"] += sum(
-        item["status"] == "CONFIRMED_CLOSE_REFUND" for item in fact["account_close_refunds"])
+        item["status"] == "CONFIRMED_CLOSE_REFUND" and item.get("destination_role") == "WALLET"
+        for item in fact["account_close_refunds"])
     summary["confirmed_wallet_exchanges"] += fact["economic_exchange"] is not None
 
 
@@ -210,6 +212,7 @@ class EvidenceManifests:
                 parent_facts = self._parent_facts(db, supersedes_manifest_id, binding)
                 revision_counts = {"new": 0, "revised": 0, "unchanged": 0, "parent_only": 0}
                 replay_archive = kind == "facts" and self.archive_root is not None
+                close_history = WalletCloseHistory() if replay_archive else None
                 archive_summary = {"verified": 0, "legacy_verified": 0, "missing": 0, "mismatched": 0, "other_unresolved": 0,
                                    "reason_counts": {}, "reclassified": 0, "executed_token_transfers": 0,
                                    "executed_native_transfers": 0, "attempted_transfers": 0,
@@ -265,6 +268,7 @@ class EvidenceManifests:
                                                             legacy_archive_root=self.legacy_archive_root)
                                 fact["archived_replay"] = replay
                                 count_archived_replay(archive_summary, replay)
+                                close_history.add(replay)
                             # Bind identity to the full source key without exposing
                             # raw values if the indexed wallet/signature is malformed.
                             payload_sha256 = digest([key, fact])
@@ -312,6 +316,9 @@ class EvidenceManifests:
                     parser_files.append("wallet_facts.py")
                 if replay_archive:
                     parser_files.extend(["archived_wallet_facts.py", "archived_account_funding.py", "ata_backfill.py",
+                                         "wallet_close_history.py", "archived_close_refunds.py", "archived_route_legs.py",
+                                         "archived_pump_native.py", "frank_swap_amounts.py", "../meme/history_classification.py",
+                                         "../meme/pool_programs.py", "../signals/multi_buy_proof.py", "../meme/launch_identity.py",
                                          "../frank/parser.py", "../frank/outflow.py", "../meme/token_closures.py",
                                          "../signals/classifier.py", "../signals/policy.py",
                                          "../hashing.py", "../meme/holder_ranks.py"])
@@ -329,6 +336,7 @@ class EvidenceManifests:
                                     fact_revision_counts=revision_counts)
                     if replay_archive:
                         counts["archive_replay"] = archive_summary
+                        counts["wallet_close_history"] = close_history.summary()
                 metadata["manifest_sha256"] = digest(metadata)
                 db.execute("INSERT INTO manifests(id,kind,request_key,binding,body) VALUES(?,?,?,?,?)",
                            (identity, kind, idempotency_key, binding, canonical(metadata)))

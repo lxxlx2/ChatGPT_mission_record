@@ -1,6 +1,6 @@
 """Project wallet-related ATA opening deposits from a previously bound jsonParsed transaction."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from ..meme.holder_ranks import valid_pubkey
 from .ata_backfill import ASSOCIATED, PROGRAMS, derive_ata
@@ -89,7 +89,22 @@ def _funding_item(instruction, reference, wallet, pre, children, reason):
             "funding_instruction_ref": [reference[0], child_index]}
 
 
-def ata_account_funding(tx, wallet):
+def _separate_lifetimes(items, closures):
+    """Only a proved close between distinct opening calls resets the balance."""
+    ordered = sorted(items, key=lambda i: i["instruction_ref"])
+    for prev, current in zip(ordered, ordered[1:]):
+        matches = [c for c in closures if c.get("account") == prev["account"]
+                   and c.get("status") == "CONFIRMED" and c.get("instruction_effect") == "EXECUTED"
+                   and c.get("reinitialized_after_close") and c.get("initialized_in_transaction")
+                   and c.get("mint") == prev["mint"] and c.get("program_id") == prev["token_program"]
+                   and c.get("owner") == prev["owner"] and len(c.get("instruction_ref", [])) == 2
+                   and prev["funding_instruction_ref"] < c["instruction_ref"] < current["instruction_ref"]]
+        if len(matches) != 1:
+            return False
+    return True
+
+
+def ata_account_funding(tx, wallet, *, closures=()):
     """Report exact initial lamports transferred by a proven System createAccount CPI.
 
     Payment by the observed wallet and opening an account owned by that wallet
@@ -143,9 +158,14 @@ def ata_account_funding(tx, wallet):
                                  children.get(inner, []) if children is not None else [], reason)
             if item is not None:
                 items.append(item)
-    accounts = Counter(i["account"] for i in items if i["status"] == "CONFIRMED_INITIAL_FUNDING")
+    openings = defaultdict(list)
     for item in items:
-        if item["status"] == "CONFIRMED_INITIAL_FUNDING" and accounts[item["account"]] > 1:
+        if item["status"] == "CONFIRMED_INITIAL_FUNDING":
+            openings[item["account"]].append(item)
+    for group in openings.values():
+        if len(group) == 1 or _separate_lifetimes(group, closures):
+            continue
+        for item in group:
             item.update(status="UNRESOLVED", reason="MULTIPLE_OPENINGS_OF_ACCOUNT",
                         amount_raw=None, funding_instruction_ref=None)
     unresolved = sum(item["status"] != "CONFIRMED_INITIAL_FUNDING" for item in items)

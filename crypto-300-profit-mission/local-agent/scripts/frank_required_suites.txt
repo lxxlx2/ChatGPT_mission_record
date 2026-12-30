@@ -31,6 +31,8 @@ tests/test_frank_amount_free_intelligence.py
 tests/test_frank_amount_free_preview.py
 tests/test_frank_archive_receipt.py
 tests/test_frank_archived_wallet_facts.py
+tests/test_frank_close_refunds.py
+tests/test_frank_wallet_close_history.py
 tests/test_frank_ata_backfill_v1.py
 tests/test_frank_auto_buy_category.py
 tests/test_frank_build_usd_evidence.py

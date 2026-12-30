@@ -15,6 +15,7 @@ from ..hashing import digest
 from ..meme.holder_ranks import ALPHABET, valid_pubkey
 from ..meme.token_closures import HistoricalAccountEvidenceError, observe_token_closures
 from ..signals.classifier import classify
+from .archived_close_refunds import reconciled_close_refunds
 from .archived_account_funding import ata_account_funding
 from .ata_backfill import ASSOCIATED, PROGRAMS, TOKEN_2022
 from .wallet_activity import CLASSES, fixed_class
@@ -248,7 +249,12 @@ def _archive_closures(tx, projection, records, instructions):
     coverage["account_closure_scope"] = "ALL_PARSED_SPL_CLOSE_INSTRUCTIONS"
 
 
-def _close_refunds(tx, instructions, names, wallet, effect):
+def _close_refunds(tx, instructions, names, wallet, effect, projected):
+    closures = projected.get("account_closures") or []
+    proofs = reconciled_close_refunds(tx, names, wallet, instructions, closures,
+                                      projected["account_funding"]) if effect == "EXECUTED" else {}
+    native = {tuple(c["instruction_ref"]) for c in closures if c.get("mint") == WSOL
+              and c.get("destination") == wallet and c.get("instruction_ref")}
     items, meta = [], tx["meta"]
     for ref, ix in instructions:
         parsed = ix.get("parsed")
@@ -263,6 +269,10 @@ def _close_refunds(tx, instructions, names, wallet, effect):
         reason = "CLOSE_BALANCE_NOT_ISOLATED"
         if effect == "ATTEMPT_ONLY":
             reason = "TRANSACTION_FAILED"
+        elif tuple(ref) in proofs:
+            amount, reason = proofs[tuple(ref)]["amount_raw"], None
+        elif tuple(ref) in native:
+            reason = "NATIVE_FLOWS_NOT_RECONCILED"
         elif effect == "EXECUTED" and account in names and account not in (names[0], dest):
             index = names.index(account)
             before, after = _raw(meta["preBalances"][index]), _raw(meta["postBalances"][index])
@@ -272,9 +282,13 @@ def _close_refunds(tx, instructions, names, wallet, effect):
                  or _mentions(other_ix.get("accounts"), index))
                 for other_ref, other_ix in instructions
             )
-            if before not in (None, "0") and after == "0" and not ambiguous:
-                amount, reason = before, None
-        items.append({"instruction_ref": ref, "account": account, "destination": dest,
+            if before not in (None, "0") and after == "0" and not ambiguous and dest in names:
+                recipient = names.index(dest)
+                start, end = (_raw(meta[field][recipient]) for field in ("preBalances", "postBalances"))
+                fee = _raw(meta["fee"]) if recipient == 0 else "0"
+                if None not in (start, end, fee) and int(end) - int(start) + int(fee) == int(before):
+                    amount, reason = before, None
+        items.append({**proofs.get(tuple(ref), {}), "instruction_ref": ref, "account": account, "destination": dest,
                       "destination_role": "WALLET" if dest == wallet else "OTHER",
                       "status": "CONFIRMED_CLOSE_REFUND" if amount is not None else "UNRESOLVED",
                       "amount_raw": amount, "denomination": "SOL", "reason": reason})
@@ -474,21 +488,35 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
         projected["coverage"]["components"]["native_transfers"] = component
         projected["coverage"]["native_transfer_scope"] = "PARSED_SYSTEM_TRANSFER_WALLET_ENDPOINTS"
         projected["fee"]["payer_account"] = names[0] if valid_pubkey(names[0]) else None
+        snapshots = {}
+        for side in ("pre", "post"):
+            for token in tx["meta"].get(side + "TokenBalances") or []:
+                if isinstance(token, dict) and type(token.get("accountIndex")) is int:
+                    snapshots.setdefault(token["accountIndex"], {}).setdefault(side, []).append(token)
         for balance in projected["token_account_balances"] or []:
+            observed = snapshots.get(balance["account_index"], {})
+            for side in ("pre", "post"):
+                rows = observed.get(side, [])
+                balance[side + "_observed"] = (
+                    len(rows) == 1 and rows[0].get("owner") == wallet and rows[0].get("mint") == balance["mint"]
+                    and rows[0].get("uiTokenAmount", {}).get("amount") == balance[side + "_raw"]
+                    and rows[0].get("uiTokenAmount", {}).get("decimals") == balance["decimals"])
+            programs = {b.get("programId") for rows in observed.values() for b in rows}
+            balance["program_id"] = next(iter(programs)) if len(programs) == 1 and programs.issubset(PROGRAMS) else None
             account = names[balance["account_index"]]
             balance["account"] = account if valid_pubkey(account) else None
         instructions = tuple(_instructions(tx))
         _supplement_transfers(projected, instructions, names, wallet, signature, effect)
         if effect == "EXECUTED":
             _archive_closures(tx, projected, evidence.get("closed_token_accounts"), instructions)
-        projected["account_close_refunds"] = _close_refunds(tx, instructions, names, wallet, effect)
+        projected["account_funding"] = ata_account_funding(tx, wallet, closures=projected.get("account_closures") or ())
+        projected["account_close_refunds"] = _close_refunds(tx, instructions, names, wallet, effect, projected)
         projected["economic_exchange"] = _verified_exchange(replay, projected)
         projected["source_ref"]["scope"] = "LOCAL_HASH_VERIFIED_ARCHIVED_TRANSACTION"
         # Indexed trade rows belong to the original projection. An empty list
         # here would be ambiguous about whether the current parser found trades.
         del projected["trade_legs"], projected["coverage"]["trade_amount_scope"]
         del projected["coverage"]["components"]["trade_legs"]
-        projected["account_funding"] = ata_account_funding(tx, wallet)
     except SOURCE_ERRORS:
         return unresolved("ARCHIVE_METADATA_UNSUPPORTED")
     replayed_class = replay["classification"]

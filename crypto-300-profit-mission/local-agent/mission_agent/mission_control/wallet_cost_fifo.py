@@ -348,11 +348,16 @@ def _fee_summary(facts):
             value = amount(item.get("amount_raw"))
             if item.get("status") == "CONFIRMED_CLOSE_REFUND" and item.get("destination_role") == "WALLET" and value is not None:
                 sums["close_refund"] += value
+                sums["close_count"] += 1
+            elif item.get("destination_role") == "WALLET" and item.get("reason") != "TRANSACTION_FAILED":
+                unknown["close_count"] += 1
     return {"denomination": "SOL", "decimals": 9, "attribution": "WALLET_TOTALS_SEPARATE_FROM_GROSS_PNL",
             "network_fee_lamports": str(sums["network_fee"]),
             "network_fee_unknown_transactions": unknown["network_fee"],
             "initial_funding_paid_lamports": str(sums["initial_funding"]),
-            "close_refund_received_lamports": str(sums["close_refund"]),
+            "close_refund_received_lamports": (str(sums["close_refund"])
+                                                if sums["close_count"] or not unknown["close_count"] else None),
+            "close_refund_unknown_count": unknown["close_count"],
             "rent_paid_lamports": None if unknown["wallet_paid_lamports"] else str(sums["wallet_paid_lamports"]),
             "rent_refunded_lamports": None if unknown["wallet_refunded_lamports"] else str(sums["wallet_refunded_lamports"]),
             "rent_paid_unknown_transactions": unknown["wallet_paid_lamports"],

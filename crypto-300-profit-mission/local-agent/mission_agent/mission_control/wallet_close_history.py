@@ -1,0 +1,149 @@
+"""Account lifetimes observed in hash-verified Frank archive replays.
+
+Only a confirmed SPL close ends a lifetime. An absent balance row, a zero
+balance, the signer, and the lamport recipient do not establish a close or
+its holder. No lookup or state from a later snapshot is used to fill a gap.
+"""
+from collections import Counter, defaultdict
+from itertools import groupby
+
+from .ata_backfill import PROGRAMS
+
+
+_ACCOUNT_COUNTS = (
+    "observations", "both", "pre_only", "post_only", "neither", "zero_pre", "zero_post",
+    "closes", "initialized_closes", "other_authority_closes", "reinitialized_after_close",
+    "unexplained_pre_only", "same_slot_groups", "balance_discontinuities",
+)
+
+
+def _gap(left, right):
+    # Neither an ambiguous slot nor a missing side establishes a boundary.
+    if (left is None or right is None or left["post"] is None or right["pre"] is None
+            or left["decimals"] != right["decimals"] or left["post"] == right["pre"]):
+        return None
+    return {"left": left["signature"], "right": right["signature"], "left_slot": left["slot"],
+            "right_slot": right["slot"], "post_raw": left["post"], "next_pre_raw": right["pre"],
+            "unobserved_change_raw": str(int(right["pre"]) - int(left["post"])),
+            "decimals": left["decimals"]}
+
+
+def _account(key, events):
+    wallet, account, mint, program = key
+    counts = Counter(dict.fromkeys(_ACCOUNT_COUNTS, 0))
+    gaps = []
+    ordered = sorted(events, key=lambda e: e["slot"])
+    first = previous = None
+    for _, group in groupby(ordered, key=lambda e: e["slot"]):
+        rows = list(group)
+        current = rows[0] if len(rows) == 1 else None
+        if not counts["observations"]:
+            first = current
+        counts["same_slot_groups"] += current is None
+        gap = _gap(previous, current)
+        if gap:
+            gaps.append(gap)
+        previous = current
+        for row in rows:
+            before, after = row["pre"], row["post"]
+            counts["observations"] += 1
+            if before is None:
+                counts["neither" if after is None else "post_only"] += 1
+            else:
+                counts["pre_only" if after is None else "both"] += 1
+                if after is None and not row["closes"]:
+                    counts["unexplained_pre_only"] += 1
+            counts["zero_pre"] += before == "0"
+            counts["zero_post"] += after == "0"
+            for close in row["closes"]:
+                counts["closes"] += 1
+                counts["initialized_closes"] += close["initialized_in_transaction"] is True
+                counts["other_authority_closes"] += close["close_authority"] != wallet
+                counts["reinitialized_after_close"] += close["reinitialized_after_close"] is True
+    counts["balance_discontinuities"] = len(gaps)
+    return {"wallet": wallet, "account": account, "mint": mint, "program_id": program, **counts,
+            "first_slot": ordered[0]["slot"], "last_slot": ordered[-1]["slot"],
+            "first_signature": first and first["signature"], "first_pre": first and first["pre"],
+            "last_signature": previous and previous["signature"], "last_post": previous and previous["post"],
+            "balance_gaps": gaps}
+
+
+class WalletCloseHistory:
+    """Accumulate read_archived_fact outputs in any order; deduplicate overlapping archives."""
+
+    def __init__(self, mints=None):
+        self._mints = None if mints is None else frozenset(mints)
+        self._seen = {}
+        self._events = defaultdict(list)
+        self._counts = dict.fromkeys(("missing_archives", "unresolved_archives", "failed_transactions",
+                                      "pending_closes", "unattributed_closes", "unresolved_balances",
+                                      "unique_successful_signatures", "duplicate_archives"), 0)
+
+    def _selected(self, mint):
+        return self._mints is None or mint in self._mints
+
+    def add(self, replay):
+        fact = replay.get("fact")
+        if replay["status"] != "VERIFIED" or not fact:
+            missing = replay.get("reason") == "ARCHIVE_NOT_FOUND"
+            self._counts["missing_archives" if missing else "unresolved_archives"] += 1
+            return
+        wallet, sig, slot = fact["wallet"], fact["signature"], fact["slot"]
+        digest = replay["raw_sha256"]
+        if (not digest or digest != fact["source_ref"]["raw_transaction_sha256"]
+                or type(slot) is not int or slot < 0):
+            self._counts["unresolved_archives"] += 1
+            return
+        if (wallet, sig) in self._seen:
+            if self._seen[wallet, sig] != (slot, digest):
+                raise ValueError("CONFLICTING_ARCHIVED_TRANSACTION")
+            self._counts["duplicate_archives"] += 1
+            return
+        self._seen[wallet, sig] = (slot, digest)
+        if fact["execution_status"] != "SUCCEEDED":
+            failed = fact["execution_status"] == "FAILED"
+            self._counts["failed_transactions" if failed else "unresolved_archives"] += 1
+            return
+
+        # The replay's token_account_balances contains only this wallet's rows.
+        # Normalization uses a zero operand for an absent side when computing a
+        # delta, so only use the original presence flags for historical balances.
+        events = defaultdict(lambda: dict(signature=sig, slot=slot, pre=None, post=None, decimals=None, closes=[]))
+        for row in fact["token_account_balances"] or []:
+            if not self._selected(row["mint"]):
+                continue
+            if (not row.get("account") or row.get("program_id") not in PROGRAMS
+                    or not (row.get("pre_observed") is True or row.get("post_observed") is True)):
+                self._counts["unresolved_balances"] += 1
+                continue
+            event = events[wallet, row["account"], row["mint"], row["program_id"]]
+            event["decimals"] = row["decimals"]
+            for side in ("pre", "post"):
+                if row.get(side + "_observed") is True:
+                    event[side] = row[side + "_raw"]
+        for close in fact["account_closures"] or []:
+            if (close["status"] != "CONFIRMED" or close.get("instruction_effect") != "EXECUTED"
+                    or not close.get("owner") or not close.get("mint") or close.get("program_id") not in PROGRAMS):
+                if not close.get("mint"):
+                    self._counts["unattributed_closes"] += 1
+                if self._selected(close.get("mint")):
+                    self._counts["pending_closes"] += 1
+                continue
+            if close["owner"] == wallet and self._selected(close["mint"]):
+                events[wallet, close["account"], close["mint"], close["program_id"]]["closes"].append(close)
+        self._counts["unique_successful_signatures"] += bool(events)
+        for key, event in events.items():
+            self._events[key].append(event)
+
+    def accounts(self):
+        return [_account(key, self._events[key]) for key in sorted(self._events)]
+
+    def summary(self):
+        totals = Counter(dict.fromkeys(_ACCOUNT_COUNTS, 0))
+        mints = set()
+        for key, events in self._events.items():
+            row = _account(key, events)
+            mints.add(row["mint"])
+            totals.update({field: row[field] for field in _ACCOUNT_COUNTS})
+        return {"scope": "HASH_VERIFIED_LOCAL_ORIGINALS_ONLY", "full_chain_verified": False,
+                "mints": len(mints), "accounts": len(self._events), **self._counts, **totals}
