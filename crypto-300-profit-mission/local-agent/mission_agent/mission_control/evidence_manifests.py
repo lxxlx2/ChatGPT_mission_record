@@ -61,6 +61,9 @@ def count_archived_replay(summary, replay):
     summary["legacy_verified"] += replay["archive_tier"] == "LEGACY"
     summary["reclassified"] += int(replay["indexed_class"] != replay["replayed_class"])
     fact = replay["fact"]
+    for rec in fact.get("token_2022_receipts") or ():
+        if rec.get("wallet_owned") and rec["difference_raw"] != "0":
+            summary["wallet_receipt_differences"] += 1
     for name, executed in (("token_transfers", "executed_token_transfers"),
                            ("native_transfers", "executed_native_transfers")):
         for instruction in fact[name] or []:
@@ -187,7 +190,7 @@ class EvidenceManifests:
             raise ManifestError("MANIFEST_ARTIFACT_INTEGRITY_FAILED", 503)
         return facts
 
-    def create(self, kind, idempotency_key, supersedes_manifest_id=None):
+    def create(self, kind, idempotency_key, supersedes_manifest_id=None, *, owner_receipts=()):
         if not isinstance(kind, str) or kind not in {"activity", "facts"}:
             raise ManifestError("INVALID_MANIFEST_KIND")
         if (not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 256 or
@@ -197,6 +200,14 @@ class EvidenceManifests:
             self._id(supersedes_manifest_id)
             if kind != "facts":
                 raise ManifestError("FACTS_REQUIRED_FOR_SUPERSESSION")
+        replay_archive = kind == "facts" and self.archive_root is not None
+        close_history = WalletCloseHistory() if replay_archive else None
+        if owner_receipts and not replay_archive:
+            raise ManifestError("ARCHIVE_REQUIRED_FOR_OWNER_RECEIPTS")
+        references = []
+        for raw, binding in owner_receipts:
+            close_history.add_owner_snapshot(raw, **binding)
+            references.append(dict(binding))
         binding = self._binding()
         artifact = None
         published = False
@@ -206,18 +217,17 @@ class EvidenceManifests:
                 if prior is not None:
                     metadata = load_metadata(prior["body"])
                     if (prior["kind"] != kind or prior["binding"] != binding or
-                            metadata.get("supersedes_manifest_id") != supersedes_manifest_id):
+                            metadata.get("supersedes_manifest_id") != supersedes_manifest_id or
+                            metadata["counts"].get("owner_receipts", []) != references):
                         raise ManifestError("IDEMPOTENCY_CONFLICT", 409)
                     return metadata
                 parent_facts = self._parent_facts(db, supersedes_manifest_id, binding)
                 revision_counts = {"new": 0, "revised": 0, "unchanged": 0, "parent_only": 0}
-                replay_archive = kind == "facts" and self.archive_root is not None
-                close_history = WalletCloseHistory() if replay_archive else None
                 archive_summary = {"verified": 0, "legacy_verified": 0, "missing": 0, "mismatched": 0, "other_unresolved": 0,
                                    "reason_counts": {}, "reclassified": 0, "executed_token_transfers": 0,
                                    "executed_native_transfers": 0, "attempted_transfers": 0,
                                    "confirmed_initial_fundings": 0, "confirmed_close_refunds": 0,
-                                   "confirmed_wallet_exchanges": 0}
+                                   "confirmed_wallet_exchanges": 0, "wallet_receipt_differences": 0}
                 now = self.clock()
                 if type(now) not in (int, float) or not 1_600_000_000 < now < 4_000_000_000:
                     raise ManifestError("INVALID_MANIFEST_TIMESTAMP")
@@ -306,6 +316,11 @@ class EvidenceManifests:
                     counts = {"all_source_signatures": frozen.execute("SELECT count(*) FROM signatures").fetchone()[0],
                               "all_source_trade_legs": frozen.execute("SELECT count(*) FROM trades").fetchone()[0],
                               "frank_activity_rows": len(projection["rows"])}
+                    if replay_archive:
+                        frozen.execute("CREATE TABLE frank_manifest_gaps(wallet TEXT, sig TEXT, body TEXT)")
+                        frozen.executemany("INSERT INTO frank_manifest_gaps VALUES(?,?,?)", (
+                            (g["wallet"], g["right"], canonical(g)) for g in close_history.gaps()))
+                        frozen.execute("CREATE INDEX frank_gap_endpoint ON frank_manifest_gaps(wallet, sig)")
                     frozen.commit()
                 finally:
                     frozen.close()
@@ -316,7 +331,8 @@ class EvidenceManifests:
                     parser_files.append("wallet_facts.py")
                 if replay_archive:
                     parser_files.extend(["archived_wallet_facts.py", "archived_account_funding.py", "ata_backfill.py",
-                                         "wallet_close_history.py", "archived_close_refunds.py", "archived_route_legs.py",
+                                         "wallet_close_history.py", "archived_balance_points.py",
+                                         "archived_token_receipts.py", "archived_close_refunds.py", "archived_route_legs.py",
                                          "archived_pump_native.py", "frank_swap_amounts.py", "../meme/history_classification.py",
                                          "../meme/pool_programs.py", "../signals/multi_buy_proof.py", "../meme/launch_identity.py",
                                          "../frank/parser.py", "../frank/outflow.py", "../meme/token_closures.py",
@@ -337,6 +353,9 @@ class EvidenceManifests:
                     if replay_archive:
                         counts["archive_replay"] = archive_summary
                         counts["wallet_close_history"] = close_history.summary()
+                        counts["balance_gap_version"] = 1
+                        if references:
+                            counts["owner_receipts"] = references
                 metadata["manifest_sha256"] = digest(metadata)
                 db.execute("INSERT INTO manifests(id,kind,request_key,binding,body) VALUES(?,?,?,?,?)",
                            (identity, kind, idempotency_key, binding, canonical(metadata)))
@@ -476,6 +495,12 @@ class EvidenceManifests:
                 archive_summary = metadata["counts"].get("archive_replay")
                 if archive_summary is not None:
                     result["archive_replay_summary"] = archive_summary
+                if metadata["counts"].get("balance_gap_version") == 1:
+                    result["balance_gap_count"] = metadata["counts"]["wallet_close_history"]["balance_discontinuities"]
+                    for row in result["rows"]:
+                        gaps = db.execute("SELECT body FROM frank_manifest_gaps WHERE wallet=? AND sig=?",
+                                          (row["wallet"], row["sig"]))
+                        row["balance_gaps_before"] = [json.loads(gap[0]) for gap in gaps]
                 if file_hash(path) != metadata["artifact_sha256"]:
                     raise ManifestError("MANIFEST_ARTIFACT_INTEGRITY_FAILED",503)
                 return result

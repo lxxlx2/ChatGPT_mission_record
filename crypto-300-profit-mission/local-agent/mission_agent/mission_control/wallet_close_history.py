@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from itertools import groupby
 
 from .ata_backfill import PROGRAMS
+from .archived_balance_points import gap_details, owner_points
 
 
 _ACCOUNT_COUNTS = (
@@ -17,18 +18,7 @@ _ACCOUNT_COUNTS = (
 )
 
 
-def _gap(left, right):
-    # Neither an ambiguous slot nor a missing side establishes a boundary.
-    if (left is None or right is None or left["post"] is None or right["pre"] is None
-            or left["decimals"] != right["decimals"] or left["post"] == right["pre"]):
-        return None
-    return {"left": left["signature"], "right": right["signature"], "left_slot": left["slot"],
-            "right_slot": right["slot"], "post_raw": left["post"], "next_pre_raw": right["pre"],
-            "unobserved_change_raw": str(int(right["pre"]) - int(left["post"])),
-            "decimals": left["decimals"]}
-
-
-def _account(key, events):
+def _account(key, events, points):
     wallet, account, mint, program = key
     counts = Counter(dict.fromkeys(_ACCOUNT_COUNTS, 0))
     gaps = []
@@ -40,7 +30,7 @@ def _account(key, events):
         if not counts["observations"]:
             first = current
         counts["same_slot_groups"] += current is None
-        gap = _gap(previous, current)
+        gap = gap_details(previous, current, points)
         if gap:
             gaps.append(gap)
         previous = current
@@ -74,6 +64,8 @@ class WalletCloseHistory:
     def __init__(self, mints=None):
         self._mints = None if mints is None else frozenset(mints)
         self._seen = {}
+        self._points = defaultdict(dict)
+        self._point_identities = {}
         self._events = defaultdict(list)
         self._counts = dict.fromkeys(("missing_archives", "unresolved_archives", "failed_transactions",
                                       "pending_closes", "unattributed_closes", "unresolved_balances",
@@ -81,6 +73,17 @@ class WalletCloseHistory:
 
     def _selected(self, mint):
         return self._mints is None or mint in self._mints
+
+    def add_owner_snapshot(self, raw, **binding):
+        points = owner_points(raw, **binding)
+        for key, point in points.items():
+            earlier = self._point_identities.get((key[1], point["slot"]))
+            if earlier and earlier != (key, point["decimals"], point["raw"]):
+                raise ValueError("CONFLICTING_OWNER_SNAPSHOT")
+        for key, point in points.items():
+            self._point_identities[key[1], point["slot"]] = (key, point["decimals"], point["raw"])
+            if self._selected(key[2]):
+                self._points[key].setdefault(point["slot"], point)
 
     def add(self, replay):
         fact = replay.get("fact")
@@ -108,7 +111,7 @@ class WalletCloseHistory:
         # The replay's token_account_balances contains only this wallet's rows.
         # Normalization uses a zero operand for an absent side when computing a
         # delta, so only use the original presence flags for historical balances.
-        events = defaultdict(lambda: dict(signature=sig, slot=slot, pre=None, post=None, decimals=None, closes=[]))
+        events = defaultdict(lambda: dict(signature=sig, sha256=digest, slot=slot, pre=None, post=None, decimals=None, closes=[]))
         for row in fact["token_account_balances"] or []:
             if not self._selected(row["mint"]):
                 continue
@@ -136,13 +139,19 @@ class WalletCloseHistory:
             self._events[key].append(event)
 
     def accounts(self):
-        return [_account(key, self._events[key]) for key in sorted(self._events)]
+        return [_account(key, self._events[key], self._points.get(key, {})) for key in sorted(self._events)]
+
+    def gaps(self):
+        for account in self.accounts():
+            identity = {k: account[k] for k in ("wallet", "account", "mint", "program_id")}
+            for gap in account["balance_gaps"]:
+                yield {**identity, **gap}
 
     def summary(self):
         totals = Counter(dict.fromkeys(_ACCOUNT_COUNTS, 0))
         mints = set()
         for key, events in self._events.items():
-            row = _account(key, events)
+            row = _account(key, events, self._points.get(key, {}))
             mints.add(row["mint"])
             totals.update({field: row[field] for field in _ACCOUNT_COUNTS})
         return {"scope": "HASH_VERIFIED_LOCAL_ORIGINALS_ONLY", "full_chain_verified": False,

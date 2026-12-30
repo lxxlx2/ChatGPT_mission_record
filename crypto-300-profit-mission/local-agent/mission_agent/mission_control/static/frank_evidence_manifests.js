@@ -67,6 +67,11 @@
       selected=identity;next=result.next_cursor||null;
       el('data').textContent=JSON.stringify(result,null,2);
       el('status').textContent='固定本地历史：共 '+result.total_signatures+' 条，本页 '+result.returned+' 条'+(next?'；可继续下一页。':'；已到末页。')+' 完整链史未核实。'+archiveSummary(result.archive_replay_summary);
+      const differences=result.archive_replay_summary?.wallet_receipt_differences;
+      if(Number.isSafeInteger(differences)&&differences>0)
+        el('status').textContent+=' Token-2022 钱包实收与指令金额不同 '+differences+' 条。';
+      if(Number.isSafeInteger(result.balance_gap_count)&&result.balance_gap_count>0)
+        el('status').textContent+=' 快照内余额断点 '+result.balance_gap_count+' 处。';
     }catch(_){if(token===epoch){next=null;el('status').textContent='固定快照读取失败；未改读当前索引，旧快照和页面内容保留。';}}
     finally{busy=false;controls();}
   }

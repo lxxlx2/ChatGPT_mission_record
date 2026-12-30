@@ -35,6 +35,7 @@ tests/test_frank_close_refunds.py
 tests/test_frank_wallet_close_history.py
 tests/test_frank_ata_backfill_v1.py
 tests/test_frank_auto_buy_category.py
+tests/test_frank_balance_points.py
 tests/test_frank_build_usd_evidence.py
 tests/test_frank_buy_latency_percentiles.py
 tests/test_frank_buy_page_audit.py
@@ -164,6 +165,7 @@ tests/test_frank_swap_amounts.py
 tests/test_frank_swap_projection.py
 tests/test_frank_timeline_audit.py
 tests/test_frank_token_closures.py
+tests/test_frank_token_receipts.py
 tests/test_frank_transfer_archive_v2.py
 tests/test_frank_transfer_projection.py
 tests/test_frank_tweetcraft_execution_gate.py

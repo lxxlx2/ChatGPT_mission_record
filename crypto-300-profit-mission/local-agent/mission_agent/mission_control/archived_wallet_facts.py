@@ -15,6 +15,7 @@ from ..hashing import digest
 from ..meme.holder_ranks import ALPHABET, valid_pubkey
 from ..meme.token_closures import HistoricalAccountEvidenceError, observe_token_closures
 from ..signals.classifier import classify
+from .archived_token_receipts import attach_receipts
 from .archived_close_refunds import reconciled_close_refunds
 from .archived_account_funding import ata_account_funding
 from .ata_backfill import ASSOCIATED, PROGRAMS, TOKEN_2022
@@ -508,6 +509,7 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
         instructions = tuple(_instructions(tx))
         _supplement_transfers(projected, instructions, names, wallet, signature, effect)
         if effect == "EXECUTED":
+            attach_receipts(projected, instructions, names, snapshots)
             _archive_closures(tx, projected, evidence.get("closed_token_accounts"), instructions)
         projected["account_funding"] = ata_account_funding(tx, wallet, closures=projected.get("account_closures") or ())
         projected["account_close_refunds"] = _close_refunds(tx, instructions, names, wallet, effect, projected)
