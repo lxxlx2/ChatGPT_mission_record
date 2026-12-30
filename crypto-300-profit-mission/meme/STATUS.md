@@ -4,6 +4,12 @@
 
 ## 当前重做主线
 
+### 2026-12-31　净变化为零的交易核对，未部署
+
+[c40f6578f](https://github.com/lxxlx2/ChatGPT_mission_record/commit/c40f6578f10f5b8aa052106c2ddd01c4a02b8e0d) 现在也核对相邻余额相等的区间。三组真实原件在隔离副本中隐去中间交易，找回 4 笔买入、3 笔卖出和 2 笔转入。76 笔历史转入逐笔核对，未发现有同笔付款证据的漏判买入。三组回放验证的是恢复能力，不计作线上新增漏单。
+
+Solana 公共节点和 Alchemy 的 18 个限定区间共 94 条签名一致。96 份正文中 87 份按两家节点比对，9 份按公共节点与留档比对。生产版本未变，未观察到新版自然恢复。[核验范围和逐组结果](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#signature-offsets) · [GitHub 两项验收](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52823229420)
+
 ### 2026-12-31　历史原件定向补采，未部署
 
 [6a732df4f](https://github.com/lxxlx2/ChatGPT_mission_record/commit/6a732df4fb11b2377069a7b55585bbc8c1a5ab7c) 已补回 84 份原件。8 个目标代币账户的 15 处断点全部对平，区间内 82 笔涉及 5 笔买入、76 笔仅确认转入、1 笔失败。另两份原件分别为余额不变与执行失败。5 笔买入早于冻结主账本起点，共实付 147,973.89 USDC，未写入生产信号或邮件。
