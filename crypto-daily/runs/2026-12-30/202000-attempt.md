@@ -1,0 +1,2 @@
+# Crypto ordinary collector attempt — 2026-12-30 20:20 ICT
+scheduled_for:2026-12-30T13:20:00Z; start:2026-12-30T13:22:28.217Z; planned_shard:2; executed_shard: pending; last_two_complete_shards:UNESTABLISHED; backlog:[0,1,2]. Read canonical runtime/report/acceptance/collector/editorial/pipeline/security/shared policies and exact12:20/16:20 terminals. Actual market, cross-domain, depth2, TAO high carry planned. No mail/App, no FLOP private data.
