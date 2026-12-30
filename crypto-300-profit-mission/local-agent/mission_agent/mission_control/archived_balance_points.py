@@ -57,7 +57,10 @@ def gap_details(left, right, points, *, include_flat=False):
         return None
     # A change between two observations is neither a transfer instruction
     # nor a priced lot. Rebuild from the original sequence on every replay.
-    return {"left": left["signature"], "right": right["signature"], "left_slot": left["slot"],
+    order = {}
+    if left["slot"] == right["slot"]:
+        order = {"left_index": left["transaction_index"], "right_index": right["transaction_index"]}
+    return {**order, "left": left["signature"], "right": right["signature"], "left_slot": left["slot"],
             "right_slot": right["slot"], "post_raw": left["post"], "next_pre_raw": right["pre"],
             "left_sha256": left["sha256"], "right_sha256": right["sha256"],
             "unobserved_change_raw": str(int(right["pre"]) - int(left["post"])),

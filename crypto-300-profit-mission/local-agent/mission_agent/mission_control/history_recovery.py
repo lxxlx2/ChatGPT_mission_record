@@ -45,10 +45,15 @@ def bounds(gap):
     if (request["decimals"] is None or gap["left"] == gap["right"]
             or not all(_signature(gap[k]) for k in ("left", "right"))
             or not all(_integer(gap[k], low=1) for k in ("left_slot", "right_slot"))
-            or gap["left_slot"] >= gap["right_slot"]
+            or gap["left_slot"] > gap["right_slot"]
             or not all(re.fullmatch("[0-9a-f]{64}", gap[k]) for k in ("left_sha256", "right_sha256"))
             or not all(isinstance(gap[k], str) and _raw(gap[k]) for k in ("post_raw", "next_pre_raw"))):
         raise ValueError("INVALID_WINDOW_BOUNDS")
+    if gap["left_slot"] == gap["right_slot"]:
+        left, right = (_integer(gap.get(k)) for k in ("left_index", "right_index"))
+        if left is None or right is None or left >= right:
+            raise ValueError("UNORDERED_RECOVERY_WINDOW")
+        request.update(left_index=left, right_index=right)
     return request
 
 
@@ -86,12 +91,16 @@ def reconcile(gap, rows):
         previous = slot, index
         while checks and checks[-1]["slot"] < slot:
             matched &= checks.pop()["raw"] == value
+        inside = gap["left_slot"] < slot < gap["right_slot"]
+        if slot == gap["left_slot"] == gap["right_slot"]:
+            inside = (_integer(index) is not None and _integer(gap.get("left_index")) is not None
+                      and _integer(gap.get("right_index")) is not None
+                      and gap["left_index"] < index < gap["right_index"])
         if (row["status"] != "VERIFIED" or row["pre"] != value or row["post"] is None
-                or row["decimals"] != gap["decimals"] or row["closed"] is not False
-                or not gap["left_slot"] < slot < gap["right_slot"]):
+                or row["decimals"] != gap["decimals"] or row["closed"] is not False or not inside):
             return False
         value = row["post"]
-    return (matched and previous is not None and all(point["raw"] == value for point in checks)
+    return (matched and bool(rows) and all(point["raw"] == value for point in checks)
             and value == gap["next_pre_raw"])
 
 
@@ -127,6 +136,10 @@ def project(tx, ref, target):
     idx = ref.get("transactionIndex")
     if idx is not None and "transactionIndex" in tx and _integer(tx["transactionIndex"]) != idx:
         raise ValueError("RECOVERY_ORDER_MISMATCH")
+    if idx is None and tx.get("transactionIndex") is not None:
+        idx = _integer(tx["transactionIndex"])
+        if idx is None:
+            raise ValueError("INVALID_TRANSACTION_ORDER")
     item.update(transactionIndex=idx, raw_sha256=sha(tx), economic_exchange=None)
     wallet = target["wallet"]
     if (not item["change_raw"] or item["change_raw"] == "0" or not any(
@@ -232,7 +245,22 @@ class RecoveryStore:
         CREATE TABLE IF NOT EXISTS members(job TEXT,sig TEXT,ref TEXT,PRIMARY KEY(job,sig));
         CREATE TABLE IF NOT EXISTS attempts(job TEXT,sig TEXT,due INTEGER,PRIMARY KEY(job,sig));
         CREATE TABLE IF NOT EXISTS originals(sig TEXT PRIMARY KEY,body BLOB,digest TEXT,source TEXT);
+        CREATE TABLE IF NOT EXISTS required_witness(job TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS seen_members(job TEXT,sig TEXT,PRIMARY KEY(job,sig));
         """)
+
+    def require_witness(self, key, rpc):
+        from .history_witness import CheckedHistory
+
+        if isinstance(rpc, CheckedHistory):
+            if rpc.db is not self.db:
+                raise ValueError("WRONG_WITNESS_DATABASE")
+            with self.db:
+                self.db.execute("INSERT OR IGNORE INTO required_witness VALUES(?)", (key,))
+            return True
+        if self.db.execute("SELECT 1 FROM required_witness WHERE job=?", (key,)).fetchone():
+            raise ValueError("WITNESS_REQUIRED")
+        return False
 
     def enqueue(self, gap):
         request = bounds(gap)
@@ -275,6 +303,13 @@ class RecoveryStore:
             raise ValueError("DUPLICATE_ACCOUNT_SIGNATURE")
         return [self.missing(target, r, page_sha256=page_sha256) for r in refs if r["signature"] not in known]
 
+    def _reset_pages(self, key):
+        # Delayed responses may add signatures, never silently erase ones
+        # we already saw before a retry or source upgrade.
+        self.db.execute("INSERT OR IGNORE INTO seen_members SELECT job,sig FROM members WHERE job=?", (key,))
+        self.db.execute("DELETE FROM members WHERE job=?", (key,))
+        self.db.execute("DELETE FROM pages WHERE job=?", (key,))
+
     def _page(self, job, scope, rpc, source, size):
         key, cursor = job["id"], job["cursor"]
         if sha(bounds(scope)) != key or not _signature(cursor) or cursor == scope["left"]:
@@ -300,7 +335,10 @@ class RecoveryStore:
             state = "PAGE" if page else "BODY"
             if (not page and last is None and scope["post_raw"] == scope["next_pre_raw"]
                     and reconcile_empty(scope)):
-                state = "EMPTY_INDEX"
+                state = "EMPTY_RECHECKED" if scope.get("empty_recheck") else "EMPTY_INDEX"
+            if not page and self.db.execute("""SELECT 1 FROM seen_members s WHERE s.job=? AND NOT EXISTS
+                    (SELECT 1 FROM members m WHERE m.job=s.job AND m.sig=s.sig) LIMIT 1""", (key,)).fetchone():
+                state = "UNRESOLVED"
             self.db.execute("UPDATE jobs SET cursor=?,state=?,reason=NULL,failures=0 WHERE id=?",
                             (page[-1]["signature"] if page else None, state, key))
 
@@ -314,30 +352,42 @@ class RecoveryStore:
                     self.db.execute("UPDATE jobs SET state='PAGE' WHERE id=?", (key,))
                 return
             _verify_pages(self.db, key, scope, terminal=True)
-        pending = self.db.execute("""SELECT m.sig, m.ref FROM members m LEFT JOIN originals o ON o.sig=m.sig
+        paired = source == "dual-rpc"
+        pending = self.db.execute("""SELECT m.sig, m.ref, o.source FROM members m LEFT JOIN originals o ON o.sig=m.sig
                                    LEFT JOIN attempts a ON a.job=m.job AND a.sig=m.sig
-                                   WHERE m.job=? AND o.sig IS NULL AND (a.due IS NULL OR a.due<=?)
-                                   ORDER BY m.rowid LIMIT 1""", (key, now)).fetchone()
+                                   WHERE m.job=? AND (o.sig IS NULL OR (? AND o.source!='dual-rpc'))
+                                   AND (a.due IS NULL OR a.due<=?)
+                                   ORDER BY m.rowid LIMIT 1""", (key, paired, now)).fetchone()
         if pending:
             sig = pending["sig"]
             ref = json.loads(pending["ref"])
             if (not _signature(sig) or ref["signature"] != sig
                     or "left" not in scope and sha([scope,ref]) != key):
                 raise ValueError("INVALID_RECOVERY_REFERENCE")
-            tx = rpc.call("getTransaction", [sig, {"encoding":"jsonParsed", "maxSupportedTransactionVersion":1,
-                                                   "commitment":"finalized"}])
+            params = [sig, {"encoding":"jsonParsed", "maxSupportedTransactionVersion":1,
+                            "commitment":"finalized"}]
+            tx = (rpc.check_original(params, original(self.db, sig), pending["source"]) if paired
+                  else rpc.call("getTransaction", params))
             if tx is None:
                 # A lagging archive may return null on a single signature.
                 # Keep processing the other originals, without closing the gap.
                 with self.db:
                     self.db.execute("INSERT OR REPLACE INTO attempts VALUES(?,?,?)", (key,sig,now+120))
                 return
-            project(tx, ref, target_of(scope))
+            try:
+                project(tx, ref, target_of(scope))
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                if paired:
+                    rpc.reject("getTransaction", params)
+                raise
             with self.db:
-                self.db.execute("INSERT INTO originals VALUES(?,?,?,?)", (sig, encode(tx).encode(), sha(tx), source))
+                if pending["source"] is None:
+                    self.db.execute("INSERT INTO originals VALUES(?,?,?,?)", (sig, encode(tx).encode(), sha(tx), source))
+                else:
+                    self.db.execute("UPDATE originals SET source=? WHERE sig=? AND digest=?", (source, sig, sha(tx)))
                 self.db.execute("UPDATE jobs SET failures=0,reason=NULL WHERE id=?", (key,))
         if self.db.execute("""SELECT 1 FROM members m LEFT JOIN originals o ON o.sig=m.sig
-                               WHERE job=? AND o.sig IS NULL LIMIT 1""", (key,)).fetchone():
+                               WHERE job=? AND (o.sig IS NULL OR (? AND o.source!='dual-rpc')) LIMIT 1""", (key, paired)).fetchone():
             return
         rows = observations(self.db, key, target_of(scope))
         if "left" not in scope:
@@ -356,13 +406,16 @@ class RecoveryStore:
         # Empty/truncated archival indexes can catch up later. Rebuild that
         # bounded list after backoff, retaining all verified originals.
         with self.db:
-            stale = self.db.execute("""SELECT id,scope FROM jobs WHERE state='UNRESOLVED'
+            stale = self.db.execute("""SELECT id,scope,state FROM jobs WHERE
+                                       (state='UNRESOLVED' OR (state='EMPTY_INDEX' AND reason='EMPTY_RECHECK'))
                                        AND due<=? ORDER BY due LIMIT 1""", (now,)).fetchone()
             if stale:
-                self.db.execute("DELETE FROM members WHERE job=?", (stale["id"],))
-                self.db.execute("DELETE FROM pages WHERE job=?", (stale["id"],))
-                self.db.execute("UPDATE jobs SET cursor=?,state='PAGE',result=NULL WHERE id=?",
-                                (json.loads(stale["scope"])["right"], stale["id"]))
+                self._reset_pages(stale["id"])
+                retry = json.loads(stale["scope"])
+                if stale["state"] == "EMPTY_INDEX":
+                    retry["empty_recheck"] = True
+                self.db.execute("UPDATE jobs SET cursor=?,scope=?,state='PAGE',result=NULL,reason=NULL WHERE id=?",
+                                (retry["right"], encode(retry), stale["id"]))
         job = self.db.execute("""SELECT * FROM jobs WHERE state IN ('PAGE','BODY') AND due<=?
                                  ORDER BY due,rowid LIMIT 1""", (now,)).fetchone()
         if not job:
@@ -370,6 +423,17 @@ class RecoveryStore:
         key = job["id"]
         scope = json.loads(job["scope"])
         try:
+            if self.require_witness(key, rpc):
+                source = "dual-rpc"
+                # A partially single-source index must be witnessed from the
+                # same upper bound, even if the next task is already a body.
+                if self.db.execute("SELECT 1 FROM pages WHERE job=? AND source!=? LIMIT 1", (key, source)).fetchone():
+                    with self.db:
+                        self._reset_pages(key)
+                        self.db.execute("UPDATE jobs SET state='PAGE',cursor=? WHERE id=?", (scope["right"], key))
+                    job = self.db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone()
+            elif source == "dual-rpc":
+                raise ValueError("WITNESS_REQUIRED")
             if job["state"] == "PAGE":
                 self._page(job, scope, rpc, source, page_size)
             else:
@@ -381,8 +445,10 @@ class RecoveryStore:
                                  now + min(3600, 60 * 2**min(job["failures"], 6)), key))
         else:
             with self.db:
-                self.db.execute("UPDATE jobs SET due=? + CASE WHEN state='UNRESOLVED' THEN 3600 ELSE 0 END WHERE id=?",
-                                (now, key))
+                self.db.execute("""UPDATE jobs SET
+                    due=? + CASE WHEN state IN ('UNRESOLVED','EMPTY_INDEX') THEN 3600 ELSE 0 END,
+                    reason=CASE WHEN state='EMPTY_INDEX' THEN 'EMPTY_RECHECK' ELSE reason END
+                    WHERE id=?""", (now, key))
         return key
 
 

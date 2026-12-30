@@ -104,7 +104,10 @@ class HistoryWorker:
                             t["account"] == token["account"] and t["mint"] == token["mint"]
                             for t in other["token_account_balances"] or []):
                         history.add(item)
-                        found = record["slot"]
+                        # Same-slot neighbours may precede or follow this
+                        # transaction. Include the nearest distinct slot too.
+                        if record["slot"] != row["slot"]:
+                            found = record["slot"]
             for gap in history.gaps(include_flat=True):
                 if gap["account"] == token["account"] and row["sig"] in (gap["left"], gap["right"]):
                     if self.windows is not None:
@@ -149,13 +152,17 @@ class HistoryWorker:
             if (row["slot"], row["at"]) != (expected["slot"], expected["at"]):
                 raise ValueError("REFERENCE_CHANGED")
             if "raw_sha256" not in row or self._read(row)["status"] != "VERIFIED":
-                tx = rpc.call("getTransaction", [sig, {"commitment":"finalized", "encoding":"jsonParsed",
-                                                            "maxSupportedTransactionVersion":1}])
+                paired = self.store.require_witness("repair:" + sig, rpc)
+                params = [sig, {"commitment":"finalized", "encoding":"jsonParsed",
+                                "maxSupportedTransactionVersion":1}]
+                tx = rpc.call("getTransaction", params)
                 if (not isinstance(tx, dict) or tx["transaction"]["signatures"][0] != sig
                         or type(tx["slot"]) is not int or tx["slot"] != row["slot"] or tx["blockTime"] != row["at"]
                         or "err" not in tx["meta"] or "err" in expected and encode(tx["meta"]["err"]) != encode(expected["err"])
                         or self.wallet not in [k["pubkey"] for k in tx["transaction"]["message"]["accountKeys"]]
                         or row.get("raw_sha256", sha(tx)) != sha(tx)):
+                    if paired and tx is not None:
+                        rpc.reject("getTransaction", params)
                     raise ValueError("ORIGINAL_NOT_BOUND")
                 row["raw_sha256"] = sha(tx)
                 path = self.restored / (sig + ".json.gz")
@@ -196,7 +203,8 @@ class HistoryWorker:
         pending = queued + sum(counts.get(k,0) for k in ("BODY","PAGE","UNRESOLVED")) + repairs.get("PENDING",0)
         checks = (dict(self.db.execute("SELECT status,count(*) FROM witness_checks GROUP BY status"))
                   if self.independent is not None else None)
-        return dict(witness=checks, status="PENDING" if pending else "IDLE", outstanding=pending, uninspected=queued, windows=counts, originals=repairs,
+        deferred = self.db.execute("SELECT COUNT(*) FROM jobs WHERE state='EMPTY_INDEX' AND reason='EMPTY_RECHECK'").fetchone()[0]
+        return dict(witness=checks, deferred_empty_checks=deferred, status="PENDING" if pending else "IDLE", outstanding=pending, uninspected=queued, windows=counts, originals=repairs,
                     full_chain_verified=False, checked_at=now)
 
 

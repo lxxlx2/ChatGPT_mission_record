@@ -26,14 +26,25 @@ def _account(key, events, points, *, include_flat=False):
     first = previous = None
     for _, group in groupby(ordered, key=lambda e: e["slot"]):
         rows = list(group)
-        current = rows[0] if len(rows) == 1 else None
-        if not counts["observations"]:
-            first = current
-        counts["same_slot_groups"] += current is None
-        gap = gap_details(previous, current, points, include_flat=include_flat)
-        if gap:
-            gaps.append(gap)
-        previous = current
+        if len(rows) > 1:
+            counts["same_slot_groups"] += 1
+            indices = [row.get("transaction_index") for row in rows]
+            comparable = (all(type(i) is int and i >= 0 for i in indices)
+                          and len(set(indices)) == len(indices))
+            if comparable:
+                rows.sort(key=lambda row: row["transaction_index"])
+        else:
+            comparable = True
+        if not counts["observations"] and comparable:
+            first = rows[0]
+        if not comparable:
+            previous = None
+        else:
+            for current in rows:
+                gap = gap_details(previous, current, points, include_flat=include_flat)
+                if gap:
+                    gaps.append(gap)
+                previous = current
         for row in rows:
             before, after = row["pre"], row["post"]
             counts["observations"] += 1
@@ -136,6 +147,7 @@ class WalletCloseHistory:
                 events[wallet, close["account"], close["mint"], close["program_id"]]["closes"].append(close)
         self._counts["unique_successful_signatures"] += bool(events)
         for key, event in events.items():
+            event["transaction_index"] = replay.get("transaction_index")
             self._events[key].append(event)
 
     def accounts(self):

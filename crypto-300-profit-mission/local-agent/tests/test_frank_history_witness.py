@@ -201,3 +201,225 @@ def test_same_slot_order_requires_unique_index():
     assert reconcile(g, [row, back])
     for order in (None, 1, 3):
         assert not reconcile(g, [row, dict(back, transactionIndex=order)])
+
+
+def _round():
+    buy, a, target = fixture("route_buy")
+    sell, b, _ = fixture("route_sale")
+    return dict(gap(), **target, left_slot=100, right_slot=104, next_pre_raw="0"), a, buy, b, sell
+
+
+def _paired(store, primary, peer, *turns):
+    for turn in turns:
+        store.tick(CheckedHistory(store.db, primary, peer, turn), turn)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_longer_page_tail_cannot_vanish_across_restart(tmp_path, reverse):
+    window, a, buy, b, sell = _round()
+    x = dict(a, signature=sig(4))
+    primary = Source([b], [a], [x], account=window['account'])
+    peer = Source([b, x], [a], [x], account=window['account'])
+    if reverse:
+        primary, peer = peer, primary
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    _paired(store, primary, peer, 0)
+    store.db.close()
+    store = RecoveryStore(tmp_path)
+    _paired(store, primary, peer, 1)
+    assert store.db.execute("SELECT 1 FROM witness_checks WHERE status='CONFLICT'").fetchone()
+    assert [r[0] for r in store.db.execute("SELECT sig FROM members")] == [b["signature"]]
+    assert not match(store.db, window)
+    _paired(store, primary, peer, 61)
+    assert {r[0] for r in store.db.execute("SELECT sig FROM members")} == {b["signature"], x["signature"]}
+    store.db.close()
+
+
+@pytest.mark.parametrize("stage", ["index", "body"])
+def test_known_conflict_cannot_fall_back_to_single_source(tmp_path, stage):
+    window, a, buy, b, sell = _round()
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    if stage == "index":
+        pa, pb = [[b, a]], [[b, dict(a, signature=sig(4))]]
+    else:
+        bad = deepcopy(sell)
+        bad["meta"]["fee"] += 1
+        pa, pb = [[b, a], [], sell], [[b, a], [], bad]
+    correct = [[b, a], [], sell, buy] if stage == "index" else [sell, buy]
+    primary = Source(*pa, *correct, account=window["account"])
+    peer = Source(*pb, *correct, account=window["account"])
+    _paired(store, primary, peer, *range(len(pa)))
+    store.db.close()
+    store = RecoveryStore(tmp_path)
+    single = Source(*correct, account=window["account"])
+    for turn in range(65, 70):
+        store.tick(single, turn)
+    assert not match(store.db, window) and not single.requests
+    assert store.db.execute("SELECT 1 FROM witness_checks WHERE status='CONFLICT'").fetchone()
+    _paired(store, primary, peer, *range(300, 300+len(correct)))
+    assert match(store.db, window)
+    assert not store.db.execute("SELECT 1 FROM witness_checks WHERE status='CONFLICT'").fetchone()
+    store.db.close()
+
+
+def test_single_source_cache_needs_peer_original_before_bridge(tmp_path):
+    from mission_agent.mission_control.history_recovery import encode, sha
+    window, a, buy, b, sell = _round()
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    with store.db:
+        for ref, tx in ((a, buy), (b, sell)):
+            store.db.execute("INSERT INTO originals VALUES(?,?,?,?)",
+                             (ref["signature"], encode(tx).encode(), sha(tx), 'solana-public'))
+    primary = Source([b, a], [], account=window["account"])
+    peer = Source([b, a], [], sell, buy, account=window["account"])
+    _paired(store, primary, peer, 0, 1, 2)
+    assert not match(store.db, window)
+    _paired(store, primary, peer, 3)
+    assert match(store.db, window)
+    assert len(primary.requests) == 2 and len(peer.requests) == 4
+    store.db.close()
+
+
+@pytest.mark.parametrize("late", [True, False])
+def test_delayed_empty_index_rechecked_once(tmp_path, late):
+    window, a, buy, b, sell = _round()
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    replies = [[], [b, a], [], sell, buy] if late else [[], []]
+    primary, peer = (Source(*replies, account=window["account"]) for _ in range(2))
+    _paired(store, primary, peer, 0, 3599)
+    assert len(primary.requests) == 1 and not match(store.db, window)
+    store.db.close()
+    store = RecoveryStore(tmp_path)
+    _paired(store, primary, peer, 3600, 3601, 3602, 3603, 100000)
+    assert bool(match(store.db, window)) == late
+    assert len(primary.requests) == len(peer.requests) == len(replies)
+    store.db.close()
+
+
+def test_two_matching_wrong_bodies_do_not_block_late_correction(tmp_path):
+    row, tx = item(1, 20, 0, 105)
+    store = RecoveryStore(tmp_path)
+    store.enqueue(gap())
+    primary, peer = (Source([row], [], dict(tx, slot=21), tx) for _ in range(2))
+    _paired(store, primary, peer, 0, 1, 2)
+    assert not match(store.db, gap())
+    _paired(store, primary, peer, 62)
+    assert match(store.db, gap())
+    assert len(primary.requests) == len(peer.requests) == 4
+    store.db.close()
+
+
+@pytest.mark.parametrize("order", ["body", "first", "second"])
+def test_same_slot_order_needs_agreement_independent_of_provider_order(tmp_path, order):
+    window, a, buy, b, sell = _round()
+    for obj in (a, buy, b, sell):
+        obj["slot"] = 102
+    a["transactionIndex"] = buy["transactionIndex"] = 0
+    b["transactionIndex"] = sell["transactionIndex"] = 1
+    bare = deepcopy([b, a])
+    for r in bare:
+        r.pop("transactionIndex")
+    if order != "body":
+        for tx in (buy, sell):
+            tx.pop("transactionIndex")
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    primary = Source([b, a] if order == "first" else bare, [], sell, buy, account=window["account"])
+    peer = Source([b, a] if order == "second" else bare, [], sell, buy, account=window["account"])
+    _paired(store, primary, peer, 0, 1, 2, 3)
+    result = match(store.db, window)
+    assert bool(result) == (order == "body")
+    if result:
+        assert [r['transactionIndex'] for r in result['observations']] == [0, 1]
+    store.db.close()
+
+
+def test_only_failed_signature_closes_equal_window_without_trade(tmp_path):
+    window = dict(gap(), next_pre_raw="0")
+    row, tx = item(1, 20, 0, 0)
+    tx['meta']['err'] = row['err'] = 'AlreadyProcessed'
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    primary, peer = (Source([row], [], tx) for _ in range(2))
+    _paired(store, primary, peer, 0, 1, 2, 7200)
+    obs, = match(store.db, window)['observations']
+    assert obs['status'] == 'FAILED' and obs['cost_raw'] is None and obs['classification'] is None
+    assert len(primary.requests) == len(peer.requests) == 3
+    store.db.close()
+
+
+def test_cached_signature_list_after_peer_rate_limit_survives_restart(tmp_path):
+    row, tx = item(1, 20, 0, 105)
+    store = RecoveryStore(tmp_path)
+    store.enqueue(gap())
+    primary = Source([row], [], tx)
+    peer = Source(RuntimeError("rate limited"), [row], [], tx)
+    _paired(store, primary, peer, 0)
+    store.db.close()
+    store = RecoveryStore(tmp_path)
+    _paired(store, primary, peer, 60, 61, 62)
+    assert match(store.db, gap())
+    assert len(primary.requests) == 3 and len(peer.requests) == 4
+    store.db.close()
+
+
+def test_pair_upgrade_cannot_erase_prior_single_signature(tmp_path):
+    window, a, buy, b, sell = _round()
+    store = RecoveryStore(tmp_path)
+    store.enqueue(window)
+    store.tick(Source([b], account=window["account"]), 0)
+    primary, peer = (Source([], [b, a], [], sell, buy, account=window["account"]) for _ in range(2))
+    _paired(store, primary, peer, 1)
+    assert store.db.execute('SELECT state FROM jobs').fetchone()[0] == "UNRESOLVED"
+    _paired(store, primary, peer, 3601, 3602, 3603, 3604)
+    assert match(store.db, window)
+    store.db.close()
+
+
+def test_same_slot_local_bounds_require_verified_transaction_indices(tmp_path):
+    import gzip
+    from test_frank_wallet_close_history import replay
+    from mission_agent.mission_control.wallet_close_history import WalletCloseHistory
+    from mission_agent.mission_control.history_recovery import bounds, reconcile
+    raw = tmp_path/"raw"
+    raw.mkdir()
+    source = tmp_path/"forward.sqlite"
+    make_db(source, 0)
+    def ordered(tag, index, pre, post):
+        event = snapshot(raw, 15, pre, post, tag=tag)
+        payload = json.loads(gzip.decompress((raw/(event["fact"]["signature"]+".json.gz")).read_bytes()))
+        return replay(raw, dict(payload, transactionIndex=index), tag=tag)
+    left = ordered(18, 0, 9, 0)
+    right = ordered(14, 5, 0, 7)
+    history = WalletCloseHistory()
+    history.add(right)
+    history.add(left)
+    window, = history.gaps(include_flat=True)
+    assert bounds(window)["left_index"] == 0 and bounds(window)["right_index"] == 5
+    for bad in [None, 0, False]:
+        with pytest.raises(ValueError):
+            bounds(dict(window, right_index=bad))
+    a, incoming = item(1, 15, 0, 50)
+    b, outgoing = item(2, 15, 50, 0)
+    info = outgoing["transaction"]["message"]["instructions"][0]["parsed"]["info"]
+    info.update(source=ACCOUNT, destination=info["source"], amount="50")
+    a["transactionIndex"] = 2
+    b["transactionIndex"] = 4
+    insert(source, right)
+    primary, peer = (Source([b,a], [], outgoing, incoming) for _ in range(2))
+    worker = HistoryWorker(tmp_path, WALLET, primary, independent=peer)
+    worker.cycle(0)
+    insert(source, left)
+    for turn in range(1, 5):
+        health = worker.cycle(turn)
+    assert health['windows'] == {'BRIDGED': 1}
+    rows = match(worker.db, window)['observations']
+    assert [r['change_raw'] for r in rows] == ['50', '-50']
+    assert not reconcile(window, [dict(rows[0], transactionIndex=0), rows[1]])
+    assert not reconcile(window, [rows[0], dict(rows[1], transactionIndex=5)])
+    assert not reconcile(window, [rows[0], dict(rows[1], transactionIndex=None)])
+    worker.db.close()

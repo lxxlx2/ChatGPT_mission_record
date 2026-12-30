@@ -21,7 +21,11 @@ def agree(method, primary, witness):
             i, j = a.pop("transactionIndex", None), b.pop("transactionIndex", None)
             if encode(a) != encode(b) or (i is not None and j is not None and i != j):
                 raise HistoryDisagreement("INDEX_SOURCE_DISAGREEMENT")
-            common.append(left)
+            # One provider alone cannot establish same-slot order.
+            row = dict(left)
+            if i is None or j is None:
+                row.pop("transactionIndex", None)
+            common.append(row)
         return common
     if method != "getTransaction" or not isinstance(primary, dict) or not isinstance(witness, dict):
         raise ValueError("INVALID_HISTORY_REPLY")
@@ -55,7 +59,59 @@ class CheckedHistory:
                 PRIMARY KEY(request, side));
             CREATE TABLE IF NOT EXISTS witness_checks(
                 request TEXT PRIMARY KEY, method TEXT, status TEXT, result_digest TEXT, checked INTEGER);
+            CREATE TABLE IF NOT EXISTS witness_tails(
+                boundary TEXT PRIMARY KEY, body TEXT, digest TEXT);
         """)
+
+    def _expect(self, params, rows, *, remember=False):
+        # Bind a longer page's excess to the next cursor. It may take many
+        # short pages to exhaust that suffix, including across a restart.
+        account, opts = params
+        key = encode([account, opts["until"], opts["before"]])
+        old = self.db.execute("SELECT body,digest FROM witness_tails WHERE boundary=?", (key,)).fetchone()
+        if old:
+            previous = parse_unique_json(old[0], reject_nonfinite=True, require_dict=False)
+            if sha(previous) != old[1]:
+                raise ValueError("WITNESS_INTEGRITY_FAILURE")
+            agree("getSignaturesForAddress", previous, rows)
+            if len(previous) >= len(rows):
+                return previous
+        if rows and remember:
+            self.db.execute("INSERT OR REPLACE INTO witness_tails VALUES(?,?,?)",
+                            (key, encode(rows), sha(rows)))
+        return rows
+
+    def _continuation(self, params, a, b, shared):
+        account, opts = params
+        with self.db:
+            longer = self._expect(params, a if len(a) >= len(b) else b)
+            if len(shared) < len(longer):
+                after = dict(opts, before=shared[-1]["signature"])
+                self._expect([account, after], longer[len(shared):], remember=True)
+                return "PREFIX"
+            return "MATCHED"
+
+    def reject(self, method, params):
+        # Agreement on the wrong original (e.g. slot) must not poison retries.
+        with self.db:
+            self.db.execute("UPDATE witness_checks SET status='CONFLICT',result_digest=NULL WHERE request=?",
+                            (encode([method, params]),))
+
+    def check_original(self, params, saved, source):
+        request = encode(["getTransaction", params])
+        if saved is not None and source == "solana-public":
+            raw = encode(saved).encode()
+            with self.db:
+                self.db.execute("INSERT OR IGNORE INTO witness_reads VALUES(?,?,?,?,?)",
+                                (request, 0, sha256(raw).hexdigest(), zlib.compress(raw), self.now))
+        result = self.call("getTransaction", params)
+        if result is not None and saved is not None:
+            try:
+                return agree("getTransaction", saved, result)
+            except HistoryDisagreement:
+                self.reject("getTransaction", params)
+                raise
+        return result
 
     def _read(self, request, side, method, params):
         saved = self.db.execute("SELECT digest,body FROM witness_reads WHERE request=? AND side=?",
@@ -64,7 +120,7 @@ class CheckedHistory:
             raw = zlib.decompress(saved[1])
             if sha256(raw).hexdigest() != saved[0]:
                 raise ValueError("WITNESS_INTEGRITY_FAILURE")
-            return parse_unique_json(raw, reject_nonfinite=True)
+            return parse_unique_json(raw, reject_nonfinite=True, require_dict=method == "getTransaction")
         result = self.sources[side].call(method, params)
         if result is None:
             return None
@@ -100,6 +156,8 @@ class CheckedHistory:
             return None
         try:
             result = agree(method, a, b)
+            status = (self._continuation(params, a, b, result)
+                      if method == "getSignaturesForAddress" else "MATCHED")
         except HistoryDisagreement:
             with self.db:
                 self.db.execute("INSERT OR REPLACE INTO witness_checks VALUES(?,?,?,?,?)",
@@ -107,7 +165,7 @@ class CheckedHistory:
             raise
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO witness_checks VALUES(?,?,?,?,?)",
-                            (request, method, "MATCHED", sha(result), self.now))
+                            (request, method, status, sha(result), self.now))
             # A retry of an unresolved window must be allowed to see a
             # delayed signature. The accepted index lives in pages/members.
             if method == "getSignaturesForAddress":

@@ -490,6 +490,8 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
     try:
         result["raw_sha256"] = expected_hash
         result["archive_tier"] = tier
+        if _integer(tx.get("transactionIndex")) is not None:
+            result["transaction_index"] = tx["transactionIndex"]
         result["block_time_status"] = "MATCHED" if at is not None else "UNKNOWN"
         replay = _classify_archive(signature, tx, wallet)
         evidence = replay.get("evidence")
