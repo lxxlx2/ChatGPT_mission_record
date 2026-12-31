@@ -1210,6 +1210,9 @@ class DashboardState(SignalViews):
         return build_risk_inputs(metadata, rows, position_snapshot=balances,
                                  market=self.research.market_rows(), as_of=time.time())
 
+    def follow_opportunities(self):
+        return self._source_snapshot(partition_source_only)
+
     def mission_control_health(self):
         return control_snapshot(self.control_health, self.control_db, self.frank.health_path)
 

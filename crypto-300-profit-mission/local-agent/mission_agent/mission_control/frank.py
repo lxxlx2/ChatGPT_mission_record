@@ -9,7 +9,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .db import open_production_ro, open_control_ro
-from .f01_source_view import partition_source_only
 from .payment_evidence import latest_buy_payment_evidence
 from .frank_activity_watch import summarize_activity
 from .intelligence_preview import analyze_rows
@@ -587,15 +586,14 @@ class SignalViews:
         candidates.sort(key=lambda x:int(x.get("latest_at") or 0),reverse=True)
         return candidates
 
-    def follow_opportunities(self):
-        """Source-only F01 facts; deliberately no quote, approval, or LIVE delivery."""
+    def _source_snapshot(self, partition):
         try:
             now = time.time()
             candidates = self.candidates()
             runtime = self.frank.runtime()
             if not isinstance(runtime, dict):
                 raise ValueError("F01_INVALID_RUNTIME")
-            return partition_source_only(
+            return partition(
                 candidates, now=now, runtime_status=runtime.get("status"))
         except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError):
             return {

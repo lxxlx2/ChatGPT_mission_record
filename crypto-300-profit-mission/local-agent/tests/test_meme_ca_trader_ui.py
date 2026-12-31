@@ -55,7 +55,10 @@ def test_readonly_ca_preview_is_early_and_persists_during_deep_history(tmp_path)
 def test_ca_ui_has_independent_fast_view_and_disclosed_technical_evidence():
     root = Handler.static_root
     html = (root / "index.html").read_text()
-    js = (root / "app.js").read_text()
+    assert html.index('<script src="/static/frank_ca_tasks.js?') < html.index('<script src="/static/app.js?')
+    tasks = (root / "frank_ca_tasks.js").read_text()
+    assert "renderClusterPreview(job);" in tasks
+    js = tasks + "\n" + (root / "app.js").read_text()
     workspace = html.split('id="cluster-view"', 1)[1].split("</main>", 1)[0]
     parser = IDs()
     parser.feed(workspace)
