@@ -1,0 +1,36 @@
+{
+  "schema": "CRYPTO_DAILY_EDITORIAL_CI_RECEIPT_V1",
+  "report_date": "2026-12-31",
+  "manifest_path": "crypto-daily/delivery-pending/2026-12-31.json",
+  "manifest_blob_sha": "16a455091e7cd0f6257fcb0fb0e809f1a2daf15a",
+  "rules_blob_sha": "2ed51528d230508ae4e0015762b1d60c9d72e299",
+  "editorial_gate_blob_sha": "07f192328414802f9e78aa5c642f3a464d147aa7",
+  "git_trigger_commit": "5dfd1a49e952caa107ea39c72bb475f078e9a54b",
+  "status": "EDITORIAL_QA_PASS",
+  "validated_at": "2026-12-31T02:05:19.078Z",
+  "metrics": {
+    "discovery_completeness": "PARTIAL",
+    "unverified_lanes": [
+      "official_x"
+    ],
+    "blank_sections_with_discovery_gaps": [],
+    "checked_lane_count": 17,
+    "required_lane_count": 18,
+    "blank_sections": 0,
+    "headings": 13,
+    "numbered_items": 46,
+    "highlight_count": 3,
+    "source_lanes": 24,
+    "event_count": 43
+  },
+  "warnings": [
+    "SOURCE_GAP:derivatives",
+    "SOURCE_GAP:onchain",
+    "SOURCE_GAP:tge",
+    "SOURCE_GAP:backend_framework_auth",
+    "SOURCE_GAP:third_party_ipo_access",
+    "SOURCE_GAP:official_x",
+    "DISCOVERY_COVERAGE_PARTIAL:official_x"
+  ],
+  "scope_note": "Checks classification, declared original-source receipts, text/metadata consistency, known event versions and minimum market evidence. It does NOT independently confirm external news freshness, all source recall or Gmail delivery."
+}
