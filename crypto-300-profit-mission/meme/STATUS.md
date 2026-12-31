@@ -4,6 +4,12 @@
 
 ## 当前重做主线
 
+### 2026-12-31　历史恢复改为显式启用，未部署
+
+[06e80b7e9](https://github.com/lxxlx2/ChatGPT_mission_record/commit/06e80b7e90eb1657612f6842ad9eeadb29051e1a) 默认只运行原有实时采集与信号流程。历史恢复需显式指定 `--history-recovery`。旧 Mission Control 心跳与 Frank 当前采集状态分开显示。CA 新报告保存时生成展示字段，旧报告按已校验的原件摘要复用。
+
+限定回放共 98 个真实签名，其中 16 个另用免费入口核对。三段余额不变的区间和两份缺账户端点的交易中，未发现新增漏买。模拟两源同时缺行的 5 个对照都能由另存清单指出差异，不能证明全钱包完整。未启用线上恢复、未更新 8766 或 Scanner。[核对与测试分母](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history) · [代码提交的两项验收](https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532)
+
 ### 2026-12-31　净变化为零的交易核对，未部署
 
 [c40f6578f](https://github.com/lxxlx2/ChatGPT_mission_record/commit/c40f6578f10f5b8aa052106c2ddd01c4a02b8e0d) 现在也核对相邻余额相等的区间。三组真实原件在隔离副本中隐去中间交易，找回 4 笔买入、3 笔卖出和 2 笔转入。76 笔历史转入逐笔核对，未发现有同笔付款证据的漏判买入。三组回放验证的是恢复能力，不计作线上新增漏单。

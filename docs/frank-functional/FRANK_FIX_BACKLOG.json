@@ -17,7 +17,15 @@
         "crypto-300-profit-mission/local-agent/scripts/check_frank_governance.py",
         "crypto-300-profit-mission/local-agent/tests/test_frank_governance.py"
       ],
-      "acceptance": "python scripts/check_frank_governance.py passes with exit 0"
+      "acceptance": "python scripts/check_frank_governance.py passes with exit 0",
+      "bounded_history_20261231": {
+        "candidate": "06e80b7e90eb1657612f6842ad9eeadb29051e1a",
+        "baseline": "b150fc1bbfb9c92d079d603641cd1e74d87dd2e2",
+        "validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
+        "deployed": false,
+        "observed": "Production and script budgets plus AST checks for transaction helpers, duplicated boundary I/O and silent retries. Python +316 lines, JS -77. No additional production files."
+      }
     },
     {
       "id": "P0-4",
@@ -102,7 +110,15 @@
       ],
       "acceptance": "New fields do not hide valid results. Preserve evidence checks, tiny shares and all recoverable tasks. Move validated projections to the backend only after old-report parity tests.",
       "progress": "Optional narrative fields and upstream layout updates no longer require a fixed field count or hardcoded digest. Conversion paths accept validated asset symbols. Keep integer recovery for legacy shares. Do not discard parked jobs to enforce a count. 2026-12-30 candidate 2a1f69223. The read-only CA response now derives Pump LP supply, Meteora lock and eligible Top10 from the report. Chrome replay checked 20 eligible rows, desktop and narrow. Retain legacy share recovery and sample fallback. Other UI checks remain outside these three paths.",
-      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md",
+      "bounded_history_20261231": {
+        "candidate": "06e80b7e90eb1657612f6842ad9eeadb29051e1a",
+        "baseline": "b150fc1bbfb9c92d079d603641cd1e74d87dd2e2",
+        "validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
+        "deployed": false,
+        "observed": "New CA reports compile display fields at publication. Legacy results are cached by verified original digest. New and old reports retain small percentages and omit unproved percentages. The browser consumes pool and vault display rows."
+      }
     },
     {
       "id": "P1-2",
@@ -159,12 +175,20 @@
       "progress": "Installed 730ef171b. Cursor membership is stable across presentation changes. Wallet health writes UTC and accepts legacy epochs. Poll, raw, cursor and reference gaps survive retry and clear after recovery. Mixed buys and sales require independent instruction proofs. Archived 491 signer originals gave no natural mixed positive. Tested both directions, zero net, existing inventory, ambiguous routing, index loss and paging. Remaining work includes new source provenance and legacy digest compatibility. Keep independent reference gaps through errors, retries and restart. Only a committed recheck over the relevant range clears them. Degrade unavailable references separately. Verify target balances per mint and withhold disputed quote amounts without losing sibling buys. 2026-12-28. Local Scanner and Dashboard now use f71c7f529. Stale and incomplete reference checks degrade collection health. The first observed automatic check covered 1077 durable references after installation. The projection reconciled 73 eligible two-way sales in the wider saved archive, including 56 visible sales, and 13 further one-way sales outside the visible set. Unresolved provenance and compatibility work remains separate. 2026-12-30 candidate 2a1f69223. Removed the RPC label from new normalized evidence. The pre-change v8 label is normalized for comparison only after digest verification. Both replay directions kept 500 transactions and 60 candidates unchanged. v7 replay still requires its matching parser. Manual transaction type agreement remains 48/50. Two transfer-outs were classified UNKNOWN, independently of the Meme registry. This item covers parser identity, distinct from the P1-4A file I/O work. Candidate 2a8ee4066, not deployed. Transfer classification now matches 50/50 manual rows. Verified 165 outflows on 15658 unique originals, 112 ledger and 35 manual-window transactions resolved from unknown. Scanner cold/restart 165/0 new. No trade, signal or outbox rows from those outflows. Original index retained.",
       "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md",
       "close_receipts_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#close-receipts",
-      "transfer_and_closure_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#signed-outflows"
+      "transfer_and_closure_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#signed-outflows",
+      "bounded_history_20261231": {
+        "candidate": "06e80b7e90eb1657612f6842ad9eeadb29051e1a",
+        "baseline": "b150fc1bbfb9c92d079d603641cd1e74d87dd2e2",
+        "validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
+        "deployed": false,
+        "observed": "Control health distinguishes the old loop from an independently identified Frank scanner. Current runtime errors remain visible. History recovery is opt-in with WAL, explicit write transactions, bounded errors, incremental local lookups and worker shutdown. No production restart."
+      }
     },
     {
       "id": "P1-4B",
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "title": "Migrate remaining compatible I/O to runtime_io and review accounting and registry boundaries",
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/signals/reconciliation.py",
@@ -176,10 +200,24 @@
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_public_markets.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_category_history.py",
         "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_buys.py",
-        "crypto-300-profit-mission/local-agent/mission_agent/signals/historical_usd_tick.py"
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/historical_usd_tick.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/archived_wallet_facts.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/runtime_io.py",
+        "crypto-300-profit-mission/local-agent/scripts/audit_frank_buy_page.py",
+        "crypto-300-profit-mission/local-agent/scripts/audit_frank_signal_replay.py",
+        "crypto-300-profit-mission/local-agent/scripts/frank_build_usd_evidence.py",
+        "crypto-300-profit-mission/local-agent/scripts/frank_pending_categories.py"
       ],
       "acceptance": "No duplicate equivalent boundary reads outside shared helpers. Preserve each accounting basis, registry scope and legacy error contract during extraction.",
-      "progress": "Migrated five price and classification readers. File-level exceptions reduced from 13 to 8, including the shared helper itself. Preserve existing accounting and registry semantics."
+      "progress": "Equivalent strict local JSON and file reads in mission_agent and scripts now use signals/runtime_io.py. The shared helper is the sole implementation of O_NONBLOCK and object_pairs_hook. Accounting, access scopes and domain-specific validation stay separate.",
+      "bounded_history_20261231": {
+        "candidate": "06e80b7e90eb1657612f6842ad9eeadb29051e1a",
+        "baseline": "b150fc1bbfb9c92d079d603641cd1e74d87dd2e2",
+        "validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
+        "deployed": false,
+        "observed": "Compatible boundary migration completed. ParsedTransaction indexes are shared across archived and recovered observations. Keep distinct FIFO/PnL cost bases and registry authority scopes."
+      }
     },
     {
       "id": "UI-1",
@@ -199,7 +237,15 @@
       ],
       "acceptance": "Single clean theme without 3-layer CSS overrides or diagonal stripes; app.js modularized below ratchet ceiling; Playwright desktop+mobile visual checks pass",
       "progress": "2026-12-30 candidate 2a1f69223. Two primary views. Lazy signals HTML, CSS and scripts, retry on failure and stop polling off-view. app.js 3400 lines, ceiling 3550. styles.css 931, ceiling 950. Precise receipts keep 50 fractional digits on one line with full-value copy data at 320/390/620/1390. Isolated browser checks only. No installation. 2026-12-30 candidate 2a1f69223. CI checks every static JS file. Deployment and a final whole-theme review remain separate.",
-      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md"
+      "validation_20261230": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md",
+      "bounded_history_20261231": {
+        "candidate": "06e80b7e90eb1657612f6842ad9eeadb29051e1a",
+        "baseline": "b150fc1bbfb9c92d079d603641cd1e74d87dd2e2",
+        "validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
+        "deployed": false,
+        "observed": "Measurements supersede the earlier file sizes. app.js 3037/3050, styles.css 931/935, cluster.py 2994/3000, server.py 1974/1980, CA render test 2363/2400."
+      }
     },
     {
       "id": "P2-1",
@@ -275,7 +321,15 @@
       "transfer_and_closure_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#signed-outflows",
       "token_receipts_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#token-receipts",
       "history_recovery_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#recovery-windows",
-      "signature_window_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#signature-offsets"
+      "signature_window_validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#signature-offsets",
+      "bounded_history_20261231": {
+        "candidate": "06e80b7e90eb1657612f6842ad9eeadb29051e1a",
+        "baseline": "b150fc1bbfb9c92d079d603641cd1e74d87dd2e2",
+        "validation": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#bounded-history",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
+        "deployed": false,
+        "observed": "98 distinct original transactions replayed. Checked a subset of 16 via a different free endpoint with possible shared upstream. Three account windows and two unanchored known signatures yielded no additional buy. Five shared-omission simulations, no general completeness claim. Historic rate, classification and real notification gaps unchanged."
+      }
     }
   ]
 }
