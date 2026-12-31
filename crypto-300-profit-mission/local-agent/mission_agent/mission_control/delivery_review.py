@@ -9,8 +9,6 @@ import math
 import sqlite3
 import time
 
-from .db import open_control_ro
-
 
 GMAIL_EXPIRED_BEFORE_SEND = "GMAIL_DECISION_STALE_OR_TIME_UNVERIFIED_BEFORE_SEND"
 LOCAL_EXPIRED_BEFORE_SEND = "LOCAL_DECISION_STALE_OR_TIME_UNVERIFIED_BEFORE_SEND"
@@ -129,6 +127,7 @@ def control_snapshot(control_health, control_db, scanner_health):
     # records and leave the Mission Loop's health file untouched.
     db = None
     try:
+        from .db import open_control_ro
         db = open_control_ro(control_db)
         rows = [dict(row) for row in db.execute("""
             SELECT o.channel, o.status AS outbox_status,
