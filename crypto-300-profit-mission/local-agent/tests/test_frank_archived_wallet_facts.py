@@ -212,3 +212,54 @@ def test_enriched_facts_keep_the_v2_envelope_and_frozen_read(sample, tmp_path):
     newer = latest.create("facts", "missing", repeat["manifest_id"])
     assert newer["counts"]["archive_replay"]["missing"] == 1
     assert newer["fact_revision_counts"]["revised"] == 1
+
+
+def test_redacted_originals_share_one_archive_index(monkeypatch, tmp_path):
+    """One canonical serialization and at most one index pass per original list."""
+    from pathlib import Path
+
+    from frank_close_clips import load_amm_clips, load_lifetime_clips, load_native_clips
+    from mission_agent.mission_control import archived_wallet_facts as archive
+    from test_frank_outflows import WALLET as outflow_wallet
+
+    clips = {**load_native_clips(), **load_amm_clips(), **load_lifetime_clips()}
+    path = Path(__file__).with_name("fixtures") / "frank_outflows.json"
+    clips.update({name: (outflow_wallet, tx) for name, tx in json.loads(path.read_bytes()).items()})
+    read = archive._read_original
+
+    class Counted(list):
+        visits = 0
+
+        def __iter__(self):
+            self.visits += 1
+            return super().__iter__()
+
+    def measured(root, signature):
+        tx = read(root, signature)
+        meta, msg = tx["meta"], tx["transaction"]["message"]
+        for i, group in enumerate(meta["innerInstructions"]):
+            group["instructions"] = arrays[f"inner-{i}"] = Counted(group["instructions"])
+        for part, fields in ((msg, ("accountKeys", "instructions")),
+                             (meta, ("innerInstructions", "preTokenBalances", "postTokenBalances"))):
+            for key in fields:
+                part[key] = arrays[key] = Counted(part[key])
+        return tx
+
+    monkeypatch.setattr(archive, "_read_original", measured)
+    for name, (wallet, tx) in clips.items():
+        arrays = {}
+        sig = tx["transaction"]["signatures"][0]
+        raw = json.dumps(tx, sort_keys=True, separators=(",", ":")).encode()
+        (tmp_path / (sig + ".json.gz")).write_bytes(gzip.compress(raw))
+        row = dict(wallet=wallet, sig=sig, slot=tx["slot"], at=tx["blockTime"],
+                   raw_sha256=hashlib.sha256(raw).hexdigest())
+        record = read_archived_fact(tmp_path.resolve(), row)
+        assert record["status"] == "VERIFIED", name
+        assert record["fact"]["signature"] == sig
+        if name == "reopened":
+            assert [(c["instruction_ref"], c["amount_raw"]) for c in record["fact"]["account_close_refunds"]] == [
+                ([2, 15], "2049859231"), ([2, 35], "1488441")]
+        if name == "split":
+            assert [leg["raw_amount"] for leg in record["fact"]["token_transfers"]] == ["999764264", "235736"]
+        for field, values in arrays.items():
+            assert 0 < values.visits <= 2, (name, field, values.visits)

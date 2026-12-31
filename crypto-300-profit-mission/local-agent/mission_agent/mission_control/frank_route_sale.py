@@ -5,18 +5,15 @@ accounts between a signer debit and settlement. Account balances, CPI calls
 and funding order must all agree. No category, position or alert decisions.
 """
 from collections import Counter, defaultdict
-import hashlib
-import json
 
-from ..frank.parser import DEX_PROGRAMS, INFRA_PROGRAMS, WSOL
+from ..frank.parser import DEX_PROGRAMS, INFRA_PROGRAMS, WSOL, ParsedTransaction
 from ..meme.fomo_crosschain import SOL_ROUTERS
 from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS
 from ..meme.launch_identity import PUMP_PROGRAM
 from ..signals.buy_admission import EXCLUDED_MINTS, exact_mint, _units
 from ..signals.route_buy import QUOTE_UNITS, SYSTEM
 from .archived_route_legs import _pump_output, _transfer
-from .archived_wallet_facts import _instructions
-from .frank_swap_amounts import _balances, _raw, _require, quote_movements
+from .frank_swap_amounts import swap_balances, _raw, _require, quote_movements
 
 
 # Only for pool calls nested in a known router. These additional programs
@@ -37,9 +34,11 @@ _POOLS = (DEX_PROGRAMS - SOL_ROUTERS) | {
 
 
 def _sale(tx, event, mint):
-    meta, msg = tx["meta"], tx["transaction"]["message"]
+    original = ParsedTransaction(tx)
+    meta, msg = original.meta, original.message
     wallet, evidence = event["wallet"], event["evidence"]
-    keys = [k["pubkey"] for k in msg["accountKeys"]]
+    _require(all(isinstance(k, dict) and "pubkey" in k for k in original.keys))
+    keys = original.names
     _require(exact_mint(mint) and mint not in EXCLUDED_MINTS and not event.get("trade_legs")
              and event["classification"] in ("UNKNOWN_NEEDS_REVIEW", "ACTIVE_TRADE")
              and event["frank_is_signer"] is True and evidence["wallet_is_signer"] is True
@@ -48,13 +47,13 @@ def _sale(tx, event, mint):
              and tx["slot"] == event["slot"] == evidence["slot"]
              and tx["blockTime"] == event["block_time"] == evidence["block_time"]
              and len(keys) == len(set(keys)) and msg["accountKeys"][keys.index(wallet)]["signer"] is True)
-    outer = msg["instructions"]
+    outer = original.trace.outer
     route, = [i for i, ix in enumerate(outer) if ix["programId"] in SOL_ROUTERS]
     router = outer[route]
     authorized = set(router["accounts"])
     _require(wallet in authorized and authorized <= set(keys)
              and all(i == route or ix["programId"] in INFRA_PROGRAMS for i, ix in enumerate(outer)))
-    before, after = (_balances(meta[k], keys) for k in ("preTokenBalances", "postTokenBalances"))
+    before, after = swap_balances(original)
     accounts, precision, net = {}, {}, Counter()
     for sign, snapshot in ((-1, before), (1, after)):
         for addr, (identity, raw) in snapshot.items():
@@ -73,11 +72,10 @@ def _sale(tx, event, mint):
                  and trade["token_amount_raw"] == str(-net[mint]) and trade["token_decimals"] == precision[mint][1]
                  and trade["quote_asset"] == ("SOL" if quote == WSOL else quote)
                  and trade["quote_amount_raw"] == str(net[quote]) and trade["quote_decimals"] == dp)
-    bound = json.dumps(tx, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-    _require(hashlib.sha256(bound).hexdigest() == evidence["raw_transaction_sha256"])
+    _require(original.sha256 == evidence["raw_transaction_sha256"])
 
-    instructions = list(_instructions(tx))
-    inner = [ix for (i, j), ix in instructions if i == route and j >= 0]
+    instructions = original.instructions
+    inner = original.trace.inner.get(route, ())
     calls = defaultdict(list)
     changes, deposits, opened, closed = Counter(), {}, set(), set()
     actor = wallet

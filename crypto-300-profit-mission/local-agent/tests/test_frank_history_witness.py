@@ -423,3 +423,20 @@ def test_same_slot_local_bounds_require_verified_transaction_indices(tmp_path):
     assert not reconcile(window, [rows[0], dict(rows[1], transactionIndex=5)])
     assert not reconcile(window, [rows[0], dict(rows[1], transactionIndex=None)])
     worker.db.close()
+
+
+@pytest.mark.parametrize("name,side", [("route_buy", "BUY"), ("route_sale", "SELL")])
+def test_recovered_target_and_payment_share_one_index(monkeypatch, name, side):
+    from mission_agent.frank.parser import ParsedTransaction
+    tx, ref, target = fixture(name)
+    seen = []
+    init = ParsedTransaction.__init__
+
+    def measured(self, raw):
+        seen.append(raw)
+        init(self, raw)
+
+    monkeypatch.setattr(ParsedTransaction, "__init__", measured)
+    observed = project(tx, reference(ref), target)
+    assert observed["classification"] == side and observed["economic_exchange"]["quotes"]
+    assert seen == [tx]

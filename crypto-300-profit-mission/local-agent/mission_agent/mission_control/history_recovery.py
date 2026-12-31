@@ -7,8 +7,10 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
-import sqlite3
 
+from ..db.connection import connect, transaction
+from ..frank.parser import ParsedTransaction
+from ..signals.scan_health import safe_error
 from ..meme.holder_ranks import valid_pubkey
 from ..signals.runtime_io import parse_unique_json
 from .archived_wallet_facts import PARSER_VERSION, _signature, _classify_archive, _verified_exchange, _route_proof
@@ -113,26 +115,27 @@ def original(db, signature):
     return parse_unique_json(row[0], reject_nonfinite=True)
 
 
-def _quote_verified(tx, ref, target, quote):
+def _quote_verified(original, ref, target, quote):
     if quote["mint"] not in (USDC, USDT):
         # The wallet parser also validates native SOL / transient WSOL legs.
         return True
     if quote["decimals"] != 6:
         return False
-    indices = {row["accountIndex"] for side in ("preTokenBalances","postTokenBalances")
-               for row in tx["meta"][side] if row.get("mint") == quote["mint"]
-               and row.get("owner") == target["wallet"]}
+    indices = {i for i, phases in original.snapshots.items()
+               for rows in phases.values() for row in rows
+               if row.get("mint") == quote["mint"] and row.get("owner") == target["wallet"]}
     if len(indices) != 1:
         return False
-    account = tx["transaction"]["message"]["accountKeys"][indices.pop()]["pubkey"]
-    proof = observe(tx, ref, dict(wallet=target["wallet"], account=account, mint=quote["mint"],
+    account = original.names[indices.pop()]
+    proof = observe(original, ref, dict(wallet=target["wallet"], account=account, mint=quote["mint"],
                                   program_id=TOKEN, decimals=6))
     return (proof["change_raw"] == quote["raw_delta"]
             and proof["classification"] == ("TRANSFER_OUT" if int(quote["raw_delta"]) < 0 else "TRANSFER_IN"))
 
 
 def project(tx, ref, target):
-    item = observe(tx, ref, target)
+    original = ParsedTransaction(tx)
+    item = observe(original, ref, target)
     idx = ref.get("transactionIndex")
     if idx is not None and "transactionIndex" in tx and _integer(tx["transactionIndex"]) != idx:
         raise ValueError("RECOVERY_ORDER_MISMATCH")
@@ -140,14 +143,14 @@ def project(tx, ref, target):
         idx = _integer(tx["transactionIndex"])
         if idx is None:
             raise ValueError("INVALID_TRANSACTION_ORDER")
-    item.update(transactionIndex=idx, raw_sha256=sha(tx), economic_exchange=None)
+    item.update(transactionIndex=idx, raw_sha256=original.sha256, economic_exchange=None)
     wallet = target["wallet"]
     if (not item["change_raw"] or item["change_raw"] == "0" or not any(
-            k["pubkey"] == wallet and k.get("signer") is True for k in tx["transaction"]["message"]["accountKeys"])):
+            k["pubkey"] == wallet and k.get("signer") is True for k in original.keys)):
         return item
     # Transfer proof and payment proof are distinct. Bind the existing
     # wallet-boundary swap parser to the same bytes, signature and quantity.
-    replay = _classify_archive(ref["signature"], tx, wallet)
+    replay = _classify_archive(ref["signature"], original, wallet)
     evidence = replay.get("evidence")
     if not isinstance(evidence, dict):
         return item
@@ -156,16 +159,16 @@ def project(tx, ref, target):
     fact = build_fact(indexed, evidence, [])
     if fact["coverage"]["normalized_evidence"] != "BOUND":
         return item
-    swap = _verified_exchange(replay, fact, original=tx)
+    swap = _verified_exchange(replay, fact, original=original)
     delta = int(item["change_raw"])
     try:
-        paid = swap and _quote_verified(tx, ref, target, swap["quotes"][0])
+        paid = swap and _quote_verified(original, ref, target, swap["quotes"][0])
     except (ValueError, TypeError, KeyError, IndexError):
         paid = False
     # The wallet may both receive quote tokens and pay a separate fee.
     # Only a fully reconciled route can override a failed one-way transfer test.
     if swap and not paid:
-        proof = swap.get("route_amounts") or _route_proof(tx, replay, fact)
+        proof = swap.get("route_amounts") or _route_proof(original, replay, fact)
         if proof:
             swap["route_amounts"] = proof
             paid = True
@@ -228,14 +231,28 @@ def match(db, gap):
     return None
 
 
+def recovery_error(exc):
+    if isinstance(exc, InterruptedError):
+        return "INTERRUPTED"
+    # Provider messages may contain credentials. Expose only stable, known reasons.
+    if isinstance(exc, ValueError) and str(exc) in {
+        "HISTORY_LEDGER_REPLACED", "UNSAFE_RECOVERY_PATH", "UNSAFE_REPAIR_DIRECTORY",
+        "ORIGINAL_NOT_BOUND", "REPLAY_FAILED", "REFERENCE_CHANGED", "WITNESS_REQUIRED",
+        "WITNESS_INTEGRITY_FAILURE", "INDEX_SOURCE_DISAGREEMENT", "HISTORY_WINDOW_MISMATCH",
+        "TRANSACTION_SOURCE_DISAGREEMENT", "INVALID_RECOVERY_REFERENCE", "INVALID_RECOVERY_SIGNATURE",
+    }:
+        return str(exc)
+    if isinstance(exc, (ValueError, TypeError, KeyError, IndexError, AttributeError)):
+        return type(exc).__name__ + ":INVALID_EVIDENCE"
+    return safe_error(exc)
+
+
 class RecoveryStore:
     def __init__(self, root):
         path = Path(root) / DATABASE
         if path.is_symlink():
             raise ValueError("UNSAFE_RECOVERY_PATH")
-        self.db = sqlite3.connect(path, timeout=3)
-        path.chmod(0o600)
-        self.db.row_factory = sqlite3.Row
+        self.db = connect(path)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, scope TEXT, cursor TEXT,
             state TEXT, failures INTEGER DEFAULT 0, due INTEGER DEFAULT 0, reason TEXT, result TEXT);
@@ -255,7 +272,7 @@ class RecoveryStore:
         if isinstance(rpc, CheckedHistory):
             if rpc.db is not self.db:
                 raise ValueError("WRONG_WITNESS_DATABASE")
-            with self.db:
+            with transaction(self.db):
                 self.db.execute("INSERT OR IGNORE INTO required_witness VALUES(?)", (key,))
             return True
         if self.db.execute("SELECT 1 FROM required_witness WHERE job=?", (key,)).fetchone():
@@ -267,7 +284,7 @@ class RecoveryStore:
         key = sha(request)
         request["checkpoints"] = gap.get("checkpoints", [])
         request["index_until_end"] = True
-        with self.db:
+        with transaction(self.db):
             self.db.execute("INSERT OR IGNORE INTO jobs(id,scope,cursor,state) VALUES(?,?,?,'PAGE')",
                             (key, encode(request), request["right"]))
         return key
@@ -279,7 +296,7 @@ class RecoveryStore:
         request = dict(target_of(target), page_sha256=page_sha256)
         ref = reference(row)
         key = sha([request, ref])
-        with self.db:
+        with transaction(self.db):
             self.db.execute("INSERT OR IGNORE INTO jobs(id,scope,state) VALUES(?,?,'BODY')",
                             (key, encode(request)))
             self.db.execute("INSERT OR IGNORE INTO members VALUES(?,?,?)", (key, ref["signature"], encode(ref)))
@@ -320,7 +337,7 @@ class RecoveryStore:
             raise ValueError("INVALID_SIGNATURE_PAGE")
         last = self.db.execute("SELECT ref FROM members WHERE job=? ORDER BY rowid DESC LIMIT 1", (key,)).fetchone()
         top = json.loads(last[0])["slot"] if last else scope["right_slot"]
-        with self.db:
+        with transaction(self.db):
             for row in page:
                 ref = reference(row)
                 sig = ref["signature"]
@@ -348,7 +365,7 @@ class RecoveryStore:
             if key != sha(bounds(scope)):
                 raise ValueError("INVALID_HISTORY_WINDOW")
             if job["cursor"]:
-                with self.db:
+                with transaction(self.db):
                     self.db.execute("UPDATE jobs SET state='PAGE' WHERE id=?", (key,))
                 return
             _verify_pages(self.db, key, scope, terminal=True)
@@ -371,7 +388,7 @@ class RecoveryStore:
             if tx is None:
                 # A lagging archive may return null on a single signature.
                 # Keep processing the other originals, without closing the gap.
-                with self.db:
+                with transaction(self.db):
                     self.db.execute("INSERT OR REPLACE INTO attempts VALUES(?,?,?)", (key,sig,now+120))
                 return
             try:
@@ -380,7 +397,7 @@ class RecoveryStore:
                 if paired:
                     rpc.reject("getTransaction", params)
                 raise
-            with self.db:
+            with transaction(self.db):
                 if pending["source"] is None:
                     self.db.execute("INSERT INTO originals VALUES(?,?,?,?)", (sig, encode(tx).encode(), sha(tx), source))
                 else:
@@ -396,7 +413,7 @@ class RecoveryStore:
             state = "BRIDGED"
         else:
             state = "UNRESOLVED"
-        with self.db:
+        with transaction(self.db):
             self.db.execute("UPDATE jobs SET state=?,result=?,reason=NULL WHERE id=?", (state, encode(rows), key))
 
     def tick(self, rpc, now, *, source="solana-public", page_size=1000):
@@ -405,7 +422,7 @@ class RecoveryStore:
             raise ValueError("INVALID_HISTORY_SOURCE")
         # Empty/truncated archival indexes can catch up later. Rebuild that
         # bounded list after backoff, retaining all verified originals.
-        with self.db:
+        with transaction(self.db):
             stale = self.db.execute("""SELECT id,scope,state FROM jobs WHERE
                                        (state='UNRESOLVED' OR (state='EMPTY_INDEX' AND reason='EMPTY_RECHECK'))
                                        AND due<=? ORDER BY due LIMIT 1""", (now,)).fetchone()
@@ -428,7 +445,7 @@ class RecoveryStore:
                 # A partially single-source index must be witnessed from the
                 # same upper bound, even if the next task is already a body.
                 if self.db.execute("SELECT 1 FROM pages WHERE job=? AND source!=? LIMIT 1", (key, source)).fetchone():
-                    with self.db:
+                    with transaction(self.db):
                         self._reset_pages(key)
                         self.db.execute("UPDATE jobs SET state='PAGE',cursor=? WHERE id=?", (scope["right"], key))
                     job = self.db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone()
@@ -438,13 +455,13 @@ class RecoveryStore:
                 self._page(job, scope, rpc, source, page_size)
             else:
                 self._body(job, scope, rpc, source, now)
-        except (ValueError, RuntimeError, TypeError, KeyError, OSError, IndexError, AttributeError):
-            with self.db:
+        except (ValueError, RuntimeError, TypeError, KeyError, OSError, IndexError, AttributeError) as exc:
+            with transaction(self.db):
                 self.db.execute("""UPDATE jobs SET reason=?,failures=failures+1,due=? WHERE id=?""",
-                                ("INVALID_OR_UNAVAILABLE_" + job["state"],
+                                (job["state"] + ":" + recovery_error(exc),
                                  now + min(3600, 60 * 2**min(job["failures"], 6)), key))
         else:
-            with self.db:
+            with transaction(self.db):
                 self.db.execute("""UPDATE jobs SET
                     due=? + CASE WHEN state IN ('UNRESOLVED','EMPTY_INDEX') THEN 3600 ELSE 0 END,
                     reason=CASE WHEN state='EMPTY_INDEX' THEN 'EMPTY_RECHECK' ELSE reason END

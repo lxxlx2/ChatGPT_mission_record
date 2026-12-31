@@ -340,7 +340,8 @@ class EvidenceManifests:
                                          "archived_pump_native.py", "frank_swap_amounts.py", "../meme/history_classification.py",
                                          "../meme/pool_programs.py", "../signals/multi_buy_proof.py", "../meme/launch_identity.py",
                                          "../frank/parser.py", "../frank/outflow.py", "../meme/token_closures.py",
-                                         "../signals/classifier.py", "../signals/policy.py",
+                                         "../meme/dbc_history_payment.py", "frank_route_sale.py",
+                                         "../signals/classifier.py", "../signals/policy.py", "../signals/runtime_io.py",
                                          "../hashing.py", "../meme/holder_ranks.py"])
                 parser_hash = digest({name:file_hash(Path(__file__).parent / name) for name in parser_files})
                 metadata = {"schema_version":1, "manifest_id":identity, "kind":kind, "state":"COMPLETE",

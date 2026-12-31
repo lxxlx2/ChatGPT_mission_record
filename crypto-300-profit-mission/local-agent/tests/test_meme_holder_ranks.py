@@ -196,8 +196,8 @@ def test_unfiltered_program_scan_rejected_before_wire_request(cfg):
 
 
 def test_enumeration_response_byte_cap_stops_without_retry_or_cache(monkeypatch):
-    from mission_agent.meme import cluster
-    monkeypatch.setattr(cluster,'MAX_RESPONSE_BYTES',32)
+    from mission_agent.meme import cluster, provider_pacing
+    monkeypatch.setattr(provider_pacing,'MAX_RESPONSE_BYTES',32)
     sizes=[]
     class Response:
         def __enter__(self):return self

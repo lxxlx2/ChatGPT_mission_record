@@ -5,11 +5,12 @@ trade, a purchase price, entitlement to a notification, or prior ownership.
 """
 import json
 
-from ..meme.historical_accounts import bind_seeded_ata_transaction
+from ..frank.parser import ParsedTransaction, spl_amount
+from ..meme.historical_accounts import _bind_seeded
 from ..meme.holder_ranks import PROGRAMS, TOKEN_2022_PROGRAM, valid_pubkey
 from ..meme.token_closures import _token_actions
 from .archived_wallet_facts import _signature
-from .wallet_facts import _integer, _raw
+from .wallet_facts import _integer
 
 
 def _require(test, reason):
@@ -19,21 +20,16 @@ def _require(test, reason):
 
 def _amount(info, decimals):
     _require(_integer(info["decimals"], high=255) == decimals, "TRANSFER_PRECISION_MISMATCH")
-    return _units(info["amount"])
+    return spl_amount(info["amount"])
 
 
-def _units(raw):
-    _require(isinstance(raw, str) and _raw(raw) is not None, "INVALID_SPL_AMOUNT")
-    return int(raw)
-
-
-def _direction(message, meta, names, target, decimals, delta):
+def _direction(original, target, decimals, delta):
     """Label only one-directional SPL legs that explain the entire observed change."""
-    account = target["account"]
+    account, meta, names = target["account"], original.meta, original.names
     if not delta or not isinstance(meta.get("innerInstructions"), list):
         return None
     total = 0
-    for _, program, parsed, _ in _token_actions(message, meta, names, False):
+    for _, program, parsed, _ in _token_actions(original):
         if program != target["program_id"]:
             continue
         if not isinstance(parsed, dict):
@@ -48,7 +44,7 @@ def _direction(message, meta, names, target, decimals, delta):
                 or (dst == account) != (delta > 0)):
             return None
         if kind == "transfer":
-            quantity = _units(info["amount"])
+            quantity = spl_amount(info["amount"])
         elif kind in ("transferChecked", "transferCheckedWithFee"):
             if info["mint"] != target["mint"] or info["mint"] not in names:
                 return None
@@ -67,7 +63,8 @@ def _direction(message, meta, names, target, decimals, delta):
     return None
 
 
-def _observe(tx, ref, target):
+def _observe(original, ref, target):
+    tx = original.raw
     sig, slot, at = ref["signature"], ref["slot"], ref["blockTime"]
     owner, account, mint, program = (target[k] for k in ("wallet", "account", "mint", "program_id"))
     decimals = target.get("decimals")
@@ -85,10 +82,11 @@ def _observe(tx, ref, target):
              and json.dumps(meta["err"], sort_keys=True, allow_nan=False)
              == json.dumps(err, sort_keys=True, allow_nan=False), "RECOVERY_STATUS_MISMATCH")
 
-    message = body["message"]
-    keys = message["accountKeys"]
+    keys = original.message["accountKeys"]
     _require(isinstance(keys, list) and 0 < len(keys) <= 256, "RECOVERY_KEYS_UNVERIFIED")
-    names = [item["pubkey"] for item in keys]
+    _require(all(isinstance(item, dict) and "pubkey" in item for item in original.keys),
+             "RECOVERY_KEYS_UNVERIFIED")
+    names = original.names
     _require(all(map(valid_pubkey, names)) and len(names) == len(set(names)) and account in names,
              "RECOVERY_KEYS_UNVERIFIED")
     index = names.index(account)
@@ -101,17 +99,15 @@ def _observe(tx, ref, target):
         if err is not None and rows is None:
             continue
         _require(isinstance(rows, list), "RECOVERY_BALANCES_UNAVAILABLE")
-        for row in rows:
-            if row["accountIndex"] == index:
-                _require(type(row["accountIndex"]) is int and result[phase] is None
-                         and (row["owner"], row["mint"], row["programId"]) == (owner, mint, program),
-                         "RECOVERY_BALANCE_IDENTITY_MISMATCH")
-                amount = row["uiTokenAmount"]
-                if decimals is None:
-                    decimals = _integer(amount["decimals"], high=255)
-                    _require(decimals is not None, "INVALID_RECOVERY_DECIMALS")
-                _amount(amount, decimals)
-                result[phase] = amount["amount"]
+        for row in original.snapshots.get(index, {}).get(phase, ()):
+            _require(result[phase] is None and (row["owner"], row["mint"], row["programId"]) == (owner, mint, program),
+                     "RECOVERY_BALANCE_IDENTITY_MISMATCH")
+            amount = row["uiTokenAmount"]
+            if decimals is None:
+                decimals = _integer(amount["decimals"], high=255)
+                _require(decimals is not None, "INVALID_RECOVERY_DECIMALS")
+            _amount(amount, decimals)
+            result[phase] = amount["amount"]
     if err is not None:
         if result["pre"] is not None and result["post"] is not None:
             _require(result["pre"] == result["post"], "FAILED_BALANCE_CONFLICT")
@@ -120,7 +116,7 @@ def _observe(tx, ref, target):
         return result
     # Bind only the requested index. Do not import the seed helper's possible
     # zero opening balance for a newly created account into an observed side.
-    proof = bind_seeded_ata_transaction(tx, sig, slot, owner, mint, program, account, decimals)
+    proof = _bind_seeded(original, sig, slot, owner, mint, program, account, decimals)
     result["decimals"] = decimals
     if proof["closed_at_transaction_end"]:
         result.update(status="VERIFIED", closed=True)
@@ -132,7 +128,7 @@ def _observe(tx, ref, target):
     _require(not delta or keys[index].get("writable") is not False, "READONLY_BALANCE_CHANGED")
     result.update(status="VERIFIED", change_raw=str(delta))
     try:
-        result["classification"] = _direction(message, meta, names, target, decimals, delta)
+        result["classification"] = _direction(original, target, decimals, delta)
     except (KeyError, AttributeError, IndexError, TypeError, ValueError):
         # An unsupported instruction cannot revoke two independently bound balances.
         pass
@@ -142,6 +138,7 @@ def _observe(tx, ref, target):
 def observe(tx, ref, target):
     """Match one getTransaction body to its finalized signature and exact account."""
     try:
-        return _observe(tx, ref, target)
+        original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
+        return _observe(original, ref, target)
     except (KeyError, AttributeError, IndexError, TypeError, RecursionError) as exc:
         raise ValueError("INVALID_RECOVERED_TRANSACTION") from exc

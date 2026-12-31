@@ -45,3 +45,23 @@ def test_invalid_or_future_heartbeat_cannot_report_ok(tmp_path, monkeypatch, upd
     result = snapshot(tmp_path, monkeypatch, updated_at)
     assert result['status'] == 'UNKNOWN'
     assert result['recorded_status'] == 'OK'
+
+
+def test_stale_legacy_loop_does_not_label_frank_scanner_or_hide_its_errors(tmp_path, monkeypatch):
+    state = server.DashboardState(tmp_path / 'prod', tmp_path / 'ctl')
+    state.frank.root.mkdir(exist_ok=True)
+    state.control_root.mkdir(exist_ok=True)
+    monkeypatch.setattr(server.time, 'time', lambda: NOW)
+    state.control_health.write_text(json.dumps(dict(status='OK', updated_at='2026-08-30T15:00:00Z')))
+    marker = dict(system='FRANK_ONLY', delivery_authority='LOCAL_DETERMINISTIC_SIGNAL', status='OFFLINE')
+    state.frank.health_path.write_text(json.dumps(marker))
+    before = state.control_health.read_bytes()
+    result = state.mission_control_health()
+    assert result['status'] == 'HISTORICAL' and result['historical_status'] == 'STALE'
+    assert result['active_monitor'] == '/api/runtime' and result['heartbeat_age_seconds'] == 62*86400
+    assert state.runtime()['status'] == 'OFFLINE'
+    assert result['manual_review_breakdown_available'] is False
+    assert state.control_health.read_bytes() == before and not state.control_db.exists()
+    for body in ('{}', '{', json.dumps(dict(marker, delivery_authority='UNKNOWN'))):
+        state.frank.health_path.write_text(body)
+        assert state.mission_control_health()['status'] == 'STALE'

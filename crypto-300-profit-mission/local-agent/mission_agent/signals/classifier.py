@@ -1,7 +1,9 @@
 """Conservative user-level classification over immutable jsonParsed chain evidence."""
 from collections import defaultdict
 import re
-from ..frank.parser import normalize, IncompleteTransaction, WSOL, INFRA_PROGRAMS, DEX_PROGRAMS, _program_id
+from ..frank.parser import (
+    ParsedTransaction, _normalize as normalize, IncompleteTransaction, WSOL, INFRA_PROGRAMS, DEX_PROGRAMS, _program_id,
+)
 from ..hashing import digest
 from ..meme.dbc_history_payment import PROGRAM as DBC_PROGRAM, prove_dbc_history_buy
 from ..meme.holder_ranks import valid_pubkey
@@ -134,21 +136,14 @@ def independent_swap_order(legs, flows):
     return True
 
 
-def _independent_swap_legs(tx, evidence, outer, names, indices):
-    signatures = tx["transaction"].get("signatures")
+def _independent_swap_legs(original, evidence, outer, names, indices):
+    signatures = original.raw["transaction"].get("signatures")
     if (len(indices) < 2 or len(set(names)) != len(names)
             or not isinstance(signatures, list) or not signatures or signatures[0] != evidence["signature"]):
         return None
-    for field in ("preTokenBalances", "postTokenBalances"):
-        rows = tx["meta"][field]
-        if len({row["accountIndex"] for row in rows}) != len(rows):
-            return None
-    instructions = {}
-    for group in tx["meta"]["innerInstructions"]:
-        index = group["index"]
-        if type(index) is not int or not 0 <= index < len(outer) or index in instructions:
-            return None
-        instructions[index] = group["instructions"]
+    if any(len(rows) > 1 for sides in original.snapshots.values() for rows in sides.values()):
+        return None
+    instructions = original.trace.inner
     deltas = evidence["token_balance_deltas"]
     if any(type(row["account_index"]) is not int or not 0 <= row["account_index"] < len(names)
            for row in deltas):
@@ -252,12 +247,17 @@ def _independent_swap_legs(tx, evidence, outer, names, indices):
 
 
 def classify(signature, tx, wallet):
+    return _classify(signature, ParsedTransaction(tx), wallet)
+
+
+def _classify(signature, original, wallet):
+    tx = original.raw
     base = {'signature': signature, 'wallet': wallet, 'slot': tx.get('slot'),
             'block_time': tx.get('blockTime'), 'classification': 'UNKNOWN_NEEDS_REVIEW',
             'classification_reason': 'INSUFFICIENT_MARKET_EXCHANGE_EVIDENCE',
             'frank_is_signer': False, 'frank_is_authority': False, 'trade': None}
     try:
-        e = normalize(signature, tx, wallet)
+        e = normalize(signature, original, wallet)
     except (IncompleteTransaction, KeyError, TypeError, ValueError, IndexError) as exc:
         base['classification_reason'] = 'INCOMPLETE_CHAIN_METADATA:' + type(exc).__name__
         reason=str(exc) if isinstance(exc,IncompleteTransaction) and str(exc) in CHAIN_METADATA_REASONS else 'MALFORMED_CHAIN_METADATA'
@@ -291,7 +291,7 @@ def classify(signature, tx, wallet):
         mint = next(asset for asset in changed if asset != WSOL)
         target, payment = changed[mint], changed[WSOL]
         if mint not in QUOTE_MINTS and target['delta'] > 0 and payment['delta'] < 0:
-            trade = prove_dbc_history_buy(signature, tx, wallet, mint)
+            trade = prove_dbc_history_buy(signature, original, wallet, mint)
             if (trade and (int(trade['token_amount_raw']), trade['token_decimals']) ==
                     (target['delta'], target['decimals']) and
                     (int(trade['quote_amount_raw']), trade['quote_decimals']) ==
@@ -313,12 +313,10 @@ def classify(signature, tx, wallet):
                 return base
     instruction_proof = e['classification_evidence']
     if authority and instruction_proof['dex_program_interaction'] and instruction_proof['swap_instruction_evidence']:
-        message = tx['transaction']['message']
-        outer = message['instructions']
-        names = [key['pubkey'] for key in message['accountKeys']]
+        outer, names = original.trace.outer, original.names
         indices = _outer_swap_indices(outer, names, tx['meta'].get('logMessages') or [])
         if len(indices) > 1:
-            legs = _independent_swap_legs(tx, e, outer, names, indices)
+            legs = _independent_swap_legs(original, e, outer, names, indices)
             if legs is not None:
                 # Selling existing inventory and buying it back can leave a
                 # zero net change. Preserve the net finding, and bind opposing
@@ -338,7 +336,7 @@ def classify(signature, tx, wallet):
                 return base
     # Direct CPMM discriminator and CPI/account proof can still inform
     # research when the evidence for the ledger path is unavailable.
-    buys = (prove_direct_buys(signature, tx, wallet, e)
+    buys = (prove_direct_buys(signature, original, wallet, e)
             if authority and sum(m not in QUOTE_MINTS for m in changed)>1 else [])
     if (label == 'ACTIVE_SWAP_LIKE' or buys) and authority:
         tokens = [(m,g) for m,g in changed.items() if m not in QUOTE_MINTS]
@@ -486,12 +484,10 @@ def classify(signature, tx, wallet):
         return base
     passive = not e['wallet_is_signer'] and not e['classification_evidence']['wallet_authority']
     created = [a for a in e['created_token_accounts'] if a['owner']==wallet]
-    keys=tx['transaction']['message']['accountKeys']
+    keys=original.keys
     owned_accounts={keys[d['account_index']]['pubkey'] for d in e['token_balance_deltas'] if d['wallet_owned']}
-    instructions=list(tx['transaction']['message']['instructions'])
-    for group in tx['meta']['innerInstructions']:instructions.extend(group['instructions'])
     inbound_transfer=False
-    for ix in instructions:
+    for _, _, ix in original.trace.evidence:
         parsed=ix.get('parsed',{})
         if not isinstance(parsed,dict):continue
         info=parsed.get('info',{})

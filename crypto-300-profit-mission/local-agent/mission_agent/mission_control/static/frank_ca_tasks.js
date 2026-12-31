@@ -382,3 +382,289 @@ function clusterHasSeparateSupply(report) {
     h.mint===report.mint && h.decimals===report.decimals && tokenU64(h.supply_raw)>0n &&
     h.supply_raw===h.total_raw && clusterNarrativeDigest(h.response_sha256);
 }
+
+// Task state, restoration and GET-only polling. DOM listeners stay in app.js.
+function clusterSetJob(jobId,mint,{scope,owner,baseJobId,openingPool,baseReportSha256}={}) {
+  clusterHistoryView(null);
+  clusterClearNarrativeSupplement();
+  clearTimeout(clusterPollTimer);
+  clusterPollVersion += 1;
+  if (clusterActiveJob && clusterActiveJob.id!==jobId) clusterParkedJobs.set(clusterActiveJob.id,clusterActiveJob);
+  clusterParkedJobs.delete(jobId);
+  clusterActiveJob = {id:jobId,mint,scope,owner,baseJobId,openingPool,baseReportSha256};
+  clusterForegroundJobId=jobId;
+  clusterRefreshDetailActions();
+  $('cluster-continuation').hidden=true;
+  clusterPersistPending();
+  clusterShowRecovery(false);
+}
+
+function clusterFinishJob() {
+  clearTimeout(clusterPollTimer);
+  clusterPollVersion += 1;
+  if(clusterActiveJob) clusterParkedJobs.delete(clusterActiveJob.id);
+  clusterActiveJob = null;
+  clusterLeaveForeground();
+  clusterPersistPending();
+  clusterShowRecovery(clusterParkedJobs.size>0);
+}
+
+function clusterReportTitle(report,historical=false) {
+  const scope=clusterScopeLabel(report?.query_scope);
+  const title=historical ? scope+'历史报告' : scope+'报告已生成';
+  return ((report?.query_scope==='full' && report.analysis_completeness?.status==='INCOMPLETE_EVIDENCE') ||
+    (report?.query_scope==='holders' && report.holder_rankings?.status!=='COMPLETE_SNAPSHOT'))
+    ? title+' · 数据有缺项' : title;
+}
+
+function clusterGetErrorReason(error) {
+  const message=String(error?.message || '');
+  if (message.includes(' 404')) return '原任务当前不存在，可能已随服务重启或清理';
+  if (message.includes(' 4') || message.includes(' 5')) return '本地服务返回错误，请检查任务状态';
+  if (message==='CLUSTER_JOB_IDENTITY_MISMATCH') return '任务编号或代币与已提交任务不一致';
+  return '读取本地服务时连接中断，不代表分析任务失败';
+}
+
+async function pollClusterJob(jobId, failures=0, existing=null) {
+  clearTimeout(clusterPollTimer);
+  if (clusterActiveJob?.id!==jobId) return;
+  const version=clusterPollVersion;
+  try {
+    const job=existing || await get('/api/cluster-analysis?job_id='+encodeURIComponent(jobId));
+    if (clusterPollVersion!==version) return;
+    if (job.job_id!==jobId || job.mint!==clusterActiveJob.mint || !clusterQueryMatches(job,clusterActiveJob)) {
+      throw new Error('CLUSTER_JOB_IDENTITY_MISMATCH');
+    }
+    Object.assign(clusterActiveJob,clusterTaskBinding(job));
+    if (job.status==='PAUSED' || (job.status==='ERROR' && job.resume_available===true)) {
+      if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询已暂停');
+      clusterActiveJob.status='PAUSED';
+      clusterActiveJob.resumeAvailable=job.resume_available===true;
+      clusterRefreshDetailActions();
+      clusterPersistPending();
+      $('cluster-resume-scan').disabled=false;
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='开始新的分析';
+      clusterShowRecovery(true);
+      $('cluster-continuation').hidden=!clusterCanResumeScan();
+      $('cluster-resume-get').textContent='重新读取任务状态';
+      renderClusterPreview(job);
+      clusterStatus('error',clusterActiveJob.resumeAvailable?'查询已暂停':'查询暂不能继续');
+      return;
+    }
+    if (job.status==='DONE') {
+      // Retain the exact identity until a matching report GET succeeds.
+      // A failure must not force the user to submit another expensive POST.
+      clusterActiveJob.status='DONE';
+      const historical=!!existing || job.restored_from_saved_report===true;
+      if (historical) clusterActiveJob.historical=true;
+      clusterPersistPending();
+      const mint=clusterActiveJob.mint;
+      $('cluster-submit').disabled=true;
+      clusterShowRecovery(true);
+      $('cluster-resume-get').textContent='重试读取报告';
+      const loaded=await loadLatestCluster(mint,true,version,jobId);
+      if (clusterPollVersion!==version || clusterActiveJob?.id!==jobId) return;
+      if (!loaded) {
+        if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('报告读取失败');
+        clusterStatus('error',clusterReportLoadError==='IDENTITY'?'已有报告属于另一任务，未展示':
+          clusterReportLoadError==='RENDER'?'任务已结束，报告显示失败':'任务已结束，报告读取中断',
+          clusterReportLoadError==='IDENTITY'?'最新保存报告的任务编号与本次任务不一致；原任务已保留，不会重新扫描':
+          clusterReportLoadError==='RENDER'?'报告已经收到，但页面显示异常，请保留此任务并检查浏览器错误':'可只重试读取已有报告，不会重新扫描');
+      } else {
+        clusterFinishJob();
+        $('cluster-submit').disabled=false;
+        $('cluster-submit').textContent='重新查询';
+        // Completed-job report GET is scoped to its original job ID.
+        if (!clusterLastReportJobVerified) clusterStatus('running','历史报告');
+        else if (job.query_scope==='full') clusterFullStatus(historical);
+      }
+      return;
+    }
+    if (job.status==='ERROR') {
+      if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('查询失败，请重试');
+      renderClusterPreview(job);
+      clusterFinishJob();
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='重新查询';
+      clusterStatus('error','分析任务失败',clusterErrorMessage(job.error));
+      return;
+    }
+    if (job.status!=='QUEUED' && job.status!=='RUNNING') {
+      throw new Error('CLUSTER_JOB_STATUS_UNKNOWN');
+    }
+    clusterPersistPending();
+    clusterShowRecovery(false);
+    $('cluster-resume-get').textContent='继续读取原任务';
+    if (clusterIsDetailScope(clusterActiveJob.scope)) {
+      const stage=clusterProgressDetail(job);
+      clusterDetailStatus(job.status==='QUEUED' ? '排队中…' :
+        [clusterScopeLabel(clusterActiveJob.scope)+'进行中',stage,
+          clusterVisibleReport && '当前显示'+clusterScopeLabel(clusterVisibleReport.query_scope)]
+          .filter(Boolean).join(' · '));
+    }
+    renderClusterPreview(job);
+    clusterStatus('running',job.status==='QUEUED'?'排队中':'查询中',clusterProgressDetail(job));
+    clusterPollTimer=setTimeout(()=>pollClusterJob(jobId,0),1200);
+  } catch (e) {
+    if (clusterPollVersion!==version) return;
+    const message=String(e?.message||'');
+    // Only a short non-identifying job prefix is retained in browser diagnostics
+    console.warn('CA_JOB_GET_READ_INTERRUPTED', {job:jobId.slice(0,8), at:new Date().toISOString(), detail:clusterGetErrorReason(e), failed_get_attempt:failures+1});
+    const terminal=message.includes(' 404') || message==='CLUSTER_JOB_IDENTITY_MISMATCH' || message==='CLUSTER_JOB_STATUS_UNKNOWN';
+    clusterShowRecovery(true);
+    $('cluster-submit').disabled=true;
+    if (!terminal && failures<CLUSTER_GET_MAX_RETRIES) {
+      const ms=1500*(2**failures);
+      clusterStatus('running','任务状态读取中断，正在恢复',clusterGetErrorReason(e));
+      clusterPollTimer=setTimeout(()=>pollClusterJob(jobId,failures+1),ms);
+    } else {
+      if (clusterIsDetailScope(clusterActiveJob.scope)) clusterDetailStatus('任务状态暂不可读');
+      clusterStatus('error','任务状态暂时无法读取',clusterGetErrorReason(e)+' · 自动重试已停止');
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='开始新的分析';
+    }
+  }
+}
+
+async function clusterLoadHistoricalCache() {
+  if (clusterSubmitting) return;
+  const mint=$('cluster-mint').value.trim() || clusterActiveJob?.mint;
+  clusterLeaveForeground();
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint || '')) {
+    clusterHideReport();
+    $('cluster-preview').hidden=true;
+    return clusterStatus('error','请输入完整的 Solana CA');
+  }
+  clusterPollVersion += 1;
+  clearTimeout(clusterPollTimer);
+  const version=clusterPollVersion;
+  const jobId=clusterActiveJob?.id || null;
+  clusterHistoryView({mint});
+  const input=$('cluster-mint').value.trim();
+  clusterHideReport();
+  $('cluster-preview').hidden=true;
+  clusterStatus('running','读取历史报告');
+  let phase='GET';
+  try {
+    const report=await get('/api/cluster-latest?mint='+encodeURIComponent(mint));
+    if (clusterPollVersion!==version ||
+        (clusterActiveJob?.id||null)!==jobId ||
+        $('cluster-mint').value.trim()!==input) return;
+    if (report?.mint!==mint || !clusterSolana(report) || (report.ca_job_id!==undefined &&
+        !clusterQueryMatches(report,{mint,id:report.ca_job_id}))) throw new Error('CACHE_MINT_MISMATCH');
+    // A successful report GET does not guarantee that the HTML renderer succeeded.
+    phase='RENDER';
+    clusterPresentReport(report);
+    if (clusterValidId(report.ca_job_id)) {
+      clusterRememberReport(report);
+      clusterHistoryView({mint,id:report.ca_job_id});
+    }
+    const binding=clusterValidId(report.ca_job_id) ? '' : ' · 任务编号未核实';
+    clusterStatus('ready',clusterReportTitle(report,true)+binding,clusterReportTime(report));
+  } catch (_) {
+    if (clusterPollVersion!==version ||
+        (clusterActiveJob?.id||null)!==jobId ||
+        $('cluster-mint').value.trim()!==input) return;
+    if (phase==='RENDER') {
+      console.error('CA_REPORT_RENDER_FAILED',{kind:'ReportDisplayError'});
+      clusterStatus('error','历史报告显示失败','报告已收到，但页面无法显示');
+    } else {
+      clusterStatus('error','历史缓存读取失败','没有可核对的同 CA 报告');
+    }
+  } finally {
+    // Editing the input invalidates this report, but the paused job must stay
+    // reachable even when the response is discarded above.
+    if (clusterPollVersion===version && (clusterActiveJob?.id||null)===jobId) {
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='开始新的分析';
+      clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
+    }
+  }
+}
+
+function clusterHandleMintChange() {
+  const mint=$('cluster-mint').value.trim();
+  if (clusterVisibleReport && clusterVisibleReport.mint!==mint) {
+    clusterHideReport();
+    clusterStatus('ready','');
+  } else {
+    clusterClearNarrativeSupplement();
+  }
+  if (clusterSubmitting) return;
+  clusterHistoryView(null);
+  if (clusterActiveJob && clusterActiveJob.mint===mint && clusterJobOwnsForeground()) return;
+  clusterLeaveForeground();
+  // The worker keeps its job. Stop only this view's polling while another CA is entered.
+  clearTimeout(clusterPollTimer);
+  clusterPollVersion++;
+  $('cluster-preview').hidden=true;
+  $('cluster-continuation').hidden=true;
+  $('cluster-submit').disabled=false;
+  $('cluster-submit').textContent='开始查询';
+  $('cluster-resume-get').textContent='继续读取原任务';
+  clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
+  clusterStatus('ready','');
+}
+
+function clusterRestorePending() {
+  const parked=clusterSessionValue(CLUSTER_PARKED_KEY);
+  if (Array.isArray(parked)) for (const job of parked) if (clusterValidPending(job)) clusterParkedJobs.set(job.id,job);
+  const j=clusterSessionValue(CLUSTER_PENDING_KEY);
+  const view=clusterSessionValue(CLUSTER_HISTORY_VIEW_KEY);
+  if (view && seriesAddress(view.mint) && (clusterValidPending(j) || clusterParkedJobs.size)) {
+    if (clusterValidPending(j)) {
+      clusterActiveJob=j;
+      clusterParkedJobs.delete(j.id);
+    }
+    $('cluster-mint').value=view.mint;
+    clusterShowRecovery(true);
+    if (clusterSavedReports().some(row=>row.id===view.id && row.mint===view.mint)) void clusterReadSavedReport(view.id);
+    return;
+  }
+  if (!clusterValidPending(j)) { clusterShowRecovery(clusterParkedJobs.size>0); return; }
+  clusterSetJob(j.id,j.mint,j);
+  $('cluster-mint').value=j.mint;
+  clusterRefreshDetailActions();
+  clusterStatus('running','恢复查询');
+  pollClusterJob(j.id,0);
+}
+
+async function clusterReadSavedReport(id) {
+  if (clusterSubmitting) return;
+  const row=(clusterDirectory?.rows || clusterSavedReports()).find(item=>item.id===id);
+  if (clusterDirectory && row && row.status!=='DONE') return clusterOpenDirectoryTask(row);
+  if (!row) return;
+  clusterLeaveForeground();
+  clusterHistoryView(row);
+  closeClusterPopover($('cluster-reports').closest?.('details'));
+  // Browsing a saved report pauses polling, but never replaces the pending job.
+  clearTimeout(clusterPollTimer);
+  const version=++clusterPollVersion;
+  $('cluster-mint').value=row.mint;
+  clusterHideReport();
+  $('cluster-preview').hidden=true;
+  $('cluster-submit').disabled=true;
+  clusterShowRecovery(false);
+  clusterStatus('running','读取历史报告');
+  const current=()=>clusterPollVersion===version && $('cluster-mint').value.trim()===row.mint;
+  try {
+    const report=await get('/api/cluster-latest?mint='+encodeURIComponent(row.mint)+'&job_id='+encodeURIComponent(row.id));
+    if (!current()) return;
+    if (report?.mint!==row.mint || report.ca_job_id!==row.id || !clusterQueryMatches(report,row))
+      throw new Error('SAVED_REPORT_IDENTITY_MISMATCH');
+    clusterPresentReport(report);
+    clusterRememberReport(report);
+    clusterStatus('ready',clusterReportTitle(report,true),clusterReportTime(report));
+  } catch (_) {
+    if (!current()) return;
+    clusterHideReport();
+    clusterStatus('error','选中报告读取或核对失败','可重试读取此报告；原待恢复任务已保留，不会重新扫描');
+  } finally {
+    if (clusterPollVersion===version) {
+      $('cluster-submit').disabled=false;
+      $('cluster-submit').textContent='开始新的分析';
+      clusterShowRecovery(!!clusterActiveJob || clusterParkedJobs.size>0);
+    }
+  }
+}

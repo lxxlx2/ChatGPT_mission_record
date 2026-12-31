@@ -12,8 +12,10 @@ flows and a swap instruction bound to the invoked recognized program.
 """
 import hashlib
 import json
+from functools import cached_property
+
 from ..hashing import digest
-from .outflow import prove_outflow
+from ..meme.holder_ranks import PROGRAMS as TOKENS, valid_pubkey
 from .rpc import LEGACY_EVIDENCE_RPC, WALLET
 
 INFRA_PROGRAMS=frozenset({'11111111111111111111111111111111','TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb','ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL','ComputeBudget111111111111111111111111111111','MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'})
@@ -36,6 +38,169 @@ AUTH_FIELDS=frozenset({'authority','owner','multisigAuthority','transferAuthorit
 AUTH_OWNER_TYPES=frozenset({'transfer','transferChecked','closeAccount','burn','burnChecked','approve','approveChecked','revoke','setAuthority'})
 
 class IncompleteTransaction(ValueError):pass
+
+
+def checked_u64(value):
+    if type(value) is not int or not 0 <= value < 2**64:
+        raise ValueError("INVALID_U64")
+    return value
+
+
+def spl_amount(value, *, padded=False):
+    """jsonParsed amounts are strings. Only older observations allow leading zeros."""
+    if (not isinstance(value, str) or not 1 <= len(value) <= 20 or not value.isascii() or not value.isdigit()
+            or (not padded and len(value) > 1 and value[0] == "0") or (amount := int(value)) >= 2**64):
+        raise ValueError("INVALID_SPL_AMOUNT")
+    return amount
+
+
+class InstructionTrace:
+    """Keep v8 source order for sealed evidence and invocation order for replay."""
+    def __init__(self, message, meta):
+        outer, groups = message.get("instructions", []), meta.get("innerInstructions")
+        self.outer = tuple(outer) if isinstance(outer, list) else ()
+        self.inner = {}
+        self.ambiguous = False
+        self.valid = isinstance(outer, list) and (groups is None or isinstance(groups, list))
+        self.complete = self.valid and "instructions" in message and groups is not None
+        self.evidence = [("outer", i, ix) for i, ix in enumerate(self.outer)]
+        for group in groups if isinstance(groups, list) else ():
+            i = group.get("index") if isinstance(group, dict) else None
+            children = group.get("instructions") if isinstance(group, dict) else None
+            if type(i) is not int or not 0 <= i < max(1, len(self.outer)):
+                self.ambiguous = True
+                self.valid = False
+                continue
+            if i in self.inner or not isinstance(children, list):
+                self.ambiguous |= i in self.inner
+                self.valid = False
+                self.inner[i] = None
+                continue
+            self.inner[i] = tuple(children)
+            self.evidence.extend(("inner", f"{i}:{j}", ix) for j, ix in enumerate(self.inner[i]))
+        # Legacy balance-only projections can retain group zero without its parent.
+        self.orphan = not self.outer and bool(self.inner)
+        self.complete = self.complete and self.valid and not self.orphan
+
+    @cached_property
+    def ordered(self):
+        result = []
+        for i in range(max(1, len(self.outer))):
+            if self.outer:
+                result.append(([i, -1], self.outer[i]))
+            result.extend(([i, j], ix) for j, ix in enumerate(self.inner.get(i) or ()))
+        return tuple(result)
+
+
+class ParsedTransaction:
+    """Request-local indexes over one original. No cache survives a public read."""
+    def __init__(self, raw):
+        self.raw = raw
+        self.meta = raw.get("meta") if isinstance(raw, dict) else None
+        body = raw.get("transaction") if isinstance(raw, dict) else None
+        self.message = body.get("message") if isinstance(body, dict) else None
+
+    @cached_property
+    def sha256(self):
+        data = json.dumps(self.raw, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        return hashlib.sha256(data).hexdigest()
+
+    @cached_property
+    def keys(self):
+        return tuple(self.message.get("accountKeys", ()))
+
+    @cached_property
+    def names(self):
+        return [key.get("pubkey") if isinstance(key, dict) else key for key in self.keys]
+
+    @cached_property
+    def trace(self):
+        return InstructionTrace(self.message, self.meta)
+
+    @property
+    def instructions(self):
+        if self.trace.ambiguous or self.trace.orphan:
+            raise IncompleteTransaction("AMBIGUOUS_INSTRUCTION_REFERENCE")
+        if not self.trace.complete:
+            raise IncompleteTransaction("INSTRUCTION_METADATA_MISSING")
+        return self.trace.ordered
+
+    @cached_property
+    def token_index(self):
+        # Retain duplicate observations. A last-row map is not an identity proof.
+        snapshots, phases = {}, []
+        for side in ("pre", "post"):
+            indexed = {}
+            rows = self.meta.get(side + "TokenBalances")
+            for row in rows if isinstance(rows, list) else ():
+                if not isinstance(row, dict):
+                    raise ValueError("TOKEN_BALANCE_ROW_INVALID")
+                i = row.get("accountIndex")
+                if type(i) is not int or not 0 <= i < len(self.keys):
+                    raise ValueError("TOKEN_BALANCE_INDEX_INVALID")
+                snapshots.setdefault(i, {}).setdefault(side, []).append(row)
+                indexed[i] = row
+            phases.append(indexed)
+        return snapshots, tuple(phases)
+
+    @property
+    def snapshots(self):
+        return self.token_index[0]
+
+    @property
+    def balances(self):
+        return self.token_index[1]
+
+    @cached_property
+    def unique_balances(self):
+        for side, rows in zip(("pre", "post"), self.balances):
+            source = self.meta.get(side + "TokenBalances")
+            if not isinstance(source, list) or len(rows) != len(source):
+                raise ValueError("MISSING_OR_DUPLICATE_TOKEN_BALANCE")
+        return self.balances
+
+    @cached_property
+    def accounts(self):
+        """Signed movements require a recognized token program on every row."""
+        return tuple(_account_rows(rows.values(), self.names, strict_keys=False)
+                     for rows in self.unique_balances)
+
+    @cached_property
+    def proof_balances(self):
+        """Direct DBC/CPMM proofs verify program identity per bound account."""
+        return tuple(_account_rows(rows.values(), self.names, strict_keys=True)
+                     for rows in self.unique_balances)
+
+
+def _account_rows(rows, names, *, strict_keys):
+    accounts = {}
+    for row in rows:
+        i = row["accountIndex"]
+        if type(i) is not int or not 0 <= i < len(names) or names[i] in accounts:
+            raise ValueError("INVALID_BALANCE_CONTEXT")
+        token = row["uiTokenAmount"]
+        scale = token["decimals"]
+        mint, owner, program = row["mint"], row["owner"], row.get("programId")
+        if type(scale) is not int or not 0 <= scale <= 255:
+            raise ValueError("INVALID_BALANCE_CONTEXT")
+        identity = mint, owner, program, scale
+        if strict_keys:
+            if not valid_pubkey(mint) or not valid_pubkey(owner):
+                raise ValueError("INVALID_BALANCE_CONTEXT")
+            accounts[names[i]] = (*identity, spl_amount(token["amount"]))
+        else:
+            if program not in TOKENS or not all(isinstance(k, str) and k for k in (owner, mint)):
+                raise ValueError("INVALID_BALANCE_CONTEXT")
+            accounts[names[i]] = (identity, spl_amount(token["amount"], padded=True))
+    return accounts
+
+
+def proof_balance_phase(rows, names):
+    """Standalone protocol decoders can supply a single raw pre/post phase."""
+    if not isinstance(rows, list) or len(rows) > len(names):
+        raise ValueError("INVALID_BALANCE_CONTEXT")
+    return _account_rows(rows, names, strict_keys=True)
+
 
 def _program_id(ix,names):
     program=ix.get('programId')
@@ -97,29 +262,42 @@ def matches_replay(saved, parsed):
 
 
 def normalize(signature,tx,wallet=WALLET):
+    return _normalize(signature, ParsedTransaction(tx), wallet)
+
+
+def _normalize(signature, original, wallet):
+    tx = original.raw
     # The raw reference and observation identify the acquisition. The parser
     # has no way to know which provider originally supplied an archived tx.
     if tx is None:raise IncompleteTransaction('UNAVAILABLE_ON_PUBLIC_RPC')
     if tx.get('version','legacy') not in ('legacy',0,1):raise IncompleteTransaction('UNSUPPORTED_VERSION')
-    meta=tx.get('meta');message=tx.get('transaction',{}).get('message')
+    meta,message=original.meta,original.message
     if not isinstance(meta,dict) or not isinstance(message,dict):raise IncompleteTransaction('MISSING_META_MESSAGE')
-    keys=message.get('accountKeys',[])
+    keys=original.keys
     if not keys or any(not isinstance(k,dict) or 'pubkey' not in k or 'signer' not in k for k in keys):raise IncompleteTransaction('JSON_PARSED_KEYS_REQUIRED')
-    names=[k['pubkey'] for k in keys]
+    names=original.names
     if wallet not in names:raise IncompleteTransaction('WALLET_NOT_REFERENCED')
     i=names.index(wallet);pre=meta.get('preBalances');post=meta.get('postBalances')
     if not isinstance(pre,list) or not isinstance(post,list) or len(pre)!=len(keys) or len(post)!=len(keys):raise IncompleteTransaction('BALANCE_VECTOR_INCOMPLETE')
-    if meta.get('preTokenBalances') is None or meta.get('postTokenBalances') is None:raise IncompleteTransaction('TOKEN_BALANCE_METADATA_MISSING')
-    outer=message.get('instructions');inner=meta.get('innerInstructions')
-    if not isinstance(outer,list) or inner is None:raise IncompleteTransaction('INSTRUCTION_METADATA_MISSING')
-    all_ix=[('outer',n,ix) for n,ix in enumerate(outer)]
-    for group in inner:
-        for n,ix in enumerate(group['instructions']):all_ix.append(('inner',f"{group['index']}:{n}",ix))
+    if not all(isinstance(meta.get(k), list) for k in ('preTokenBalances','postTokenBalances')):
+        raise IncompleteTransaction('TOKEN_BALANCE_METADATA_MISSING')
+    trace = original.trace
+    if not trace.complete:
+        raise IncompleteTransaction('INSTRUCTION_METADATA_MISSING')
+    outer, all_ix = trace.outer, trace.evidence
     authorities=[];programs=set();created=[];closed=[];types=[]
+    transfers, native_incoming = [], []
+    swap_instruction = False
     for scope,index,ix in all_ix:
         program=_program_id(ix,names)
         if program:programs.add(program)
         parsed=ix.get('parsed',{});parsed=parsed if isinstance(parsed,dict) else {};info=parsed.get('info',{});kind=parsed.get('type','');types.append(kind)
+        if program in TOKENS and kind in ('transfer', 'transferChecked'):
+            transfers.append((scope, index, info))
+        if program == '11111111111111111111111111111111' and kind == 'transfer' and info.get('destination') == wallet:
+            native_incoming.append({'scope':scope,'instruction':str(index),'source':info.get('source'),'lamports':str(info['lamports'])})
+        if program in DEX_PROGRAMS and kind.lower().startswith(('swap','route','sharedaccountsroute','buy','sell')):
+            swap_instruction = True
         for field in sorted(AUTH_FIELDS):
             if field in info:
                 authorizing=field not in ('owner','delegate') or (field=='owner' and kind in AUTH_OWNER_TYPES)
@@ -127,7 +305,7 @@ def normalize(signature,tx,wallet=WALLET):
         if kind in ('create','createIdempotent','initializeAccount','initializeAccount2','initializeAccount3'):
             created.append({'scope':scope,'instruction':str(index),'account':info.get('account'),'owner':info.get('owner',info.get('wallet')),'mint':info.get('mint')})
         if kind=='closeAccount':closed.append({'scope':scope,'instruction':str(index),'account':info.get('account'),'destination':info.get('destination'),'owner':info.get('owner')})
-    before={b['accountIndex']:b for b in meta['preTokenBalances']};after={b['accountIndex']:b for b in meta['postTokenBalances']};deltas=[]
+    before,after=original.balances;deltas=[]
     for index in sorted(before.keys()|after.keys()):
         a=before.get(index);b=after.get(index);identity=b or a
         if a and b and (a['mint']!=b['mint'] or a['uiTokenAmount']['decimals']!=b['uiTokenAmount']['decimals']):raise IncompleteTransaction('TOKEN_IDENTITY_CHANGED')
@@ -138,18 +316,12 @@ def normalize(signature,tx,wallet=WALLET):
     # Preserve gross ordered wallet-owned token transfer legs. Net pre/post
     # deltas alone cannot distinguish a final target from a routed intermediate
     # that is received and mostly spent again inside the same atomic transaction.
-    account_meta={}
-    for d in deltas:
-        if 0<=d['account_index']<len(names):
-            account_meta[names[d['account_index']]]={'owner':d['owner'],'mint':d['mint']}
+    account_meta = {names[d["account_index"]]: d for d in deltas}
     for account in created:
         if account.get('account') and account.get('mint'):
             account_meta.setdefault(account['account'],{'owner':account.get('owner'),'mint':account.get('mint')})
     wallet_token_transfer_flows=[]
-    token_programs={'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'}
-    for scope,index,ix in all_ix:
-        parsed=ix.get('parsed',{});parsed=parsed if isinstance(parsed,dict) else {};info=parsed.get('info',{})
-        if parsed.get('type') not in ('transfer','transferChecked') or _program_id(ix,names) not in token_programs:continue
+    for scope, index, info in transfers:
         source=info.get('source');destination=info.get('destination')
         source_meta=account_meta.get(source) or {};destination_meta=account_meta.get(destination) or {}
         source_owned=source_meta.get('owner')==wallet;destination_owned=destination_meta.get('owner')==wallet
@@ -179,7 +351,7 @@ def normalize(signature,tx,wallet=WALLET):
     values=list(by_mint.values())
     auth=any(a['matches_wallet'] and a['is_authority_evidence'] for a in authorities);active=signer or auth
     # Bind log instruction evidence to its invoking program, never to an unrelated CPI.
-    stack=[];swap_instruction=False
+    stack=[]
     for log in meta.get('logMessages') or []:
         parts=log.split()
         if len(parts)>=4 and parts[0]=='Program' and parts[2]=='invoke':stack.append(parts[1])
@@ -192,11 +364,6 @@ def normalize(signature,tx,wallet=WALLET):
         elif log.startswith('Program log: Instruction: ') and stack and stack[-1] in DEX_PROGRAMS:
             kind=log.split('Instruction: ',1)[1].lower()
             if kind.startswith(('swap','route','sharedaccountsroute','buy','sell')):swap_instruction=True
-    for _,_,ix in all_ix:
-        parsed=ix.get('parsed',{})
-        program=_program_id(ix,names)
-        if isinstance(parsed,dict) and program in DEX_PROGRAMS:
-            if parsed.get('type','').lower().startswith(('swap','route','sharedaccountsroute','buy','sell')):swap_instruction=True
     # A token account created and closed inside this transaction may be absent from
     # pre/post vectors. Preserve its decoded transfer flow separately from balances.
     transient=[];transient_accounts=set()
@@ -207,10 +374,7 @@ def normalize(signature,tx,wallet=WALLET):
         if not any(c['account']==address and c['owner']==wallet for c in closed):continue
         if any(names[d['account_index']]==address for d in deltas):continue
         amount=0;refs=[]
-        for scope,index,ix in all_ix:
-            parsed=ix.get('parsed',{});parsed=parsed if isinstance(parsed,dict) else {};info=parsed.get('info',{})
-            if parsed.get('type') not in ('transfer','transferChecked'):continue
-            if _program_id(ix,names) not in ('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'):continue
+        for scope, index, info in transfers:
             raw=info.get('amount',info.get('tokenAmount',{}).get('amount'))
             if raw is None:continue
             flow=(int(raw) if info.get('destination')==address else 0)-(int(raw) if info.get('source')==address else 0)
@@ -222,11 +386,6 @@ def normalize(signature,tx,wallet=WALLET):
     economic_values=list(economic_mints.values())
     paired=any(x>0 for x in economic_values) and any(x<0 for x in economic_values)
     dex=bool(programs & DEX_PROGRAMS)
-    native_incoming=[]
-    for scope,index,ix in all_ix:
-        parsed=ix.get('parsed',{});parsed=parsed if isinstance(parsed,dict) else {};info=parsed.get('info',{})
-        if _program_id(ix,names)=='11111111111111111111111111111111' and parsed.get('type')=='transfer' and info.get('destination')==wallet:
-            native_incoming.append({'scope':scope,'instruction':str(index),'source':info.get('source'),'lamports':str(info['lamports'])})
     if meta['err'] is not None:label='FAILED'
     elif active and dex and paired and swap_instruction:label='ACTIVE_SWAP_LIKE'
     elif not active and not fee_payer and not auth and (any(x>0 for x in values) or (native_incoming and sol_delta>0)) and not any(x<0 for x in values):label='PASSIVE_RECEIPT_LIKE'
@@ -234,9 +393,10 @@ def normalize(signature,tx,wallet=WALLET):
     elif programs<=INFRA_PROGRAMS and active and any(k in ('transfer','transferChecked') for k in types) and values and all(x<=0 for x in values):label='TRANSFER_OUT_LIKE'
     elif programs<=INFRA_PROGRAMS and any(k in ('transfer','transferChecked') for k in types) and values and all(x>=0 for x in values):label='TRANSFER_IN_LIKE'
     else:label='UNKNOWN'
-    evidence={'parser_version':PARSER_VERSION,'decoded_transient_token_flows':transient,'wallet_token_transfer_flows':wallet_token_transfer_flows,'native_incoming_transfer_evidence':native_incoming,'event_id':f'frank:tx:{signature}','signature':signature,'slot':tx['slot'],'block_time':tx.get('blockTime'),'tx_err':meta['err'],'fee':fee,'version':tx.get('version','legacy'),'wallet':wallet,'wallet_is_signer':signer,'wallet_is_fee_payer':fee_payer,'wallet_token_owner':any(d['wallet_owned'] for d in deltas),'authority_accounts':authorities,'inner_instruction_authority_evidence':[a for a in authorities if a['scope']=='inner' and a['is_authority_evidence']],'program_ids':sorted(programs),'pre_SOL_lamports':str(pre[i]),'post_SOL_lamports':str(post[i]),'SOL_delta_lamports':str(sol_delta),'fee_adjusted_SOL_delta_lamports':str(economic_sol),'token_balance_deltas':deltas,'created_token_accounts':created,'closed_token_accounts':closed,'instruction_count':len(outer),'inner_instruction_count':len(all_ix)-len(outer),'mechanical_classification':label,'classification_evidence':{'wallet_authority':auth,'dex_program_interaction':dex,'swap_instruction_evidence':swap_instruction,'opposing_economic_flows':paired},'raw_transaction_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest(),'limitations':['SOL delta includes account rent; fee adjustment is not a swap cost','Unknown program decoders remain UNKNOWN; no PnL','Owner-level changes alone do not establish active swap']}
+    evidence={'parser_version':PARSER_VERSION,'decoded_transient_token_flows':transient,'wallet_token_transfer_flows':wallet_token_transfer_flows,'native_incoming_transfer_evidence':native_incoming,'event_id':f'frank:tx:{signature}','signature':signature,'slot':tx['slot'],'block_time':tx.get('blockTime'),'tx_err':meta['err'],'fee':fee,'version':tx.get('version','legacy'),'wallet':wallet,'wallet_is_signer':signer,'wallet_is_fee_payer':fee_payer,'wallet_token_owner':any(d['wallet_owned'] for d in deltas),'authority_accounts':authorities,'inner_instruction_authority_evidence':[a for a in authorities if a['scope']=='inner' and a['is_authority_evidence']],'program_ids':sorted(programs),'pre_SOL_lamports':str(pre[i]),'post_SOL_lamports':str(post[i]),'SOL_delta_lamports':str(sol_delta),'fee_adjusted_SOL_delta_lamports':str(economic_sol),'token_balance_deltas':deltas,'created_token_accounts':created,'closed_token_accounts':closed,'instruction_count':len(outer),'inner_instruction_count':len(all_ix)-len(outer),'mechanical_classification':label,'classification_evidence':{'wallet_authority':auth,'dex_program_interaction':dex,'swap_instruction_evidence':swap_instruction,'opposing_economic_flows':paired},'raw_transaction_sha256':original.sha256,'limitations':['SOL delta includes account rent; fee adjustment is not a swap cost','Unknown program decoders remain UNKNOWN; no PnL','Owner-level changes alone do not establish active swap']}
     if label == 'TRANSFER_OUT_LIKE' or (label == 'UNKNOWN' and signer):
-        basis = prove_outflow(tx, wallet, signature, evidence)
+        from .outflow import prove_outflow
+        basis = prove_outflow(original, wallet, signature, evidence)
         if basis is None:
             evidence['mechanical_classification'] = 'UNKNOWN'
         elif label == 'UNKNOWN':

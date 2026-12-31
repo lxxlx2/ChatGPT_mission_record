@@ -2,8 +2,8 @@
 
 from hashlib import sha256
 
-from ..frank.parser import WSOL
-from ..signals.multi_buy_proof import _amount, _b58, _balances, _check
+from ..frank.parser import WSOL, ParsedTransaction, spl_amount
+from ..signals.multi_buy_proof import _b58, _check
 from .historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
 from .holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, b58decode32, find_program_address
 
@@ -25,7 +25,7 @@ def _transfer(ix, program, source, destination, mint, authority):
     _check(parsed["type"] == "transferChecked" and info["source"] == source
            and info["destination"] == destination and info["mint"] == mint and info["authority"] == authority)
     amount = info["tokenAmount"]
-    raw, decimals = _amount(amount["amount"]), amount["decimals"]
+    raw, decimals = spl_amount(amount["amount"]), amount["decimals"]
     _check(raw > 0 and type(decimals) is int and 0 <= decimals <= 255)
     return raw, decimals
 
@@ -91,18 +91,20 @@ def prove_dbc_history_buy(signature, tx, owner, target):
 
 
 def _prove(signature, tx, owner, target):
-    transaction, meta = tx["transaction"], tx["meta"]
-    message = transaction["message"]
+    original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
+    tx, meta = original.raw, original.meta
+    transaction = tx["transaction"]
     _b58(signature, 64)
     version = tx.get("version", "legacy")
     _check(type(version) in (int, str) and version in ("legacy", 0, 1))
     _check(type(tx["slot"]) is int and tx["slot"] > 0 and transaction["signatures"][0] == signature
            and meta["err"] is None)
-    keys = message["accountKeys"]
-    names = [key["pubkey"] for key in keys]
+    keys, names = original.keys, original.names
+    _check(all(isinstance(k,dict) and "pubkey" in k for k in keys))
     _check(len(names) == len(set(names)) and keys[names.index(owner)]["signer"] is True and target != WSOL)
 
-    outer = message["instructions"]
+    outer, inner = original.trace.outer, original.trace.inner
+    _check(original.trace.complete)
     (index,) = [i for i, ix in enumerate(outer) if ix["programId"] == PROGRAM]
     swap = outer[index]
     _check(type(swap["stackHeight"]) is int and swap["stackHeight"] == 1)
@@ -123,11 +125,6 @@ def _prove(signature, tx, owner, target):
     _check(pool == _pda(b"pool", config, first, second)
            and base_vault == _pda(b"token_vault", base, pool) and quote_vault == _pda(b"token_vault", quote, pool))
 
-    inner = {}
-    for group in meta["innerInstructions"]:
-        i = group["index"]
-        _check(type(i) is int and 0 <= i < len(outer) and i not in inner)
-        inner[i] = group["instructions"]
     payment, receipt, *events = inner[index]
     _check(all(ix["programId"] == PROGRAM and type(ix["stackHeight"]) is int and ix["stackHeight"] == 2
                and ix["accounts"] == [event_authority] for ix in events))
@@ -135,8 +132,7 @@ def _prove(signature, tx, owner, target):
     bought, base_decimals = _transfer(receipt, base_program, base_vault, destination, base, authority)
     _check(paid == exact_in and quote_decimals == 9 and bought >= minimum_out)
 
-    before = _balances(meta["preTokenBalances"], names)
-    after = _balances(meta["postTokenBalances"], names)
+    before, after = original.proof_balances
     wrapped = source not in before and source not in after
     created = _initializations(outer, inner, index, owner, source, destination, base, base_program, paid, wrapped)
     _balance_change(before, after, destination, (base, owner, base_program, base_decimals), bought,

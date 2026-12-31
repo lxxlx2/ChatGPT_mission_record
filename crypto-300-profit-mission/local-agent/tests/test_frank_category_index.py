@@ -83,6 +83,19 @@ def test_stage_by_id_reuse_completed_and_no_mint_requests(tmp_path):
         prepare([UNKNOWN], tmp_path)
 
 
+def test_stage_rejects_linked_directory_data_and_duplicate_keys(tmp_path):
+    original = tmp_path / "elsewhere.json"
+    original.write_text('[{"id":"a","platforms":{}}]')
+    listing = tmp_path / "cg-list.json"
+    listing.symlink_to(original)
+    with pytest.raises(OSError):
+        prepare([UNKNOWN], tmp_path)
+    listing.unlink()
+    listing.write_text('[{"id":"a","platforms":{},"platforms":{}}]')
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        prepare([UNKNOWN], tmp_path)
+
+
 def test_page_projection_and_timeline_do_not_affect_delivery(tmp_path):
     db, cfg, index = tmp_path/"db", tmp_path/"cfg", tmp_path/"index"
     ledger = Ledger(db)

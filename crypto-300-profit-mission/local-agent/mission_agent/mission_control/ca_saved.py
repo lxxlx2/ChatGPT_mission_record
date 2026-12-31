@@ -8,6 +8,18 @@ import re
 from ..signals.runtime_io import parse_unique_json, read_confined_file_bytes
 
 
+DISPLAY_VERSION = 1
+
+
+class SavedReport(dict):
+    """Keep reader-owned byte identity out of the serialized evidence."""
+
+    def __init__(self, fields, digest, display_version=None):
+        super().__init__(fields)
+        self.digest = digest
+        self.display_version = display_version
+
+
 def _read(path):
     # Report sizes vary with holder count. Use the saved file's size, not a row
     # budget. Reject replacement by a link or growth while reading.
@@ -66,13 +78,15 @@ def read_committed_report(manager, job_id):
         if not valid_network(report) or not manager._valid_completed_report(report, job_id, marker["mint"]):
             return None
         report.pop("execution_quote_30_usdc", None)
-        return report, digest
+        return SavedReport(report, digest, marker.get("ca_display_version")), digest
     except (OSError, ValueError, OverflowError):
         return None
 
 
 def commit_report(write, out, by_job, job_id, marker, full_payload):
     """Keep the old full pointer readable until the DONE marker is durable."""
+    # The projection is part of the report bytes covered by report_sha256.
+    marker = dict(marker, ca_display_version=DISPLAY_VERSION)
     done = by_job / f"{job_id}.done.json"
     if full_payload is None:
         write(done, json.dumps(marker, sort_keys=True))
@@ -103,14 +117,22 @@ def commit_report(write, out, by_job, job_id, marker, full_payload):
     backup.unlink(missing_ok=True)
 
 
+def _read_index(path):
+    raw = _read(path)
+    report = _decode(raw)
+    if isinstance(report, dict) and "ca_job_id" not in report:
+        return SavedReport(report, hashlib.sha256(raw).hexdigest())
+    return report
+
+
 def read_full_index(manager, mint):
     folder = manager.report_root / mint
-    report = read_json(folder / "latest.json")
+    report = _read_index(folder / "latest.json")
     key = report.get("ca_job_id")
     # An interrupted publication has a new by-ID body but no DONE marker.
     # Explicit by-ID reads never use another report, even in this interval.
     if (report.get("mint") == mint and manager._valid_job_id(key)
             and not (manager.report_root / "_jobs" / f"{key}.done.json").exists()
             and (folder / f".previous-{key}").is_file()):
-        return read_json(folder / f".previous-{key}")
+        return _read_index(folder / f".previous-{key}")
     return report

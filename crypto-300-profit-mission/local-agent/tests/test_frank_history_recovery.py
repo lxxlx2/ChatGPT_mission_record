@@ -84,10 +84,13 @@ def test_short_pages_reboot_mid_capture_and_frozen_identity(tmp_path):
     assert [e["change_raw"] for e in match(store.db,g)["observations"]] == ["95","10"]
     assert not match(store.db,dict(g,left_sha256="3"*64))
     assert not match(store.db,dict(g,checkpoints=[dict(slot=25,raw="96")]))
+    # The shared WAL connection uses explicit transactions. Isolate the two corruption probes.
+    store.db.execute("BEGIN IMMEDIATE")
     store.db.execute("UPDATE pages SET digest='0'")
     with pytest.raises(ValueError,match="INVALID_RECOVERY_PAGE"):
         match(store.db,g)
     store.db.rollback()
+    assert match(store.db, g)
     store.db.execute("UPDATE originals SET body=x'00'")
     with pytest.raises(ValueError,match="DIGEST_MISMATCH"):
         match(store.db,g)
@@ -303,3 +306,99 @@ def test_uninspected_signatures_remain_pending_after_local_batch(tmp_path):
     assert worker.cycle(65)["windows"] == {"EMPTY_INDEX": 64}
     assert len(set(r[2]["before"] for r in rpc.requests)) == 64
     worker.db.close()
+
+
+def test_wal_reader_sees_atomic_page_and_rolls_back_member_failure(tmp_path):
+    store = RecoveryStore(tmp_path)
+    with closing(store.db) as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert db.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+        store.enqueue(gap())
+        ref, _ = item(1, 20, 0, 105)
+        db.execute("""CREATE TEMP TRIGGER reject_member BEFORE INSERT ON members
+                      BEGIN SELECT RAISE(ABORT, 'reject test member'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match="reject test member"):
+            store.tick(Source([ref]), 1)
+        assert not db.in_transaction
+        assert not db.execute("SELECT 1 FROM pages").fetchone()
+        assert db.execute("SELECT cursor FROM jobs").fetchone()[0] == gap()["right"]
+        db.execute("DROP TRIGGER reject_member")
+        with closing(sqlite3.connect(db.execute("PRAGMA database_list").fetchone()[2])) as reader:
+            reader.execute("BEGIN")
+            assert not reader.execute("SELECT 1 FROM members").fetchone()
+            store.tick(Source([ref]), 2)
+            assert not reader.execute("SELECT 1 FROM pages").fetchone()
+            reader.rollback()
+            assert reader.execute("SELECT sig FROM members").fetchone()[0] == ref["signature"]
+            assert reader.execute("SELECT count(*) FROM pages").fetchone()[0] == 1
+
+
+def test_history_error_survives_reopen_without_endpoint_text(tmp_path):
+    from mission_agent.frank.rpc import RPCFailure
+    from mission_agent.mission_control.history_worker import retry_summary
+    make_db(tmp_path / "forward.sqlite", 0)
+    worker = HistoryWorker(tmp_path, WALLET, Source(RPCFailure(429)))
+    with closing(worker.db):
+        worker.store.enqueue(gap())
+        assert worker.cycle(1)["last_error"] == "PAGE:RPCFailure:429"
+    worker = HistoryWorker(tmp_path, WALLET, Source([]))
+    with closing(worker.db):
+        assert worker.cycle(2)["last_error"] == "PAGE:RPCFailure:429"
+        assert worker.cycle(62)["last_error"] is None
+    for exc in (RPCFailure("https://secret.invalid/key"), ValueError("secret"), OSError("secret")):
+        err = retry_summary(exc)
+        assert err["status"] == "RETRY_PENDING" and err["last_error"] and "secret" not in str(err)
+
+
+def test_history_opt_in_distinct_host_and_interruptible_shutdown(tmp_path, monkeypatch):
+    from mission_agent.mission_control import history_worker as hw
+    import threading
+    make_db(tmp_path / "forward.sqlite", 0)
+    for endpoint in (None, hw.PUBLIC, "https://api.mainnet-beta.solana.com./rpc"):
+        single = hw.BackgroundHistory(tmp_path, WALLET, endpoint)
+        assert single.secondary is None
+        assert single.close()["source_count"] == 1
+    endpoint = "https://offline.example/secret"
+    both = hw.BackgroundHistory(tmp_path, WALLET, endpoint)
+    entered = threading.Event()
+
+    def stalled_cycle(worker, now):
+        assert worker.rpc.endpoint == hw.PUBLIC and worker.independent.endpoint == endpoint
+        entered.set()
+        worker.rpc.sleep(60)
+        pytest.fail("shutdown must interrupt backoff")
+
+    monkeypatch.setattr(hw.HistoryWorker, "cycle", stalled_cycle)
+    both.tick()
+    assert entered.wait(5)
+    thread = both.thread
+    assert both.tick()["source_count"] == 2 and both.thread is thread
+    stopped = both.close()
+    assert stopped["last_error"] == "INTERRUPTED" and "secret" not in str(stopped)
+    assert not thread.is_alive()
+    assert both.tick() == stopped and both.thread is thread
+
+
+def test_local_neighbours_late_slot_no_body_rescan(tmp_path):
+    from mission_agent.mission_control.history_worker import Neighbours
+    source = tmp_path / "forward.sqlite"
+    make_db(source, 0)
+    with closing(sqlite3.connect(source, isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        index = Neighbours()
+        row = dict(wallet=WALLET, slot=50, sig=sig(0))
+        def add(n, slot, mint=MINT, person="frank"):
+            db.execute("INSERT INTO signatures VALUES(?,?,?,?,?,?,?,?)",
+                       (WALLET, sig(n), person, slot, NOW, None, "x", encode({"legs":[{"mint":mint}]})))
+        add(1, 70)
+        add(2, 10)
+        add(3, 20, person="other")
+        add(4, 30, mint=MINT + "1")
+        index.refresh(db, WALLET)
+        add(5, 40)
+        add(6, 50)
+        queries = []
+        db.set_trace_callback(queries.append)
+        index.refresh(db, WALLET)
+        assert [[r["slot"] for r in side if r] for side in index.sides(db, row, MINT)] == [[40, 10], [50, 70]]
+        assert "rowid>4" in queries[0] and "instr(" not in " ".join(queries).lower()

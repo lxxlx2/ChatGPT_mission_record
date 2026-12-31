@@ -101,12 +101,18 @@ module.exports = async function testSignalsRoute(chrome) {
     await tick;
     assert.equal(count(reads,'candidates'),3);
     for (const name of lazy) assert.equal(count(files,name),name===retryFile?2:1,name);
+    await page.getByText('跟单引擎正常',{exact:false}).waitFor();
+    feeds['control-health']={status:'HISTORICAL',historical_status:'STALE',manual_review_total_count:2};
     // A bookmarked hash must also work on a completely fresh document.
     await page.reload();
     await page.locator('#signals-view.active').waitFor();
     await page.getByText('近期来源信号 0 条',{exact:false}).waitFor();
     assert.equal(await page.locator('#runtime').isVisible(),true);
     assert.equal(count(files,'signals.html'),2);
+    const runtimeText=await page.locator('#runtime').innerText();
+    assert.doesNotMatch(runtimeText,/跟单引擎|心跳过期/);
+    assert.match(runtimeText,/Frank 监控正常/);
+    assert.match(runtimeText,/待复核 2/);
 
     await page.locator('#signed-activity-summary').getByText('已显示 0 条',{exact:false}).waitFor();
     feeds['frank-signed-activity'].rows=['OUT','IN',null].map((direction,index)=>({

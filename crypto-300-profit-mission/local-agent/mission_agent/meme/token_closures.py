@@ -5,9 +5,8 @@ initialization and account-owner changes establish the holder. Never carry a
 binding across a close, even if the same address is reused in this transaction.
 """
 from dataclasses import dataclass
-import hashlib
-import json
 
+from ..frank.parser import ParsedTransaction
 from .holder_ranks import PROGRAMS, valid_pubkey
 
 _INIT = {"initializeAccount", "initializeAccount2", "initializeAccount3"}
@@ -26,28 +25,12 @@ def _authority(info, single, multi):
     return _address(values[0]) if len(values) == 1 else None
 
 
-def _ordered(message, meta, projected):
-    outer, groups = message.get("instructions", []), meta.get("innerInstructions")
-    if not isinstance(outer, list) or not isinstance(groups, (type(None), list)):
-        raise HistoricalAccountEvidenceError("TRANSACTION_INSTRUCTIONS_INVALID")
-    inner = {}
-    # Older balance-only projections retain group 0 without its parent payload.
-    count = max(1, len(outer)) if projected else len(outer)
-    for group in groups or []:
-        i = group.get("index") if isinstance(group, dict) else None
-        if (type(i) is not int or not 0 <= i < count or i in inner
-                or not isinstance(group.get("instructions"), list)):
-            raise HistoricalAccountEvidenceError("TRANSACTION_INSTRUCTION_ORDER_INVALID")
-        inner[i] = group["instructions"]
-    for i in range(count):
-        if i < len(outer):
-            yield i, None, outer[i]
-        for j, ix in enumerate(inner.get(i, ())):
-            yield i, j, ix
-
-
-def _token_actions(message, meta, names, projected):
-    for i, j, ix in _ordered(message, meta, projected):
+def _token_actions(original, *, projected=False):
+    trace, names = original.trace, original.names
+    if not trace.valid or trace.orphan and not projected:
+        raise HistoricalAccountEvidenceError("TRANSACTION_INSTRUCTION_ORDER_INVALID")
+    for (i, inner), ix in trace.ordered:
+        j = None if inner == -1 else inner
         if not isinstance(ix, dict):
             raise HistoricalAccountEvidenceError("TRANSACTION_INSTRUCTIONS_INVALID")
         program = ix.get("programId")
@@ -114,19 +97,6 @@ class _Lifetime:
         return False
 
 
-def _balances(rows, names, gaps):
-    balances = {}
-    for row in rows:
-        index = row.get("accountIndex") if isinstance(row, dict) else None
-        if type(index) is not int or not 0 <= index < len(names):
-            raise HistoricalAccountEvidenceError("TOKEN_BALANCE_INDEX_INVALID")
-        account = names[index]
-        if account in balances:
-            gaps[account] = "DUPLICATE_TOKEN_BALANCE"
-        balances[account] = tuple(_address(row.get(k)) for k in ("programId", "owner", "mint"))
-    return balances
-
-
 def _opaque_accounts(accounts, names):
     if not isinstance(accounts, list) or not accounts:
         return names
@@ -141,16 +111,26 @@ def _opaque_accounts(accounts, names):
     return result
 
 
-def _closure_rows(message, meta, names, *, projected=False):
-    actions = list(_token_actions(message, meta, names, projected))
+def _closure_rows(original, *, projected=False):
+    meta, names = original.meta, original.names
+    actions = list(_token_actions(original, projected=projected))
     if not any(isinstance(body, dict) and body.get("type") == "closeAccount" for _, _, body, _ in actions):
         return []
     indexes = {name: i for i, name in enumerate(names)}
     gaps, last_closed, rows = {}, {}, []
     pre, post = meta.get("preTokenBalances"), meta.get("postTokenBalances")
     complete = isinstance(pre, list) and isinstance(post, list) and isinstance(meta.get("innerInstructions"), list)
-    before = _balances(pre if isinstance(pre, list) else [], names, gaps)
-    after = _balances(post if isinstance(post, list) else [], names, gaps)
+    before, after = {}, {}
+    try:
+        for index, sides in original.snapshots.items():
+            for side, records in sides.items():
+                account = names[index]
+                if len(records) > 1:
+                    gaps[account] = "DUPLICATE_TOKEN_BALANCE"
+                identity = tuple(_address(records[-1].get(k)) for k in ("programId", "owner", "mint"))
+                (before if side == "pre" else after)[account] = identity
+    except ValueError as exc:
+        raise HistoricalAccountEvidenceError("TOKEN_BALANCE_INDEX_INVALID") from exc
     states = {key: _Lifetime(*identity, "PRE_TOKEN_BALANCE") for key, identity in before.items()}
     for (i, j, k), program, parsed, accounts in actions:
         op = parsed.get("type") if isinstance(parsed, dict) else None
@@ -235,11 +215,11 @@ def _closure_rows(message, meta, names, *, projected=False):
     return rows
 
 
-def closed_pre_accounts(message, meta, names):
+def closed_pre_accounts(original):
     """Match only the original balance's lifetime. Never synthesize a balance."""
-    projected = not all(isinstance(key, dict) and "signer" in key for key in message["accountKeys"])
+    projected = not all(isinstance(key, dict) and "signer" in key for key in original.keys)
     try:
-        rows = _closure_rows(message, meta, names, projected=projected)
+        rows = _closure_rows(original, projected=projected)
     except HistoricalAccountEvidenceError:
         # A malformed instruction tree cannot prove any close. Keep independently
         # validated balance observations. The dedicated closure API remains strict.
@@ -250,6 +230,11 @@ def closed_pre_accounts(message, meta, names):
 
 def observe_token_closures(tx, signature, *, expected_slot=None):
     """One record per recognized SPL close in a successful jsonParsed transaction."""
+    return _observe_closures(ParsedTransaction(tx), signature, expected_slot)
+
+
+def _observe_closures(original, signature, expected_slot):
+    tx = original.raw
     if not isinstance(tx, dict) or type(tx.get("slot")) is not int or tx["slot"] <= 0:
         raise HistoricalAccountEvidenceError("TRANSACTION_CONTEXT_UNAVAILABLE")
     if expected_slot is not None and (type(expected_slot) is not int or tx["slot"] != expected_slot):
@@ -266,14 +251,14 @@ def observe_token_closures(tx, signature, *, expected_slot=None):
     keys = message.get("accountKeys") if isinstance(message, dict) else None
     if not keys or not isinstance(keys, list):
         raise HistoricalAccountEvidenceError("ACCOUNT_KEYS_UNAVAILABLE")
-    if message.get("addressTableLookups") and any(not isinstance(k, dict) for k in keys):
+    if message.get("addressTableLookups") and any(not isinstance(k, dict) for k in original.keys):
         raise HistoricalAccountEvidenceError("LOOKUP_KEYS_UNRESOLVED")
-    names = [k.get("pubkey") if isinstance(k, dict) else k for k in keys]
+    names = original.names
     if len(names) > 256 or any(not valid_pubkey(k) for k in names) or len(set(names)) != len(names):
         raise HistoricalAccountEvidenceError("ACCOUNT_KEYS_INVALID")
-    rows = _closure_rows(message, meta, names)
+    rows = _closure_rows(original)
     if rows:
-        digest = hashlib.sha256(json.dumps(tx, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        digest = original.sha256
         for row in rows:
             row.update(signature=signature, slot=tx["slot"], response_sha256=digest)
     return rows

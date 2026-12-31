@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from ..meme.cluster import SolanaReadOnlyRPC
 from ..meme.holder_ranks import valid_pubkey
+from ..signals.runtime_io import loads_unique_json
 from .source_evidence import build_source_ref, raw_amount, token_amount, coverage
 
 PROGRAMS = (
@@ -71,15 +72,8 @@ def _slot(result, minimum):
 
 def _source(method, params, result, receipt):
     # Verify that the exact captured response really contains the admitted result.
-    def pairs(items):
-        value = {}
-        for key, item in items:
-            if key in value:
-                raise ValueError("RPC_DUPLICATE_JSON_KEY")
-            value[key] = item
-        return value
-    envelope = json.loads(receipt["raw"], object_pairs_hook=pairs,
-                          parse_constant=lambda _: (_ for _ in ()).throw(ValueError("NONFINITE_JSON")))
+    envelope = loads_unique_json(receipt["raw"], duplicate_error=(ValueError, "RPC_DUPLICATE_JSON_KEY"),
+                                 nonfinite_error="NONFINITE_JSON")
     if (not isinstance(envelope, dict) or envelope.get("jsonrpc") != "2.0"
             or type(envelope.get("id")) is not int or envelope["id"] != 1
             or ("error" in envelope and envelope["error"] is not None)

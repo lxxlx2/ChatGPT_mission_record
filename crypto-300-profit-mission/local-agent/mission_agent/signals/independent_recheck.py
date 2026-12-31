@@ -177,11 +177,17 @@ class _Download(threading.Thread):
             self.result = type(exc).__name__
 
 
+def distinct_from_public(endpoint):
+    """Reject both aliases of the public mainnet endpoint."""
+    url = urlsplit(endpoint)
+    host = (url.hostname or '').lower().rstrip('.')
+    return bool(url.scheme == 'https' and host and host not in (PUBLIC, 'api.mainnet-beta.solana.com'))
+
+
 class IndependentRecheck:
     """Only the scanner thread touches SQLite. Network failures are isolated from polling."""
     def __init__(self, db, wallet, start, primary, *, rpc=None):
-        host = (urlsplit(primary).hostname or '').lower().rstrip('.')
-        if not host or host in (PUBLIC, 'api.mainnet-beta.solana.com'):
+        if not distinct_from_public(primary):
             raise ValueError('DISTINCT_SOURCE_REQUIRED')
         if not _slot(start) or not start:
             raise ValueError('AUDITED_ANCHOR_REQUIRED')

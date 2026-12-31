@@ -5,33 +5,23 @@ from decimal import Decimal
 import json
 import os
 from pathlib import Path
-import stat
 import tempfile
 
 from mission_agent.mission_control.frank_buys import _MAX_USD_EVIDENCE_BYTES
 from mission_agent.signals.historical_usd_tick import _MAX_CAPTURE, observe_usd_tick
-from mission_agent.signals.reconciliation import _unique_pairs
+from mission_agent.signals.runtime_io import loads_unique_json, read_regular_file_bytes
 
 
 def _read_regular(path, limit):
-    def open_regular(name, flags):
-        fd = os.open(name, flags | os.O_NONBLOCK)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            os.close(fd)
-            raise ValueError("LOCAL_REGULAR_FILE_REQUIRED")
-        return fd
-    with open(path, "rb", opener=open_regular) as source:
-        data = source.read(limit + 1)
-    if len(data) > limit:
-        raise ValueError("LOCAL_INPUT_EXCEEDS_LIMIT")
-    return data
+    return read_regular_file_bytes(path, max_bytes=limit, nofollow=False,
+                                   file_error=(ValueError, "LOCAL_REGULAR_FILE_REQUIRED"),
+                                   size_error=(ValueError, "LOCAL_INPUT_EXCEEDS_LIMIT"))
 
 
 def _existing_records(path):
     if path is None:
         return []
-    document = json.loads(_read_regular(path, _MAX_USD_EVIDENCE_BYTES),
-                          parse_float=Decimal, object_pairs_hook=_unique_pairs)
+    document = loads_unique_json(_read_regular(path, _MAX_USD_EVIDENCE_BYTES), parse_float=Decimal)
     if (not isinstance(document, dict) or type(document.get("version")) is not int
             or document["version"] != 1 or not isinstance(document.get("records"), list)):
         raise ValueError("VERSION_1_RECORDS_REQUIRED")

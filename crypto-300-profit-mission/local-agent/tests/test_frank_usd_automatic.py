@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 import pytest
 
 from mission_agent.mission_control.frank_usd_source import FrankUSDSource
-from mission_agent.signals.historical_usd_tick import BRIDGES, bridge_url, capture_url, usdc_window_urls
+from mission_agent.signals.historical_usd_tick import BRIDGES, _MAX_CAPTURE, bridge_url, capture_url, usdc_window_urls
 
 SECOND = 1777777777
 KEY = ("USDC", SECOND)
@@ -45,6 +45,16 @@ def make(tmp_path, clock, calls, responses):
         return Reply(json.dumps(value).encode())
 
     return FrankUSDSource(tmp_path, clock=lambda: clock[0], opener=get, enable_supplements=True)
+
+
+def test_restart_ignores_ambiguous_or_truncated_retry_cache(tmp_path):
+    root = tmp_path / "frank-buy-usd-cache-v1"
+    root.mkdir()
+    path = root / ".market-retry.json"
+    for raw in (b'{"kraken":1,"kraken":2000000000}',
+                b'{"kraken":2000000000}'.ljust(_MAX_CAPTURE) + b"!"):
+        path.write_bytes(raw)
+        assert not make(tmp_path, [SECOND], [], {})._venue_ready
 
 
 @pytest.mark.parametrize("first,last,expected", [

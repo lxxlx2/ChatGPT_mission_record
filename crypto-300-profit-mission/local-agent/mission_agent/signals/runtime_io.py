@@ -36,12 +36,13 @@ def open_regular_file(
     flags=os.O_RDONLY,
     *,
     nofollow=True,
+    dir_fd=None,
     error_cls=OSError,
     error_code="REGULAR_FILE_REQUIRED",
 ):
-    """Open a regular local file without blocking on FIFOs or special devices."""
+    """Open without blocking on special files. New files are owner-only."""
     open_flags = flags | os.O_NONBLOCK | (os.O_NOFOLLOW if nofollow else 0)
-    fd = os.open(path, open_flags)
+    fd = os.open(path, open_flags, 0o600, dir_fd=dir_fd)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise error_cls(error_code)
@@ -55,7 +56,7 @@ def _read_fd_bounded(fd, max_bytes, *, size_error=(ValueError, "FILE_TOO_LARGE")
                      stat_limit_error=None):
     if stat_limit_error is not None:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+        if info.st_size > max_bytes:
             raise stat_limit_error[0](stat_limit_error[1])
     raw = bytearray()
     while len(raw) <= max_bytes:
@@ -107,15 +108,8 @@ def read_confined_file_bytes(
         for part in directory_parts:
             folder = os.open(part, directory_flags, dir_fd=folder)
             stack.callback(os.close, folder)
-        source = os.open(
-            filename,
-            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
-            dir_fd=folder,
-        )
+        source = open_regular_file(filename, dir_fd=folder, error_cls=file_error[0], error_code=file_error[1])
         stack.callback(os.close, source)
-        info = os.fstat(source)
-        if not stat.S_ISREG(info.st_mode):
-            raise file_error[0](file_error[1])
         return _read_fd_bounded(
             source,
             max_bytes,
@@ -124,11 +118,13 @@ def read_confined_file_bytes(
         )
 
 
-def unique_pairs_hook(error_cls=ValueError, error_code="DUPLICATE_JSON_KEY"):
+def unique_pairs_hook(error_cls=ValueError, error_code="DUPLICATE_JSON_KEY", *, normalize_key=None):
     """Return an object_pairs_hook that rejects duplicate JSON object keys."""
     def _hook(pairs):
         out = {}
         for key, value in pairs:
+            if normalize_key is not None:
+                key = normalize_key(key)
             if key in out:
                 raise error_cls(error_code)
             out[key] = value
@@ -137,8 +133,14 @@ def unique_pairs_hook(error_cls=ValueError, error_code="DUPLICATE_JSON_KEY"):
     return _hook
 
 
-def _reject_nonfinite(token):
-    raise ValueError(f"NONFINITE_JSON_CONSTANT:{token}")
+def loads_unique_json(raw, *, duplicate_error=(ValueError, "duplicate JSON key"),
+                      normalize_key=None, parse_float=None, nonfinite_error=None):
+    """Preserve json.loads byte detection and root types for existing protocols."""
+    def reject(token):
+        raise ValueError(nonfinite_error.format(token=token))
+
+    return json.loads(raw, object_pairs_hook=unique_pairs_hook(*duplicate_error, normalize_key=normalize_key),
+                      parse_float=parse_float, parse_constant=reject if nonfinite_error is not None else None)
 
 
 def parse_unique_json(
@@ -160,13 +162,9 @@ def parse_unique_json(
         text = raw
     else:
         raise invalid_error[0](invalid_error[1])
-    kwargs = {"object_pairs_hook": unique_pairs_hook(*duplicate_error)}
-    if parse_float is not None:
-        kwargs["parse_float"] = parse_float
-    if reject_nonfinite:
-        kwargs["parse_constant"] = _reject_nonfinite
     try:
-        parsed = json.loads(text, **kwargs)
+        parsed = loads_unique_json(text, duplicate_error=duplicate_error, parse_float=parse_float,
+                                   nonfinite_error="NONFINITE_JSON_CONSTANT:{token}" if reject_nonfinite else None)
     except RecursionError as exc:
         raise invalid_error[0](invalid_error[1]) from exc
     if require_dict and not isinstance(parsed, dict):

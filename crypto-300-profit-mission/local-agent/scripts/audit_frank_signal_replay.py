@@ -14,8 +14,9 @@ from pathlib import Path
 import sqlite3
 
 from mission_agent.frank.archive import publish
+from mission_agent.frank.parser import ParsedTransaction
 from mission_agent.hashing import digest
-from mission_agent.mission_control.archived_wallet_facts import _bound_archive, _instructions
+from mission_agent.mission_control.archived_wallet_facts import _bound_transaction
 from mission_agent.signals.historical_notifications import compare_notifications
 from mission_agent.signals.policy import POLICY_SHA256, USDC
 from mission_agent.signals.reconciliation import _snapshot
@@ -37,7 +38,8 @@ def _json(path):
 
 def _reference_leg(row, tx, keys, counts):
     wallet = row["wallet"]
-    msg, meta = tx["transaction"]["message"], tx["meta"]
+    original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
+    msg, meta = original.message, original.meta
     if msg["accountKeys"][keys.index(wallet)]["signer"] is False:
         counts["unsigned"] += 1
         return None
@@ -67,7 +69,7 @@ def _reference_leg(row, tx, keys, counts):
             if accounts.setdefault(key, pair) != pair:
                 raise ValueError("TOKEN_ACCOUNT_REUSED")
             delta[pair[0]] += sign * Decimal(info["amount"]).scaleb(-pair[1])
-    for (index, inner), ix in _instructions(tx):
+    for (index, inner), ix in original.instructions:
         item = ix.get("parsed")
         if (ix.get("program") != "spl-token" or not isinstance(item, dict)
                 or item.get("type") not in ("transfer", "transferChecked")):
@@ -101,7 +103,7 @@ def _reference_leg(row, tx, keys, counts):
         # Closing the signer's pre-existing WSOL account can return the
         # previous inventory as native SOL. Require the exact native credit
         # and a flat WSOL transfer balance inside the route.
-        closed = [ix["parsed"]["info"] for _, ix in _instructions(tx)
+        closed = [ix["parsed"]["info"] for _, ix in original.instructions
                   if ix.get("program") == "spl-token" and isinstance(ix.get("parsed"), dict)
                   and ix["parsed"].get("type") == "closeAccount"]
         w = keys.index(wallet)
@@ -164,14 +166,14 @@ def replay(db, archive_root, legacy_archive_root, bootstrap, local_receipts):
         wallets.add(row["wallet"])
         if len(wallets) > 1 or row["person_id"] != "frank" or type(row["at"]) is not int:
             raise ValueError("SINGLE_FRANK_WINDOW_REQUIRED")
-        tx, names, tier = _bound_archive(archive_root, row, legacy_archive_root)
+        original, tier = _bound_transaction(archive_root, row, legacy_archive_root)
         through = max(through, row["at"])
         count[tier] += 1
         if row["slot"] <= cursor["slot"]:
             count["bootstrap"] += 1
             if (row["slot"], row["sig"], row["at"]) == (cursor["slot"], cursor["signature"], cursor["block_time"]):
                 boundary = True
-        event = _reference_leg(row, tx, names, count)
+        event = _reference_leg(row, original, original.names, count)
         if event is not None:
             events.append(event)
     if not boundary or count["bootstrap"] != bootstrap["imported"]:

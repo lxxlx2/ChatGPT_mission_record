@@ -16,6 +16,9 @@ PROGRAM='pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA'
 METEORA_DAMM_V2='cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG'
 METEORA_DAMM_V2_IDL='2a9ab1d5f48a485c946d786a5ea9d324d94752eb'
 METEORA_DAMM_V2_AUTHORITY='HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC'
+LP_SUPPLY_SCOPE = "SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK"
+LOCK_SCOPE = "NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS"
+RESERVE_SCOPE = "RAW_VAULT_BALANCES_AND_DOCUMENTED_RESERVE_MODEL_NOT_MARKET_PRICE"
 POOL_DISCRIMINATOR=bytes([241,154,109,4,17,177,109,188])
 MAX_RPC_BYTES=256*1024
 MAX_ACCOUNT_BYTES=16*1024
@@ -218,7 +221,7 @@ def _pump_lp_address(pool, discovery, trading_addresses):
 
 def _pump_lp_supply(decoded, lp_address, account, pool, slot, wire_hash):
     out = {'version': 1, 'status': 'UNVERIFIED', 'pool_address': pool,
-           'scope': 'SAME_FINALIZED_SLOT_SUPPLY_OBSERVATION_NOT_BURN_OR_LOCK',
+           'scope': LP_SUPPLY_SCOPE,
            'burn_attribution': 'UNVERIFIED', 'lock_status': 'UNVERIFIED'}
     if lp_address is None or decoded['lp_mint'] != lp_address:
         return {**out, 'reason': 'LP_MINT_PDA_MISMATCH'}
@@ -254,7 +257,7 @@ def _meteora_permanent_lock(response, mint, quote, pool, slot):
     if permanent > liquidity:
         raise PoolSourceError('METEORA_POOL_LOCK_OUTSIDE_LIQUIDITY')
     return {'version': 1, 'status': 'PERMANENT_LOCK_AGGREGATE_OBSERVED',
-            'scope': 'NATIVE_POOL_LIQUIDITY_UNITS_NOT_VAULT_BALANCES_OR_POSITION_RIGHTS',
+            'scope': LOCK_SCOPE,
             'commitment': 'finalized', 'pool_address': pool, 'pool_program': METEORA_DAMM_V2,
             'target_mint': mint, 'quote_mint': quote, 'snapshot_slot': slot,
             'response_sha256': hashlib.sha256(json.dumps(response,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
@@ -342,7 +345,7 @@ def collect_pool_vault_snapshot(mint,market,rpc):
         out.update(status='VAULT_BALANCE_SNAPSHOT',observed_at=received_at,snapshot_slot=slot,commitment='finalized',pool_program=decoded['program'],protocol=decoded['protocol'],vault_authority=decoded['authority'],layout_reference_blob=decoded['reference_blob'],target=target,quote=other,pool_parameters=params,flags=sorted(flags),raw_vault_quote_per_target=ratio,
                    effective_reserves=_derive_reserves(base,quote,params,mint,flags) if decoded['program']==PROGRAM else {'version':1,'status':'NOT_COMPUTED','reason':'PROTOCOL_RESERVE_MODEL_NOT_IMPLEMENTED','effective_quote_per_target':'UNRESOLVED'},
                    response_sha256=wire_hash,
-                   scope='RAW_VAULT_BALANCES_AND_DOCUMENTED_RESERVE_MODEL_NOT_MARKET_PRICE')
+                   scope=RESERVE_SCOPE)
         if damm:
             # Preserve aggregate lock at the revalidated pool slot, while raw
             # vault balances are not an effective-price or position-LP proof.

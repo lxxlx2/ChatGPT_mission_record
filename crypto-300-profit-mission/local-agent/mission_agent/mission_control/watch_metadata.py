@@ -20,6 +20,7 @@ from urllib.parse import quote
 import uuid
 
 from ..meme.holder_ranks import valid_pubkey
+from ..signals.runtime_io import loads_unique_json
 
 PERSON = "frank"
 CHAIN = "solana"
@@ -293,15 +294,8 @@ class WatchMetadataStore:
         try:
             if not isinstance(cursor, str) or not 1 <= len(cursor) <= 4096:
                 raise ValueError
-            def pairs(items):
-                obj = {}
-                for key, value in items:
-                    if key in obj:
-                        raise ValueError
-                    obj[key] = value
-                return obj
-            token = json.loads(base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True),
-                               object_pairs_hook=pairs)
+            token = loads_unique_json(base64.b64decode(cursor + "=" * (-len(cursor) % 4),
+                                                       altchars=b"-_", validate=True))
             if (not isinstance(token, dict) or set(token) != {"v", "kind", "source", "epoch", "mint", "after"} or
                     type(token["v"]) is not int or token["v"] != 1 or type(token["epoch"]) is not int or
                     not 0 <= token["epoch"] <= _MAX_REVISION or

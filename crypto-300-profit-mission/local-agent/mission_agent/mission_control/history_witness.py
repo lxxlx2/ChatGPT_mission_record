@@ -2,6 +2,7 @@
 from hashlib import sha256
 import zlib
 
+from ..db.connection import transaction
 from ..signals.runtime_io import parse_unique_json
 from .history_recovery import encode, reference, sha
 
@@ -83,7 +84,7 @@ class CheckedHistory:
 
     def _continuation(self, params, a, b, shared):
         account, opts = params
-        with self.db:
+        with transaction(self.db):
             longer = self._expect(params, a if len(a) >= len(b) else b)
             if len(shared) < len(longer):
                 after = dict(opts, before=shared[-1]["signature"])
@@ -93,7 +94,7 @@ class CheckedHistory:
 
     def reject(self, method, params):
         # Agreement on the wrong original (e.g. slot) must not poison retries.
-        with self.db:
+        with transaction(self.db):
             self.db.execute("UPDATE witness_checks SET status='CONFLICT',result_digest=NULL WHERE request=?",
                             (encode([method, params]),))
 
@@ -101,7 +102,7 @@ class CheckedHistory:
         request = encode(["getTransaction", params])
         if saved is not None and source == "solana-public":
             raw = encode(saved).encode()
-            with self.db:
+            with transaction(self.db):
                 self.db.execute("INSERT OR IGNORE INTO witness_reads VALUES(?,?,?,?,?)",
                                 (request, 0, sha256(raw).hexdigest(), zlib.compress(raw), self.now))
         result = self.call("getTransaction", params)
@@ -135,7 +136,7 @@ class CheckedHistory:
         elif not isinstance(result, dict) or result["transaction"]["signatures"][0] != params[0]:
             raise ValueError("INVALID_TRANSACTION_BODY")
         raw = encode(result).encode()
-        with self.db:
+        with transaction(self.db):
             self.db.execute("INSERT INTO witness_reads VALUES(?,?,?,?,?)",
                             (request, side, sha256(raw).hexdigest(), zlib.compress(raw), self.now))
         return result
@@ -147,7 +148,7 @@ class CheckedHistory:
         old = self.db.execute("SELECT status FROM witness_checks WHERE request=?", (request,)).fetchone()
         if old and old[0] == "CONFLICT":
             # A delayed index can be repaired on the job's next backoff turn.
-            with self.db:
+            with transaction(self.db):
                 self.db.execute("DELETE FROM witness_reads WHERE request=?", (request,))
                 self.db.execute("DELETE FROM witness_checks WHERE request=?", (request,))
         a = self._read(request, 0, method, params)
@@ -159,11 +160,11 @@ class CheckedHistory:
             status = (self._continuation(params, a, b, result)
                       if method == "getSignaturesForAddress" else "MATCHED")
         except HistoryDisagreement:
-            with self.db:
+            with transaction(self.db):
                 self.db.execute("INSERT OR REPLACE INTO witness_checks VALUES(?,?,?,?,?)",
                                 (request, method, "CONFLICT", None, self.now))
             raise
-        with self.db:
+        with transaction(self.db):
             self.db.execute("INSERT OR REPLACE INTO witness_checks VALUES(?,?,?,?,?)",
                             (request, method, status, sha(result), self.now))
             # A retry of an unresolved window must be allowed to see a

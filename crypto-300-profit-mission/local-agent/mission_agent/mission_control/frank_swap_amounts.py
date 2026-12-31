@@ -3,12 +3,9 @@
 This projection is read-only. It never supplies a scanner admission, a fee
 attribution or a conversion to USD. All arithmetic uses raw integer units.
 """
-import hashlib
-import json
-import re
 from collections import Counter
 
-from ..frank.parser import DEX_PROGRAMS, WSOL
+from ..frank.parser import DEX_PROGRAMS, WSOL, ParsedTransaction, spl_amount as _raw
 from ..meme.fomo_crosschain import SOL_ROUTERS
 from ..meme.historical_accounts import ASSOCIATED_TOKEN_PROGRAM, canonical_token_account
 from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS, TOKEN_2022_PROGRAM, valid_pubkey
@@ -59,27 +56,15 @@ def _require(ok):
         raise ValueError("INCOMPLETE_SWAP_EVIDENCE")
 
 
-def _raw(value):
-    _require(isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]{0,19}", value))
-    result = int(value)
-    _require(result < 2**64)
-    return result
-
-
-def _balances(rows, names):
-    balances = {}
-    for row in rows:
-        index = row["accountIndex"]
-        _require(type(index) is int and 0 <= index < len(names))
-        account, mint, owner = names[index], row["mint"], row["owner"]
-        program, units = row["programId"], row["uiTokenAmount"]
-        decimals = units["decimals"]
-        _require(account not in balances and valid_pubkey(owner) and valid_pubkey(mint)
-                 and program in PROGRAMS and type(decimals) is int and 0 <= decimals <= 255)
-        if mint in QUOTE_UNITS:
-            _require((program, decimals) == (LEGACY_TOKEN_PROGRAM, QUOTE_UNITS[mint][1]))
-        balances[account] = ((mint, owner, program, decimals), _raw(units["amount"]))
-    return balances
+def swap_balances(original):
+    """Require canonical units, public keys and exact quote denomination for swaps."""
+    for rows, accounts in zip(original.balances, original.accounts):
+        for i, row in rows.items():
+            (mint, owner, program, decimals), units = accounts[original.names[i]]
+            _require(valid_pubkey(owner) and valid_pubkey(mint) and str(units) == row["uiTokenAmount"]["amount"])
+            if mint in QUOTE_UNITS:
+                _require((program, decimals) == (LEGACY_TOKEN_PROGRAM, QUOTE_UNITS[mint][1]))
+    return original.accounts
 
 
 _JUPITER = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
@@ -96,12 +81,9 @@ def _check_setup(ix, swap, keys, before, after, wallet):
              and before[addr][0][:3] == after[addr][0][:3] == (asset, wallet, token))
 
 
-def _instructions(outer, inner, keys, before, after, wallet):
-    groups = {}
-    for group in inner:
-        index = group["index"]
-        _require(type(index) is int and 0 <= index < len(outer) and index not in groups)
-        groups[index] = group["instructions"]
+def _swap_index(original, before, after, wallet):
+    outer, groups, keys = original.trace.outer, original.trace.inner, original.keys
+    _require(original.trace.complete)
     # Routers can make several pool calls for one fill. All pool instructions
     # must be nested under the same recognized swap or routing instruction.
     indices = [i for i, ix in enumerate(outer) if ix["programId"] in DEX_PROGRAMS
@@ -112,11 +94,7 @@ def _instructions(outer, inner, keys, before, after, wallet):
         _require(not groups.get(setup))
         _check_setup(outer[setup], outer[index], keys, before, after, wallet)
     _require(outer[index]["programId"] in DEX_PROGRAMS | SOL_ROUTERS)
-    sequence = []
-    for i, ix in enumerate(outer):
-        sequence.append((i, False, ix))
-        sequence.extend((i, True, child) for child in groups.get(i, ()))
-    return index, sequence
+    return index
 
 
 def quote_movements(inflow, outflow, decimals):
@@ -161,7 +139,8 @@ def _check_router_wrap(account, sequence, route, route_accounts, wallet, before,
     reserve = meta["preBalances"][index]
     _require(type(reserve) is int and reserve > tokens and reserve == meta["postBalances"][index])
     moves = []
-    for i, inner, ix in sequence:
+    for (i, j), ix in sequence:
+        inner = j >= 0
         info = ix.get("parsed", {}).get("info", {})
         if isinstance(info, dict) and account in (info.get("source"), info.get("destination"), info.get("account")):
             _require(i == route and inner)
@@ -177,22 +156,20 @@ def _check_router_wrap(account, sequence, route, route_accounts, wallet, before,
              and _raw((debit["tokenAmount"] if kind == "transferChecked" else debit)["amount"]) == paid)
 
 
-def _split(tx, trade, mint, wallet, direction):
+def _split(original, trade, mint, wallet, direction):
     quote = WSOL if trade["quote_asset"] == "SOL" else trade["quote_asset"]
     symbol, dp = QUOTE_UNITS[quote]
     _require(trade["quote_decimals"] == dp)
-    meta, message = tx["meta"], tx["transaction"]["message"]
-    keys = message["accountKeys"]
-    names = [key["pubkey"] for key in keys]
+    meta, keys, names = original.meta, original.keys, original.names
+    _require(all(isinstance(key, dict) and "pubkey" in key for key in keys))
     _require(meta["err"] is None and len(set(names)) == len(names) and keys[names.index(wallet)]["signer"] is True)
-    before = _balances(meta["preTokenBalances"], names)
-    after = _balances(meta["postTokenBalances"], names)
+    before, after = swap_balances(original)
     accounts = {a: entry[0] for a, entry in before.items()}
     for a, (identity, _) in after.items():
         _require(accounts.setdefault(a, identity) == identity)
 
-    outer = message["instructions"]
-    route, sequence = _instructions(outer, meta["innerInstructions"], keys, before, after, wallet)
+    outer, sequence = original.trace.outer, original.instructions
+    route = _swap_index(original, before, after, wallet)
     route_accounts = set(outer[route]["accounts"])
     _require(wallet in route_accounts and route_accounts <= set(names))
     # A created and closed WSOL account can be absent from both state vectors.
@@ -202,7 +179,8 @@ def _split(tx, trade, mint, wallet, direction):
     hops = {}
     quote_in = quote_out = target = other = target_outflow = 0
     side = 1 if direction == "BUY" else -1
-    for i, inner, ix in sequence:
+    for (i, j), ix in sequence:
+        inner = j >= 0
         program = ix["programId"]
         if program not in PROGRAMS:
             continue
@@ -307,6 +285,12 @@ def _split(tx, trade, mint, wallet, direction):
 
 def prove_swap_amounts(tx, event, *, mint, wallet, signature, slot, block_time, raw_hash, direction):
     """Return positive quote magnitudes for one archive-bound swap, else None."""
+    return _prove_swap_amounts(ParsedTransaction(tx), event, mint=mint, wallet=wallet, signature=signature,
+                               slot=slot, block_time=block_time, raw_hash=raw_hash, direction=direction)
+
+
+def _prove_swap_amounts(original, event, *, mint, wallet, signature, slot, block_time, raw_hash, direction):
+    tx = original.raw
     try:
         if not signed_swap_evidence(event, wallet=wallet, signature=signature, slot=slot,
                                     block_time=block_time, raw_hash=raw_hash):
@@ -317,9 +301,8 @@ def prove_swap_amounts(tx, event, *, mint, wallet, signature, slot, block_time, 
                 or trade.get("quote_normalization")
                 or tx["transaction"]["signatures"][0] != signature or tx["slot"] != slot or tx["blockTime"] != block_time):
             return None
-        raw = json.dumps(tx, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-        if hashlib.sha256(raw).hexdigest() != raw_hash:
+        if original.sha256 != raw_hash:
             return None
-        return _split(tx, trade, mint, wallet, direction)
+        return _split(original, trade, mint, wallet, direction)
     except (AttributeError, KeyError, IndexError, ValueError, TypeError, RecursionError):
         return None

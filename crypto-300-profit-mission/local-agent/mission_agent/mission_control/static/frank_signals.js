@@ -204,7 +204,7 @@ function renderRuntime(runtime, control) {
       ${badge(rawStatus,runtimeLabel)}
       <strong>Frank 监控${translated(runtimeLabel,rawStatus,'未知')}</strong>
       <span>· ${esc(heartbeatText)}</span>
-      <span>· 跟单引擎${esc(controlText)}</span>
+      ${control?.status === 'HISTORICAL' ? '' : `<span>· 跟单引擎${esc(controlText)}</span>`}
       ${reviewText}
     </div>`;
 }

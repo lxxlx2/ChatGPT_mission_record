@@ -16,7 +16,6 @@ import threading
 import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -30,14 +29,11 @@ from ..meme.market_parity import GeckoTerminalMarketClient, GeckoTerminalRequest
 from ..meme.provider_pacing import SharedProviderPacing
 from ..meme.narrative import PublicNarrativeClient, ipfs_candidates, metadata_image_url
 from ..meme.public_html import canonical_url, read_public_json
-from .db import open_control_ro
-from .delivery_review import summarize_manual_reviews
-from .frank import FrankReader
+from .delivery_review import control_snapshot
+from .frank import FrankReader, SignalViews
+from ..signals.runtime_io import loads_unique_json, parse_unique_json
 from ..signals.scan_health import collection_gap
-from .intelligence_preview import analyze_rows
-from .frank_activity_watch import summarize_activity
 from .f01_source_view import partition_source_only
-from .payment_evidence import latest_buy_payment_evidence
 from .wallet_watch import from_sqlite as read_frank_watchlist, annotate_known_ata_gaps
 from .wallet_inventory import InventoryEvidenceError, reconcile_watchlist
 from .wallet_d2_ingress import D2IngressError, query_d2
@@ -126,7 +122,6 @@ def _content_type_is_json(value: str | None) -> bool:
 
 
 def _decode_json_object(raw: bytes) -> dict:
-    from ..signals.runtime_io import parse_unique_json
     try:
         value = parse_unique_json(raw, require_dict=False, reject_nonfinite=True)
     except ValueError as exc:
@@ -852,6 +847,8 @@ class ClusterJobManager:
             out.mkdir(parents=True, exist_ok=True)
             if scope == "full":
                 self._attach_assessment_history(out,report,preset)
+            from .ca_projection import prepare
+            prepare(report)
             payload = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
             if scope == "full":
                 _atomic_write_text(out / f"{stamp}.json", payload)
@@ -1161,7 +1158,7 @@ class ClusterJobManager:
         with self.lock:
             return select_report(self, mint)
 
-class DashboardState:
+class DashboardState(SignalViews):
     def __init__(self, production_root: Path, control_root: Path, *, usd_source=None, allow_usd_refresh=True):
         self.frank = FrankReader(production_root)
         self.control_root = Path(control_root)
@@ -1213,246 +1210,8 @@ class DashboardState:
         return build_risk_inputs(metadata, rows, position_snapshot=balances,
                                  market=self.research.market_rows(), as_of=time.time())
 
-    def _control_query(self, sql: str, params=()):
-        if not self.control_db.is_file():
-            return []
-        db = open_control_ro(self.control_db)
-        try:
-            return [dict(row) for row in db.execute(sql, params).fetchall()]
-        except sqlite3.DatabaseError:
-            return []
-        finally:
-            db.close()
-
-    def runtime(self):
-        return self.frank.runtime()
-
     def mission_control_health(self):
-        if not self.control_health.is_file():
-            return {"status": "UNKNOWN", "reason": "MISSION_CONTROL_HEARTBEAT_MISSING"}
-        try:
-            health = json.loads(self.control_health.read_text())
-        except (OSError, ValueError):
-            return {"status": "UNKNOWN", "reason": "MISSION_CONTROL_HEARTBEAT_UNREADABLE"}
-        if not isinstance(health, dict):
-            return {"status": "UNKNOWN", "reason": "MISSION_CONTROL_HEARTBEAT_INVALID"}
-        # This is a display snapshot, not permission to resume the stopped loop.
-        # Keep the historical file and all delivery records untouched.
-        health["recorded_status"] = health.get("status", "UNKNOWN")
-        try:
-            updated = datetime.fromisoformat(health["updated_at"].replace("Z", "+00:00"))
-            if updated.tzinfo is None:
-                raise ValueError("TIMEZONE_REQUIRED")
-            age = time.time() - updated.timestamp()
-            if not math.isfinite(age) or age < 0:
-                raise ValueError("INVALID_HEARTBEAT_TIME")
-        except (KeyError, AttributeError, TypeError, ValueError, OverflowError, OSError):
-            health.update(status="UNKNOWN", heartbeat_age_seconds=None,
-                          heartbeat_reason="MISSION_CONTROL_HEARTBEAT_TIME_INVALID")
-        else:
-            health["heartbeat_age_seconds"] = round(age, 3)
-            if age > 120:
-                health.update(status="STALE", heartbeat_reason="MISSION_CONTROL_HEARTBEAT_STALE")
-        if not self.control_db.is_file():
-            health["manual_review_breakdown_available"] = False
-            health["manual_review_breakdown_error"] = "CONTROL_DB_UNAVAILABLE"
-            return health
-
-        # Read-only live breakdown for display. Keep all immutable delivery
-        # records and leave the Mission Loop's health file untouched.
-        db = None
-        try:
-            db = open_control_ro(self.control_db)
-            rows = [dict(row) for row in db.execute("""
-                SELECT o.channel, o.status AS outbox_status,
-                       o.last_error, o.attempts AS outbox_attempts,
-                       g.status AS gmail_status, g.attempt_count AS gmail_attempts,
-                       g.sent_at, g.gmail_message_id,
-                       l.status AS local_status, l.delivered_at AS local_delivered_at
-                FROM decision_outbox AS o
-                LEFT JOIN gmail_delivery AS g
-                  ON o.channel='gmail' AND g.decision_id=o.decision_id
-                LEFT JOIN local_delivery AS l
-                  ON o.channel='local' AND l.decision_id=o.decision_id
-                WHERE o.status IN ('MANUAL_REVIEW','SENDING','SENT_UNVERIFIED')
-            """).fetchall()]
-        except (OSError, sqlite3.DatabaseError) as exc:
-            # No invented 0 pending count; stale legacy totals may omit sends.
-            health["manual_review_breakdown_available"] = False
-            health["manual_review_breakdown_error"] = type(exc).__name__
-            return health
-        finally:
-            if db is not None:
-                db.close()
-        breakdown = summarize_manual_reviews(rows)
-        health.update(breakdown)
-        health["manual_review_breakdown_error"] = None
-        health["manual_review_gmail_count"] = (
-            breakdown["manual_review_expired_unsent_gmail_count"]
-            + breakdown["manual_review_actionable_gmail_count"]
-        )
-        health["manual_review_local_count"] = (
-            breakdown["manual_review_expired_unsent_local_count"]
-            + breakdown["manual_review_actionable_local_count"]
-        )
-        health["manual_review_total_count"] = (
-            breakdown["manual_review_expired_unsent_count"]
-            + breakdown["manual_review_actionable_count"]
-        )
-        return health
-
-    def candidates(self):
-        candidates = self.frank.candidates()
-        # candidate_latest is one mutable row per person/mint/episode, refreshed on
-        # every evaluation. Immutable decision_events remain transition-only.
-        latest = self._control_query(
-            "SELECT person_id,mint,episode_id,decision,evaluated_at,body FROM candidate_latest ORDER BY evaluated_at DESC"
-        )
-        by_key = {(x["person_id"], x["mint"], x["episode_id"]): x for x in latest}
-        seen = set()
-        for item in candidates:
-            item.update(latest_buy_payment_evidence(item))
-            key=(item["person_id"], item["mint"], item.get("episode_id"));seen.add(key)
-            row = by_key.get(key)
-            if row:
-                body = json.loads(row["body"])
-                item["decision"] = body["decision"]
-                item["decision_created_at"] = row["evaluated_at"]
-                item["metrics"] = body.get("metrics") or {}
-                inputs = body.get("inputs") or {}
-                item["decision_quote"] = inputs.get("quote") or {}
-                item["reasons"] = body.get("reasons") or []
-                item["missing"] = body.get("missing") or []
-                item["invalidation"] = body.get("invalidation") or []
-            else:
-                item["decision"] = "UNASSESSED"
-                item["metrics"] = {}
-                item["decision_quote"] = {}
-        # A SOL-normalized sidecar can legitimately create a follow candidate that
-        # does not exist in the frozen production signal table. candidate_latest is
-        # the canonical Mission Control view, so expose those rows without writing
-        # anything back to Frank production.
-        for key,row in by_key.items():
-            if key in seen:
-                continue
-            body=json.loads(row["body"]);inputs=body.get("inputs") or {}
-            item={k:inputs.get(k) for k in (
-                "person_id","mint","episode_id","pattern","source_signal_id","source_signal_type","source_signal_at",
-                "position_state","current_raw","buy_count","sell_count","latest_side","latest_signature","latest_at",
-                "latest_buy_at","latest_buy_price_usdc","latest_buy_price_status","latest_buy_quote_asset",
-                "latest_buy_quote_quantity","latest_buy_original_quote_asset","latest_buy_original_quote_quantity",
-                "latest_buy_quote_was_normalized","latest_buy_usdc_equivalent","latest_buy_amount_predicate",
-                "latest_buy_amount_predicate_reason","token_decimals"
-            )}
-            item.update({
-                "decision":body["decision"],"decision_created_at":row["evaluated_at"],
-                "metrics":body.get("metrics") or {},"decision_quote":inputs.get("quote") or {},
-                "reasons":body.get("reasons") or [],"missing":body.get("missing") or [],
-                "invalidation":body.get("invalidation") or [],"candidate_source":"MISSION_CONTROL_OVERLAY",
-            })
-            candidates.append(item)
-        candidates.sort(key=lambda x:int(x.get("latest_at") or 0),reverse=True)
-        return candidates
-
-    def follow_opportunities(self):
-        """Source-only F01 facts; deliberately no quote, approval, or LIVE delivery."""
-        try:
-            now = time.time()
-            candidates = self.candidates()
-            runtime = self.frank.runtime()
-            if not isinstance(runtime, dict):
-                raise ValueError("F01_INVALID_RUNTIME")
-            return partition_source_only(
-                candidates, now=now, runtime_status=runtime.get("status"))
-        except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError):
-            return {
-                "schema_version": 2,
-                "scope": "FRANK_LOCAL_INDEX_SOURCE_ONLY_NO_EXECUTION_QUOTE",
-                "status": "SOURCE_UNAVAILABLE", "source_recent": None,
-                "source_recent_count": None, "not_followed": None,
-                "excluded_count": None, "eligible": [],
-                "eligible_count": 0, "full_chain_verified": False,
-                "current_balance_verified": False,
-                "execution_eligibility": "NOT_ASSESSED",
-                "live_notification_authorized": False,
-            }
-
-    def frank_intelligence(self):
-        """Source-only amount-free research observations. No price fetch/sender."""
-        observed_at = time.time()
-        try:
-            # Reuse existing read-only Frank candidate facts, never the MC
-            # execution overlay, Jupiter or the provider-backed CA job.
-            candidates = self.frank.candidates()
-            research = getattr(self, "research", None)
-            markets = research.market_rows() if research is not None else {}
-            from .market_observations import comparable_usdc_market
-            comparable={}
-            for candidate in candidates:
-                if not isinstance(candidate,dict):raise ValueError("INVALID_CANDIDATE")
-                value=comparable_usdc_market(candidate.get("mint"),markets,as_of=observed_at,max_age_seconds=60)
-                if value is not None:comparable[candidate["mint"]]=value
-            rows = analyze_rows(
-                candidates, as_of=observed_at,
-                max_market_age_seconds=60, market_observations=comparable,
-            )
-            for row in rows:
-                reference = markets.get(row["mint"])
-                if reference is not None:
-                    row["market_reference"] = reference
-                    # Display the original USD reference separately. Comparisons
-                    # require the independently captured USDC/USD reference too.
-                    row["price"]["reference_currency"] = reference.get("currency")
-                    row["price"]["market_price_usd"] = reference.get("price_usd")
-                    converted=comparable.get(row["mint"])
-                    row["price"]["comparison_status"] = "SOURCED_REFERENCE_CONVERSION" if converted else "USD_USDC_CONVERSION_UNAVAILABLE"
-                    row["price"]["conversion_evidence"] = converted.get("conversion_evidence") if converted else None
-                    row["price"]["reference_observed_at"] = reference.get("observed_at")
-                    row["price"]["reference_source"] = reference.get("source")
-                    try:
-                        age=observed_at-float(reference["observed_at"])
-                        row["price"]["reference_status"] = "FRESH_CAPTURE" if 0<=age<=60 and reference.get("status")=="OK" else "STALE_OR_UNAVAILABLE"
-                    except (KeyError,TypeError,ValueError):
-                        row["price"]["reference_status"] = "UNAVAILABLE"
-                    row["missing"] = [x for x in row["missing"] if x != "MARKET_REFERENCE_MISSING"]
-                    if not converted:row["missing"].append("COMPARABLE_CURRENCY_CONVERSION_UNAVAILABLE")
-        except (OSError, ValueError, TypeError, sqlite3.DatabaseError):
-            return {
-                "status": "SOURCE_UNAVAILABLE", "rows": [],
-                "as_of": observed_at, "scope": "FRANK_INDEX_ONLY",
-                "reason": "LOCAL_FRANK_SOURCE_UNAVAILABLE",
-                "market_reference": "NOT_REQUESTED",
-                "live_notification_authorized": False,
-            }
-        return {
-            "status": "LOCAL_SOURCE_RESEARCH_ONLY",
-            "as_of": observed_at,
-            "scope": "FRANK_INDEX_ONLY_NOT_COMPLETE_CHAIN_OR_CURRENT_BALANCE",
-            "source": "EXISTING_FRANK_READONLY_CANDIDATES",
-            "market_reference": "CAPTURED_LOCAL_REFERENCES" if markets else "NOT_REQUESTED",
-            "live_notification_authorized": False,
-            "rows": rows,
-        }
-
-    def frank_activity_watch(self):
-        """Report local signed activity, including old-mint sales not in candidates.
-
-        Independent research lane: never emits signals or actual notifications.
-        """
-        observed_at = time.time()
-        try:
-            trades = self.frank.recent_trades(100)
-            candidates = self.frank.candidates()
-            return summarize_activity(trades, candidates, as_of=observed_at)
-        except (OSError, ValueError, TypeError, sqlite3.DatabaseError):
-            return {
-                "status": "SOURCE_UNAVAILABLE",
-                "scope": "LATEST_100_INDEXED_TRADES_NOT_COMPLETE_CHAIN",
-                "captured_at": observed_at,
-                "reason": "LOCAL_FRANK_ACTIVITY_SOURCE_UNAVAILABLE",
-                "rows": [],
-                "notification_authorized": False,
-            }
+        return control_snapshot(self.control_health, self.control_db, self.frank.health_path)
 
     def frank_buys(self, *, refresh_usd=False, **query):
         qualifications = qualification_path(default=self.control_root / "frank-buy-qualifications.json")
@@ -1760,15 +1519,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 32768:
                 raise ValueError
-            def pairs(items):
-                obj = {}
-                for k,v in items:
-                    if k in obj:
-                        raise ValueError
-                    obj[k] = v
-                return obj
-            body = json.loads(self.rfile.read(length), object_pairs_hook=pairs,
-                              parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+            body = loads_unique_json(self.rfile.read(length), nonfinite_error="NONFINITE_JSON")
             return self._json(self.state.watch_metadata.update(path[len(prefix):], body))
         except WatchMetadataError as exc:
             return self._json({"error":exc.code},exc.http_status)
@@ -1806,14 +1557,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length=int(self.headers.get("Content-Length","0"))
             if not 0<length<=32768:raise ValueError("INVALID_REQUEST_SIZE")
-            def pairs(items):
-                obj={}
-                for k,v in items:
-                    if k in obj:raise ValueError("DUPLICATE_JSON_FIELD")
-                    obj[k]=v
-                return obj
-            body=json.loads(self.rfile.read(length),object_pairs_hook=pairs,
-                            parse_constant=lambda _: (_ for _ in ()).throw(ValueError("NONFINITE_JSON")))
+            body = loads_unique_json(self.rfile.read(length), nonfinite_error="NONFINITE_JSON",
+                                     duplicate_error=(ValueError, "DUPLICATE_JSON_FIELD"))
             if not isinstance(body,dict):raise ValueError("INVALID_JSON_OBJECT")
             if path=="/api/frank-evidence-manifests":
                 required = {"kind", "idempotency_key"}
@@ -2121,14 +1866,15 @@ class Handler(BaseHTTPRequestHandler):
                     report = None
                     if saved and saved[0]["mint"] == jobs.validate_mint(mint):
                         from .ca_holder_retry import recovery_plan
-                        report = {**saved[0], "saved_report_sha256": saved[1]}
+                        report = saved[0]
+                        report["saved_report_sha256"] = saved[1]
                         recover_holders = bool(recovery_plan(jobs, report))
                 else:
                     report = jobs.latest(mint, job_id=job_id)
             except ValueError:
                 return self._json({"error":"INVALID_CLUSTER_REPORT_QUERY"},400)
             if report is None: return self._json({"error": "CLUSTER_REPORT_NOT_FOUND"}, 404)
-            return self._json(project_ca_report(saved_report_permissions(report)), recover_holders=recover_holders)
+            return self._json(saved_report_permissions(project_ca_report(report)), recover_holders=recover_holders)
         if path in {"/", "/index.html"}:
             return self._file(self.static_root / "index.html")
         if path.startswith("/static/"):

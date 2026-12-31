@@ -8,7 +8,6 @@ batches fall back to the existing individual read path, never to an empty page.
 import json
 import time
 import urllib.error
-import urllib.request
 
 MAX_BATCH_RESPONSE_BYTES = 1024 * 1024
 
@@ -45,23 +44,11 @@ def consume(rpc, method, params, ttl):
 
 
 def _fetch(rpc, signatures):
-    rpc._check_job_budget(); endpoint = rpc._next_endpoint(); rpc._reserve_shared(endpoint); rpc._check_job_budget()
-    timeout = 20.0
-    if rpc.max_elapsed_seconds is not None:
-        timeout = min(timeout, rpc.max_elapsed_seconds - (rpc._monotonic() - rpc._budget_started_at))
-        if timeout <= 0: rpc._stop_job_budget('RPC_JOB_TIME_BUDGET_EXHAUSTED')
     body = [{'jsonrpc': '2.0', 'id': i+1, 'method': 'getTransaction', 'params': [s, OPTIONS]}
             for i, s in enumerate(signatures)]
-    request = urllib.request.Request(endpoint, data=json.dumps(body).encode(), headers={
-        'Content-Type': 'application/json', 'User-Agent': 'mission-meme-cluster/2'})
-    # Same durable reservation hook as an individual HTTP wire attempt. It must
-    # succeed before transport; it is outside recoverable source error handling.
-    if rpc.before_wire is not None: rpc.before_wire(endpoint)
-    rpc._last_by_endpoint[endpoint] = rpc._monotonic()
-    rpc.calls += 1; rpc.endpoint_calls[endpoint] += 1
+    endpoint, request, timeout = rpc.reserve_request(json.dumps(body).encode())
     rpc._transaction_batch_stats['http_batch_attempts'] += 1
     rpc._transaction_batch_stats['transaction_subrequests'] += len(signatures)
-    rpc._last_wire_succeeded = False; rpc.last_wire_error_code = None
     try:
         # Trust the bytes actually read, not Content-Length. Reject the entire
         # oversized envelope before decoding or populating the prefetch cache.

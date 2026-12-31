@@ -16,7 +16,8 @@ import urllib.request
 from mission_agent.mission_control.frank_category_index import DIRECTORY, detail_url, match_directory, parse_detail
 from mission_agent.signals.buy_admission import exact_mint, EXCLUDED_MINTS
 from mission_agent.signals.category_capture import write_new_sidecar
-from mission_agent.signals.reconciliation import _unique_pairs
+from mission_agent.signals.category_evidence import _MAX_MANIFEST_BYTES
+from mission_agent.signals.runtime_io import loads_unique_json, read_confined_file_bytes, read_regular_file_bytes
 
 
 def fetch(url):
@@ -33,12 +34,14 @@ def prepare(mints, folder, *, collect=False, fetch_url=fetch, sleep=time.sleep, 
     listing = folder / "cg-list.json"
     if collect and not listing.exists():
         raw = fetch_url(DIRECTORY)
-        match_directory(json.loads(raw, object_pairs_hook=_unique_pairs), set(mints))
+        match_directory(loads_unique_json(raw), set(mints))
         with listing.open("xb") as f:
             f.write(raw)
-    raw = listing.read_bytes()
-    matches = match_directory(json.loads(raw, object_pairs_hook=_unique_pairs), sorted(set(mints)))
+    raw = read_regular_file_bytes(listing, max_bytes=32 * 1024 * 1024)
+    matches = match_directory(loads_unique_json(raw), sorted(set(mints)))
     cache = folder / "cg-raw"
+    if cache.is_symlink():
+        raise OSError("INVALID_CATEGORY_CACHE")
     cache.mkdir(mode=0o700, exist_ok=True)
     counts = Counter()
     records = []
@@ -56,7 +59,8 @@ def prepare(mints, folder, *, collect=False, fetch_url=fetch, sleep=time.sleep, 
                 json.dump(row, handle, ensure_ascii=False)
         if not path.is_file():
             raise ValueError("MATCHED_RECEIPT_MISSING")
-        row = json.loads(path.read_bytes(), object_pairs_hook=_unique_pairs)
+        row = loads_unique_json(read_confined_file_bytes(folder, (cache.name,), path.name,
+                                                         max_bytes=_MAX_MANIFEST_BYTES))
         detail = parse_detail(row, int(clock()))
         if not detail or detail[0] != mint or row["id"] != key:
             raise ValueError("WRONG_COIN_RESPONSE")
@@ -78,7 +82,8 @@ def main():
     if root.is_symlink() or not root.is_dir() or root.stat().st_mode & 0o077 or args.output.exists():
         parser.error("Use a private staging directory and a new output file.")
     try:
-        doc, counts = prepare(json.loads(args.pending.read_bytes()), root, collect=args.collect)
+        mints = loads_unique_json(read_regular_file_bytes(args.pending, max_bytes=_MAX_MANIFEST_BYTES))
+        doc, counts = prepare(mints, root, collect=args.collect)
         write_new_sidecar(args.output, doc)
     except urllib.error.HTTPError as exc:
         print(json.dumps({"status": "INCOMPLETE", "http": exc.code, "retry_after": exc.headers.get("Retry-After")}))

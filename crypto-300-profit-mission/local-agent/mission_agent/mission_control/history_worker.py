@@ -1,21 +1,25 @@
 """Incremental historical repair, isolated from the alerting ledger and cursor."""
+from bisect import bisect_left, insort
 from contextlib import closing
+import re
+import sqlite3
 import gzip
 import json
 from pathlib import Path
 import threading
 import time
 
+from ..db.connection import transaction
 from ..signals.classifier import QUOTE_MINTS
 from ..frank.archive import publish
-from ..frank.rpc import SolanaRPC
+from ..frank.rpc import SolanaRPC, RPC as PUBLIC
+from ..signals.independent_recheck import distinct_from_public
 from .archived_wallet_facts import _signature, read_archived_fact
-from .history_recovery import RecoveryStore, encode, sha, bounds
+from .history_recovery import RecoveryStore, encode, sha, bounds, recovery_error
 from .wallet_activity import connect
 from .history_witness import CheckedHistory
 from .wallet_close_history import WalletCloseHistory
 
-PUBLIC = "https://api.mainnet-beta.solana.com"
 RESTORED = "frank-recovered-originals"
 
 
@@ -24,13 +28,40 @@ def indexed_row(record):
                 at=record["block_time"], raw_sha256=record["raw_hash"])
 
 
+class Neighbours:
+    """Index local mint mentions once, then only append new ledger rows.
+
+    Candidate slots are not ownership evidence. Each match is checked against
+    the archived original. Ordered insertion also covers late observations.
+    """
+    def __init__(self):
+        self.last = 0
+        self.by_key = {}
+
+    def refresh(self, source, wallet):
+        for n, slot, body in source.execute("""SELECT rowid,slot,body FROM signatures NOT INDEXED
+                WHERE rowid>? AND wallet=? AND person_id='frank' ORDER BY rowid""",
+                (self.last, wallet)):
+            for key in set(re.findall(r'"([1-9A-HJ-NP-Za-km-z]{32,44})"', body or "")):
+                insort(self.by_key.setdefault(key, []), (slot, n))
+            self.last = n
+
+    def sides(self, source, row, mint):
+        rows = self.by_key.get(mint, ())
+        start = bisect_left(rows, (row["slot"],))
+        for direction in (range(start-1, -1, -1), range(start, len(rows))):
+            yield (source.execute("""SELECT * FROM signatures WHERE rowid=? AND wallet=?
+                    AND person_id='frank' AND signature<>?""",
+                    (rows[i][1], row["wallet"], row["sig"])).fetchone() for i in direction)
+
+
 class HistoryWorker:
     """One read-only source, one writer to its own private sidecar.
 
     Start at a local row boundary. Inspect only new originals and local
     neighbours on the same Mint. No remote bootstrap of old wallet activity.
     """
-    def __init__(self, root, wallet, rpc, *, legacy=None, windows=None, targets=None, independent=None):
+    def __init__(self, root, wallet, rpc, *, legacy=None, windows=None, targets=None, independent=None, neighbours=None):
         self.root = Path(root).resolve()
         self.wallet, self.rpc, self.legacy = wallet, rpc, legacy
         # Sparse offline exports omit transactions *between* requested
@@ -39,6 +70,7 @@ class HistoryWorker:
         self.windows = None if windows is None else {
             (g["wallet"],g["account"],g["mint"],g["left"],g["right"]): g for g in windows}
         self.independent = independent
+        self.neighbours = neighbours or Neighbours()
         self.store = RecoveryStore(self.root)
         self.db = self.store.db
         self.restored = self.root / RESTORED
@@ -54,7 +86,7 @@ class HistoryWorker:
     def start(self, source):
         head = source.execute("""SELECT rowid,signature FROM signatures WHERE person_id='frank'
                                  AND wallet=? ORDER BY rowid DESC LIMIT 1""", (self.wallet,)).fetchone()
-        with self.db:
+        with transaction(self.db):
             self.db.execute("INSERT OR IGNORE INTO watermark VALUES(?,?,?)",
                             (self.wallet, *(tuple(head) if head else (0, None))))
 
@@ -67,7 +99,7 @@ class HistoryWorker:
     def _queue(self, row):
         if not _signature(row["sig"]):
             raise ValueError("INVALID_RECOVERY_SIGNATURE")
-        with self.db:
+        with transaction(self.db):
             self.db.execute("INSERT OR IGNORE INTO repairs(wallet,sig,expected,state) VALUES(?,?,?,'PENDING')",
                             (self.wallet, row["sig"], encode(row)))
 
@@ -86,12 +118,12 @@ class HistoryWorker:
                 continue
             history = WalletCloseHistory([token["mint"]])
             history.add(event)
-            for comparison, order in (("<=", "DESC"), (">=", "ASC")):
-                neighbours = source.execute(f"""SELECT * FROM signatures WHERE person_id='frank' AND wallet=?
-                    AND slot {comparison} ? AND signature<>? AND instr(body,?)>0 ORDER BY slot {order}""",
-                    (self.wallet, row["slot"], row["sig"], token["mint"]))
+            self.neighbours.refresh(source, self.wallet)
+            for neighbours in self.neighbours.sides(source, row, token["mint"]):
                 found = None
                 for record in neighbours:
+                    if record is None:
+                        continue
                     if found is not None and record["slot"] != found:
                         break
                     neighbour = indexed_row(record)
@@ -130,7 +162,7 @@ class HistoryWorker:
         for record in source.execute("""SELECT rowid,* FROM signatures WHERE rowid>? AND wallet=?
                          AND person_id='frank' ORDER BY rowid LIMIT ?""", (last, self.wallet, batch)):
             self._inspect(source, indexed_row(record))
-            with self.db:
+            with transaction(self.db):
                 self.db.execute("UPDATE watermark SET row_number=?,anchor=? WHERE wallet=?",
                                 (record["rowid"], record["signature"], self.wallet))
         # Missing from both ledger tables cannot be discovered by their union.
@@ -170,16 +202,18 @@ class HistoryWorker:
                     publish(path, gzip.compress(encode(tx).encode(), mtime=0))
                 if self._read(row)["status"] != "VERIFIED":
                     raise ValueError("REPLAY_FAILED")
-                with self.db:
+                with transaction(self.db):
                     self.db.execute("INSERT OR IGNORE INTO originals VALUES(?,?,?,?)",
                                     (sig, encode(tx).encode(), sha(tx), "dual-rpc" if self.independent is not None else "solana-public"))
+            row.pop("last_error", None)
             self._inspect(source, row)
-        except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError):
-            with self.db:
-                self.db.execute("UPDATE repairs SET due=?,failures=failures+1 WHERE wallet=? AND sig=?",
-                                (now+min(3600, 60*2**min(task["failures"],6)), self.wallet, sig))
+        except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError) as exc:
+            expected["last_error"] = recovery_error(exc)
+            with transaction(self.db):
+                self.db.execute("UPDATE repairs SET expected=?,due=?,failures=failures+1 WHERE wallet=? AND sig=?",
+                                (encode(expected), now+min(3600, 60*2**min(task["failures"],6)), self.wallet, sig))
             return
-        with self.db:
+        with transaction(self.db):
             self.db.execute("UPDATE repairs SET state='RECOVERED',expected=? WHERE wallet=? AND sig=?",
                             (encode(row), self.wallet, sig))
 
@@ -204,35 +238,58 @@ class HistoryWorker:
         checks = (dict(self.db.execute("SELECT status,count(*) FROM witness_checks GROUP BY status"))
                   if self.independent is not None else None)
         deferred = self.db.execute("SELECT COUNT(*) FROM jobs WHERE state='EMPTY_INDEX' AND reason='EMPTY_RECHECK'").fetchone()[0]
-        return dict(witness=checks, deferred_empty_checks=deferred, status="PENDING" if pending else "IDLE", outstanding=pending, uninspected=queued, windows=counts, originals=repairs,
+        failed = self.db.execute("""SELECT expected FROM repairs WHERE wallet=? AND state='PENDING'
+                                    AND failures>0 ORDER BY due DESC LIMIT 1""", (self.wallet,)).fetchone()
+        reason = self.db.execute("""SELECT reason FROM jobs WHERE failures>0 AND reason IS NOT NULL
+                                    ORDER BY due DESC LIMIT 1""").fetchone()
+        last_error = json.loads(failed[0]).get("last_error") if failed else None
+        return dict(last_error=last_error or (reason[0] if reason else None), witness=checks,
+                    deferred_empty_checks=deferred, status="PENDING" if pending else "IDLE",
+                    outstanding=pending, uninspected=queued, windows=counts, originals=repairs,
                     full_chain_verified=False, checked_at=now)
 
 
+def retry_summary(exc):
+    reason = ("SQLite:" + getattr(exc, "sqlite_errorname", "ERROR")
+              if isinstance(exc, sqlite3.Error) else recovery_error(exc))
+    return dict(status="RETRY_PENDING", last_error=reason, full_chain_verified=False)
+
+
 class BackgroundHistory:
-    """Never hold up a live poll while a public endpoint backs off."""
+    """Opt-in only. No remote reads or sidecar on the default Scanner path."""
     def __init__(self, root, wallet, endpoint=None):
-        from urllib.parse import urlsplit
-        # Cross-check against the existing scanner endpoint only on a distinct provider.
-        self.secondary = endpoint if endpoint and urlsplit(endpoint).hostname == "solana-mainnet.g.alchemy.com" else None
+        self.secondary = endpoint if endpoint and distinct_from_public(endpoint) else None
         self.root, self.wallet = root, wallet
         self.thread = None
+        self.neighbours = Neighbours()
+        self.stop = threading.Event()
         self.summary = {"status":"STARTING"}
-        # Freeze the initial boundary before the first scan can commit.
         worker = HistoryWorker(root, wallet, None)
         with closing(worker.db), closing(connect(worker.root / "forward.sqlite")) as source:
             worker.start(source)
 
+    def _sleep(self, delay):
+        if self.stop.wait(delay):
+            raise InterruptedError
+
     def _cycle(self):
         try:
-            secondary = SolanaRPC(endpoint=self.secondary) if self.secondary else None
-            worker = HistoryWorker(self.root, self.wallet, SolanaRPC(endpoint=PUBLIC), independent=secondary)
+            secondary = SolanaRPC(endpoint=self.secondary, sleep=self._sleep) if self.secondary else None
+            worker = HistoryWorker(self.root, self.wallet, SolanaRPC(endpoint=PUBLIC, sleep=self._sleep),
+                                   independent=secondary, neighbours=self.neighbours)
             with closing(worker.db):
                 self.summary = worker.cycle(int(time.time()))
-        except Exception:
-            self.summary = {"status":"RETRY_PENDING", "full_chain_verified":False}
+        except Exception as exc:
+            self.summary = retry_summary(exc)
 
     def tick(self):
-        if self.thread is None or not self.thread.is_alive():
-            self.thread = threading.Thread(target=self._cycle, daemon=True)
+        if not self.stop.is_set() and (self.thread is None or not self.thread.is_alive()):
+            self.thread = threading.Thread(target=self._cycle, name="frank-history")
             self.thread.start()
-        return self.summary
+        return dict(self.summary, source_count=2 if self.secondary else 1)
+
+    def close(self):
+        self.stop.set()
+        if self.thread is not None:
+            self.thread.join()
+        return dict(self.summary, source_count=2 if self.secondary else 1)

@@ -78,4 +78,21 @@ function harness(options = {}) {
   return {context,element,requests,store,setResponse(fn){responseFor=fn;}};
 }
 
-export {harness, fixture, jobId, mint, source};
+export {harness, fixture, jobId, mint, source, secondJob, pendingMint, selectSavedReport, deferred, tick};
+
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const secondJob='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+function selectSavedReport(h,id=jobId) {
+  return h.element('cluster-reports').listeners.get('click')({
+    target:{closest:()=>({dataset:{clusterReport:id}})},
+  });
+}
+
+const pendingMint='33333333333333333333333333333333';
+
+function deferred() {
+  let resolve, reject;
+  const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
+  return {promise,resolve,reject};
+}

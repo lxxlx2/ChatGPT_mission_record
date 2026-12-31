@@ -5,8 +5,7 @@ https://solana.com/docs/rpc/json-structures
 https://solana.com/docs/tokens/basics/close-account
 All inputs come from already requested finalized jsonParsed transactions.
 """
-import hashlib
-import json
+from ..frank.parser import ParsedTransaction, spl_amount
 from .holder_ranks import PROGRAMS,valid_pubkey
 from .token_closures import HistoricalAccountEvidenceError, closed_pre_accounts
 
@@ -26,33 +25,34 @@ def observe_token_accounts(tx,signature,mint,owner,decimals,*,expected_slot=None
         reject('TRANSACTION_IDENTITY_MISMATCH')
     message=transaction.get('message')
     if not isinstance(message,dict) or not isinstance(message.get('accountKeys'),list):reject('ACCOUNT_KEYS_UNAVAILABLE')
-    keys=message['accountKeys']
+    original=ParsedTransaction(tx)
+    keys=original.keys
     if message.get('addressTableLookups') and any(not isinstance(k,dict) for k in keys):reject('LOOKUP_KEYS_UNRESOLVED')
-    names=[k.get('pubkey') if isinstance(k,dict) else k for k in keys]
+    names=original.names
     if not names or any(not valid_pubkey(k) for k in names) or len(set(names))!=len(names):reject('ACCOUNT_KEYS_INVALID')
-    phases={}
-    for phase,field in [('pre','preTokenBalances'),('post','postTokenBalances')]:
+    for field in ('preTokenBalances','postTokenBalances'):
         rows=meta.get(field)
         if not isinstance(rows,list):reject('TOKEN_BALANCES_UNAVAILABLE')
         if len(rows)>MAX_BALANCE_ROWS:reject('TOKEN_BALANCE_ROW_LIMIT')
-        parsed={}
-        for row in rows:
-            if not isinstance(row,dict):reject('TOKEN_BALANCE_ROW_INVALID')
-            index=row.get('accountIndex')
-            if type(index) is not int or not 0<=index<len(names) or index in parsed:reject('TOKEN_BALANCE_INDEX_INVALID')
+    try:
+        phases=dict(zip(('pre','post'),original.unique_balances))
+    except ValueError as error:
+        reject('TOKEN_BALANCE_ROW_INVALID' if str(error)=='TOKEN_BALANCE_ROW_INVALID' else 'TOKEN_BALANCE_INDEX_INVALID')
+    for rows in phases.values():
+        for row in rows.values():
             if not valid_pubkey(row.get('owner')) or not valid_pubkey(row.get('mint')):reject('TOKEN_BALANCE_IDENTITY_UNAVAILABLE')
             if row.get('programId') is not None and row['programId'] not in PROGRAMS:reject('TOKEN_BALANCE_PROGRAM_INVALID')
             amount=row.get('uiTokenAmount')
-            raw=amount.get('amount') if isinstance(amount,dict) else None
-            if not isinstance(raw,str) or not 1<=len(raw)<=20 or not raw.isascii() or not raw.isdigit() or int(raw)>2**64-1:reject('TOKEN_BALANCE_AMOUNT_INVALID')
+            try:
+                spl_amount(amount.get('amount') if isinstance(amount,dict) else None, padded=True)
+            except ValueError:
+                reject('TOKEN_BALANCE_AMOUNT_INVALID')
             if type(amount.get('decimals')) is not int or not 0<=amount['decimals']<=255:reject('TOKEN_BALANCE_DECIMALS_INVALID')
             if row['mint']==mint and amount['decimals']!=decimals:reject('TOKEN_BALANCE_DECIMALS_INVALID')
-            parsed[index]=row
-        phases[phase]=parsed
     disappeared = any(index not in phases['post'] and row['owner']==owner and row['mint']==mint
                       for index,row in phases['pre'].items())
-    closed=closed_pre_accounts(message,meta,names) if disappeared else set()
-    digest=hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    closed=closed_pre_accounts(original) if disappeared else set()
+    digest=original.sha256
     when=tx.get('blockTime')
     when=when if type(when) is int and when>0 else None
     out=[]
@@ -82,6 +82,11 @@ def canonical_token_account(owner, mint, program):
 
 def bind_seeded_ata_transaction(tx, signature, expected_slot, owner, mint, program, address, decimals):
     """Scope balance validation to the exact candidate index in a finalized original."""
+    return _bind_seeded(ParsedTransaction(tx), signature, expected_slot, owner, mint, program, address, decimals)
+
+
+def _bind_seeded(original, signature, expected_slot, owner, mint, program, address, decimals):
+    tx=original.raw
     def reject(code):raise HistoricalAccountEvidenceError(code)
     if (not isinstance(tx,dict) or type(expected_slot) is not int or expected_slot<=0
             or type(tx.get('slot')) is not int or tx['slot']!=expected_slot):
@@ -95,22 +100,23 @@ def bind_seeded_ata_transaction(tx, signature, expected_slot, owner, mint, progr
     message=transaction.get('message')
     keys=message.get('accountKeys') if isinstance(message,dict) else None
     if not isinstance(keys,list) or not keys or len(keys)>256 or (message.get('addressTableLookups')
-            and any(not isinstance(key,dict) for key in keys)):
+            and any(not isinstance(key,dict) for key in original.keys)):
         reject('ATA_ACCOUNT_KEYS_UNVERIFIED')
-    names=[key.get('pubkey') if isinstance(key,dict) else key for key in keys]
+    names=original.names
     if not all(valid_pubkey(key) for key in names) or len(names)!=len(set(names)) or address not in names:
         reject('ATA_ACCOUNT_KEYS_UNVERIFIED')
     index=names.index(address)
     target={}
     other_gaps=0
-    for phase,field in [('pre','preTokenBalances'),('post','postTokenBalances')]:
+    for field in ('preTokenBalances','postTokenBalances'):
         rows=meta.get(field)
         if not isinstance(rows,list) or len(rows)>MAX_BALANCE_ROWS:reject('ATA_BALANCE_ROWS_UNVERIFIED')
-        seen=set()
-        for row in rows:
-            i=row.get('accountIndex') if isinstance(row,dict) else None
-            if type(i) is not int or not 0<=i<len(names) or i in seen:reject('ATA_BALANCE_INDEX_UNVERIFIED')
-            seen.add(i)
+    try:
+        phases=original.unique_balances
+    except ValueError:
+        reject('ATA_BALANCE_INDEX_UNVERIFIED')
+    for phase,rows in zip(('pre','post'),phases):
+        for i,row in rows.items():
             if i!=index:
                 if not valid_pubkey(row.get('owner')) or not isinstance(row.get('programId'),str) or row['programId'] not in PROGRAMS:
                     other_gaps+=1
@@ -119,10 +125,12 @@ def bind_seeded_ata_transaction(tx, signature, expected_slot, owner, mint, progr
                 reject('ATA_BALANCE_IDENTITY_UNVERIFIED')
             amount=row.get('uiTokenAmount')
             raw=amount.get('amount') if isinstance(amount,dict) else None
-            if (not isinstance(raw,str) or not 1<=len(raw)<=20 or not raw.isascii() or not raw.isdigit()
-                    or int(raw)>=2**64 or type(amount.get('decimals')) is not int or amount['decimals']!=decimals):
+            try:
+                target[phase]=spl_amount(raw, padded=True)
+            except ValueError:
                 reject('ATA_BALANCE_AMOUNT_UNVERIFIED')
-            target[phase]=int(raw)
+            if type(amount.get('decimals')) is not int or amount['decimals']!=decimals:
+                reject('ATA_BALANCE_AMOUNT_UNVERIFIED')
     if not target:reject('ATA_NO_TARGET_BALANCE')
     before=target.get('pre')
     if before is None:
@@ -130,10 +138,10 @@ def bind_seeded_ata_transaction(tx, signature, expected_slot, owner, mint, progr
         if isinstance(lamports,list) and len(lamports)==len(names) and type(lamports[index]) is int and lamports[index]==0:
             before=0
     after=target.get('post')
-    signer=any(isinstance(key,dict) and key.get('pubkey')==owner and key.get('signer') is True for key in keys)
+    signer=any(isinstance(key,dict) and key.get('pubkey')==owner and key.get('signer') is True for key in original.keys)
     closed=('pre' in target and 'post' not in target and
-            (address,owner,mint,program) in closed_pre_accounts(message,meta,names))
-    return {'response_sha256':hashlib.sha256(json.dumps(tx,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
+            (address,owner,mint,program) in closed_pre_accounts(original))
+    return {'response_sha256':original.sha256,
             'positive_owner_delta':signer and before is not None and after is not None and after>before,
             'closed_at_transaction_end':closed,
             'unrelated_rows_with_optional_metadata_gaps':other_gaps}

@@ -1,9 +1,10 @@
 """Offline proof for two or more independently bound, direct CPMM buys."""
 from collections import Counter
 from hashlib import sha256
-import re
 
-from ..frank.parser import WSOL
+from ..frank.parser import WSOL, ParsedTransaction, spl_amount as _amount
+# Existing standalone pool decoders import this single-phase adapter.
+from ..frank.parser import proof_balance_phase as _balances
 from .policy import USDC
 
 PROGRAM = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C"
@@ -13,7 +14,6 @@ QUOTES = frozenset({USDC, WSOL, "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"})
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 SWAP_INPUT = sha256(b"global:swap_base_input").digest()[:8]
 SWAP_OUTPUT = sha256(b"global:swap_base_output").digest()[:8]
-MAX_U64 = 2**64 - 1
 
 
 class _Unproven(ValueError):
@@ -33,28 +33,6 @@ def _b58(value, size):
     raw = bytes(len(value)-len(value.lstrip("1"))) + integer.to_bytes((integer.bit_length()+7)//8, "big")
     _check(len(raw)==size)
     return raw
-
-
-def _amount(value):
-    _check(isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]{0,19}", value))
-    n = int(value)
-    _check(n <= MAX_U64)
-    return n
-
-
-def _balances(rows, names):
-    _check(isinstance(rows, list) and len(rows) <= len(names))
-    result = {}
-    for row in rows:
-        i = row["accountIndex"]
-        _check(type(i) is int and 0 <= i < len(names) and names[i] not in result)
-        mint, owner, token = row["mint"], row["owner"], row["uiTokenAmount"]
-        decimals = token["decimals"]
-        _b58(mint,32)
-        _b58(owner,32)
-        _check(type(decimals) is int and 0 <= decimals <= 255)
-        result[names[i]] = (mint, owner, row.get("programId"), decimals, _amount(token["amount"]))
-    return result
 
 
 def _transfer(ix, src, dst, mint, decimals, authority):
@@ -82,11 +60,10 @@ def prove_direct_buys(signature, tx, wallet, evidence):
 
 
 def _prove(signature, tx, wallet, evidence):
-    meta, transaction = tx["meta"], tx["transaction"]
-    message = transaction["message"]
-    keys = message["accountKeys"]
-    _check(0 < len(keys) <= 256)
-    names = [k["pubkey"] for k in keys]
+    original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
+    meta, transaction = original.meta, original.raw["transaction"]
+    keys, names = original.keys, original.names
+    _check(0 < len(keys) <= 256 and all(isinstance(k,dict) and "pubkey" in k for k in keys))
     _check(len(set(names))==len(names) and names[0]==wallet and keys[0]["signer"] is True)
     _b58(wallet,32)
     _b58(signature,64)
@@ -95,16 +72,10 @@ def _prove(signature, tx, wallet, evidence):
     _check(meta["preBalances"][0]-meta["postBalances"][0]==meta["fee"])
     _check(not evidence["decoded_transient_token_flows"])
 
-    before = _balances(meta["preTokenBalances"], names)
-    after = _balances(meta["postTokenBalances"], names)
+    before, after = original.proof_balances
     _check(before.keys()==after.keys() and all(before[k][:4]==after[k][:4] for k in before))
-    outer = message["instructions"]
-    _check(isinstance(outer,list) and 2 <= len(outer) <= 20)
-    inner = {}
-    for group in meta["innerInstructions"]:
-        i = group["index"]
-        _check(type(i) is int and 0 <= i < len(outer) and i not in inner)
-        inner[i] = group["instructions"]
+    outer, inner = original.trace.outer, original.trace.inner
+    _check(original.trace.complete and 2 <= len(outer) <= 20)
 
     deltas, legs, targets = Counter(), [], set()
     for i, ix in enumerate(outer):

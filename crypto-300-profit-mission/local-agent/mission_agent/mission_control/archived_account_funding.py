@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from ..frank.parser import ParsedTransaction
 from ..meme.holder_ranks import valid_pubkey
 from .ata_backfill import ASSOCIATED, PROGRAMS, derive_ata
 
@@ -41,11 +42,11 @@ def _call_tree(outer, inner):
     return children, reentrant
 
 
-def _pre_balances(message, meta):
-    keys, balances = message.get("accountKeys"), meta.get("preBalances")
+def _pre_balances(original):
+    keys, balances = original.message.get("accountKeys"), original.meta.get("preBalances")
     if not isinstance(keys, list) or not isinstance(balances, list) or len(keys) != len(balances):
         return {}
-    names = [key.get("pubkey") if isinstance(key, dict) else key for key in keys]
+    names = original.names
     if not all(isinstance(key, str) for key in names) or len(set(names)) != len(names):
         return {}
     return dict(zip(names, balances))
@@ -113,32 +114,21 @@ def ata_account_funding(tx, wallet, *, closures=()):
     """
     result = {"status": "UNRESOLVED", "instruction_count": 0, "unresolved_count": 0,
               "unit": "LAMPORT", "rent_status": "UNRESOLVED", "items": []}
+    original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
+    tx = original.raw
     if not isinstance(tx, dict) or not valid_pubkey(wallet):
         return result
     meta, transaction = tx.get("meta"), tx.get("transaction")
     message = transaction.get("message") if isinstance(transaction, dict) else None
     if not isinstance(message, dict) or not isinstance(meta, dict) or not isinstance(message.get("instructions"), list):
         return result
-    outer = message["instructions"]
-    raw_groups = meta.get("innerInstructions")
-    incomplete = not isinstance(raw_groups, list)
-    groups = {}
-    for group in raw_groups if isinstance(raw_groups, list) else ():
-        index = group.get("index") if isinstance(group, dict) else None
-        if type(index) is not int or not 0 <= index < len(outer):
-            incomplete = True
-            continue
-        trace = group.get("instructions")
-        if index in groups or not isinstance(trace, list):
-            incomplete = True
-            groups[index] = None
-        else:
-            groups[index] = trace
-    pre = _pre_balances(message, meta)
+    tree = original.trace
+    incomplete = not tree.complete
+    pre = _pre_balances(original)
     items = result["items"]
     error = meta.get("err", MISSING)
-    for top, parent in enumerate(outer):
-        trace = groups.get(top, [])
+    for top, parent in enumerate(tree.outer):
+        trace = tree.inner.get(top, ())
         children, reentrant = _call_tree(parent, trace) if trace is not None else (None, set())
         if children is None or not isinstance(parent, dict):
             incomplete = True
@@ -150,7 +140,7 @@ def ata_account_funding(tx, wallet, *, closures=()):
                 reason = "EXECUTION_STATUS_UNVERIFIED"
             elif error is not None:
                 reason = "TRANSACTION_FAILED"
-            elif children is None or raw_groups is None:
+            elif children is None or meta.get("innerInstructions") is None:
                 reason = "CPI_TRACE_UNVERIFIED"
             elif inner in reentrant:
                 reason = "REENTRANT_ATA_CALL"

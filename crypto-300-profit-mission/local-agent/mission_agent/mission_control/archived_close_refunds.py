@@ -3,18 +3,13 @@
 from collections import Counter
 from itertools import groupby
 
-from ..frank.parser import WSOL
+from ..frank.parser import WSOL, checked_u64
 from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM as TOKEN, PROGRAMS
 from ..meme.launch_identity import PUMP_PROGRAM
 from ..signals.route_buy import SYSTEM
 from .archived_pump_native import PUMP_SWAP, pump_movements, volume_close
 from .archived_route_legs import _transfer
-from .frank_swap_amounts import _balances, _raw, _require
-
-
-def _units(n):
-    _require(type(n) is int and 0 <= n < 2**64)
-    return n
+from .frank_swap_amounts import swap_balances, _raw, _require
 
 
 def _pump_legs(instructions, wallet, timestamp, before, after):
@@ -48,15 +43,15 @@ def _pump_legs(instructions, wallet, timestamp, before, after):
                 yield end, (program, None, pump_movements(call, children, wallet, timestamp, before, after))
 
 
-def _reconcile(tx, names, wallet, instructions, closures, funding):
-    meta = tx["meta"]
+def _reconcile(original, wallet, closures, funding):
+    meta, names, instructions = original.meta, original.names, original.instructions
     _require(meta["err"] is None and len(set(names)) == len(names))
-    before, after = [dict(zip(names, map(_units, meta[side + "Balances"]), strict=True))
+    before, after = [dict(zip(names, map(checked_u64, meta[side + "Balances"]), strict=True))
                      for side in ("pre", "post")]
     native = before.copy()
-    native[names[0]] -= _units(meta["fee"])
+    native[names[0]] -= checked_u64(meta["fee"])
     _require(native[names[0]] >= 0)
-    pre, post = [_balances(meta[side + "TokenBalances"], names) for side in ("pre", "post")]
+    pre, post = swap_balances(original)
     accounts = {a: identity for a, (identity, _) in pre.items()}
     wrapped = {a: qty for a, (asset, qty) in pre.items() if asset[0] == WSOL}
     _require(all(native[a] >= qty for a, qty in wrapped.items()))
@@ -73,13 +68,13 @@ def _reconcile(tx, names, wallet, instructions, closures, funding):
 
     def pay(src, dst, amount):
         _require(src != dst or not amount)
-        native[src] = _units(native[src] - amount)
-        native[dst] = _units(native[dst] + amount)
+        native[src] = checked_u64(native[src] - amount)
+        native[dst] = checked_u64(native[dst] + amount)
         total_out[src] += amount
         total_in[dst] += amount
 
     settlements = {}
-    for end, movement in _pump_legs(instructions, wallet, tx["blockTime"], before, after):
+    for end, movement in _pump_legs(instructions, wallet, original.raw["blockTime"], before, after):
         _require(end not in settlements)
         settlements[end] = movement
     allocated, assigned, reopening = set(), {}, set()
@@ -113,7 +108,7 @@ def _reconcile(tx, names, wallet, instructions, closures, funding):
                 continue
             _require(kind in ("transfer", "createAccount", "createAccountWithSeed"))
             dst = info["destination" if kind == "transfer" else "newAccount"]
-            src, amount = info["source"], _units(info["lamports"])
+            src, amount = info["source"], checked_u64(info["lamports"])
             if dst in reopening:
                 _require(kind == "createAccount" and not native[dst] and dst in closed)
                 reopening.remove(dst)
@@ -151,8 +146,8 @@ def _reconcile(tx, names, wallet, instructions, closures, funding):
             if src in wrapped or dst in wrapped or info.get("mint") == WSOL:
                 src, dst, mint, _, _, qty = _transfer(ix, accounts)
                 _require(mint == WSOL)
-                wrapped[src] = _units(wrapped[src] - qty)
-                wrapped[dst] = _units(wrapped[dst] + qty)
+                wrapped[src] = checked_u64(wrapped[src] - qty)
+                wrapped[dst] = checked_u64(wrapped[dst] + qty)
                 pay(src, dst, qty)
             elif src in temporary or dst in temporary:
                 asset, owner, token, _ = accounts[src]
@@ -162,18 +157,18 @@ def _reconcile(tx, names, wallet, instructions, closures, funding):
                          and src != dst)
                 qty = _raw(info["amount"] if kind == "transfer" else info["tokenAmount"]["amount"])
                 if src in temporary:
-                    units[src] = _units(units[src] - qty)
+                    units[src] = checked_u64(units[src] - qty)
                 if dst in temporary:
-                    units[dst] = _units(units[dst] + qty)
+                    units[dst] = checked_u64(units[dst] + qty)
         elif kind == "syncNative":
             a = info["account"]
             # Existing unsynchronised deposits have no independently known reserve.
             _require(program == TOKEN and a in initializing and unsynced[a] > 0)
-            wrapped[a] = _units(wrapped[a] + unsynced.pop(a))
+            wrapped[a] = checked_u64(wrapped[a] + unsynced.pop(a))
         elif kind == "unwrapLamports":
             src, dst, qty = info["source"], info["destination"], _raw(info["amount"])
             _require(program == TOKEN and info["authority"] == accounts[src][1] and dst == wallet)
-            wrapped[src] = _units(wrapped[src] - qty)
+            wrapped[src] = checked_u64(wrapped[src] - qty)
             pay(src, dst, qty)
         elif kind == "closeAccount":
             a, dst = info["account"], info["destination"]
@@ -220,11 +215,11 @@ def _reconcile(tx, names, wallet, instructions, closures, funding):
     return results
 
 
-def reconciled_close_refunds(tx, names, wallet, instructions, closures, funding):
+def reconciled_close_refunds(original, wallet, closures, funding):
     """An unbound movement leaves the amount open, preserving the role evidence."""
     if not any(row.get("destination") == wallet and row.get("status") == "CONFIRMED" for row in closures or ()):
         return {}
     try:
-        return _reconcile(tx, names, wallet, instructions, closures, funding)
+        return _reconcile(original, wallet, closures, funding)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
         return {}

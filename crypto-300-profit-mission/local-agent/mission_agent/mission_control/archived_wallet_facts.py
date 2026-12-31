@@ -2,19 +2,17 @@
 
 import errno
 import gzip
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
-import stat
 import zlib
 
-from ..frank.parser import PARSER_VERSION, WSOL, _program_id
+from ..frank.parser import PARSER_VERSION, WSOL, ParsedTransaction, _program_id, spl_amount
 from ..hashing import digest
 from ..meme.holder_ranks import ALPHABET, valid_pubkey
-from ..meme.token_closures import HistoricalAccountEvidenceError, observe_token_closures
-from ..signals.classifier import classify
+from ..meme.token_closures import HistoricalAccountEvidenceError, _observe_closures
+from ..signals.classifier import _classify
+from ..signals.runtime_io import loads_unique_json, open_regular_file
 from .archived_token_receipts import attach_receipts
 from .archived_close_refunds import reconciled_close_refunds
 from .archived_account_funding import ata_account_funding
@@ -38,15 +36,6 @@ def _signature(value):
     return len(value) - len(value.lstrip("1")) + (integer.bit_length() + 7) // 8 == 64
 
 
-def _unique_keys(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("DUPLICATE_KEY")
-        result[key] = value
-    return result
-
-
 def _read_original(root, signature):
     # Open each component relative to a pinned descriptor. A source-row path
     # never chooses a file, including when a stored path names another archive.
@@ -60,42 +49,20 @@ def _read_original(root, signature):
             os.close(directory)
             directory = child
         try:
-            descriptor = os.open(signature + ".json.gz", os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW,
-                                 dir_fd=directory)
+            descriptor = open_regular_file(signature + ".json.gz", dir_fd=directory,
+                                           error_code="regular file required")
         except FileNotFoundError:
             return None
-        with os.fdopen(descriptor, "rb") as raw:
-            if not stat.S_ISREG(os.fstat(raw.fileno()).st_mode):
-                raise OSError(errno.EINVAL, "regular file required")
-            with gzip.GzipFile(fileobj=raw, mode="rb") as gz:
-                return json.load(gz, object_pairs_hook=_unique_keys)
+        with os.fdopen(descriptor, "rb") as raw, gzip.GzipFile(fileobj=raw, mode="rb") as gz:
+            return loads_unique_json(gz.read(), duplicate_error=(ValueError, "DUPLICATE_KEY"))
     finally:
         os.close(directory)
 
 
-def _instructions(tx):
-    outer = tx["transaction"]["message"]["instructions"]
-    groups = tx["meta"]["innerInstructions"]
-    if not isinstance(outer, list) or not isinstance(groups, list):
-        raise ValueError("INSTRUCTION_METADATA_MISSING")
-    by_outer = {}
-    for group in groups:
-        index = group["index"]
-        if type(index) is not int or not 0 <= index < len(outer) or index in by_outer:
-            raise ValueError("AMBIGUOUS_INSTRUCTION_REFERENCE")
-        if not isinstance(group["instructions"], list):
-            raise ValueError("INSTRUCTION_METADATA_MISSING")
-        by_outer[index] = group["instructions"]
-    for i, ix in enumerate(outer):
-        yield [i, -1], ix
-        for j, child in enumerate(by_outer.get(i, [])):
-            yield [i, j], child
-
-
-def _native_transfers(tx, names, wallet, signature, effect):
+def _native_transfers(instructions, names, wallet, signature, effect):
     items = []
     invalid = False
-    for ref, ix in _instructions(tx):
+    for ref, ix in instructions:
         parsed = ix.get("parsed")
         if not isinstance(parsed, dict):
             continue
@@ -172,9 +139,10 @@ def _verified_exchange(replay, projection, *, original=None):
 
 
 def _route_proof(tx, event, fact):
-    from .frank_swap_amounts import prove_swap_amounts
+    from .frank_swap_amounts import _prove_swap_amounts
+    original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
     trade = event["trade"]
-    return prove_swap_amounts(tx, event, mint=trade.get("mint"), direction=trade.get("direction"),
+    return _prove_swap_amounts(original, event, mint=trade.get("mint"), direction=trade.get("direction"),
                               wallet=fact["wallet"], signature=fact["signature"], slot=fact["slot"],
                               block_time=fact["event_at"],
                               raw_hash=fact["source_ref"]["raw_transaction_sha256"])
@@ -238,16 +206,16 @@ def _mentions(value, account):
     return value == account
 
 
-def _archive_closures(tx, projection, records, instructions):
+def _archive_closures(original, projection, records):
     """Replay every SPL close, including third-party accounts in routed trades."""
     # The legacy normalizer does not expand batch members.
     if not records and not any(isinstance(ix.get("parsed"), dict) and ix["parsed"].get("type") == "batch"
-                               for _, ix in instructions):
+                               for _, ix in original.instructions):
         return
     wallet, signature = projection["wallet"], projection["signature"]
     coverage = projection["coverage"]
     try:
-        observed = observe_token_closures(tx, signature, expected_slot=projection["slot"])
+        observed = _observe_closures(original, signature, expected_slot=projection["slot"])
     except HistoricalAccountEvidenceError:
         # Keep indexed instructions pending if the original cannot be reconciled.
         coverage["components"]["account_closures"] = "UNRESOLVED"
@@ -266,13 +234,13 @@ def _archive_closures(tx, projection, records, instructions):
     coverage["account_closure_scope"] = "ALL_PARSED_SPL_CLOSE_INSTRUCTIONS"
 
 
-def _close_refunds(tx, instructions, names, wallet, effect, projected):
+def _close_refunds(original, wallet, effect, projected):
+    instructions, names = original.instructions, original.names
     closures = projected.get("account_closures") or []
-    proofs = reconciled_close_refunds(tx, names, wallet, instructions, closures,
-                                      projected["account_funding"]) if effect == "EXECUTED" else {}
+    proofs = reconciled_close_refunds(original, wallet, closures, projected["account_funding"]) if effect == "EXECUTED" else {}
     native = {tuple(c["instruction_ref"]) for c in closures if c.get("mint") == WSOL
               and c.get("destination") == wallet and c.get("instruction_ref")}
-    items, meta = [], tx["meta"]
+    items, meta = [], original.meta
     for ref, ix in instructions:
         parsed = ix.get("parsed")
         if (not isinstance(parsed, dict) or parsed.get("type") != "closeAccount"
@@ -318,7 +286,7 @@ class _ArchiveReadError(ValueError):
         self.status = status
 
 
-def _bound_archive(archive_root, row, legacy_archive_root):
+def _bound_transaction(archive_root, row, legacy_archive_root):
     if archive_root is None:
         raise _ArchiveReadError("ARCHIVE_NOT_CONFIGURED", status="UNAVAILABLE")
     signature, wallet = row.get("sig"), row.get("wallet")
@@ -333,15 +301,16 @@ def _bound_archive(archive_root, row, legacy_archive_root):
         if tx is None and legacy_archive_root is not None and legacy_archive_root != archive_root:
             tx = _read_original(legacy_archive_root, signature)
             tier = "LEGACY"
-        encoded = None if tx is None else json.dumps(tx, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        original = ParsedTransaction(tx)
+        actual_hash = original.sha256 if tx is not None else None
     except (gzip.BadGzipFile, EOFError, zlib.error, *SOURCE_ERRORS):
         raise _ArchiveReadError("ARCHIVE_INVALID_JSON") from None
     except OSError:
         raise _ArchiveReadError("ARCHIVE_FILE_UNAVAILABLE", status="UNAVAILABLE") from None
 
-    if encoded is None:
+    if actual_hash is None:
         raise _ArchiveReadError("ARCHIVE_NOT_FOUND", status="UNAVAILABLE")
-    if hashlib.sha256(encoded).hexdigest() != expected_hash:
+    if actual_hash != expected_hash:
         raise _ArchiveReadError("ARCHIVE_HASH_MISMATCH")
 
     try:
@@ -353,27 +322,26 @@ def _bound_archive(archive_root, row, legacy_archive_root):
         raw_time = tx.get("blockTime")
         if raw_time != at or (raw_time is not None and type(raw_time) is not int):
             raise _ArchiveReadError("ARCHIVE_TIME_MISMATCH")
-        names = [key["pubkey"] for key in tx["transaction"]["message"]["accountKeys"]]
+        if any(not isinstance(k, dict) or "pubkey" not in k for k in original.keys):
+            raise _ArchiveReadError("ARCHIVE_METADATA_UNSUPPORTED")
+        names = original.names
         if names.count(wallet) != 1 or len(set(names)) != len(names):
             raise _ArchiveReadError("ARCHIVE_WALLET_MISMATCH")
     except _ArchiveReadError:
         raise
     except SOURCE_ERRORS:
         raise _ArchiveReadError("ARCHIVE_METADATA_UNSUPPORTED") from None
-    return tx, names, tier
+    return original, tier
 
 
-def _third_party_mint(tx, wallet):
+def _third_party_mint(original, wallet):
     """Recognize only an isolated, checked mint credit. No inference from net balance alone."""
-    message, meta = tx["transaction"]["message"], tx["meta"]
-    keys = message["accountKeys"]
-    names = [k["pubkey"] for k in keys]
+    meta, keys, names = original.meta, original.keys, original.names
     index = names.index(wallet)
     if (meta["err"] is not None or keys[index]["signer"] is not False or keys[index]["writable"] is not False
             or keys[0]["signer"] is not True or meta["preBalances"][index] != meta["postBalances"][index]):
         return False
-    before = [r for r in meta["preTokenBalances"] if r["owner"] == wallet]
-    after = [r for r in meta["postTokenBalances"] if r["owner"] == wallet]
+    before, after = ([r for r in rows.values() if r["owner"] == wallet] for rows in original.unique_balances)
     if len(after) != 1 or len(before) > 1:
         return False
     account = after[0]
@@ -385,24 +353,16 @@ def _third_party_mint(tx, wallet):
     decimals = balance["decimals"]
     if type(decimals) is not int or not 0 <= decimals <= 255:
         return False
-    for rows in (meta["preTokenBalances"], meta["postTokenBalances"]):
-        if len({r["accountIndex"] for r in rows}) != len(rows):
-            return False
     if before and (any(before[0][k] != account[k] for k in ("accountIndex", "mint", "programId"))
                    or before[0]["uiTokenAmount"]["decimals"] != decimals):
         return False
 
-    def units(value):
-        if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", value) or int(value) >= 2**64:
-            raise ValueError("INVALID_RAW_AMOUNT")
-        return int(value)
-
-    delta = units(balance["amount"]) - (units(before[0]["uiTokenAmount"]["amount"]) if before else 0)
+    delta = spl_amount(balance["amount"]) - (spl_amount(before[0]["uiTokenAmount"]["amount"]) if before else 0)
     if delta <= 0:
         return False
     mint_count = 0
     initialized = False
-    for _, ix in _instructions(tx):
+    for _, ix in original.instructions:
         pid = _program_id(ix, names)
         if pid == "ComputeBudget111111111111111111111111111111":
             continue
@@ -432,7 +392,7 @@ def _third_party_mint(tx, wallet):
             if (not (before or initialized) or info["account"] != names[i] or info["mint"] != mint
                     or authority == wallet or keys[names.index(authority)]["signer"] is not True
                     or type(amount["decimals"]) is not int or amount["decimals"] != decimals
-                    or units(amount["amount"]) != delta):
+                    or spl_amount(amount["amount"]) != delta):
                 return False
             mint_count += 1
         else:
@@ -441,12 +401,13 @@ def _third_party_mint(tx, wallet):
 
 
 def _classify_archive(signature, tx, wallet):
-    event = classify(signature, tx, wallet)
+    original = tx if isinstance(tx, ParsedTransaction) else ParsedTransaction(tx)
+    event = _classify(signature, original, wallet)
     # Refine only read-only replay. Leave the recorded classifier and alert policy intact.
     if (event.get("classification") == "UNKNOWN_NEEDS_REVIEW"
             and (event.get("evidence") or {}).get("mechanical_classification") == "PASSIVE_RECEIPT_LIKE"):
         try:
-            if _third_party_mint(tx, wallet):
+            if _third_party_mint(original, wallet):
                 event.update(classification="PASSIVE_TRANSFER", classification_reason="THIRD_PARTY_MINT_CREDIT")
         except SOURCE_ERRORS:
             pass
@@ -456,8 +417,8 @@ def _classify_archive(signature, tx, wallet):
 def read_archived_trade(archive_root, row, *, legacy_archive_root=None):
     """Return the original and its classification from one identity-checked read."""
     try:
-        tx, _, _ = _bound_archive(archive_root, row, legacy_archive_root)
-        return tx, _classify_archive(row["sig"], tx, row["wallet"])
+        original, _ = _bound_transaction(archive_root, row, legacy_archive_root)
+        return original.raw, _classify_archive(row["sig"], original, row["wallet"])
     except SOURCE_ERRORS:
         return None, None
 
@@ -481,7 +442,8 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
         return {**result, "status": "UNRESOLVED", "reason": reason}
 
     try:
-        tx, names, tier = _bound_archive(archive_root, row, legacy_archive_root)
+        original, tier = _bound_transaction(archive_root, row, legacy_archive_root)
+        tx, names = original.raw, original.names
     except _ArchiveReadError as error:
         return {**result, "status": error.status, "reason": str(error)}
 
@@ -493,7 +455,7 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
         if _integer(tx.get("transactionIndex")) is not None:
             result["transaction_index"] = tx["transactionIndex"]
         result["block_time_status"] = "MATCHED" if at is not None else "UNKNOWN"
-        replay = _classify_archive(signature, tx, wallet)
+        replay = _classify_archive(signature, original, wallet)
         evidence = replay.get("evidence")
         if not isinstance(evidence, dict):
             return unresolved("ARCHIVE_METADATA_UNSUPPORTED")
@@ -502,16 +464,13 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
             return unresolved("ARCHIVE_PROJECTION_UNVERIFIED")
         effect = {"SUCCEEDED": "EXECUTED", "FAILED": "ATTEMPT_ONLY"}.get(projected["execution_status"],
                                                                          "UNRESOLVED")
-        transfers, component = _native_transfers(tx, names, wallet, signature, effect)
+        instructions = original.instructions
+        transfers, component = _native_transfers(instructions, names, wallet, signature, effect)
         projected["native_transfers"] = transfers
         projected["coverage"]["components"]["native_transfers"] = component
         projected["coverage"]["native_transfer_scope"] = "PARSED_SYSTEM_TRANSFER_WALLET_ENDPOINTS"
         projected["fee"]["payer_account"] = names[0] if valid_pubkey(names[0]) else None
-        snapshots = {}
-        for side in ("pre", "post"):
-            for token in tx["meta"].get(side + "TokenBalances") or []:
-                if isinstance(token, dict) and type(token.get("accountIndex")) is int:
-                    snapshots.setdefault(token["accountIndex"], {}).setdefault(side, []).append(token)
+        snapshots = original.snapshots
         for balance in projected["token_account_balances"] or []:
             observed = snapshots.get(balance["account_index"], {})
             for side in ("pre", "post"):
@@ -524,14 +483,13 @@ def read_archived_fact(archive_root, row, *, legacy_archive_root=None):
             balance["program_id"] = next(iter(programs)) if len(programs) == 1 and programs.issubset(PROGRAMS) else None
             account = names[balance["account_index"]]
             balance["account"] = account if valid_pubkey(account) else None
-        instructions = tuple(_instructions(tx))
         _supplement_transfers(projected, instructions, names, wallet, signature, effect)
         if effect == "EXECUTED":
             attach_receipts(projected, instructions, names, snapshots)
-            _archive_closures(tx, projected, evidence.get("closed_token_accounts"), instructions)
-        projected["account_funding"] = ata_account_funding(tx, wallet, closures=projected.get("account_closures") or ())
-        projected["account_close_refunds"] = _close_refunds(tx, instructions, names, wallet, effect, projected)
-        projected["economic_exchange"] = _verified_exchange(replay, projected, original=tx)
+            _archive_closures(original, projected, evidence.get("closed_token_accounts"))
+        projected["account_funding"] = ata_account_funding(original, wallet, closures=projected.get("account_closures") or ())
+        projected["account_close_refunds"] = _close_refunds(original, wallet, effect, projected)
+        projected["economic_exchange"] = _verified_exchange(replay, projected, original=original)
         projected["source_ref"]["scope"] = "LOCAL_HASH_VERIFIED_ARCHIVED_TRANSACTION"
         # Indexed trade rows belong to the original projection. An empty list
         # here would be ambiguous about whether the current parser found trades.

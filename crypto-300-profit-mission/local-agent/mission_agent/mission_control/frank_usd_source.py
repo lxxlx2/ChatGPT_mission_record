@@ -5,12 +5,10 @@ from decimal import Decimal
 import fcntl
 from email.utils import parsedate_to_datetime
 import hashlib
-import json
 import math
 from http.client import HTTPException
 import os
 from pathlib import Path
-import stat
 import tempfile
 from threading import Lock, Thread
 import time
@@ -22,6 +20,7 @@ from ..signals.historical_usd_tick import (
     observe_usdc_window, usdc_window_urls, merge_slices, observe_slice, slice_url, window_bounds,
 )
 from ..signals.reconciliation import _object
+from ..signals.runtime_io import atomic_json, open_regular_file, parse_unique_json, read_regular_file_bytes
 from .frank_usd_cross import cross_observation
 
 
@@ -136,13 +135,7 @@ class FrankUSDSource:
             if self._root.is_symlink():
                 return
             path = self._root / ".market-retry.json"
-            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-            with os.fdopen(fd, "rb") as file:
-                if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                    return
-                delays = json.loads(file.read(_MAX_CAPTURE))
-            if not isinstance(delays, dict):
-                return
+            delays = parse_unique_json(read_regular_file_bytes(path, max_bytes=_MAX_CAPTURE))
             for venue, expiry in delays.items():
                 if (venue not in ("kraken", "binance_us", "bitfinex")
                         and not (venue.startswith("window:") and len(venue) == 71)):
@@ -158,23 +151,12 @@ class FrankUSDSource:
             self._root.mkdir(mode=0o700, exist_ok=True)
             if self._root.is_symlink():
                 return
-            fd = os.open(self._root / ".market-retry.lock",
-                         os.O_RDWR | os.O_CREAT | os.O_NONBLOCK | os.O_NOFOLLOW, 0o600)
+            fd = open_regular_file(self._root / ".market-retry.lock", os.O_RDWR | os.O_CREAT)
             try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    return
                 fcntl.flock(fd, fcntl.LOCK_EX)
                 self._restore_limits()
-                with tempfile.NamedTemporaryFile(dir=self._root, delete=False) as tmp:
-                    try:
-                        now = self._clock()
-                        tmp.write(json.dumps({k: v for k, v in self._venue_ready.items() if v > now}).encode())
-                        tmp.flush()
-                        os.fsync(tmp.fileno())
-                        tmp.close()
-                        os.replace(tmp.name, self._root / ".market-retry.json")
-                    finally:
-                        Path(tmp.name).unlink(missing_ok=True)
+                now = self._clock()
+                atomic_json(self._root / ".market-retry.json", {k: v for k, v in self._venue_ready.items() if v > now})
             finally:
                 os.close(fd)
         except OSError:
@@ -215,14 +197,14 @@ class FrankUSDSource:
             if self._root.is_symlink():
                 raise OSError("USD_CACHE_DIRECTORY_REQUIRED")
             try:
-                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                fd = open_regular_file(path, error_code="USD_CACHE_FILE_REQUIRED")
             except FileNotFoundError:
                 if work is not None:
                     work.append(_Request(url, venue, bounds))
                 return None
             with os.fdopen(fd, "rb") as file:
                 info = os.fstat(fd)
-                if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_CAPTURE + len(expected_url) + 66:
+                if info.st_size > _MAX_CAPTURE + len(expected_url) + 66:
                     raise OSError("USD_CACHE_FILE_REQUIRED")
                 payload = file.read(info.st_size)
                 if len(payload) != info.st_size or self._version(info) != self._version(os.fstat(fd)):
@@ -383,10 +365,8 @@ class FrankUSDSource:
 
     def _install_repair(self, path, temporary, damaged):
         version, digest = damaged
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        fd = open_regular_file(path, error_code="USD_CACHE_FILE_REQUIRED")
         with os.fdopen(fd, "rb") as original:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise OSError("USD_CACHE_FILE_REQUIRED")
             # Writers that observed the same damaged inode serialize on that
             # inode. A newly published valid receipt is always link-only.
             fcntl.flock(fd, fcntl.LOCK_EX)

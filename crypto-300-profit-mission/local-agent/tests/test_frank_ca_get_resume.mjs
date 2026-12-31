@@ -78,7 +78,7 @@ function makeHarness(results = [], saved = null, opts = {}) {
   vm.createContext(context);
   vm.runInContext(opts.realCache ? source.replace('function clusterShowRecovery(',()=>loader+'\nfunction clusterShowRecovery(') : source,context);
   if (opts.submit) vm.runInContext(submitSource,context);
-  if (opts.resumeScan) vm.runInContext(app.slice(app.indexOf("$('cluster-resume-scan').addEventListener"),app.indexOf('async function clusterReadSavedReport(')),context);
+  if (opts.resumeScan) vm.runInContext(app.slice(app.indexOf("$('cluster-resume-scan').addEventListener"),app.indexOf("$('cluster-history-recent').addEventListener")),context);
   return {context,nodes,elements,listeners,delays,calls,statuses,storage,rendered,
     async next() {
       const task=delays.find(x=>!x.cancelled&&!x.used);

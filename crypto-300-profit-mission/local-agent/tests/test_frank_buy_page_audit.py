@@ -1,7 +1,9 @@
 import copy
+import hashlib
+import json
 import pytest
 
-from scripts.audit_frank_buy_page import compare
+from scripts.audit_frank_buy_page import compare, main
 
 
 def sample():
@@ -25,6 +27,23 @@ def test_positive_window_includes_pending_and_passive_signatures():
     result = check(ref, page)
     assert result == dict(status="MATCHED_SAVED_WINDOW", signatures=3, buys=2, category_pending=1,
                           eligible=1, page_rows=1, missing=0, unexpected=0, duplicate=0, different=0)
+
+
+def test_cli_binds_reference_bytes_and_rejects_duplicate_browser_keys(tmp_path, monkeypatch):
+    reference, browser = tmp_path / "ref", tmp_path / "browser"
+    raw, page = (json.dumps(doc).encode() for doc in sample())
+    reference.write_bytes(raw)
+    browser.write_bytes(page)
+    monkeypatch.setattr("sys.argv", ["audit", "--reference", str(reference), "--browser", str(browser),
+                        "--reference-sha256", hashlib.sha256(raw).hexdigest(),
+                        "--start", "300", "--end", "400", "--count", "3"])
+    assert main() == 0
+    for ref, doc in ((raw + b" ", page), (raw, b'{"pages": 1, ' + page[1:])):
+        reference.write_bytes(ref)
+        browser.write_bytes(doc)
+        with pytest.raises(SystemExit) as rejected:
+            main()
+        assert rejected.value.code == 2
 
 
 @pytest.mark.parametrize("fault", ["omitted", "duplicate", "pending", "passive", "unknown", "mint",

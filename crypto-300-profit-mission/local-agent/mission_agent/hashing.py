@@ -3,6 +3,8 @@ import hashlib
 import json
 import unicodedata
 
+from .signals.runtime_io import loads_unique_json
+
 
 def normalize(value):
     if value is None or type(value) in (bool, int):
@@ -33,19 +35,8 @@ def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def _pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        key = normalize(key)
-        if key in result:
-            raise ValueError("duplicate JSON key")
-        result[key] = value
-    return result
-
-
 def loads(data):
-    return normalize(json.loads(data, object_pairs_hook=_pairs,
-                               parse_constant=lambda x: (_ for _ in ()).throw(ValueError("invalid constant"))))
+    return normalize(loads_unique_json(data, normalize_key=normalize, nonfinite_error="invalid constant"))
 
 
 def seal(envelope):

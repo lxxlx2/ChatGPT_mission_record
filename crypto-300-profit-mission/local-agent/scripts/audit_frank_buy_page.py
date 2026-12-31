@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 import re
 
-from mission_agent.signals.reconciliation import _unique_pairs
+from mission_agent.signals.runtime_io import loads_unique_json, open_regular_file
 
 
 def _require(condition, reason):
@@ -98,11 +98,13 @@ def main():
         parser.add_argument("--" + key, type=int, required=True)
     args = parser.parse_args()
     try:
-        raw = args.reference.read_bytes()
+        with open(args.reference, "rb", opener=open_regular_file) as source:
+            raw = source.read()
         _require(hashlib.sha256(raw).hexdigest() == args.reference_sha256, "REFERENCE_CHANGED")
-        result = compare(json.loads(raw, object_pairs_hook=_unique_pairs),
-                         json.loads(args.browser.read_bytes(), object_pairs_hook=_unique_pairs),
-                         start=args.start, end=args.end, count=args.count)
+        expected = loads_unique_json(raw)
+        with open(args.browser, "rb", opener=open_regular_file) as source:
+            result = compare(expected, loads_unique_json(source.read()),
+                             start=args.start, end=args.end, count=args.count)
     except (KeyError, TypeError, OSError, ValueError, InvalidOperation, RecursionError):
         parser.exit(2, "Saved window or browser evidence rejected\n")
     print(json.dumps(result, sort_keys=True))

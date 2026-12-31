@@ -8,7 +8,7 @@ import re
 import sqlite3
 
 from ..hashing import digest, loads
-from .runtime_io import parse_unique_json, unique_pairs_hook
+from .runtime_io import parse_unique_json
 
 
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -116,9 +116,6 @@ def _snapshot(path, sha256):
         raise ReconciliationError("SNAPSHOT_SIDECAR_PRESENT_USE_SQLITE_BACKUP")
     if not _matches(SHA256, sha256) or _sha_file(path) != sha256:
         raise ReconciliationError("SNAPSHOT_SHA256_MISMATCH")
-
-
-_unique_pairs = unique_pairs_hook(ValueError, "duplicate JSON key")
 
 
 def _object(value, *, canonical=False):

@@ -125,3 +125,94 @@ def test_optional_vault_read_failure_preserves_ranks_but_budget_stop_propagates(
     assert child["special_address_roles"]["rankings"]["metrics"]["known_ex_lp"]["deducted_raw"] == "600"
     with pytest.raises(RPCJobBudgetExceeded):
         reader("holders", HolderBank(unavailable=RPCJobBudgetExceeded), overview()).analyze()
+
+
+def test_display_is_compiled_at_commit_and_legacy_replay_is_bound_to_original_bytes(tmp_path, monkeypatch):
+    """Real holder reader, publication, hashing, selection and GET dispatch against a synthetic bank."""
+    import hashlib
+    import json
+    from types import SimpleNamespace
+    from mission_agent.mission_control import ca_projection, server
+
+    result = reader("holders", HolderBank(), overview()).analyze()
+    result.update(schema_version=2, source="SOLANA_FINALIZED_JSON_RPC", assessment={}, limitations=[],
+                  query_scope="full", ca_display={"ordinary": {"share": "forged"}})
+    result["coverage"].pop("scope", None)
+    monkeypatch.setattr(WalletClusterAnalyzer, "analyze", lambda self: deepcopy(result))
+    original = ca_projection._compile
+    calls = []
+
+    def compile_report(report):
+        calls.append(report.get("ca_job_id"))
+        return original(report)
+
+    monkeypatch.setattr(ca_projection, "_compile", compile_report)
+    jobs = server.ClusterJobManager(tmp_path)
+    job = "c" * 32
+    jobs.evidence_enabled = False
+    jobs.jobs[job] = dict(job_id=job, mint=MINT, preset="quick", status="QUEUED", created_at=100,
+                          progress={"stage": "QUEUED"}, started_at=None, finished_at=None, error=None)
+    handler = server.Handler.__new__(server.Handler)
+    handler.state = SimpleNamespace(cluster_jobs=jobs)
+    handler._allowed_host = lambda: True
+    handler._json = lambda payload, status=200, **kw: payload
+
+    def read(exact=True, digest=False):
+        handler.path = "/api/cluster-latest?mint=" + MINT + ("&job_id=" + job if exact else "")
+        handler.headers = {"X-Frank-Report-Digest": "1"} if digest else {}
+        return handler.do_GET()
+
+    try:
+        jobs._run(job)
+        assert jobs.jobs[job]["status"] == "DONE"
+        folder = jobs.report_root / "_jobs"
+        path, marker = folder / (job + ".json"), folder / (job + ".done.json")
+        raw = path.read_bytes()
+        meta = json.loads(marker.read_bytes())
+        stored = json.loads(raw)
+        display = stored["ca_display"]
+        assert meta["report_sha256"] == hashlib.sha256(raw).hexdigest()
+        assert display["ordinary"]["share"] == "30.0000"
+        assert [r["raw"] for r in display["ordinary"]["rows"]] == ["30"] * 10
+        assert [r["raw"] for r in display["reserves"]["sides"]] == ["600", "250"]
+        assert read()["ca_display"] == read(exact=False)["ca_display"] == display
+        assert read(digest=True)["saved_report_sha256"] == meta["report_sha256"]
+        assert calls == [job]
+
+        # A historical marker never authorizes a serialized display field.
+        meta.pop("ca_display_version")
+        stored["ca_display"] = {"ordinary": {"share": "forged"}}
+
+        def replace_saved():
+            data = json.dumps(stored).encode()
+            path.write_bytes(data)
+            (jobs.report_root / MINT / "latest.json").write_bytes(data)
+            meta["report_sha256"] = hashlib.sha256(data).hexdigest()
+            marker.write_text(json.dumps(meta))
+            return data, marker.read_bytes()
+
+        before = replace_saved()
+        first = read()["ca_display"]
+        assert first == display
+        first["ordinary"]["rows"].clear()
+        assert read(digest=True)["ca_display"] == read(exact=False)["ca_display"] == display
+        assert calls == [job, job]
+        assert (path.read_bytes(), marker.read_bytes()) == before
+
+        # Changing a marker alone cannot make a legacy, unversioned body
+        # authoritative. This also exercises a cached read of identical bytes.
+        meta["ca_display_version"] = ca_projection.DISPLAY_VERSION
+        marker.write_text(json.dumps(meta))
+        assert read()["ca_display"] == display
+        assert calls == [job, job]
+        meta.pop("ca_display_version")
+
+        stored["holder_rankings"]["owners"][0]["raw"] = "599"
+        replace_saved()
+        changed = read()["ca_display"]
+        assert changed["ordinary"] is None and changed["reserves"] == display["reserves"]
+        assert calls == [job, job, job]
+        path.write_bytes(raw)
+        assert read()["error"] == "CLUSTER_REPORT_NOT_FOUND"
+    finally:
+        jobs.shutdown()

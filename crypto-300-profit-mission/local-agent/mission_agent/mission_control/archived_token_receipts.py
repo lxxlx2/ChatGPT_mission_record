@@ -6,10 +6,10 @@ without an explicit checked fee. Gross legs and ownership remain unchanged.
 """
 from collections import defaultdict
 
-from ..frank.parser import _program_id
+from ..frank.parser import _program_id, checked_u64, spl_amount
 from ..meme.holder_ranks import valid_pubkey
 from .ata_backfill import TOKEN_2022
-from .wallet_facts import _integer, _raw
+from .wallet_facts import _integer
 
 _TRANSFERS = {"transfer", "transferChecked", "transferCheckedWithFee"}
 _INITIALIZE = {"initializeAccount", "initializeAccount2", "initializeAccount3"}
@@ -22,15 +22,13 @@ def _check(condition):
         raise ValueError("UNRECONCILED_TOKEN_FLOW")
 
 
-def _units(raw):
-    value = _raw(raw)
-    _check(value is not None)
-    return int(value)
+def _quantity(raw):
+    return checked_u64(raw) if type(raw) is int else spl_amount(raw)
 
 
 def _checked(value, decimals):
     _check(_integer(value["decimals"], high=255) == decimals)
-    return _units(value["amount"])
+    return _quantity(value["amount"])
 
 
 def _account(account, rows, ops):
@@ -83,7 +81,7 @@ def _account(account, rows, ops):
         checked = kind.endswith("Checked") or kind == "transferCheckedWithFee"
         if checked or kind in _SUPPLY:
             _check(info["mint"] == mint)
-        qty = _checked(info["tokenAmount"], decimals) if checked else _units(info["amount"])
+        qty = _checked(info["tokenAmount"], decimals) if checked else _quantity(info["amount"])
         leg = None
         if kind in _SUPPLY:
             lo = hi = qty if kind.startswith("mint") else -qty

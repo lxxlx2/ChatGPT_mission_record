@@ -16,6 +16,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .jupiter import JupiterQuoteClient, _retry_after_seconds
 from ..meme.holder_ranks import valid_pubkey
+from ..signals.runtime_io import parse_unique_json
 
 
 SOURCE = "JUPITER_OFFICIAL"
@@ -114,19 +115,6 @@ def _validate_input(body):
     if type(bps) is not int or not 0 <= bps <= MAX_SLIPPAGE_BPS:
         raise QuoteError("INVALID_QUOTE_SLIPPAGE_BPS")
     return dict(body)
-
-
-def _unique_json(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate quote key")
-        result[key] = value
-    return result
-
-
-def _nonfinite_json(_):
-    raise ValueError("non-finite quote JSON value")
 
 
 def _impact_percent(value):
@@ -260,9 +248,7 @@ class FrankQuoteService:
                 raise QuoteError("JUPITER_SOURCE_UNAVAILABLE", 503)
             if not isinstance(raw, bytes):
                 raise ValueError("invalid source bytes")
-            data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json, parse_constant=_nonfinite_json)
-            if not isinstance(data, dict):
-                raise ValueError("invalid response shape")
+            data = parse_unique_json(raw, reject_nonfinite=True)
             projection = _quote_projection(data, status, quote_input)
         except QuoteError:
             raise

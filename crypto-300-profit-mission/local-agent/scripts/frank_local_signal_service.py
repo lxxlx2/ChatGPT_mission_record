@@ -1,5 +1,5 @@
 """One Frank-only local signal authority; scanner/model/notifier never depend on GPT."""
-import argparse,fcntl,hashlib,json,os,re,signal,sqlite3,stat,subprocess,time
+import argparse,fcntl,hashlib,json,os,re,signal,sqlite3,subprocess,time
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -11,13 +11,12 @@ from mission_agent.signals.model_recovery import hold_pending
 from mission_agent.signals import scanner_recheck
 from mission_agent.signals.independent_recheck import IndependentRecheck, PUBLIC, reference_progress, saved_reference
 from mission_agent.frank.rpc import WALLET
-from mission_agent.mission_control.history_worker import BackgroundHistory
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
 from mission_agent.signals.scan_health import poll_iso, poll_epoch, safe_error
 from mission_agent.signals.delivery import LocalNotifier,drain
-from mission_agent.signals.runtime_io import atomic_json,utc
+from mission_agent.signals.runtime_io import atomic_json, open_regular_file, utc
 from mission_agent.signals.gmail import summary_from_db
 from mission_agent.signals.gmail_health import health_from_summary
 
@@ -29,15 +28,10 @@ def configured_scanner_rpc(path=None):
         path = Path.home() / 'Library/Application Support/FrankMeme/solana_rpc_urls'
     try:
         # Check the opened object so a replaced pathname cannot bypass the checks.
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        try:
-            mode = os.fstat(fd).st_mode
-            if not stat.S_ISREG(mode) or mode & 0o077:
+        with os.fdopen(open_regular_file(path), encoding='utf-8') as config:
+            if os.fstat(config.fileno()).st_mode & 0o077:
                 raise ValueError('unsafe RPC config file')
-            with os.fdopen(fd, encoding='utf-8', closefd=False) as config:
-                endpoint = config.read().partition(',')[0].strip()
-        finally:
-            os.close(fd)
+            endpoint = config.read().partition(',')[0].strip()
         if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in endpoint):
             raise ValueError('invalid RPC endpoint')
         parsed = urlsplit(endpoint)
@@ -55,9 +49,11 @@ def source_hash():
     files=sorted((root/'mission_agent/signals').glob('*.py'))+[
         Path(__file__).resolve(),root/'mission_agent/frank/parser.py',root/'mission_agent/frank/rpc.py',
         root/'mission_agent/meme/dbc_history_payment.py',root/'mission_agent/meme/historical_accounts.py',
-        root/'mission_agent/meme/holder_ranks.py',
+        root/'mission_agent/meme/holder_ranks.py',root/'mission_agent/meme/token_closures.py',
+        root/'mission_agent/frank/outflow.py',root/'mission_agent/db/connection.py',
         *(root/'mission_agent/mission_control'/name for name in
-          ('history_worker.py','history_witness.py','frank_swap_amounts.py','history_recovery.py','recovered_observation.py','archived_wallet_facts.py',
+          ('archived_account_funding.py','archived_close_refunds.py','archived_token_receipts.py',
+           'frank_route_sale.py','archived_route_legs.py','history_worker.py','history_witness.py','frank_swap_amounts.py','history_recovery.py','recovered_observation.py','archived_wallet_facts.py',
            'archived_balance_points.py','wallet_close_history.py')),
     ]
     for p in files:h.update(p.name.encode());h.update(p.read_bytes())
@@ -287,6 +283,8 @@ def main():
     category_mode.add_argument('--keyless-buy-categories', action='store_true',
                                help='Use existing CoinGecko public access for newly indexed unknown buys.')
     p.add_argument('--check',action='store_true',help='Check a standalone SQLite backup without opening a writer.')
+    p.add_argument('--history-recovery', action='store_true',
+                   help='Opt in to experimental historical repairs in a separate local database.')
     p.add_argument('--independent-recheck-from', type=int, metavar='SLOT',
                    help='Audit Frank against the public finalized index from an audited head slot.')
     a=p.parse_args()
@@ -354,43 +352,51 @@ def main():
     atomic_json(path,health)
     independent = None
     historical = None
-    if wallets.get(WALLET) == "frank":
+    health["history_recovery"] = {"status":"DISABLED"}
+    if a.history_recovery and wallets.get(WALLET) == "frank":
+        from mission_agent.mission_control.history_worker import BackgroundHistory, retry_summary
         try:
             historical = BackgroundHistory(a.root, WALLET, endpoint)
-        except Exception:
-            health["history_recovery"] = {"status":"RETRY_PENDING"}
-    while not stopped:
-        started=time.monotonic();health['last_poll_at']=utc();health['poll_count']+=1
-        try:
-            current = poll_model(scanner, wallets, engine, health, categories=categories, keyless=a.keyless_buy_categories)
-            if current is not None:
-                deliveries = drain(ledger, notifier, delivery_gate=delivery_gate)
-                health['local_pending'] = sum(r['channel']=='local' and r['status'] not in
-                    ('COMMAND_ACCEPTED','DRY_RUN_AUDIT',MEME_SCOPE_BLOCKED,'SENT_UNVERIFIED') for r in deliveries)
-                if first and not health['raw_pending']:
-                    atomic_json(a.root/'first-cycle.json',{'status':'PASS','cursor_before':before,
-                        'cursor_after':current,'catchup_signatures':health['new_signatures'],
-                        'gap':int(health['lag_seconds']!=0),'at':utc()})
-                    first=False
-            health.update(health_from_summary(summary_from_db(ledger.db)))
-        except _WalletBatchIncomplete:
-            # poll_model has published the exact collection error and retry time.
-            pass
         except Exception as exc:
-            health.update(status='RETRY_PENDING',last_error=safe_error(exc),consecutive_errors=health['consecutive_errors']+1)
-        independent = independent_tick(scanner, a.independent_recheck_from, independent, health, time.time())
-        if wallets.get(WALLET) == "frank":
-            try:
-                historical = historical or BackgroundHistory(a.root, WALLET, endpoint)
-                health["history_recovery"] = historical.tick()
-            except Exception:
-                health["history_recovery"] = {"status":"RETRY_PENDING"}
-        health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
-        deadline=time.monotonic()+max(0,30-(time.monotonic()-started))
+            health["history_recovery"] = retry_summary(exc)
+    try:
         while not stopped:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            time.sleep(min(.5, remaining))
-    health.update(status='STOPPED',stopped_at=utc());atomic_json(path,health);ledger.db.close()
+            started=time.monotonic();health['last_poll_at']=utc();health['poll_count']+=1
+            try:
+                current = poll_model(scanner, wallets, engine, health, categories=categories, keyless=a.keyless_buy_categories)
+                if current is not None:
+                    deliveries = drain(ledger, notifier, delivery_gate=delivery_gate)
+                    health['local_pending'] = sum(r['channel']=='local' and r['status'] not in
+                        ('COMMAND_ACCEPTED','DRY_RUN_AUDIT',MEME_SCOPE_BLOCKED,'SENT_UNVERIFIED') for r in deliveries)
+                    if first and not health['raw_pending']:
+                        atomic_json(a.root/'first-cycle.json',{'status':'PASS','cursor_before':before,
+                            'cursor_after':current,'catchup_signatures':health['new_signatures'],
+                            'gap':int(health['lag_seconds']!=0),'at':utc()})
+                        first=False
+                health.update(health_from_summary(summary_from_db(ledger.db)))
+            except _WalletBatchIncomplete:
+                # poll_model has published the exact collection error and retry time.
+                pass
+            except Exception as exc:
+                health.update(status='RETRY_PENDING',last_error=safe_error(exc),consecutive_errors=health['consecutive_errors']+1)
+            independent = independent_tick(scanner, a.independent_recheck_from, independent, health, time.time())
+            if a.history_recovery and wallets.get(WALLET) == "frank" and not stopped:
+                try:
+                    historical = historical or BackgroundHistory(a.root, WALLET, endpoint)
+                    health["history_recovery"] = historical.tick()
+                except Exception as exc:
+                    health["history_recovery"] = retry_summary(exc)
+            health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
+            deadline=time.monotonic()+max(0,30-(time.monotonic()-started))
+            while not stopped:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(.5, remaining))
+    finally:
+        if historical is not None:
+            health["history_recovery"] = historical.close()
+        ledger.db.close()
+    health.update(status='STOPPED',stopped_at=utc())
+    atomic_json(path,health)
 if __name__=='__main__':main()
