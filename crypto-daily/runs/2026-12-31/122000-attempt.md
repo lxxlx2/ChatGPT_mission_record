@@ -1,0 +1,2 @@
+# Crypto ordinary collector attempt
+scheduled_for:2026-12-31T05:20:00Z; checked_at:2026-12-31T05:20:20.513Z; planned_shard:0; previous partial collector finals do not count as complete. Actual market and cross-domain sources pending; no email or App.
