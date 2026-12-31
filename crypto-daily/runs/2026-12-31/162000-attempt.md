@@ -1,0 +1,2 @@
+# Crypto ordinary collector attempt
+scheduled_for:2026-12-31T09:20:00Z; checked_at:2026-12-31T09:17:46.638Z; planned_shard:1; two prior partial finals don't count as complete. Actual market/cross-domain/deep1 research pending. No email/App.
