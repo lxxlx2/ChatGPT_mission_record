@@ -1,0 +1,2 @@
+# Crypto ordinary collector attempt — Dec31 20:20 ICT
+scheduled_for:2026-12-31T13:20:00Z; started_at:2026-12-31T13:16:56.322Z; actual current runtime/spec/acceptance/collector/editorial/security/notification/shared X policy, footer, canonical daily/manifest and prior two ordinary finals read. planned_shard=2; last_two_complete_shards=UNESTABLISHED; backlog=[0,1,2]; no email/App. Proceed real source payloads.
