@@ -593,3 +593,7 @@ The Dec15 actual Crypto Daily manual recovery (Sent 1a27792b4d180ac6; crypto-dai
 
 ## 2027-01-02 01:00 ICT — Relay partial restoration stage (issuer original)
 - https://status.relay.link/incidents/01MB841C0G61KF82DE936YAMB6 now Monitoring, still Full outage label, latest issuer update Jan1 displayed12:46PM confirms some chains restored; https://status.relay.link/ lists 8 separately degraded chains vs19 at00:00. Existing saved Relay deposit addresses remain invalid for future deposits; new address required. Issuer repeats no approvals revocation necessary. No personal transfer, loss, total recovery or payout verified. Same user-known incident; no new individual action or email. Exact terminal runs/2027-01-02/010000-final.md commit e352f1346f12999c06c0cf4e5b9a18aefe9c372d. Continue existing cadence only.
+
+
+## 2027-01-02 02:00 ICT — Relay most chains restored
+- Original https://status.relay.link/incidents/01MB841C0G61KF82DE936YAMB6 now states most chains restored, still Monitoring/full outage label; eight separate degraded listed on https://status.relay.link/. Existing deposit addresses must not be reused; obtain new. No individual loss, entitlement or actual recovery amount verified. Prior same incident, no repeat email; exact runs/2027-01-02/020000-final.md commit72b5ff4df08773562ceb8a56e8770236032c2fc4. Perena manager received .75 USDC external SPL transfer, not demonstrated credit recall; no personal redemption.
