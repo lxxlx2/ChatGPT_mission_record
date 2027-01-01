@@ -198,3 +198,52 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
         market_url('Binance_USDC_USD', SEC-1), market_url('Bitvavo_EUR', SEC-1),
         market_url('Binance_EUR', SEC-1), *reserve, *extended]
     assert len(calls) == 8 + len(extras) + 2 + len(reserve) + len(extended)
+
+
+@pytest.mark.parametrize("other, expected", [
+    ([], "0.499995"),
+    ([[800, SEC * 1000 + 251, 2, 0.99999]], "0.499995"),
+    ([[801, SEC * 1000 + 540, 3, 0.99998]], None),
+])
+def test_late_direct_fill_after_conflicting_crosses_survives_restart(tmp_path, other, expected):
+    """An exact USDC/USD fill outranks crosses, never another direct USDC/USD fill."""
+    from mission_agent.mission_control import frank_public_markets as markets
+    from test_frank_usd_recovery import EMPTY, kraken, pack, seed
+
+    cfg = tmp_path / "assets"
+    config(cfg)
+    db = tmp_path / "forward.sqlite"
+    ledger = Ledger(db)
+    put(ledger, 9421, at=SEC, token_raw="2000000")
+    ledger.db.close()
+    root = tmp_path / markets.DIRECTORY
+    markets.install(root, "Binance", SEC, pack(FIRST))
+    markets.install(root, "Coinbase", SEC, pack(LAST))
+    markets.install(root, "Kraken", SEC, pack(kraken(SEC, "USDT/USD", ["0.99973"])))
+    assert markets.market_result(root, SEC) == "IN_SECOND_PRICES_DISAGREE"
+
+    def reopened_page():
+        reader = FrankUSDSource(tmp_path, enable_supplements=True, verify_supplements=True)
+        row, = read_buys(db, cfg, as_of=AS_OF, usd_source=reader)["rows"]
+        return row
+
+    before = reopened_page()
+    assert before["usd_evidence_gap"] == "IN_SECOND_PRICES_DISAGREE"
+    assert not before.get("estimated_spent_usd") and not before.get("estimated_entry_price_usd")
+    key = ("USDC", SEC)
+    writer = FrankUSDSource(tmp_path)
+    seed(writer, key, EMPTY)
+    seed(writer, key, [{"a": 802, "T": SEC * 1000 + 470, "p": "0.99999000", "q": "3"}], "binance_us")
+    seed(writer, key, other, "bitfinex")
+    after = reopened_page()
+    assert after["signature"] == before["signature"]
+    assert after["spent_usd"] is None and after["entry_price_usd"] is None
+    assert after.get("estimated_spent_usd") == expected
+    if expected is None:
+        assert after["usd_evidence_gap"] == "IN_SECOND_PRICES_DISAGREE"
+        assert after.get("estimated_entry_price_usd") is None
+    else:
+        assert "usd_evidence_gap" not in after
+        assert after["estimated_entry_price_usd"] == "0.2499975"
+        assert after["usd_estimate_basis"] == "PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND"
+        assert after["usd_receipt_venues"] == ["Binance US"]

@@ -339,6 +339,15 @@
         "scanner": "5e4211c4e464cdb51e9801a3329fe3ccc20fe84e",
         "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/53076328791",
         "installation": "Local 8766 verified after switch. 95 confirmed buys, 56 priced, 37 missing a rate, 2 without a split, 50 pending classification. No notification or signal change. Fresh eligible event still unobserved."
+      },
+      "evidence_20270101_89": {
+        "reference": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#reconcile-89",
+        "dashboard": "42033ea56d796a66a43abfe72b83ca94f24d13b6",
+        "scanner": "5e4211c4e464cdb51e9801a3329fe3ccc20fe84e",
+        "history_recovery": "DISABLED",
+        "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/53107154144",
+        "observed": "89 distinct original transactions. One new exact-second cross for the 37 missing rates. One of 50 pending buys now classified and priced by a direct trade. Both split transactions have independently verified fees but no attributable total cost.",
+        "installed": "Chrome and API on local 8766 verified 96 confirmed including 58 priced, 36 missing rates and 2 unallocated payments. 49 pending. No notification changes. New natural purchase timing and real delivery remain unverified."
       }
     }
   ]

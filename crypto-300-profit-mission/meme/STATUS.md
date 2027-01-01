@@ -1,10 +1,14 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；1 月 1 日本机 8766 为 `4fe36da47`，Scanner 为 `5e4211c4e`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；1 月 1 日本机 8766 为 `42033ea56`，Scanner 为 `5e4211c4e`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
 
-### 2027-01-01　本机分类与汇率补充版已安装并核对
+### 2027-01-01　同秒汇率、分类与 DFlow 路由费
+
+本机 8766 已切到 [42033ea56](https://github.com/lxxlx2/ChatGPT_mission_record/commit/42033ea56d796a66a43abfe72b83ca94f24d13b6)。Scanner 保持 `5e4211c4e`，独立对账一致，历史恢复关闭。逐笔核对 89 份原件，原缺汇率组补齐 1 笔，待核组另有 1 笔确认分类并取得同秒直兑。两笔拆分均查明路由费，仍缺独立成本。已确认 96 笔中有 58 笔可折算美元，36 笔缺汇率，2 笔缺拆分依据。另有 49 笔待核。[核对与本机验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#reconcile-89)
+
+### 2027-01-01　上一版分类与汇率补充
 
 本机 8766 已运行 [4fe36da47](https://github.com/lxxlx2/ChatGPT_mission_record/commit/4fe36da4763fc69830ab9f70a7beebe425150fc6)，Scanner 保持 `5e4211c4e`，独立对账一致，历史恢复保持关闭。Chrome 核对已确认 95 笔和待核 50 笔。原件核对新增 1 笔同秒折算，有美元的买入由 55 笔增至 56 笔。37 笔缺汇率、2 笔未拆分付款和 50 笔分类待核仍待新证据。[原件与重启验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#supplement-jan)
 
