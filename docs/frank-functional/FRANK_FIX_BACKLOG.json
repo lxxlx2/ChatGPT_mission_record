@@ -3,7 +3,7 @@
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
   "updated_at": "2027-01-01",
-  "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope.",
+  "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope. See FRANK_MAINLINE_AUDIT.md for the 2027-01-01 evidence window. Next order P0-5, P0-6 and the reopened recovery path in P0-1, then P1-5. Baseline counts are regression inputs, not targets for filling unknowns.",
   "items": [
     {
       "id": "GOV-01",
@@ -58,15 +58,16 @@
     {
       "id": "P0-1",
       "priority": "P0",
-      "status": "DONE",
+      "status": "IN_PROGRESS",
       "title": "Share full pool_vault_snapshot + attach_pool_holder_roles + special_role_snapshot in ClusterAnalyzer._opening_report for holders and opening scopes",
       "files": [
         "crypto-300-profit-mission/local-agent/mission_agent/meme/cluster.py",
         "crypto-300-profit-mission/local-agent/mission_agent/meme/pool_holder_roles.py",
-        "crypto-300-profit-mission/local-agent/tests/test_frank_ca_holder_role_parity.py"
+        "crypto-300-profit-mission/local-agent/tests/test_frank_ca_holder_role_parity.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/ca_holder_retry.py"
       ],
-      "acceptance": "overview -> holders and overview -> opening exclude AMM pool PDAs and special roles identically to full reports; verified by regression test",
-      "progress": "Shared holder rank, pool vault, owner role and special-address resolution. Keep balances and suppress conflicting shares. Coverage is limited to supported, identified roles."
+      "acceptance": "overview -> holders and overview -> opening exclude AMM pool PDAs and special roles identically to full reports; verified by regression test. Also exercise legacy full -> holder recovery. With the same slot, verify the same pool and role evidence, gaps and shares. A newer independent slot must never inherit older evidence.",
+      "progress": "Shared holder rank, pool vault, owner role and special-address resolution. Keep balances and suppress conflicting shares. Coverage is limited to supported, identified roles. Reopened for R6 only. At the analyzer boundary the same-slot conflict fixture returned incomplete on the normal path but complete enumeration with a pool-only share and no gap on recovery. No production recovery run."
     },
     {
       "id": "P0-2",
@@ -183,7 +184,8 @@
         "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
         "deployed": false,
         "observed": "Control health distinguishes the old loop from an independently identified Frank scanner. Current runtime errors remain visible. History recovery is opt-in with WAL, explicit write transactions, bounded errors, incremental local lookups and worker shutdown. No production restart."
-      }
+      },
+      "audit_followup": "R1–R5 tracked in P0-5 and P0-6. Retain existing model rejection of reordered interleaved transactions. Preserve independently proven economic legs separately."
     },
     {
       "id": "P1-4B",
@@ -349,6 +351,47 @@
         "observed": "89 distinct original transactions. One new exact-second cross for the 37 missing rates. One of 50 pending buys now classified and priced by a direct trade. Both split transactions have independently verified fees but no attributable total cost.",
         "installed": "Chrome and API on local 8766 verified 96 confirmed including 58 priced, 36 missing rates and 2 unallocated payments. 49 pending. No notification changes. New natural purchase timing and real delivery remain unverified."
       }
+    },
+    {
+      "id": "P0-5",
+      "priority": "P0",
+      "status": "OPEN",
+      "title": "Reconcile late reference changes below the previous anchor and expose actual coverage",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/independent_recheck.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/scan_health.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank.py"
+      ],
+      "acceptance": "Detect an omitted item on later overlapping pages even when initially missing from both sets. Test delayed 429, restart, same-slot insertion, absent or corrupt raw bytes, a stale matched receipt and clean controls. Keep process liveness distinct from verified coverage. Bound work to the authorized interval. No auto-enabling historical recovery.",
+      "progress": "R1/R2 reproduced offline on the Scanner version. Frozen 1660-reference sample matched local originals. This result cannot rule out joint blind spots."
+    },
+    {
+      "id": "P0-6",
+      "priority": "P0",
+      "status": "OPEN",
+      "title": "Reconcile economic legs, model dependencies and late activity views independently",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/classifier.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/signals/model_recovery.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/wallet_activity_paging.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_buys.py"
+      ],
+      "acceptance": "Keep proven independent legs visible across interleaved swaps and late captures. Validate order proofs before use. Retain raw labels and the frozen signal rules. Compare buy, detail, ledger, model and mail against independent per-leg expectations. Preserve safe cursor and show unresolved dependencies, without sending or backfilling messages.",
+      "progress": "R3–R5 reproduced offline. R9 compared the two versions on 597 archived unknowns with no trade rows. They agreed on reclassification, with two differing fee fields."
+    },
+    {
+      "id": "P1-5",
+      "priority": "P1",
+      "status": "OPEN",
+      "title": "Preserve same-second market evidence independently of category timing and measure incremental work",
+      "files": [
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_usd_worker.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_public_markets.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_listing_labels.py",
+        "crypto-300-profit-mission/local-agent/mission_agent/mission_control/frank_buys.py"
+      ],
+      "acceptance": "Proven purchase, unambiguous payment and timestamp can schedule evidence preservation without conferring category, signal or mail eligibility. Deduplicate by source, market and second. Check restart, late classification and disagreement without current, adjacent or averaged prices. Measure page reconstruction and worker costs before and after optimization.",
+      "progress": "R7/R8. Scheduled pending rows had no hits in the two sampled cache paths. No evidence to reprice these rows by assumption."
     }
   ]
 }
