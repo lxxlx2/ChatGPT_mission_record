@@ -1,0 +1,31 @@
+{
+  "schema": "CRYPTO_DAILY_EDITORIAL_CI_RECEIPT_V1",
+  "report_date": "2027-01-01",
+  "manifest_path": "crypto-daily/delivery-pending/2027-01-01.json",
+  "manifest_blob_sha": "8a4bd9c80c45acae8911130cd46dab1c1ec307ee",
+  "rules_blob_sha": "2ed51528d230508ae4e0015762b1d60c9d72e299",
+  "editorial_gate_blob_sha": "07f192328414802f9e78aa5c642f3a464d147aa7",
+  "git_trigger_commit": "8e44ed6d0348a222c672c39d3b83830b0f959948",
+  "status": "EDITORIAL_QA_PASS",
+  "validated_at": "2027-01-01T02:02:03.682Z",
+  "metrics": {
+    "discovery_completeness": "PARTIAL",
+    "unverified_lanes": [
+      "official_x"
+    ],
+    "blank_sections_with_discovery_gaps": [],
+    "checked_lane_count": 17,
+    "required_lane_count": 18,
+    "blank_sections": 0,
+    "headings": 13,
+    "numbered_items": 35,
+    "highlight_count": 3,
+    "source_lanes": 18,
+    "event_count": 32
+  },
+  "warnings": [
+    "SOURCE_GAP:official_x",
+    "DISCOVERY_COVERAGE_PARTIAL:official_x"
+  ],
+  "scope_note": "Checks classification, declared original-source receipts, text/metadata consistency, known event versions and minimum market evidence. It does NOT independently confirm external news freshness, all source recall or Gmail delivery."
+}
