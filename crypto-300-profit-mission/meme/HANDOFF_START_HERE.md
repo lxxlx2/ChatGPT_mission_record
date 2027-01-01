@@ -17,6 +17,12 @@
 
 ## 二、当前进度和证据范围
 
+### 2027-01-02　实际数据和验收缺口，只更新审计资料
+
+[本机核对](../../docs/frank-functional/FRANK_MAINLINE_AUDIT.md#jan02) · [D01–D24 逐项检查](../../docs/frank-functional/FRANK_MAINLINE_AUDIT.md#data-gaps) · [K1–K6 拟增加的约束](../../docs/frank-functional/FRANK_MAINLINE_AUDIT.md#enforcement)。基线 `c68fca6cc`。01:27 曼谷时间，8766 `42033ea56`，Scanner `5e4211c4e`，历史恢复仍关闭。15,723 个签名，参考窗 1,685 条。实际接口 96 笔确认、49 笔待核，66 枚币共 249 条明细。58 笔美元折算已复算，36 笔缺汇率，2 笔付款未拆。
+
+优先验 R1、R2 和 D07、D08、D20、D21，保全 D06 待核同秒行情。D01–D05 涉及净扣款、精度、拆分、快照分母和钱包合并。现有验证仍可能漏掉错误输入。D09–D19、D22–D24 补足单位、来源和跨页一致性。未改提醒规则或部署。
+
 ### 2027-01-01　全主线审计，未改产品或部署
 
 **部分交付。** [39 条现行要求、31 个旧问题和两份规划](../../docs/frank-functional/FRANK_MAINLINE_AUDIT.md) · [分支差异、59 条旧要求、15 个工作包和 15 个场景](../../docs/frank-functional/FRANK_LEGACY_AUDIT.md)。本轮基线 `ba6ad39f8`，本机 8766 `42033ea56`，Scanner `5e4211c4e`，历史恢复关闭。已核独立参考窗 1,660 份本地原件、两版 597 条重放和实际 Chrome 两组 96、49 行。20:22 再读独立对账为 1,662 条，新增范围未计入前述逐份核验。

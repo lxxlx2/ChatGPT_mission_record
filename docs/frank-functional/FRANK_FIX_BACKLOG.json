@@ -2,8 +2,8 @@
   "version": 1,
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
-  "updated_at": "2027-01-01",
-  "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope. See FRANK_MAINLINE_AUDIT.md for the 2027-01-01 evidence window. Next order P0-5, P0-6 and the reopened recovery path in P0-1, then P1-5. Baseline counts are regression inputs, not targets for filling unknowns.",
+  "updated_at": "2027-01-02",
+  "notes": "2027-01-02 read-only audit in FRANK_MAINLINE_AUDIT.md, section 6. Keep prior scope and completion receipts. D01-D24 are checks and risks, not a count of incorrect events. Add reject cases D07/08/20/21 before relying on PASS. Prioritize P0-5, preserve D06 now, then P0-6 and P0-1 in parallel. K1-K6 are proposed controls, not enforced yet.",
   "items": [
     {
       "id": "GOV-01",
@@ -29,6 +29,7 @@
     },
     {
       "id": "P0-4",
+      "audit_follow_up": "D07, D08, D20, D21 remain separate follow-ups beyond test discovery. Require independent amount and per-signature identity checks, nonempty browser scenario receipts and full-precision latency gates.",
       "priority": "P0",
       "status": "DONE",
       "title": "Fix accept_frank_rebuild.py test discovery blind spots, Node Playwright check, and add mainline CI workflow",
@@ -57,6 +58,7 @@
     },
     {
       "id": "P0-1",
+      "audit_follow_up": "D04, D05, D09, D14. Tie the wallet denominator to the ranking snapshot, group by owner across views, keep distinct account and owner views and distinguish preview length from sample coverage.",
       "priority": "P0",
       "status": "IN_PROGRESS",
       "title": "Share full pool_vault_snapshot + attach_pool_holder_roles + special_role_snapshot in ClusterAnalyzer._opening_report for holders and opening scopes",
@@ -223,6 +225,7 @@
     },
     {
       "id": "UI-1",
+      "audit_follow_up": "D09-D19, D22-D24. Enforce visible units, snapshot and source labels, single rounding, timezone, keyboard focus and freshness across screens. Include the still accessible signals view.",
       "priority": "P1",
       "status": "IN_PROGRESS",
       "title": "Unify dashboard typography, amount formats and mobile layout. Split reusable modules without changing navigation.",
@@ -354,6 +357,7 @@
     },
     {
       "id": "P0-5",
+      "audit_follow_up": "R1/R2 and D17. A stale refresh must be visible even with previously populated rows. The 1685-row reference window is not full history.",
       "priority": "P0",
       "status": "OPEN",
       "title": "Reconcile late reference changes below the previous anchor and expose actual coverage",
@@ -367,6 +371,7 @@
     },
     {
       "id": "P0-6",
+      "audit_follow_up": "D01-D03, D07-D08. Separate wallet debit, swap consideration, attributed cost and frozen model input. Validate asset precision and leg conservation across views and unsent notification previews.",
       "priority": "P0",
       "status": "OPEN",
       "title": "Reconcile economic legs, model dependencies and late activity views independently",
@@ -381,6 +386,7 @@
     },
     {
       "id": "P1-5",
+      "audit_follow_up": "D06 and D23. Preserve evidence at first proven acquisition independent of category. 49 pending rows lack matching windows in the sampled sources. Treat evidence capture as urgent regardless of later enrichment.",
       "priority": "P1",
       "status": "OPEN",
       "title": "Preserve same-second market evidence independently of category timing and measure incremental work",
