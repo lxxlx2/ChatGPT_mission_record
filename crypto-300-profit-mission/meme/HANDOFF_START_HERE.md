@@ -17,9 +17,9 @@
 
 ## 二、当前进度和证据范围
 
-### 2027-01-01　上批已安装，分类与汇率补充版已回放
+### 2027-01-01　本机分类与汇率补充版已安装并核对
 
-本机 8766 和 Scanner 已核对 `5e4211c4e`，实时采集正常，历史恢复保持关闭。补充版核对 88 份原件，新增 1 笔同秒美元折算。37 笔缺汇率、2 笔未拆分付款和 50 笔分类待核仍待新证据。[原件与重启验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#supplement-jan)
+本机 8766 已运行 [4fe36da47](https://github.com/lxxlx2/ChatGPT_mission_record/commit/4fe36da4763fc69830ab9f70a7beebe425150fc6)，Scanner 保持 `5e4211c4e`，独立对账一致，历史恢复保持关闭。Chrome 核对已确认 95 笔和待核 50 笔。原件核对新增 1 笔同秒折算，有美元的买入由 55 笔增至 56 笔。37 笔缺汇率、2 笔未拆分付款和 50 笔分类待核仍待新证据。[原件与重启验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#supplement-jan)
 
 ### 2026-12-31　历史恢复改为显式启用，未部署
 
