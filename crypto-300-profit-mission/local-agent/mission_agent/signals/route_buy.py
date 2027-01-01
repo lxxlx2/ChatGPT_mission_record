@@ -1,12 +1,8 @@
-"""Prove a router receipt independently of model trades and mail eligibility.
-
-Use only with the original transaction and its fresh parser result. This is a
-projection: it never makes a position, marks a trade active or authorizes mail.
-"""
+"""Original + fresh parser only. Route receipts never authorize positions, signals or mail."""
 from collections import Counter, defaultdict
 
-from ..frank.parser import WSOL
-from ..meme.fomo_crosschain import SOL_ROUTERS
+from ..frank.parser import WSOL, ParsedTransaction
+from ..meme.fomo_crosschain import SOL_ROUTERS, b58decode
 from ..meme.holder_ranks import LEGACY_TOKEN_PROGRAM, PROGRAMS
 from .buy_admission import EXCLUDED_MINTS, _units, exact_mint
 from .classifier import USDT
@@ -15,33 +11,70 @@ from .policy import USDC
 QUOTE_UNITS = {USDC: ("USDC", 6), USDT: ("USDT", 6), WSOL: ("SOL", 9)}
 
 SYSTEM = "11111111111111111111111111111111"
-
+_DFLOW = "DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH"
+_EVENT_AUTHORITY = "8xeaWCsJYxRoudEZGJWURdfrtFhLYZz9b4iHJnW5tb3d"
 
 def _require(condition):
     if not condition:
         raise ValueError("INCOMPLETE_ROUTE")
 
-
 def _movement(ix, flow, wallet, owner, precision):
-    parsed = ix["parsed"]
-    info = parsed["info"]
-    _require(ix["programId"] in PROGRAMS and parsed["type"] in ("transfer", "transferChecked"))
-    _require(info["source"] == flow["source"] and info["destination"] == flow["destination"])
-    asset = flow["mint"]
+    parsed, info, asset = ix["parsed"], ix["parsed"]["info"], flow["mint"]
+    _require(ix["programId"] in PROGRAMS and parsed["type"] in ("transfer", "transferChecked")
+             and info["source"] == flow["source"] and info["destination"] == flow["destination"])
     for key in ("source", "destination"):
         token, account_owner, program = owner[info[key]]
         _require(token == asset and program == ix["programId"]
                  and (account_owner == wallet) == ((key == "source") == (flow["direction"] == "OUT")))
     if parsed["type"] == "transferChecked":
         _require(info["mint"] == asset and info["tokenAmount"]["decimals"] == precision[asset])
-    if flow["direction"] == "OUT":
-        _require(info["authority"] == wallet)
-    else:
-        _require(flow["direction"] == "IN")
-    raw = (info["tokenAmount"]["amount"] if parsed["type"] == "transferChecked" else info["amount"])
+    _require(flow["direction"] == "IN" or (flow["direction"] == "OUT" and info["authority"] == wallet))
+    raw = (info["tokenAmount"] if parsed["type"] == "transferChecked" else info)["amount"]
     _require(raw == flow["raw_amount"] and 0 < int(raw) < 2**64)
     return int(raw)
 
+def _dflow_fee(router, inner, calls, owner, vaults, direct, quote, wallet):
+    """Match the fee relay and every SwapEvent byte-for-byte. Events cannot apportion retained inventory."""
+    try:
+        _require(direct and router["programId"] == _DFLOW and router["stackHeight"] == 1
+                 and _EVENT_AUTHORITY in router["accounts"]
+                 and _DFLOW in router["accounts"] and len(router["data"]) <= 1700
+                 and b58decode(router["data"])[:8] == bytes.fromhex("f8c69e91e17587c8"))
+        # Only the observed input-fee layout: signer -> relay -> recipient, then self-CPI.
+        for ix in inner[:2]:
+            _require(ix["programId"] == LEGACY_TOKEN_PROGRAM and ix["stackHeight"] == 2
+                     and ix["parsed"]["type"] == "transfer" and ix["parsed"]["info"]["amount"] == str(direct))
+        first, second = (ix["parsed"]["info"] for ix in inner[:2])
+        via, dest = second["source"], second["destination"]
+        _require(first["authority"] == wallet and first["destination"] == via and dest in router["accounts"]
+                 and owner[via] == (quote, second["authority"], LEGACY_TOKEN_PROGRAM)
+                 and owner[dest][0] == quote and owner[dest][1] != wallet and via != dest
+                 and vaults[via] == 0 and vaults[dest] == direct)
+        fee = bytes.fromhex("e445a52e51cb9a1d494f4e7fb8d50ddc")  # Anchor self-CPI + FeeEvent
+        swap = bytes.fromhex("e445a52e51cb9a1d40c6cde8260871e2")  # Anchor self-CPI + SwapEvent
+        expected = {2: fee + b58decode(dest) + b58decode(quote) + direct.to_bytes(8, "little")}
+        transfers, changes = {0, 1}, Counter({dest: direct})
+        for parent, group in calls.items():
+            for f in group:
+                transfers.add(f["inner_index"])
+                out = f["direction"] == "OUT"
+                changes[f["destination" if out else "source"]] += (1 if out else -1) * int(f["raw_amount"])
+            i = next(j for j in range(parent + 1, len(inner)) if inner[j]["stackHeight"] == 2)
+            payload = swap + b58decode(inner[parent]["programId"])
+            for direction in ("OUT", "IN"):
+                legs = [f for f in group if f["direction"] == direction]
+                amount = sum(int(f["raw_amount"]) for f in legs)
+                payload += b58decode(legs[0]["mint"]) + amount.to_bytes(8, "little")
+            expected[i] = payload
+        for i, ix in enumerate(inner):
+            if ix["programId"] == _DFLOW:
+                _require(ix["stackHeight"] == 2 and ix["accounts"] == [_EVENT_AUTHORITY]
+                         and len(ix["data"]) <= 175 and b58decode(ix["data"]) == expected.pop(i))
+            if ix["programId"] in PROGRAMS and ix["parsed"]["type"] in ("transfer", "transferChecked"):
+                transfers.remove(i)
+        return not expected and not transfers and all(vaults[k] == v for k, v in changes.items())
+    except (IndexError, KeyError, TypeError, ValueError, StopIteration, OverflowError):
+        return False
 
 def _matched_legs(by_call, target, precision, funded_accounts, owner, inner, quote):
     """Report pool exchanges, never allocate router fees or retained inventory."""
@@ -84,14 +117,8 @@ def _matched_legs(by_call, target, precision, funded_accounts, owner, inner, quo
                 covered.add(start)
     return matches, covered
 
-
 def _residual_legs(by_call, covered, target, precision, owner, inner, vault_deltas, retained, quote):
-    """Trace quote -> retained mint -> target without valuing the leftover units.
-
-    Keep the old receipt if any remaining call is ambiguous. Gross transfers
-    out of the same wallet account can include separate recipients in the
-    terminal swap. They are not all proceeds to the pool.
-    """
+    """Retained inventory is unpriced. Multiple recipients can share a gross wallet debit."""
     starts, legs, vaults = {}, [], set()
     for parent, group in sorted(by_call.items()):
         if parent in covered:
@@ -143,7 +170,6 @@ def _residual_legs(by_call, covered, target, precision, owner, inner, vault_delt
         return []
     return legs
 
-
 def _temporary_sol(ev, outer, route, temporary, refunds, owner, flows):
     """Reconcile the decoded WSOL payment, never price a fee/rent balance delta."""
     wallet = ev["wallet"]
@@ -174,10 +200,10 @@ def _temporary_sol(ev, outer, route, temporary, refunds, owner, flows):
     _require(synced and returned)
     return {account: debit}
 
-
 def _extract(tx, event):
     ev, wallet = event["evidence"], event["wallet"]
-    meta, msg = tx["meta"], tx["transaction"]["message"]
+    original = ParsedTransaction(tx)
+    meta, msg = original.meta, original.message
     _require(event["classification"] in ("UNKNOWN_NEEDS_REVIEW", "ACTIVE_TRADE")
              and meta["err"] is None and ev["tx_err"] is None and ev["wallet"] == wallet
              and event["frank_is_signer"] is True and ev["wallet_is_signer"] is True
@@ -187,29 +213,23 @@ def _extract(tx, event):
     _require(len(keys) == len(set(keys)) and msg["accountKeys"][keys.index(wallet)]["signer"] is True)
     flows = ev["wallet_token_transfer_flows"]
     route, = {f["outer_index"] for f in flows if f["scope"] == "inner"}
-    outer = msg["instructions"]
+    outer, inner = original.trace.outer, list(original.trace.inner[route])
     router = outer[route]
-    _require(router["programId"] in SOL_ROUTERS and wallet in router["accounts"]
-             and set(router["accounts"]) <= set(keys))
-    inner, = [group["instructions"] for group in meta["innerInstructions"] if group["index"] == route]
+    _require(router["programId"] in SOL_ROUTERS and wallet in router["accounts"] and set(router["accounts"]) <= set(keys))
     seen, by_call, changes = set(), defaultdict(list), Counter()
     received, spent, other, direct = set(), set(), 0, 0
     owner, precision = {}, {asset: dp for asset, (_, dp) in QUOTE_UNITS.items()}
-    for side in ("preTokenBalances", "postTokenBalances"):
-        indices = set()
-        for b in meta[side]:
-            _require(0 <= b["accountIndex"] < len(keys) and b["accountIndex"] not in indices)
-            indices.add(b["accountIndex"])
-            address = keys[b["accountIndex"]]
-            identity = (b["mint"], b["owner"], b["programId"])
-            if b["mint"] in QUOTE_UNITS:
-                _require(b["programId"] == LEGACY_TOKEN_PROGRAM)
-            dp = b["uiTokenAmount"]["decimals"]
-            _require(type(dp) is int and precision.setdefault(b["mint"], dp) == dp)
-            _require(owner.setdefault(address, identity) == identity)
-    # ATA creation and closure within this transaction leave no balance row.
+    deltas, funded, vault_deltas = Counter(), set(), Counter()
+    for sign, accounts in zip((-1, 1), original.accounts):
+        for address, ((asset, who, program, dp), raw) in accounts.items():
+            identity = (asset, who, program)
+            _require((asset not in QUOTE_UNITS or program == LEGACY_TOKEN_PROGRAM)
+                     and precision.setdefault(asset, dp) == dp and owner.setdefault(address, identity) == identity)
+            (deltas if who == wallet else vault_deltas)[address] += sign * raw
+            if raw and who == wallet:
+                funded.add(address)
     temporary, closed, harvested, refunds = set(), set(), set(), set()
-    for ix in [child for g in meta["innerInstructions"] for child in g["instructions"]] + outer:
+    for _, ix in original.instructions:
         if ix["programId"] not in PROGRAMS:
             continue
         parsed = ix["parsed"]
@@ -236,8 +256,7 @@ def _extract(tx, event):
             asset = b["mint"]
             balances[asset] += int(b["delta"])
             _require(decimals.setdefault(asset, b["decimals"]) == b["decimals"])
-    # A quoted intermediate can have a wallet debit when its account
-    # closes. Only the unique router input (sent, never received) pays.
+    # A quoted intermediate can be closed. Only the sent, never received input pays.
     incoming = {f["mint"] for f in flows if f["direction"] == "IN" and f["scope"] == "inner"}
     outgoing = {f["mint"] for f in flows if f["direction"] == "OUT" and f["scope"] == "inner"}
     quote, = outgoing - incoming
@@ -252,6 +271,8 @@ def _extract(tx, event):
         asset, i, j = flow["mint"], flow["outer_index"], flow["inner_index"]
         _require((i, j) not in seen)
         seen.add((i, j))
+        out = flow["direction"] == "OUT"
+        deltas[flow["source" if out else "destination"]] += (1 if out else -1) * int(flow["raw_amount"])
         if flow["scope"] != "inner":
             _require(flow["scope"] == "outer" and i > route and asset == quote and j == -1
                      and flow["direction"] == "OUT" and flow["destination"] not in router["accounts"])
@@ -260,7 +281,6 @@ def _extract(tx, event):
         _require(i == route and j >= 0 and flow["source"] in router["accounts"]
                  and flow["destination"] in router["accounts"])
         amount = _movement(inner[j], flow, wallet, owner, precision)
-        out = flow["direction"] == "OUT"
         (spent if out else received).add(asset)
         changes[asset] += -amount if out else amount
         # A step may use its own incoming tokens, never earlier inventory.
@@ -344,11 +364,8 @@ def _extract(tx, event):
                 and meta["postBalances"][keys.index(wallet)] - meta["preBalances"][keys.index(wallet)] == -balances[WSOL]):
             return result
     paid = _units(str(-changes[quote]), quote_dp)
-    payment = {
-        "currency": currency, "instruction_index": route,
-        "wallet_amount": _units(str(-balances[quote]), quote_dp),
-        "other_outflow": _units(str(other), quote_dp) if other else "0",
-    }
+    payment = dict(currency=currency, instruction_index=route, wallet_amount=_units(str(-balances[quote]), quote_dp),
+                   other_outflow=_units(str(other), quote_dp) if other else "0")
     residuals = [{"mint": asset, "quantity": _units(str(delta), decimals[asset])}
                  for asset, delta in sorted(balances.items()) if delta and asset not in (target, quote, WSOL)]
     if residuals:
@@ -360,21 +377,7 @@ def _extract(tx, event):
             return result
         # Reconcile each account separately. Mint-wide sums alone could hide
         # unrelated inventory or transfers across two accounts of the signer.
-        deltas, funded, vault_deltas = Counter(wrapped), set(), Counter()
-        for side, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
-            for row in meta[side]:
-                address = keys[row["accountIndex"]]
-                amount = int(row["uiTokenAmount"]["amount"])
-                if row["owner"] != wallet:
-                    vault_deltas[address] += sign * amount
-                    continue
-                if amount:
-                    funded.add(address)
-                deltas[address] += sign * amount
-        for flow in flows:
-            out = flow["direction"] == "OUT"
-            account = flow["source"] if out else flow["destination"]
-            deltas[account] -= (-1 if out else 1) * int(flow["raw_amount"])
+        deltas.update(wrapped)
         if any(deltas.values()):
             return result
         payment.update(route_amount=paid, residuals=residuals)
@@ -387,12 +390,13 @@ def _extract(tx, event):
             if split:
                 payment["residual_legs"] = split
                 payment["unassigned_route_outflow"] = _units(str(direct), quote_dp) if direct else "0"
+                if _dflow_fee(router, inner, by_call, owner, vault_deltas, direct, quote, wallet):
+                    payment["dflow_fee_amount"] = payment["unassigned_route_outflow"]
         result["route_payment"] = payment
         return result
 
     result.update(paid=paid, currency=currency, swap_amounts={**payment, "dex_amount": paid})
     return result
-
 
 def route_buy(tx, event):
     try:

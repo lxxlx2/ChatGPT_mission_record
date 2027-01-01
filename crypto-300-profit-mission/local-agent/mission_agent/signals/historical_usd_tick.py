@@ -20,12 +20,10 @@ _DECIMAL = re.compile(r"[0-9]{1,20}(?:\.[0-9]{1,30})?\Z")
 _TIMESTAMP = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.[0-9]{1,9})?Z\Z", re.ASCII)
 _ID = re.compile(r"[A-Z0-9-]{1,19}\Z", re.ASCII)
 
-
 def _second(value):
     if type(value) is not int or not 0 <= value <= 4_000_000_000:
         raise ValueError("INVALID_TRADE_SECOND")
     return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-
 
 def capture_url(asset, block_time):
     if not isinstance(asset, str) or asset not in _ASSETS:
@@ -34,7 +32,6 @@ def capture_url(asset, block_time):
     if block_time == 0:
         raise ValueError("INVALID_TRADE_SECOND")
     return _window(asset + "/USD", block_time, target)
-
 
 def _window(symbol, block_time, target, bounds=None):
     lo, hi = bounds or (0, 999999999)
@@ -56,20 +53,19 @@ BRIDGES = (("BTC/USDC", "BTC/USD"), ("ETH/USDC", "ETH/USD"),
 # single-venue worker's legacy collection plan unchanged.
 ADDITIONAL_USD_ASSETS = ('XRP', 'ADA', 'LTC', 'DOGE')
 RESERVE_USD_ASSETS = ('ALGO', 'HBAR', 'OP', 'ARB', 'BCH', 'SHIB', 'PENGU', 'INJ')
+EXTENDED_USD_ASSETS = ('SYRUP', 'BIO', 'RED', 'MINA', 'XPL', 'TON', 'TIA', 'ETHFI', 'PROVE',
+                       'RENDER', 'FLOKI', 'ICP', 'PNUT', 'PAXG', 'VET', 'TRUMP', 'ASTER', 'TURBO')
 SPOT_USD_ASSETS = ('ZEC', 'SUI', 'NEAR', 'PEPE', 'LINK', 'BNB', 'HYPE', 'AVAX',
                    'WLD', 'ENA', 'STRK', 'AAVE', 'PUMP', 'UNI', 'TAO')
 
-
 def bridge_url(symbol, second):
     if symbol not in ({pair for route in BRIDGES for pair in route}
-                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS + RESERVE_USD_ASSETS + ('EUR',)}):
+                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS + RESERVE_USD_ASSETS + EXTENDED_USD_ASSETS + ('EUR',)}):
         raise ValueError("INVALID_BRIDGE_PAIR")
     return _window(symbol, second, _second(second))
 
-
 def usdc_window_urls(second, *, bounds=None):
     return spot_dollar_urls("USDC", second, bounds=bounds)
-
 
 def spot_dollar_urls(asset, second, *, bounds=None):
     """The pair and both bounds must be present on the actual request."""
@@ -89,10 +85,8 @@ def spot_dollar_urls(asset, second, *, bounds=None):
         }),
     }
 
-
 def observe_usdc_window(second, *, url, raw, bounds=None):
     return observe_spot_dollar("USDC", second, url=url, raw=raw, bounds=bounds)
-
 
 def observe_spot_dollar(asset, second, *, url, raw, bounds=None):
     """Read a bounded Binance.US or Bitfinex response without trusting a derived rate."""
@@ -143,7 +137,6 @@ def observe_spot_dollar(asset, second, *, url, raw, bounds=None):
             "source_sha256": hashlib.sha256(raw).hexdigest(), "matched_trade_count": len(ids),
             "usd_per_quote_unit": format(prices.pop(), "f")}
 
-
 def observe_usd_tick(asset, block_time, *, url, raw):
     """Accept only an unambiguous bounded market observation in that second."""
     expected = capture_url(asset, block_time)
@@ -153,11 +146,9 @@ def observe_usd_tick(asset, block_time, *, url, raw):
         result["scope"] = "PAYMENT_ASSET_MARKET_TRADE_NOT_FIAT_FILL"
     return result
 
-
 def observe_bridge_tick(symbol, second, *, url, raw):
     expected = bridge_url(symbol, second)
     return _observe_pair(*symbol.split("/"), second, expected, url, raw, bridge=True)
-
 
 def _observe_pair(asset, quote, block_time, expected, url, raw, *, bridge, bounds=None):
     if url != expected or not isinstance(raw, bytes) or len(raw) > _MAX_CAPTURE:
@@ -223,18 +214,15 @@ def _observe_pair(asset, quote, block_time, expected, url, raw, *, bridge, bound
             **({"trade_venue": venues.pop()} if bridge else {}),
             "matched_trades": [{"id": ident, "trade_ts": stamp} for ident, stamp in sorted(seen.items())]}
 
-
 def window_bounds(venue):
     """Inclusive offsets at the venue's native timestamp precision."""
     return (0, 999 if venue in ("bitfinex", "binance_us") else 999999999)
-
 
 def slice_url(key, venue, bounds):
     asset, second = key
     if venue in ("bitfinex", "binance_us"):
         return usdc_window_urls(second, bounds=bounds)[venue]
     return _window(venue or asset + "/USD", second, _second(second), bounds)
-
 
 def observe_slice(key, venue, bounds, *, url, raw):
     """Validate every ID and timestamp, including the parent before splitting."""
@@ -247,7 +235,6 @@ def observe_slice(key, venue, bounds, *, url, raw):
     if not venue and "quote_per_base" in row:
         row["usd_per_quote_unit"] = row.pop("quote_per_base")
     return row
-
 
 def merge_slices(parent, children):
     """Accept only disjoint children covering all prints seen in the parent."""

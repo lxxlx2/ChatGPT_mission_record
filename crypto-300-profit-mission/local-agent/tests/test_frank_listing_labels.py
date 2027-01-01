@@ -228,3 +228,63 @@ def test_global_listing_cannot_replace_binding_with_symbol_or_stale_proof(tmp_pa
         for observed in (T + 1, T - 86401):
             platforms = listings._decode("platforms", listings._capture("platforms", encode(mapping), observed))
             assert not listings._join("meme-1", platforms, page, {A})
+
+
+def profile(mint=A, symbol="XYZ", name="Example", text=None, **changes):
+    row = dict(name=symbol, nameEn=symbol, explorerUrl="https://solscan.io/token/"+mint,
+               introduceEn=text or f"{name} (${symbol}) is a Solana meme token for cats.")
+    row.update(changes)
+    frame = {"ssrProps": {"token": symbol, "coinIntroduce": row}}
+    payload = json.dumps(frame, separators=(",", ":"))
+    return b'<script>self.__next_f.push('+encode([1, payload])+b')</script>'
+
+
+@pytest.mark.parametrize("reply", [
+    profile(B), profile(name="Elsewhere"), profile(symbol="OTHER"),
+    profile(text="Example ($XYZ) is not a Solana meme token"),
+    profile(text="Example ($XYZ) is a Solana meme tokenization app"),
+    profile(text="Another ($DUP) is a Solana meme token"),
+    profile(explorerUrl="https://not-solscan.io/token/"+A),
+    profile()+profile(B), b'<div>Example ($XYZ) is a Solana meme token</div>',
+    b'<script>self.__next_f.push([1,"coinIntroduce"])</script>',
+    profile().replace(b'\\"name\\":', b'\\"name\\":\\"fake\\",\\"name\\":'),
+])
+def test_category_rejects_unbound_or_ambiguous_profile(tmp_path, reply):
+    answers = feed([asset()], [], [spot(tag="SocialFi", fullName="Example")])
+    url = "https://www.mexc.com/price/XYZ"
+    answers[url] = reply
+    calls = []
+    for at in [T, T+60]:
+        listings.refresh_listings(tmp_path, {A}, at, lambda u: calls.append(u) or answers[u])
+    assert calls.count(url) == 1
+    assert not labels.read_catalog(tmp_path)
+
+
+def test_profile_restart_after_provider_cooldown_and_independent_archive(tmp_path):
+    offers = [spot(tag="SocialFi", fullName="Example", isSpotTradingAllowed=False)]
+    answers = feed([asset()], [], offers)
+    url = "https://www.mexc.com/price/XYZ"
+    calls = []
+    def fetch(u):
+        assert A not in u
+        calls.append(u)
+        if u == url:
+            if calls.count(u) == 1:
+                raise HTTPError(url, 429, "", {"Retry-After": "500"}, None)
+            return profile()
+        return answers.get(u, b'[]')
+    for at in (T, T+60, T+559, T+3659):
+        listings.refresh_listings(tmp_path, {A}, at, fetch)
+        assert not labels.read_catalog(tmp_path)
+    assert calls.count(url) == 1
+    listings.refresh_listings(tmp_path, {A}, T+3660, fetch)
+    got = labels.read_catalog(tmp_path, as_of=T+3660)
+    assert got[A].name == "Example" and got[A].status == "VERIFIED_MEME"
+    assert calls.count(url) == 2 and got[A].source.startswith(url+"#platforms=")
+    assert not labels.read_catalog(tmp_path, as_of=T+3659)
+    proof, = list(tmp_path.rglob("*.proof"))
+    for cached in tmp_path.rglob("*.cache"):
+        cached.unlink()
+    assert labels.read_catalog(tmp_path) == got
+    proof.write_bytes(proof.read_bytes()[:-1])
+    assert not labels.read_catalog(tmp_path)

@@ -134,7 +134,7 @@ def test_doge_only_accepts_the_kraken_asset_alias_with_matching_symbol():
                 {'result':dict(count=1,trades=[{**fill,field:value}])}).encode())
 
 
-@pytest.mark.parametrize("asset", "ALGO HBAR OP ARB BCH SHIB PENGU INJ".split())
+@pytest.mark.parametrize("asset", "ALGO HBAR OP ARB BCH SHIB PENGU INJ SYRUP BIO RED MINA XPL TON TIA ETHFI PROVE RENDER FLOKI ICP PNUT PAXG VET TRUMP ASTER TURBO".split())
 @pytest.mark.parametrize("exit_venue", ["Coinbase", "Kraken"])
 def test_last_resort_binds_both_books_without_using_live_bid_or_ask(tmp_path, asset, exit_venue):
     pair = asset + ("-USD" if exit_venue == "Coinbase" else "/USD")
@@ -198,3 +198,44 @@ def test_last_resort_recovers_only_complete_unambiguous_seconds(tmp_path, case):
             assert calls == ["INJUSDC"] and m.read_market(tmp_path, SEC)[1] == Fraction(999, 1000)
         if case == "unpaid":
             assert calls == []
+
+
+@pytest.mark.parametrize("case", ["earlier", "disagree", "partial", "two_prices", "wrong_second", "unpaid"])
+def test_extended_usd_paths_are_last_and_never_choose_a_convenient_rate(tmp_path, case):
+    data = {**multi(), "TONUSDC": prints("TONUSDC","17"), "TON-USD": prints("TON-USD","17.003")}
+    row = BUY
+    if case == "earlier":
+        data.update(OPUSDC=prints("OPUSDC","2"))
+        data["OP-USD"] = prints("OP-USD","1.999")
+    elif case == "disagree":
+        data["VETUSDC"] = prints("VETUSDC","17")
+        data["VET-USD"] = prints("VET-USD","17.003000001")
+    elif case == "partial":
+        data["FLOKIUSDC"] = HTTPError("test",429,"",{"Retry-After":"144"},None)
+    elif case == "two_prices":
+        data["TON-USD"] = prints("TON-USD","17.003","17.004")
+    elif case == "wrong_second":
+        data["TONUSDC"][0]["T"] = (SEC+1)*1000
+    else:
+        row = dict(BUY,paid=None)
+    calls=[]
+    m.refresh_markets(tmp_path, [row,row], AS_OF, wire(data,calls))
+    result=m.read_market(tmp_path,SEC)
+    if case == "earlier":
+        assert result == ("OP",Fraction(1999,2000),["Binance","Coinbase"]) and "TONUSDC" not in calls
+        return
+    assert result is None
+    if case == "disagree":
+        assert m.market_result(tmp_path,SEC)==m._CONFLICT
+    if case == "partial":
+        assert m.market_pending(tmp_path,SEC)
+        data.pop("FLOKIUSDC")
+        retry=[]
+        m.refresh_markets(tmp_path,[row],AS_OF+143,wire(data,retry))
+        assert not retry
+        m.refresh_markets(tmp_path,[row],AS_OF+144,wire(data,retry))
+        assert set(retry)==set(missing for missing in [s+"USDC" for s in m.EXTENDED_USD_ASSETS]
+                               if missing not in calls or missing=="FLOKIUSDC")
+        assert m.read_market(tmp_path,SEC)[1]==Fraction(17003,17000)
+    if case=="unpaid":
+        assert not calls

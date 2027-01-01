@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
-from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, RESERVE_USD_ASSETS, SPOT_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
+from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, EXTENDED_USD_ASSETS, RESERVE_USD_ASSETS, SPOT_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
                                             bridge_url, capture_url, observe_bridge_tick, observe_usd_tick,
                                             observe_spot_dollar, spot_dollar_urls)
 from ..signals.runtime_io import atomic_bytes, parse_unique_json
@@ -33,7 +33,6 @@ _SPOT = _STANDALONE + SPOT_USD_ASSETS
 _HITBTC = ('XRP', 'ADA', 'LTC')
 _EXTRA_DOLLARS = {'BinanceUS': 'binance_us', 'Bitfinex': 'bitfinex'}
 
-
 def _instrument(venue):
     # Preserve the names and bytes of the original USDT captures.
     if venue in _EXTRA_DOLLARS:
@@ -47,16 +46,14 @@ def _instrument(venue):
             or provider == 'Binance' and asset.endswith('_USDT') and asset[:-5] in _SPOT
             or provider == 'HitBTC' and asset in _HITBTC):
         return provider, asset
-    if provider not in _VENUES or (sep and asset not in _SPOT + RESERVE_USD_ASSETS):
+    if provider not in _VENUES or (sep and asset not in _SPOT + RESERVE_USD_ASSETS + EXTENDED_USD_ASSETS):
         raise ValueError('UNKNOWN_VENUE')
     return provider, asset or 'USDT'
-
 
 def _binance_symbol(asset):
     if asset == 'USDT':
         return 'USDCUSDT'
     return asset.replace('_', '') if asset.endswith(('_USD', '_USDT')) else asset + 'USDC'
-
 
 def market_url(venue, second):
     _second(second)
@@ -82,7 +79,6 @@ def market_url(venue, second):
                 f'?limit=1000&start={second}&end={second+1}')
     return capture_url('USDT', second) if asset == 'USDT' else bridge_url(asset+'/USD', second)
 
-
 def fetch_url(url):
     with build_opener(_NoRedirects()).open(Request(url, headers={'Accept': 'application/json',
             'User-Agent': 'Frank-research/1.0'}), timeout=5) as resp:
@@ -90,12 +86,10 @@ def fetch_url(url):
             raise ValueError('INVALID_MARKET_RESPONSE')
         return _read_response(resp)
 
-
 def _amount(s):
     if not isinstance(s, str) or not _DECIMAL.fullmatch(s) or Decimal(s) <= 0:
         raise ValueError('INVALID_MARKET_NUMBER')
     return Fraction(Decimal(s))
-
 
 def interpret(venue, second, raw):
     if len(raw) > _MAX_CAPTURE:
@@ -184,10 +178,8 @@ def interpret(venue, second, raw):
         prices.add(_amount(price))
     return _MISS if not prices else _CONFLICT if len(prices)>1 else prices.pop()
 
-
 def _file(root, venue, second):
     return root/'markets'/f'{venue}-{second}.capture'
-
 
 def _load(root, venue, second):
     path = _file(root, venue, second)
@@ -198,7 +190,6 @@ def _load(root, venue, second):
     if url != market_url(venue, second).encode() or sha != hashlib.sha256(raw).hexdigest().encode():
         raise ValueError('INVALID_MARKET_CAPTURE')
     return interpret(venue, second, raw)
-
 
 def install(root, venue, second, raw):
     result = interpret(venue, second, raw)
@@ -216,20 +207,17 @@ def install(root, venue, second, raw):
     atomic_bytes(path, b'\n'.join((market_url(venue, second).encode(),hashlib.sha256(raw).hexdigest().encode(),raw)))
     return result
 
-
 def _lookup(root, venue, second):
     try:
         return _load(root, venue, second)
     except (ValueError, OSError, RecursionError):
         return None
 
-
 def _dollars(get, suffix):
     dollar = get('Coinbase'+suffix)
     # Always reconcile previously recorded fallback prints, even after recovery.
     fallback = get('Kraken'+suffix, cached_only=dollar not in (None, _MISS, _FULL))
     return dollar, fallback
-
 
 def _confirmed_dollar(get, suffix):
     """A missing receipt must not silently become an empty market."""
@@ -238,7 +226,6 @@ def _confirmed_dollar(get, suffix):
     if isinstance(value, Fraction):
         return venue, value
     return None if value == _FULL else value
-
 
 def _additional_rates(get, heads):
     """Check alternate spot pairs, then a separately traded asset/USDT exit."""
@@ -292,7 +279,6 @@ def _additional_rates(get, heads):
         return _CONFLICT
     return None if incomplete else next(iter(candidates.values()), None)
 
-
 def _terminal_dollar(get):
     dollar = _confirmed_dollar(get, '')
     if dollar == _MISS:
@@ -307,7 +293,6 @@ def _terminal_dollar(get):
             value = rates.pop()
             dollar = ('Binance.US' if extra[0][1] == value else 'Bitfinex', value)
     return dollar
-
 
 def _primary(root, second, get):
     """Shared exact-second plan for collection, rendering and retry scheduling."""
@@ -369,7 +354,6 @@ def _primary(root, second, get):
     if first == _CONFLICT and not rates and complete:
         return _additional_rates(get, heads)
     return next(iter(rates.values()), None)
-
 
 def _spot_fallback(root, second, get, inputs):
     """Exhaust the independent spot paths only after all earlier tiers have no rate."""
@@ -455,7 +439,6 @@ def _spot_fallback(root, second, get, inputs):
         return _CONFLICT
     return None if incomplete else next(iter(candidates.values()), None)
 
-
 def _usd_books(get, inputs):
     """Last tier. Only expand a completed empty direct USDC/USD second.
 
@@ -501,7 +484,6 @@ def _usd_books(get, inputs):
         return bridge, rate, venues
     return None
 
-
 def _resolve(root, second, get, *, allow_spot=True):
     # Cache the plan's reads within a pass, not across refreshes. A cache-only
     # miss must still permit the first actual request for that market.
@@ -538,8 +520,10 @@ def _resolve(root, second, get, *, allow_spot=True):
         return result
     rates = independent_rates(once, inputs)
     # Only expand exhausted seconds. Compare every usable path before rounding.
-    if not rates and not incomplete():
-        for asset in RESERVE_USD_ASSETS:
+    for tier in (RESERVE_USD_ASSETS, EXTENDED_USD_ASSETS):
+        if rates or incomplete():
+            break
+        for asset in tier:
             cost = once('Binance_'+asset)
             if isinstance(cost, Fraction):
                 dollar = _confirmed_dollar(once, '_'+asset)
@@ -552,15 +536,12 @@ def _resolve(root, second, get, *, allow_spot=True):
     rate, (bridge, venues) = rates.popitem()
     return bridge, rate, venues
 
-
 def market_result(root, second):
     return _resolve(root, second, lambda venue, cached_only=False: _lookup(root, venue, second))
-
 
 def read_market(root, second):
     result = market_result(root, second)
     return None if result == _CONFLICT else result
-
 
 def audit_markets(root):
     counts = Counter(invalid=0)
@@ -577,7 +558,6 @@ def audit_markets(root):
         except (OSError, ValueError, RecursionError, OverflowError):
             counts['invalid'] += 1
     return dict(counts)
-
 
 def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concurrent_primary=False):
     """Reconstruct work from all verified buys. Save a lease before each external request."""
@@ -637,7 +617,6 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concur
         _resolve(root, sec, lambda venue, cached_only=False: get(venue, sec, cached_only=cached_only),
                  allow_spot=allow_spot)
 
-
 def _existing_kraken(root, asset, sec, quote="USD"):
     """Reuse the exact pinned dollar window collected by the single-venue worker."""
     if root.name != DIRECTORY:
@@ -655,7 +634,6 @@ def _existing_kraken(root, asset, sec, quote="USD"):
     except (OSError, ValueError, RecursionError):
         pass
     return None
-
 
 def _saved_quote(root, asset, second):
     # Reuse the single-venue worker's pinned first leg. No second fetch.
@@ -720,7 +698,6 @@ class PublicCoverage:
     def __exit__(self,*exc):
         self.stop.set()
         self.thread.join()
-
 
 def market_pending(root, second):
     """Stop UI retries on completed windows, including confirmed empty/conflicting seconds."""

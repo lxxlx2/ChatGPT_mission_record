@@ -192,7 +192,9 @@ def test_permanent_damage_does_not_consume_next_seconds_turn(tmp_path):
     assert calls.count(market_url('Binance', SEC)) == 3
     reserve = [market_url('Binance_'+asset, SEC-1)
                for asset in 'ALGO HBAR OP ARB BCH SHIB PENGU INJ'.split()]
+    extended = [market_url('Binance_'+asset, SEC-1)
+                for asset in 'SYRUP BIO RED MINA XPL TON TIA ETHFI PROVE RENDER FLOKI ICP PNUT PAXG VET TRUMP ASTER TURBO'.split()]
     assert [u for u in calls if u not in all_healthy and u != market_url('Binance', SEC)] == [
         market_url('Binance_USDC_USD', SEC-1), market_url('Bitvavo_EUR', SEC-1),
-        market_url('Binance_EUR', SEC-1), *reserve]
-    assert len(calls) == 8 + len(extras) + 2 + len(reserve)
+        market_url('Binance_EUR', SEC-1), *reserve, *extended]
+    assert len(calls) == 8 + len(extras) + 2 + len(reserve) + len(extended)

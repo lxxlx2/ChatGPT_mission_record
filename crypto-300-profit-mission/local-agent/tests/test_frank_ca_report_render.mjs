@@ -2193,7 +2193,7 @@ test('USDT can be the last independent leg without implying a direct USDC trade'
 
 test('independent spot conversions display in both USD fields only with the correct leg count',()=>{
   const {context}=harness();
-  for (const asset of ['ZEC','SUI','NEAR','PEPE','LINK','BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO','XRP','LTC','ALGO','HBAR','OP','ARB','BCH','SHIB','PENGU','INJ']) {
+  for (const asset of ['ZEC','SUI','NEAR','PEPE','LINK','BNB','HYPE','AVAX','WLD','ENA','STRK','AAVE','PUMP','UNI','TAO','XRP','LTC','ALGO','HBAR','OP','ARB','BCH','SHIB','PENGU','INJ','SYRUP','BIO','RED','MINA','XPL','TON','TIA','ETHFI','PROVE','RENDER','FLOKI','ICP','PNUT','PAXG','VET','TRUMP','ASTER','TURBO']) {
     const row={currency:'USDC',paid:'1',estimated_spent_usd:'1000.002333',estimated_entry_price_usd:'0.00004877',
       usd_estimate_basis:'PAYMENT_ASSET_CROSS_SAME_SECOND',usd_estimate_bridge:asset,usd_estimate_venues:['Binance','Coinbase']};
     assert.match(context.buyUsdCell(row),/\$1,000\.0023/);

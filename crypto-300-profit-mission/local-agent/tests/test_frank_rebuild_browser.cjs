@@ -43,6 +43,13 @@ const estimated = {mint:a,name:'同秒换算样例',signature:'3'.repeat(64),at:
   usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
 const precisionReceipt = {...estimated, quantity:'0.'+'1'.repeat(50), currency:'SOL',paid:'0.4935',
   estimated_spent_usd:'0.'+'1234567890'.repeat(5), estimated_entry_price_usd:'0.'+'0'.repeat(49)+'7'};
+const splitReceipt = fee => ({...buy,direction:'BUY',currency:null,paid:null,spent_usd:null,entry_price_usd:null,
+  quantity:'5312504.872862',route_payment:{
+    currency:'USDC',route_amount:'4979.75',wallet_amount:'5000',other_outflow:'20.25',
+    matched_legs:[{paid:'680.029832',quantity:'746449.507882'}],residuals:[{mint:peer,quantity:'0.174779'}],
+    residual_legs:[{input_amount:'4298.226243',via_mint:peer,via_received:'18.627688',via_spent:'18.452909',
+      via_retained:'0.174779',quantity:'4566055.36498'}],
+    dflow_fee_amount:fee,unassigned_route_outflow:'1.493925'}});
 const pendingUsd = {mint:b,name:'补齐价格样例',signature:'4'.repeat(64),at:t-20,quantity:'10',paid:'1',currency:'SOL',
   usd_row_key:'a'.repeat(64)};
 const pendingTwin = {...pendingUsd,name:'同笔另一交易行',quantity:'5',paid:'2',usd_row_key:'b'.repeat(64)};
@@ -111,6 +118,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
             currency:'USDT',route_amount:'10',other_outflow:'0.075001',wallet_amount:'10.075001',
             residuals:[{mint:peer,quantity:'0.007831'}],matched_legs:[{paid:'4.203',quantity:'2.444979'}]}},
           {...precisionReceipt,direction:'BUY'},
+          splitReceipt('1.493925'),splitReceipt('1.493924'),
           {...buy,direction:'SELL',received:null},
         ]});
       }
@@ -192,7 +200,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.locator('#frank-buy-rows .buy-token-detail').first().click();
     const swaps=page.locator('#frank-buy-detail-rows tr');
     await swaps.last().waitFor();
-    assert.equal(await swaps.count(),6);
+    assert.equal(await swaps.count(),8);
     assert.match(await swaps.nth(0).innerText(),/兑换付 1,000\.0023 USDC\s+另转出 0\.00017 USDC\s+钱包净付 1,000\.0025 USDC/);
     assert.match(await swaps.nth(1).innerText(),/兑换收 4 USDC\s+另转出 0\.25 USDC\s+钱包净收 3\.75 USDC/);
     assert.match(await swaps.nth(2).innerText(),/兑换付 0\.01 SOL\s+另转出 0\.000075 SOL\s+钱包净付 0\.01 SOL/);
@@ -206,6 +214,14 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const retained=await swaps.nth(3).innerText();
     assert.match(retained,/整笔兑换 10 USDT[\s\S]*钱包净付 10\.075 USDT[\s\S]*其中 4\.2 USDT → 2\.44 枚[\s\S]*单币成本 —/);
     assert.doesNotMatch(retained,/USDC|\$/);
+    const feeRow=swaps.nth(5);
+    assert.match(await feeRow.innerText(),/路由费 1\.49 USDC[\s\S]*单币成本 —/);
+    assert.doesNotMatch(await feeRow.innerText(),/未分摊|\$/);
+    await feeRow.locator('summary').click();
+    assert.match(await feeRow.locator('details.trade-raw').innerText(),/路由费 1\.493925 USDC/);
+    await feeRow.locator('summary').click();
+    assert.match(await swaps.nth(6).innerText(),/未分摊 1\.49 USDC[\s\S]*单币成本 —/);
+    assert.doesNotMatch(await swaps.nth(6).innerText(),/路由费|\$/);
     const missing=swaps.last().locator('td').nth(2);
     assert.equal(await missing.innerText(),'—\n原值');
     assert.deepEqual(await missing.locator('dt').allTextContents(),['卖出数量']);

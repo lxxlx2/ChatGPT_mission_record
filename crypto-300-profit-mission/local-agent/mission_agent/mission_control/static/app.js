@@ -404,7 +404,7 @@ function frankRetainedLegs(route, matched, positive, fmt) {
       esc(short(l.via_mint))+'</code>')+
     line('中间币 转入 '+esc(fmt(l.via_received))+' · 转出 '+esc(fmt(l.via_spent))+' · 留存 '+esc(fmt(l.via_retained)))+
     line('这部分到账 '+esc(fmt(l.quantity))+' 枚（含留存，不能折成单币成本）')).join('')+
-    (rest==='0' ? '' : line('未分摊 '+esc(fmt(rest))+' '+route.currency));
+    (rest==='0' ? '' : line((route.dflow_fee_amount===rest?'路由费 ':'未分摊 ')+esc(fmt(rest))+' '+route.currency));
 }
 
 function frankBuyRow(item) {
