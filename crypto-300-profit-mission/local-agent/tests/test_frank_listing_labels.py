@@ -155,3 +155,76 @@ def test_stale_derived_proof_cannot_migrate_id_to_another_mint_on_restart(tmp_pa
     raw = gzip.compress(encode(pair), mtime=0)
     (folder / (hashlib.sha256(raw).hexdigest() + ".proof")).write_bytes(raw)
     assert not listings.read_listings(tmp_path, T+60)
+
+
+def test_global_list_recovery_and_late_buys_use_exact_solana_proofs(tmp_path, monkeypatch):
+    first = listings.CATEGORY.replace("solana-meme-coins", "meme-token") + "1"
+    second = first[:-1] + "2"
+    tick, outstanding, calls = [T], [], []
+    data = feed([asset(), asset(B, "btc", "b")], [], [spot(tag="AI")])
+    data[first] = encode([dict(id=f"other{i}", symbol="xyz") for i in range(250)])
+    data[second] = encode([dict(id="cat", symbol="XYZ", current_price=999),
+                           dict(id="b", symbol="btc")])
+
+    def fetch(url):
+        assert all(m not in url for m in (A, B, C))
+        calls.append(url)
+        if url == second and calls.count(second) == 1:
+            raise HTTPError(url, 429, "back off", {"Retry-After": "410"}, None)
+        return data[url]
+
+    def page(**kwargs):
+        assert kwargs["scope"] == "pending" and kwargs["history_projection"]
+        return dict(rows=[dict(mint=m, _history_scope="LOOKUP") for m in outstanding],
+                    status="LOCAL_EVIDENCE_ONLY", next_cursor=None)
+
+    monkeypatch.setattr(listings, "_fetch", fetch)
+    monkeypatch.setattr(labels, "refresh_catalog", lambda *args: None)
+    monkeypatch.setattr("mission_agent.mission_control.frank_public_markets.time.time", lambda: tick[0])
+
+    def run(seconds):
+        tick[0] = T + seconds
+        worker = PublicCoverage(page, tmp_path, categories=True)
+        worker.run_once()
+        return labels.read_catalog(worker.root, as_of=tick[0])
+
+    assert not run(0) and not calls
+    outstanding.extend([A, A])
+    for now in (1, 61, 121, 181, 590):
+        assert not run(now)
+    assert calls == list(data)
+    result = run(591)
+    assert set(result) == {A}
+    assert result[A].status == "VERIFIED_MEME" and result[A].source.startswith(second + "#platforms=")
+    outstanding[:] = [B]
+    assert set(run(652)) == {A, B}
+    assert calls == [*data, second]
+    for cache in tmp_path.rglob("*.cache"):
+        cache.unlink()
+    assert set(listings.read_listings(tmp_path / "frank-public-coverage-v1", T + 652)) == {A, B}
+
+
+@pytest.mark.parametrize("mapping,category,expected", [
+    ([asset()], [dict(id="cat", symbol="xyz")], "VERIFIED_MEME"),
+    ([asset()], [dict(id="cat", symbol="other")], None),
+    ([asset()], [dict(id="dog", symbol="xyz")], None),
+    ([asset(), asset(ident="dog")], [dict(id="cat", symbol="xyz")], None),
+    ([asset()], [dict(id="cat", symbol="xyz")] * 2, None),
+    ([dict(asset(), platforms={"base": A})], [dict(id="cat", symbol="xyz")], None),
+])
+def test_global_listing_cannot_replace_binding_with_symbol_or_stale_proof(tmp_path, mapping, category, expected):
+    global_url = listings.CATEGORY.replace("solana-meme-coins", "meme-token") + "1"
+    responses = feed(mapping, [], [spot(tag="AI")])
+    responses[global_url] = encode(category)
+    for t in (T, T + 60, T + 120):
+        listings.refresh_listings(tmp_path, {A}, t, responses.__getitem__)
+    result = listings.read_listings(tmp_path, T + 120)
+    assert (result[A].status if A in result else None) == expected
+    if expected:
+        receipt = listings._capture("meme-1", encode(category), T)
+        with pytest.raises(ValueError):
+            listings._decode("page-1", receipt)
+        page = listings._decode("meme-1", receipt)
+        for observed in (T + 1, T - 86401):
+            platforms = listings._decode("platforms", listings._capture("platforms", encode(mapping), observed))
+            assert not listings._join("meme-1", platforms, page, {A})

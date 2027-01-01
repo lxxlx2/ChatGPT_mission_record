@@ -132,3 +132,69 @@ def test_doge_only_accepts_the_kraken_asset_alias_with_matching_symbol():
         with pytest.raises(ValueError):
             m.interpret('Kraken_DOGE', SEC, json.dumps(
                 {'result':dict(count=1,trades=[{**fill,field:value}])}).encode())
+
+
+@pytest.mark.parametrize("asset", "ALGO HBAR OP ARB BCH SHIB PENGU INJ".split())
+@pytest.mark.parametrize("exit_venue", ["Coinbase", "Kraken"])
+def test_last_resort_binds_both_books_without_using_live_bid_or_ask(tmp_path, asset, exit_venue):
+    pair = asset + ("-USD" if exit_venue == "Coinbase" else "/USD")
+    end = prints(pair, "0.09231")
+    if exit_venue == "Coinbase":
+        end.update(best_bid="0.04311", best_ask="0.04313")
+    data = {**multi(), asset+"USDC": prints(asset+"USDC", "0.09232000"), pair: end}
+    calls = []
+    for delay in (0, 61):
+        m.refresh_markets(tmp_path, [BUY, BUY], AS_OF+delay, wire(data, calls))
+        assert m.read_market(tmp_path, SEC) == (asset, Fraction(9231, 9232), ["Binance", exit_venue])
+        assert not m.market_pending(tmp_path, SEC)
+    assert calls.count(asset+"USDC") == calls.count(asset+"-USD") == 1
+    assert calls.count(asset+"/USD") == int(exit_venue == "Kraken")
+
+
+@pytest.mark.parametrize("case", ["bad_second", "unpaid", "ambiguous", "conflict", "incomplete",
+                                  "other_second", "same", "prior", "damaged", "full"])
+def test_last_resort_recovers_only_complete_unambiguous_seconds(tmp_path, case):
+    calls = []
+    data = {**multi(), "HBARUSDC": prints("HBARUSDC", "2"), "HBAR-USD": prints("HBAR-USD", "1.998")}
+    if case == "prior":
+        data["USDCUSD"] = prints("USDCUSD", "0.998")
+    if case == "other_second":
+        data["HBARUSDC"][0]["T"] -= 1
+    if case == "bad_second":
+        data["HBAR-USD"]["trades"][0]["time"] = _second(SEC+1)+".000000Z"
+    if case == "ambiguous":
+        data["HBAR-USD"] = prints("HBAR-USD", "1.998", "1.998000001")
+    if case in ("conflict", "same"):
+        data["OPUSDC"] = prints("OPUSDC", "1")
+        data["OP-USD"] = prints("OP-USD", "0.999" if case == "same" else "0.9990000001")
+    if case == "incomplete":
+        data["INJUSDC"] = HTTPError("test", 429, "", {"Retry-After": "121"}, None)
+    if case == "full":
+        data["INJUSDC"] = prints("INJUSDC", *(["3"]*1000))
+    row = dict(BUY, paid=None) if case == "unpaid" else BUY
+    m.refresh_markets(tmp_path, [row], AS_OF, wire(data, calls))
+    if case == "prior":
+        assert "HBARUSDC" not in calls and m.read_market(tmp_path, SEC)[1] == Fraction(499, 500)
+    elif case == "same":
+        assert m.read_market(tmp_path, SEC)[1] == Fraction(999, 1000)
+    elif case == "damaged":
+        path, = tmp_path.rglob("Coinbase_HBAR-*.capture")
+        path.write_bytes(path.read_bytes().replace(b"1.998", b"1.997"))
+        assert m.market_pending(tmp_path, SEC) and m.read_market(tmp_path, SEC) is None
+        calls.clear()
+        m.refresh_markets(tmp_path, [row], AS_OF+60, wire(data, calls))
+        assert calls == ["HBAR-USD"] and m.read_market(tmp_path, SEC)[1] == Fraction(999, 1000)
+    else:
+        assert m.read_market(tmp_path, SEC) is None
+        if case == "conflict":
+            assert m.market_result(tmp_path, SEC) == m._CONFLICT
+        if case == "incomplete":
+            assert m.market_pending(tmp_path, SEC)
+            calls.clear()
+            data.pop("INJUSDC")
+            m.refresh_markets(tmp_path, [row], AS_OF+120, wire(data, calls))
+            assert not calls
+            m.refresh_markets(tmp_path, [row], AS_OF+121, wire(data, calls))
+            assert calls == ["INJUSDC"] and m.read_market(tmp_path, SEC)[1] == Fraction(999, 1000)
+        if case == "unpaid":
+            assert calls == []

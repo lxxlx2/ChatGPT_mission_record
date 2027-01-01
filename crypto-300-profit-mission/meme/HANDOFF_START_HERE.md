@@ -17,6 +17,10 @@
 
 ## 二、当前进度和证据范围
 
+### 2027-01-01　上批已安装，分类与汇率补充版已回放
+
+本机 8766 和 Scanner 已核对 `5e4211c4e`，实时采集正常，历史恢复保持关闭。补充版核对 88 份原件，新增 1 笔同秒美元折算。37 笔缺汇率、2 笔未拆分付款和 50 笔分类待核仍待新证据。[原件与重启验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#supplement-jan)
+
 ### 2026-12-31　历史恢复改为显式启用，未部署
 
 [06e80b7e9](https://github.com/lxxlx2/ChatGPT_mission_record/commit/06e80b7e90eb1657612f6842ad9eeadb29051e1a) 默认只运行原有实时采集与信号流程。历史恢复需显式指定 `--history-recovery`。旧 Mission Control 心跳与 Frank 当前采集状态分开显示。CA 新报告保存时生成展示字段，旧报告按已校验的原件摘要复用。

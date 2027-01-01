@@ -23,6 +23,7 @@ MAP = "https://api.coingecko.com/api/v3/coins/list?include_platform=true"
 SPOT = "https://api.mexc.com/api/v3/exchangeInfo"
 CATEGORY = ("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd"
             "&category=solana-meme-coins&order=market_cap_desc&per_page=250&page=")
+_CATEGORIES = {"page": CATEGORY, "meme": CATEGORY.replace("solana-meme-coins", "meme-token")}
 
 
 def _json(raw):
@@ -34,8 +35,9 @@ def _url(key):
         return MAP
     if key == "spot":
         return SPOT
-    if key.startswith("page-") and key[5:].isascii() and key[5:].isdecimal() and int(key[5:]) > 0:
-        return CATEGORY + key[5:]
+    kind, _, page = key.partition("-")
+    if kind in _CATEGORIES and page.isascii() and page.isdecimal() and not page.startswith("0"):
+        return _CATEGORIES[kind] + page
     raise ValueError("INVALID_DIRECTORY")
 
 
@@ -208,11 +210,14 @@ def refresh_listings(root, mints, now, fetch=None):
     spot = acquire("spot")
     if spot:
         publish("spot", spot)
-    for number in count(1):
-        key = f"page-{number}"
-        listing = acquire(key)
-        if not listing:
-            break
-        publish(key, listing)
-        if len(listing[1][1]) < 250:
-            break
+    # Both lists use project IDs. The wider category still needs the same
+    # Solana map and symbol. Shared CG cooldown advances one page per tick.
+    for kind in _CATEGORIES:
+        for number in count(1):
+            key = f"{kind}-{number}"
+            listing = acquire(key)
+            if not listing:
+                return
+            publish(key, listing)
+            if len(listing[1][1]) < 250:
+                break

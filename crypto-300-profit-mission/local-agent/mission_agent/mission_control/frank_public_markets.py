@@ -9,17 +9,16 @@ import logging
 import os
 from pathlib import Path
 import re
-import tempfile
 from threading import Event, Thread
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
-from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, SPOT_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
+from ..signals.historical_usd_tick import (ADDITIONAL_USD_ASSETS, RESERVE_USD_ASSETS, SPOT_USD_ASSETS, _DECIMAL, _MAX_CAPTURE, _TIMESTAMP, _second,
                                             bridge_url, capture_url, observe_bridge_tick, observe_usd_tick,
                                             observe_spot_dollar, spot_dollar_urls)
-from ..signals.runtime_io import parse_unique_json
+from ..signals.runtime_io import atomic_bytes, parse_unique_json
 from .frank_spot_exits import BULLISH_ASSETS, independent_rates, spot_print, trade_url
 from .frank_usd_source import _NoRedirects, _read_response, _retry_after
 
@@ -41,19 +40,14 @@ def _instrument(venue):
         return venue, 'USDT'
     provider, sep, asset = venue.partition('_')
     if (provider == 'Bullish' and asset in BULLISH_ASSETS
-            or provider in ('Bitvavo', 'Binance', 'Kraken') and asset == 'EUR'):
+            or provider in ('Bitvavo', 'Binance', 'Kraken') and asset == 'EUR'
+            or provider == 'Deribit' and asset in ('BTC', 'ETH')
+            or provider in _EXTRA_DOLLARS and asset in _STANDALONE
+            or provider == 'Binance' and asset.endswith('_USD') and asset[:-4] in ('USDC', 'USDT') + _BRIDGES
+            or provider == 'Binance' and asset.endswith('_USDT') and asset[:-5] in _SPOT
+            or provider == 'HitBTC' and asset in _HITBTC):
         return provider, asset
-    if provider == 'Deribit' and asset in ('BTC', 'ETH'):
-        return provider, asset
-    if provider in _EXTRA_DOLLARS and asset in _STANDALONE:
-        return provider, asset
-    if provider == 'Binance' and asset.endswith('_USD') and asset[:-4] in ('USDC', 'USDT') + _BRIDGES:
-        return provider, asset
-    if provider == 'Binance' and asset.endswith('_USDT') and asset[:-5] in _SPOT:
-        return provider, asset
-    if provider == 'HitBTC' and asset in _HITBTC:
-        return provider, asset
-    if provider not in _VENUES or (sep and asset not in _SPOT):
+    if provider not in _VENUES or (sep and asset not in _SPOT + RESERVE_USD_ASSETS):
         raise ValueError('UNKNOWN_VENUE')
     return provider, asset or 'USDT'
 
@@ -191,17 +185,6 @@ def interpret(venue, second, raw):
     return _MISS if not prices else _CONFLICT if len(prices)>1 else prices.pop()
 
 
-def _atomic(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        tmp.write(data)
-        tmp.flush()
-        os.fsync(tmp.fileno())
-    try:
-        os.replace(tmp.name, path)
-    finally:
-        Path(tmp.name).unlink(missing_ok=True)
-
-
 def _file(root, venue, second):
     return root/'markets'/f'{venue}-{second}.capture'
 
@@ -230,7 +213,7 @@ def install(root, venue, second, raw):
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             with suppress(FileExistsError):
                 os.link(path, str(path)+'.bad-'+digest)
-    _atomic(path, b'\n'.join((market_url(venue, second).encode(),hashlib.sha256(raw).hexdigest().encode(),raw)))
+    atomic_bytes(path, b'\n'.join((market_url(venue, second).encode(),hashlib.sha256(raw).hexdigest().encode(),raw)))
     return result
 
 
@@ -251,16 +234,10 @@ def _dollars(get, suffix):
 def _confirmed_dollar(get, suffix):
     """A missing receipt must not silently become an empty market."""
     first = get('Coinbase'+suffix)
-    if first in (None, _FULL):
-        return None
-    if first == _CONFLICT:
-        return _CONFLICT
-    if first == _MISS:
-        value = get('Kraken'+suffix)
-        if value in (None, _FULL):
-            return None
-        return ('Kraken', value) if isinstance(value, Fraction) else value
-    return ('Coinbase', first)
+    venue, value = ('Kraken', get('Kraken'+suffix)) if first == _MISS else ('Coinbase', first)
+    if isinstance(value, Fraction):
+        return venue, value
+    return None if value == _FULL else value
 
 
 def _additional_rates(get, heads):
@@ -538,28 +515,39 @@ def _resolve(root, second, get, *, allow_spot=True):
             return value
         return quotes[venue]
 
+    def incomplete():
+        return any(q in (None, _FULL) for q in quotes.values())
+
     result = _primary(root, second, once)
     if not allow_spot:
         return result
     inputs = {}
-    if result is None and not any(q in (None, _FULL) for q in quotes.values()):
+    if result is None and not incomplete():
         result = _spot_fallback(root, second, once, inputs)
     if result == _CONFLICT:
         # Retain independent direct evidence for the audit. It cannot
         # resolve a disagreement between two complete conversion paths.
         once('Binance_USDC_USD')
         return result
-    if result is not None or any(q in (None, _FULL) for q in quotes.values()):
+    if result is not None or incomplete():
         return result
     result = _usd_books(once, inputs)
-    if any(q in (None, _FULL) for q in quotes.values()):
+    if incomplete():
         return None
     if result is not None or once('Binance_USDC_USD') != _MISS:
         return result
     rates = independent_rates(once, inputs)
+    # Only expand exhausted seconds. Compare every usable path before rounding.
+    if not rates and not incomplete():
+        for asset in RESERVE_USD_ASSETS:
+            cost = once('Binance_'+asset)
+            if isinstance(cost, Fraction):
+                dollar = _confirmed_dollar(once, '_'+asset)
+                if isinstance(dollar, tuple):
+                    rates.setdefault(dollar[1]/cost, (asset, ['Binance', dollar[0]]))
     if len(rates) > 1:
         return _CONFLICT
-    if not rates or any(q in (None, _FULL) for q in quotes.values()):
+    if not rates or incomplete():
         return None
     rate, (bridge, venues) = rates.popitem()
     return bridge, rate, venues
@@ -621,7 +609,7 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concur
                     os.replace(path, str(path)+'.bad-'+str(time.time_ns()))
         # A request lease belongs to one second. Only an actual service
         # throttle should suppress unrelated seconds on the same provider.
-        _atomic(guard,str(now+60).encode())
+        atomic_bytes(guard,str(now+60).encode())
         try:
             raw = _existing_kraken(root, asset, sec) if provider == 'Kraken' else None
             if raw is None:
@@ -630,7 +618,7 @@ def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concur
         except HTTPError as exc:
             if exc.code in (429, 503):
                 deadline = max(now+60, int(_retry_after(exc.headers or {},now)))
-                _atomic(shared, str(deadline).encode())
+                atomic_bytes(shared, str(deadline).encode())
             exc.close()
             return None
         except (ValueError, OSError, HTTPException, RecursionError):

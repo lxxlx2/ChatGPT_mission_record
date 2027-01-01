@@ -16,13 +16,18 @@ def utc():
 
 def atomic_json(path, value):
     """Atomically persist a canonical JSON object with owner-only permissions."""
+    atomic_bytes(path, json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
+
+
+def atomic_bytes(path, data):
+    """Publish complete raw receipts with the same protection as JSON."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
             os.fchmod(stream.fileno(), 0o600)
-            stream.write(json.dumps(value, sort_keys=True, ensure_ascii=False).encode())
+            stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(name, path)

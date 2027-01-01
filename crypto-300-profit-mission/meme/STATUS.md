@@ -1,8 +1,12 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 29 日本机 8766 为 `6789590d3`，Scanner 为 `f71c7f529`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；12 月 31 日本机 8766 与 Scanner 已切换至 `5e4211c4e`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
+
+### 2027-01-01　上批已安装，分类与汇率补充版已回放
+
+本机 8766 和 Scanner 已核对 `5e4211c4e`，实时采集正常，历史恢复保持关闭。补充版核对 88 份原件，新增 1 笔同秒美元折算。37 笔缺汇率、2 笔未拆分付款和 50 笔分类待核仍待新证据。[原件与重启验收](../../docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#supplement-jan)
 
 ### 2026-12-31　历史恢复改为显式启用，未部署
 

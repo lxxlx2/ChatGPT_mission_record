@@ -2,7 +2,7 @@
   "version": 1,
   "canonical_branch": "frank/mainline",
   "baseline_parent_sha": "9424e24afbd0cf2cb70c3f4ea98cee588a88cad2",
-  "updated_at": "2026-12-31",
+  "updated_at": "2027-01-01",
   "notes": "Code completion, local Dashboard deployment, Scanner deployment and live evidence are separate. See meme/STATUS.md for the latest verified scope.",
   "items": [
     {
@@ -329,6 +329,12 @@
         "ci": "https://github.com/lxxlx2/ChatGPT_mission_record/actions/runs/52908734532",
         "deployed": false,
         "observed": "98 distinct original transactions replayed. Checked a subset of 16 via a different free endpoint with possible shared upstream. Three account windows and two unanchored known signatures yielded no additional buy. Five shared-omission simulations, no general completeness claim. Historic rate, classification and real notification gaps unchanged."
+      },
+      "evidence_20270101": {
+        "runtime_baseline": "5e4211c4e464cdb51e9801a3329fe3ccc20fe84e",
+        "history_recovery": "DISABLED",
+        "scope": "Local Dashboard and Scanner installed and checked. Candidate adds eight exact-second spot pairs and the broader CoinGecko meme directory. 88 original receipts matched. One additional USD cross, 37 unpriced paid buys, two unsplit, 50 unconfirmed in isolated replay. No mail replay.",
+        "reference": "docs/frank-functional/FRANK_SCOPE_VALIDATION_20261230.md#supplement-jan"
       }
     }
   ]

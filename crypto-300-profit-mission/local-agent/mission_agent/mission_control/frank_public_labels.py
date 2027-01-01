@@ -15,7 +15,6 @@ import json
 import os
 from pathlib import Path
 import re
-import tempfile
 import time
 import zlib
 from urllib.error import HTTPError
@@ -24,7 +23,7 @@ from urllib.request import Request
 from ..signals.buy_admission import Asset, EXCLUDED_MINTS, exact_mint
 from ..signals.category_capture import _open, _retry_after
 from ..signals.category_evidence import _CONFLICT, _regular_file, merge_category_assets
-from ..signals.runtime_io import parse_unique_json
+from ..signals.runtime_io import atomic_bytes, parse_unique_json
 
 _DAY = 86400
 _LIMIT = 8 * 1024 * 1024
@@ -270,11 +269,7 @@ def _encode(obj):
 
 
 def _save(path, obj):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
-        file.write(obj if isinstance(obj, bytes) else _encode(obj))
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(file.name, path)
+    atomic_bytes(path, obj if isinstance(obj, bytes) else _encode(obj))
 
 
 def _publish_pair(folder, records, pair, scope):

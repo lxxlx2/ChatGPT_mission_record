@@ -55,13 +55,14 @@ BRIDGES = (("BTC/USDC", "BTC/USD"), ("ETH/USDC", "ETH/USD"),
 # The public-market worker only needs USD legs for these assets. Keep the
 # single-venue worker's legacy collection plan unchanged.
 ADDITIONAL_USD_ASSETS = ('XRP', 'ADA', 'LTC', 'DOGE')
+RESERVE_USD_ASSETS = ('ALGO', 'HBAR', 'OP', 'ARB', 'BCH', 'SHIB', 'PENGU', 'INJ')
 SPOT_USD_ASSETS = ('ZEC', 'SUI', 'NEAR', 'PEPE', 'LINK', 'BNB', 'HYPE', 'AVAX',
                    'WLD', 'ENA', 'STRK', 'AAVE', 'PUMP', 'UNI', 'TAO')
 
 
 def bridge_url(symbol, second):
     if symbol not in ({pair for route in BRIDGES for pair in route}
-                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS + ('EUR',)}):
+                      | {asset+'/USD' for asset in ADDITIONAL_USD_ASSETS + SPOT_USD_ASSETS + RESERVE_USD_ASSETS + ('EUR',)}):
         raise ValueError("INVALID_BRIDGE_PAIR")
     return _window(symbol, second, _second(second))
 
