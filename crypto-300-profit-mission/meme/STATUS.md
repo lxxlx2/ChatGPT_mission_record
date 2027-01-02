@@ -1,8 +1,12 @@
 # Frank STATUS（当前功能分支唯一状态入口）
 
-> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；1 月 1 日本机 8766 为 `42033ea56`，Scanner 为 `5e4211c4e`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
+> **接手开发导航（2026-12-25 起）：** 唯一开发主线为 `frank/mainline`（基于 `9424e24af` 演进；1 月 2 日本机 8766 和 Scanner 同为 `d902e9ba9`）。新 AI 接手请直接从 [HANDOFF_START_HERE.md](HANDOFF_START_HERE.md) 与 [FRANK_FIX_BACKLOG.json](../../docs/frank-functional/FRANK_FIX_BACKLOG.json) 开始，并遵守 [FRANK_ENGINEERING_RULES.md](../../docs/FRANK_ENGINEERING_RULES.md)；常规维护不再新增日期命名的独立长报告。
 
 ## 当前重做主线
+
+### 2027-01-02　第一阶段修复已在本机运行
+
+8766 和 Scanner 均为 [`d902e9ba9`](https://github.com/lxxlx2/ChatGPT_mission_record/commit/d902e9ba933277df72a6969d7f192cd8f5355ed7)。[逐项验收与剩余边界](../../docs/frank-functional/FRANK_MAINLINE_AUDIT.md#phase1-local)。参考窗 1,742 条已用保存原件分批核过，首轮在线核对 130 份本地正文。两张买入表仍是 96 条已确认、49 条待核。后台在分类前保全新买入同秒行情，历史恢复保持关闭。上线后新增 14 条均为被动转入，真实新买入首次保全和合资格收件仍待验。没有重查旧 CA 或补发邮件。
 
 ### 2027-01-02　实际数据和验收缺口，只更新审计资料
 
