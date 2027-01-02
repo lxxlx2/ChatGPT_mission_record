@@ -1,0 +1,2 @@
+# Crypto collector attempt — 2027-01-02 20:20 ICT
+scheduled_for:2027-01-02T13:20:00Z; started_at:2027-01-02T13:20:20.982Z; PARTIAL_ONLY checkpoint. Current Git rules and actual12/16 terminals and09 edition read. Planned fallback deep shard2 institutional/ETF/chain/macro; prior completed rotation unestablished. Gathering 20 actual market arrays and source receipts; no email/App/private footer. Not terminal.
