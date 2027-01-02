@@ -2,7 +2,11 @@
 event_key: theo:thusd_reserve_verification_shortfall:2027-01-02
 material_version: 20270102T0100Z-80.33pct-burn610398
 project_id: Theo
-status: PENDING_DELIVERY
+status: SENT_VERIFIED
+gmail_message_id: 1a2d428c750a2e1f
+gmail_sent_at: 2027-01-02T02:09:31.000Z
+gmail_subject: "TGE 资金安全预警｜Theo thUSD｜2027-01-02"
+body_exact: true
 source_published_at: 2027-01-02T01:00:00Z
 source_updated_at: 2027-01-02T01:00:00Z
 event_effective_at: 2027-01-01T20:37:11Z
