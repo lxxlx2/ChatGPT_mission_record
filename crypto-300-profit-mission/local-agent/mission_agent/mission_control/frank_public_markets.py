@@ -1,5 +1,5 @@
 """Display-only USDC conversions from independent, exact-second spot windows."""
-from collections import Counter
+from collections import Counter, deque
 from contextlib import suppress
 from decimal import Decimal
 from fractions import Fraction
@@ -559,14 +559,18 @@ def audit_markets(root):
             counts['invalid'] += 1
     return dict(counts)
 
-def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concurrent_primary=False):
-    """Reconstruct work from all verified buys. Save a lease before each external request."""
-    if root.is_symlink() or (root/'markets').is_symlink():
-        raise ValueError('INVALID_MARKET_PATH')
+def refresh_markets(root, rows, now, fetch=None, *, stopped=lambda:False, concurrent_primary=False, source=None):
+    """Reconstruct outstanding work from the existing verified list."""
     seconds = dict.fromkeys(r['at'] for r in rows if r.get('currency')=='USDC' and r.get('paid')
                             and not r.get('spent_usd') and type(r.get('at')) is int
                             and 0 < r['at'] <= now-15 and (not r.get('estimated_spent_usd')
                             or (r.get('usd_estimate_venues') and market_pending(root, r['at']))))
+    _refresh_seconds(root, seconds, now, fetch, stopped, concurrent_primary, source)
+
+def _refresh_seconds(root, seconds, now, fetch, stopped, concurrent_primary, source):
+    """Both paths use the same captures, leases and per-provider cooldown."""
+    if root.is_symlink() or (root/'markets').is_symlink():
+        raise ValueError('INVALID_MARKET_PATH')
     if not seconds:
         return
     directory = root/'markets'
@@ -650,14 +654,39 @@ def _saved_quote(root, asset, second):
 
 class PublicCoverage:
     """No writes to the scanner ledger or delivery system."""
-    def __init__(self, read_page, control_root, *, categories=False):
+    def __init__(self, read_page, control_root, *, categories=False, source=None):
         self.read_page, self.root, self.categories = read_page, Path(control_root)/DIRECTORY, categories
-        self.stop = Event()
+        self.stop, self.wake = Event(), Event()
+        self.source, self.arrivals, self.pending = source, deque(), {}
+
+    def preserve(self, second):
+        self.arrivals.append(second)
+        self.wake.set()
+
+    def interrupted(self):
+        return self.stop.is_set() or self.wake.is_set()
+
+    def _preserve(self):
+        self.wake.clear()
+        if self.arrivals:
+            fresh = dict.fromkeys(self.arrivals.popleft() for _ in range(len(self.arrivals)))
+            self.pending = {**fresh, **self.pending}
+        now = int(time.time())
+        for sec in tuple(self.pending):
+            if self.interrupted():
+                return
+            key = ('USDC', sec)
+            state = self.source.cached_observations([key])[key] or {}
+            if state.get('status') != 'OBSERVED_SECOND_CONVERSION' and state.get('reason') != _CONFLICT:
+                _refresh_seconds(self.root, [sec], now, None, self.interrupted, True, self.source)
+                if market_pending(self.root, sec):
+                    continue
+            del self.pending[sec]
 
     def run_once(self):
         scope = 'pending' if self.categories else 'verified'
         cursor, seen, rows = None, set(), []
-        while not self.stop.is_set():
+        while not self.interrupted():
             page = self.read_page(days='all', scope=scope, cursor=cursor, history_projection=self.categories)
             if page['status'] != 'LOCAL_EVIDENCE_ONLY':
                 raise ValueError('PROJECTION_INCOMPLETE')
@@ -668,7 +697,7 @@ class PublicCoverage:
             if cursor in seen:
                 raise ValueError('CURSOR_LOOP')
             seen.add(cursor)
-        if self.stop.is_set() or not rows:
+        if self.interrupted() or not rows:
             return
         if self.categories:
             from .frank_public_labels import refresh_catalog
@@ -679,16 +708,18 @@ class PublicCoverage:
                 if not self.stop.is_set():
                     refresh_listings(self.root, mints, int(time.time()))
         else:
-            refresh_markets(self.root, rows, int(time.time()), stopped=self.stop.is_set,
-                            concurrent_primary=True)
+            refresh_markets(self.root, rows, int(time.time()), stopped=self.interrupted,
+                            concurrent_primary=True, source=self.source)
 
     def _run(self):
         while not self.stop.is_set():
             try:
-                self.run_once()
+                self._preserve()
+                if not self.interrupted():
+                    self.run_once()
             except Exception as ex:
                 logging.getLogger(__name__).warning('Public coverage retry (%s)',type(ex).__name__)
-            self.stop.wait(60)
+            self.wake.wait(60)
 
     def __enter__(self):
         self.thread = Thread(target=self._run,daemon=True,name='frank-public-'+('categories' if self.categories else 'usd'))
@@ -697,6 +728,7 @@ class PublicCoverage:
 
     def __exit__(self,*exc):
         self.stop.set()
+        self.wake.set()
         self.thread.join()
 
 def market_pending(root, second):

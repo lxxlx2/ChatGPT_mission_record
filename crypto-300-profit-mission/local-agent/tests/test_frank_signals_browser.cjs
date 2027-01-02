@@ -4,6 +4,7 @@ const {readFile} = require('node:fs/promises');
 const {join} = require('node:path');
 
 module.exports = async function testSignalsRoute(chrome) {
+  console.log('FRANK_CASE signals start');
   const origin = 'http://127.0.0.254:8766';
   const root = join(__dirname, '../mission_agent/mission_control/static');
   const page = await chrome.newPage({viewport:{width:390,height:844}});
@@ -129,9 +130,12 @@ module.exports = async function testSignalsRoute(chrome) {
     assert.match(await page.locator('#signed-activity-kind option:checked').textContent(),/转入和转出/);
     const types=page.locator('#signed-activity-rows td:nth-child(3)');
     assert.deepEqual(await types.allTextContents(),['转出','转入','转账（方向待核）']);
+    require('./fixtures/frank_browser_proof.cjs')('signals', await types.allTextContents(), ['转出','转入','转账（方向待核）']);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     assert.deepEqual(unexpected,[]);
+  console.log('FRANK_CASE signals done');
+
   } finally {
     release();
     await page.close();

@@ -18,7 +18,7 @@ MONOLITH_LINE_CEILINGS = {
 }
 
 # Production Python and JS, including scripts. Tests have separate completeness gates.
-SOURCE_BUDGET = {"python": (348, 65809), "javascript": (12, 6651)}
+SOURCE_BUDGET = {"python": (348, 66532), "javascript": (12, 6657)}
 EXISTING_HISTORY = {
     "mission_agent/meme/history_classification.py",
     *("mission_agent/mission_control/" + name + ".py" for name in (

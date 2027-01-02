@@ -31,11 +31,6 @@ tests/test_frank_amount_free_intelligence.py
 tests/test_frank_amount_free_preview.py
 tests/test_frank_archive_receipt.py
 tests/test_frank_archived_wallet_facts.py
-tests/test_frank_close_refunds.py
-tests/test_frank_history_recovery.py
-tests/test_frank_history_witness.py
-tests/test_frank_recovered_observation.py
-tests/test_frank_wallet_close_history.py
 tests/test_frank_ata_backfill_v1.py
 tests/test_frank_auto_buy_category.py
 tests/test_frank_balance_points.py
@@ -66,6 +61,7 @@ tests/test_frank_category_history.py
 tests/test_frank_category_index.py
 tests/test_frank_category_rechecks.py
 tests/test_frank_classifier_candidate_replay.py
+tests/test_frank_close_refunds.py
 tests/test_frank_collection_health.py
 tests/test_frank_configured_rpc.py
 tests/test_frank_d2_http_route.py
@@ -97,6 +93,8 @@ tests/test_frank_historical_delivery.py
 tests/test_frank_historical_holder_compare.py
 tests/test_frank_historical_usd_tick.py
 tests/test_frank_history_coverage_ui.mjs
+tests/test_frank_history_recovery.py
+tests/test_frank_history_witness.py
 tests/test_frank_holder_resume.py
 tests/test_frank_increment.py
 tests/test_frank_independent_recheck.py
@@ -116,6 +114,7 @@ tests/test_frank_multitick.py
 tests/test_frank_native_owner_coverage.py
 tests/test_frank_native_resume.py
 tests/test_frank_negative_notifications.py
+tests/test_frank_new_payment_windows.py
 tests/test_frank_nontrade_window.py
 tests/test_frank_notification_audit.py
 tests/test_frank_one_pass.py
@@ -124,6 +123,7 @@ tests/test_frank_owned_token_account_reconcile.py
 tests/test_frank_parallel_ca_scopes.py
 tests/test_frank_partial_trace.py
 tests/test_frank_pending_admission.py
+tests/test_frank_phase1_gates.py
 tests/test_frank_policy_extraction.py
 tests/test_frank_pr39_controlled_release.py
 tests/test_frank_pr39_forward_recovery.py
@@ -136,6 +136,8 @@ tests/test_frank_public_markets.py
 tests/test_frank_rebuild_acceptance.py
 tests/test_frank_rebuild_buys.py
 tests/test_frank_rebuild_delivery.py
+tests/test_frank_recovered_observation.py
+tests/test_frank_reference_overlap.py
 tests/test_frank_release_approval.py
 tests/test_frank_report_selection.py
 tests/test_frank_research_data.py
@@ -158,6 +160,7 @@ tests/test_frank_scanner_source_integrity.py
 tests/test_frank_shadow_service.py
 tests/test_frank_shared_provider_pacing.py
 tests/test_frank_signal_activity_ui.mjs
+tests/test_frank_signal_evidence.py
 tests/test_frank_signal_loop_recovery.py
 tests/test_frank_signal_replay.py
 tests/test_frank_source_evidence.py
@@ -167,6 +170,7 @@ tests/test_frank_state_invariants.py
 tests/test_frank_swap_amounts.py
 tests/test_frank_swap_projection.py
 tests/test_frank_timeline_audit.py
+tests/test_frank_timeline_evidence.py
 tests/test_frank_token_closures.py
 tests/test_frank_token_receipts.py
 tests/test_frank_transfer_archive_v2.py
@@ -182,6 +186,7 @@ tests/test_frank_usd_worker.py
 tests/test_frank_usdc_supplements.py
 tests/test_frank_user_amount_signal_independence.py
 tests/test_frank_v1.py
+tests/test_frank_wallet_close_history.py
 tests/test_frank_wallet_cost_fifo.py
 tests/test_frank_wallet_cost_store.py
 tests/test_frank_wallet_cost_ui.mjs

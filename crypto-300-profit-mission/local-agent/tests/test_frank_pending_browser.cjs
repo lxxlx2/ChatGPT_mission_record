@@ -4,6 +4,7 @@ const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
 
 module.exports = async function testPendingScope(chrome) {
+  console.log('FRANK_CASE pending start');
   const origin = 'http://127.0.0.254:8766';
   const assets = join(__dirname, '../mission_agent/mission_control/static');
   const mint = '2'.repeat(32), second = '3'.repeat(32);
@@ -143,6 +144,7 @@ module.exports = async function testPendingScope(chrome) {
     await submit.click();
     await rows.first().waitFor();
     assert.deepEqual(requests.at(-1).query,{scope:'pending',days:'30',mint});
+    require('./fixtures/frank_browser_proof.cjs')('pending', requests.at(-1).query, {scope:'pending',days:'30',mint});
     assert.ok(requests.filter(x=>x.query.scope==='pending').every(x=>x.refresh===undefined));
     assert.equal(new URL(page.url()).hash,'#pending');
     const settled=requests.length;
@@ -155,5 +157,7 @@ module.exports = async function testPendingScope(chrome) {
     assert.equal(requests.length,settled);
     assert.deepEqual(unexpected,[]);
     assert.deepEqual(errors,[]);
+  console.log('FRANK_CASE pending done');
+
   } finally { if (!page.isClosed()) await page.close(); }
 };

@@ -269,7 +269,104 @@ def _summarize(rows, unexpected):
     return status, summary
 
 
-def _audit(db, reference):
+def _signal_evidence(db, rows, observed, predictions, tables):
+    """Keep identity coverage distinct from facts, queues, command/SENT receipts and inboxes."""
+    from .historical_notifications import _matches_mail, _matches_signal
+
+    by_sig = defaultdict(dict)
+    for item in predictions or ():
+        by_sig[item["triggering_signature"]][item["signal_id"]] = item
+    counts, issues = Counter(), Counter()
+    partial = not rows
+    for row in rows:
+        sig = row["signature"]
+        trigger = row["stages"]["signal"]["status"]
+        queue = row["stages"]["outbox"]["status"]
+        facts = row["signal_evidence"] = dict(trigger=trigger, enqueue=queue)
+        for stage, value in (("TRIGGER", trigger), ("QUEUE", queue)):
+            if value in {"CONFLICT", "MISSING", "DUPLICATE"}:
+                issues[stage + "_MISMATCH"] += 1
+            elif value == "UNKNOWN":
+                partial = True
+        if trigger not in {"MATCH", "NOT_EXPECTED"}:
+            continue
+        signals = (observed or {}).get(sig, [])
+        expected = by_sig.get(sig, {})
+        if predictions is not None and {s["signal_id"] for s, _ in signals} != expected.keys():
+            issues["REPLAY_TRIGGER_MISMATCH"] += 1
+            facts["rule_replay"] = "CONFLICT"
+        else:
+            facts["rule_replay"] = "MATCH" if predictions is not None else "NOT_VERIFIED"
+        if trigger == "NOT_EXPECTED":
+            counts["negative_signatures"] += 1
+            continue
+        counts["positive_signatures"] += 1
+        for signal, body in signals:
+            sid = signal["signal_id"]
+            item = expected.get(sid)
+            counts["signals"] += 1
+            if item:
+                if _matches_signal(signal, item, "LIVE"):
+                    counts["amounts_matched"] += 1
+                else:
+                    issues["SIGNAL_FACT_MISMATCH"] += 1
+            else:
+                # Identity-only legacy references cannot certify amounts. A malformed
+                # position is still a contradiction, even with a resealed content hash.
+                partial = True
+                position = body.get("position")
+                if "position" in body and (not isinstance(position, dict)
+                        or not isinstance(position.get("gross_quote_spent"), dict)
+                        or not {"buy_count", "sell_count", "current_token_quantity",
+                                "current_token_position", "gross_token_bought", "gross_token_sold"} <= position.keys()):
+                    issues["INCOMPLETE_SIGNAL_POSITION"] += 1
+            channels = [c for c in row["channels"] if c["signal_id"] == sid]
+            if item and set(item["channels"]) != {c["channel"] for c in channels}:
+                issues["REPLAY_CHANNEL_MISMATCH"] += 1
+            if not channels:
+                partial = True
+            for channel in channels:
+                name, state = channel["channel"], channel["ledger_status"]
+                channel["dispatch"] = "NOT_VERIFIED"
+                if state == "DRY_RUN_AUDIT" or body.get("delivery_mode") == "DRY_RUN_AUDIT":
+                    channel["dispatch"] = "DRY_RUN_AUDIT"
+                    issues["DRY_RUN_IS_NOT_LIVE"] += 1
+                    continue
+                if body.get("delivery_forbidden") or (state == "COMMAND_ACCEPTED" and name != "local") or (
+                        state == "SENT_VERIFIED" and name != "gmail"):
+                    issues["CHANNEL_MODE_CONFLICT"] += 1
+                    continue
+                if not item or state not in {"COMMAND_ACCEPTED", "SENT_VERIFIED"}:
+                    partial = True
+                    continue
+                q = db.execute("SELECT * FROM outbox WHERE signal_id=? AND channel=?", (sid, name)).fetchone()
+                if name == "local":
+                    receipt = _object(q["receipt"]) or {}
+                    if (q["attempts"] != 1 or q["last_error"] is not None or receipt.get("signal_id") != sid
+                            or receipt.get("status") != state or receipt.get("content_hash") != signal["content_hash"]):
+                        issues["LOCAL_RECEIPT_MISMATCH"] += 1
+                        continue
+                    channel["dispatch"] = "COMMAND_ACCEPTED"
+                    counts["local_commands"] += 1
+                else:
+                    # Even a matching archived SENT readback cannot establish inbox delivery.
+                    partial = True
+                    if not {"email_content", "gmail_delivery"} <= tables:
+                        continue
+                    content = db.execute("SELECT * FROM email_content WHERE signal_id=? LIMIT 2", (sid,)).fetchall()
+                    sent = db.execute("SELECT * FROM gmail_delivery WHERE signal_id=? LIMIT 2", (sid,)).fetchall()
+                    if len(content) != 1 or len(sent) != 1 or not _matches_mail(item, q, content[0], sent[0]):
+                        issues["MAIL_FACT_OR_RECEIPT_MISMATCH"] += 1
+                        continue
+                    channel["dispatch"] = "SENT_VERIFIED"
+                    counts["archived_sent"] += 1
+    status = ("GAPS" if issues else "PARTIAL" if partial else
+              "MATCHED_WITHIN_SUPPLIED_WINDOW" if counts["signals"] else "NOT_EXPECTED")
+    return dict(status=status, counts=dict(counts), issues=dict(issues), recipient_delivery="NOT_VERIFIED",
+                rule_replay="V1_ORIGINALS_SUPPLIED_WINDOW_ONLY" if predictions is not None else "NOT_VERIFIED")
+
+
+def _audit(db, reference, predictions=None):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA query_only=ON")
     if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
@@ -361,12 +458,15 @@ def _audit(db, reference):
             "model": model, "signal": signal, "outbox": outbox,
         }, "channels": channel_rows})
     status, summary = _summarize(rows, bool(unexpected))
+    evidence = _signal_evidence(db, rows, snapshot_signals, predictions, tables)
+    if evidence["status"] == "GAPS":
+        status = "GAPS"
     unexpected_duplicates = sum(indexed[sig] - 1 for sig in unexpected)
     return {
         "status": status, "start_slot": reference["start_slot"], "end_slot": reference["end_slot"],
         "scanner_cursor_slot": watermark, "reference_signatures": len(expected),
         "unexpected_indexed_signatures": len(unexpected), "unexpected_duplicate_index_rows": unexpected_duplicates,
-        "stages": summary, "rows": rows,
+        "stages": summary, "rows": rows, "signal_evidence": evidence,
         "unexpected_signatures": [sig for sig in unexpected if _base58_size(sig, 64)],
         "scope": "SUPPLIED_WINDOW_ONLY",
         "monitoring_start_boundary": "NOT_VERIFIED",
@@ -395,6 +495,15 @@ def reconcile_snapshot(snapshot, snapshot_sha256, reference, reference_sha256, *
             if isinstance(exc, ReconciliationError):
                 raise
             raise ReconciliationError("REFERENCE_INVALID_JSON") from None
+        predictions = None
+        if "signal_replay" in manifest:
+            if manifest["signal_replay"] != "ARCHIVED_V1_SINGLE_TARGET_USDC":
+                raise ReconciliationError("UNSUPPORTED_SIGNAL_REPLAY")
+            from .signal_replay import replay_window
+            try:
+                predictions = replay_window(manifest, buy_archive_root, buy_legacy_archive_root)
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError, RecursionError):
+                raise ReconciliationError("SIGNAL_REPLAY_ORIGINALS_REQUIRED") from None
         strict = negative_window_page is not None or "proof_mode" in manifest
         if strict:
             from .nontrade_window import compare, verify_reference
@@ -405,7 +514,7 @@ def reconcile_snapshot(snapshot, snapshot_sha256, reference, reference_sha256, *
         _snapshot(snapshot, snapshot_sha256)
         with closing(sqlite3.connect(snapshot.resolve().as_uri() + "?mode=ro&immutable=1",
                                      uri=True, timeout=3)) as db:
-            result = _audit(db, manifest)
+            result = _audit(db, manifest, predictions)
             if buy_qualifications is not None:
                 from .buy_reconciliation import audit_buys
                 result["buy_admission"] = audit_buys(
@@ -417,6 +526,13 @@ def reconcile_snapshot(snapshot, snapshot_sha256, reference, reference_sha256, *
                     result["status"], result["stages"] = _summarize(
                         result["rows"], result["unexpected_indexed_signatures"])
                     mail_status = result["negative_window"]["notification_status"]
+                    evidence = result["signal_evidence"]
+                    if evidence["status"] == "GAPS":
+                        result["status"] = "GAPS"
+                    elif mail_status != "MATCHED_WITHIN_SUPPLIED_WINDOW":
+                        evidence["status"] = mail_status
+                    else:
+                        evidence["rule_replay"] = "BOUND_NONTRADE_ORIGINALS"
                     if mail_status == "GAPS" or (mail_status == "PARTIAL" and result["status"] != "GAPS"):
                         result["status"] = mail_status
                 if result["buy_admission"]["status"] == "GAPS":

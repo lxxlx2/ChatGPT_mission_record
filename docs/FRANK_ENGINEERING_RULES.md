@@ -10,7 +10,7 @@
 
 ## 2. 代码复用与模块边界
 
-- `scripts/check_frank_governance.py` 同时检查 `mission_agent/` 和 `scripts/`。生产 Python 上限 348 个文件、65,809 行，JavaScript 上限 12 个文件、6,651 行。单文件上限分别为 `app.js` 3,050 行、`cluster.py` 3,000 行、`server.py` 1,980 行、`styles.css` 935 行和 `test_frank_ca_report_render.mjs` 2,400 行。拆分时同时检查总量。相对本轮基线，生产 Python 增加 316 行、JavaScript 减少 77 行，文件数不变。
+- `scripts/check_frank_governance.py` 同时检查 `mission_agent/` 和 `scripts/`。生产 Python 上限 348 个文件、66,532 行，JavaScript 上限 12 个文件、6,657 行。单文件上限分别为 `app.js` 3,050 行、`cluster.py` 3,000 行、`server.py` 1,980 行、`styles.css` 935 行和 `test_frank_ca_report_render.mjs` 2,400 行。拆分时同时检查总量。相对第一阶段基线 `f9d3bd4bf`，双窗对账、原件核对、信号与时间线验收、行情保全等生产代码净增 Python 725 行和 JavaScript 6 行。按实际行数登记，文件数与单文件上限不变。
 - 余额、指令与精度从同一笔交易的 `ParsedTransaction` 复用。按现有职责限制 `_signature`、`_balances`、`_instructions`、`_uint`、`_units` 的定义位置与数量。避免在新脚本或局部作用域复制同类实现。
 - 历史修复与实时信号解耦，默认关闭。保留脱敏错误和中断位置，退出回收工作线程。双源可能共同缺失或交易没有账户端点时，按已授权签名和区间独立核对，记录来源重叠与空值。不得以核对之名另建常驻采集器。
 - 处理磁盘文件和严格 JSON 时复用 `signals/runtime_io.py` 的文件类型、路径、大小、编码与重复键检查。外部 RPC、DEX 和 HTTP 的内容由相应接口校验。不要在各业务模块复制底层读取逻辑。

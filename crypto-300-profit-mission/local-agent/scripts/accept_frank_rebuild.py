@@ -196,19 +196,47 @@ def _assert_revision(expected):
         return False
 
 
+# Every entry is witnessed inside the corresponding scenario, including the
+# three suites awaited by the first Node process. A zero exit alone is no proof.
+BROWSER_CASES = {
+    "intercepted_assets": ("buys_and_ca", "signals", "pending", "live_list"),
+    "ca_worker": ("parallel_ca",), "ca_history_worker": ("ca_history",),
+    "local_http": ("buy_filter",), "collection_health": ("gap_repair",),
+}
+
+
+def _browser_cases(command):
+    if Path(command[0]).name == "node" and not any(x in command for x in ("--test", "-e", "--eval")):
+        for name, path in CHROME_NODE_PHASES.items():
+            if command[-1] == path:
+                return BROWSER_CASES[name]
+        return ()  # unregistered direct runners must never pass
+    for name, path in CHROME_PYTHON_PHASES.items():
+        if command[-1] == path:
+            return BROWSER_CASES[name]
+
+
 def _run(command, *, env=None):
     started = time.monotonic()
     tap = Path(command[0]).name == "node" and any(flag in command for flag in ("--test", "-e", "--eval"))
+    cases = _browser_cases(command)
     if tap:
         command = (command[0], "--test-reporter=tap", *command[1:])
     try:
-        result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE if tap else sys.stderr,
+        result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE if tap or cases is not None else sys.stderr,
                                 text=True, env=env, timeout=240)
     except subprocess.TimeoutExpired:
         return {"status": "FAIL", "reason": "ISOLATED_TEST_TIMEOUT"}
     except OSError:
         return {"status": "BLOCKED", "reason": "RUNNER_UNAVAILABLE"}
     counts = {}
+    if cases is not None:
+        sys.stderr.write(result.stdout)
+        seen = re.findall(r"^FRANK_CASE (.*)$", result.stdout, re.M)
+        expected = [f"{name} {step}" for name in cases for step in ("start", "asserted", "done")]
+        if not cases or seen != expected:
+            return {"status": "FAIL", "reason": "BROWSER_CASE_MISSING_OR_INVALID", "expected": list(cases)}
+        counts["verified_cases"] = list(cases)
     if tap:
         sys.stderr.write(result.stdout)
         # Node reports a file with no test definitions as one passing test.
@@ -261,6 +289,12 @@ def _chrome():
                   or "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
     if not binary.is_file() or not os.access(binary, os.X_OK):
         return {"status": "BLOCKED", "reason": "LOCAL_CHROME_REQUIRED"}
+    registry = [*CHROME_NODE_PHASES, *CHROME_PYTHON_PHASES]
+    paths = [*CHROME_NODE_PHASES.values(), *CHROME_PYTHON_PHASES.values()]
+    cases = [case for group in BROWSER_CASES.values() for case in group]
+    if (sorted(registry) != sorted(BROWSER_CASES) or len(paths) != len(set(paths))
+            or len(cases) != len(set(cases)) or len(cases) != len(paths) + len(BUNDLED_IN_REBUILD_CHROME_TESTS)):
+        return {"status": "FAIL", "reason": "BROWSER_REGISTRY_INCOMPLETE"}
     has_node_pw = _has_node_playwright()
     has_python_pw = importlib.util.find_spec("playwright") is not None
     if not has_node_pw and not has_python_pw:
@@ -273,7 +307,7 @@ def _chrome():
         for phase, path in CHROME_NODE_PHASES.items()
     }
     for phase, test in CHROME_PYTHON_PHASES.items():
-        phases[phase] = (_pytest(test, env=env) if has_python_pw
+        phases[phase] = (_pytest('-s', test, env=env) if has_python_pw
                          else {"status": "BLOCKED", "reason": "PYTHON_PLAYWRIGHT_REQUIRED"})
     if any(phase["status"] == "FAIL" for phase in phases.values()):
         status = "FAIL"
@@ -304,7 +338,7 @@ def _wallet(args):
         "status", "scope", "start_slot", "end_slot", "scanner_cursor_slot",
         "reference_signatures", "unexpected_indexed_signatures", "stages",
         "snapshot_sha256", "reference_sha256", "reference_capture_sha256",
-        "reference_provenance", "buy_admission", "negative_window", "classification_provenance",
+        "reference_provenance", "signal_evidence", "buy_admission", "negative_window", "classification_provenance",
     )
     return {key: report[key] for key in fields if key in report}
 
@@ -429,6 +463,8 @@ def main(argv=None):
         else:
             ca_replay = replay_wallet_trades(args.ca_wallet_replay_manifest)
     buys = wallet.get("buy_admission", {})
+    signal_status = (wallet.get("signal_evidence") or {}).get("status")
+    signal_complete = signal_status in {"NOT_EXPECTED", "MATCHED_WITHIN_SUPPLIED_WINDOW"}
     window_matched = (wallet["status"] == buys.get("status") == "MATCHED_WITHIN_SUPPLIED_WINDOW")
     wallet_has_expected_buy = (buys.get("counts") or {}).get("EXPECTED_IN", 0) > 0
     timing = buys.get("chain_to_index", {})
@@ -444,10 +480,11 @@ def main(argv=None):
     source_intact = _assert_revision(args.source_sha)
     failures = (not source_intact or any(row["status"] != "PASS" for row in (python, node))
                 or (args.chrome and chrome["status"] != "PASS")
-                or wallet["status"] in {"GAPS", "FAIL"} or sla["status"] == "FAIL"
+                or signal_status in {"GAPS", "FAIL"} or wallet["status"] in {"GAPS", "FAIL"} or sla["status"] == "FAIL"
                 or ca_replay["status"] == "FAIL" or timeline["status"] == "FAIL")
-    required_evidence_missing = ((args.require_wallet_window and not (window_matched and wallet_has_expected_buy))
+    required_evidence_missing = ((args.require_wallet_window and not (window_matched and wallet_has_expected_buy and signal_complete))
                                 or (args.require_ca_wallet_replay and ca_replay["status"] != "PASS")
+                                or (args.snapshot is not None and not signal_complete)
                                 or ca_replay["status"] == "PARTIAL" or sla["status"] == "BLOCKED")
     report = {
         "status": "FAIL" if failures else "PARTIAL",

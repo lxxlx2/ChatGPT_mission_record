@@ -881,6 +881,7 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
     binary = os.environ.get("FRANK_TEST_CHROMIUM")
     if not binary:
         pytest.skip("FRANK_TEST_CHROMIUM is not set")
+    print("FRANK_CASE buy_filter start")
     from playwright.sync_api import sync_playwright, expect
     from mission_agent.mission_control.server import DashboardHTTPServer
     from mission_agent.signals.scanner import Scanner
@@ -1024,8 +1025,10 @@ def test_browser_default_entry_filters_and_prefills_ca(tmp_path):
                            for method,url in requests)
                 assert {path for path in served_paths if path.startswith("/api/")} == allowed_reads | {patch_path}
                 assert TestHandler.state.watch_metadata.get(MINT)["note"] == "链上证据测试备注"
+                print("FRANK_CASE buy_filter asserted")
                 assert hashlib.sha256((prod/"forward.sqlite").read_bytes()).hexdigest() == before
                 _check_live_reclassification(browser, tmp_path/"automatic")
+                print("FRANK_CASE buy_filter done")
                 browser.close()
         finally:
             server.shutdown()

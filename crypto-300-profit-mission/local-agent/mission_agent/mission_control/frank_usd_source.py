@@ -459,7 +459,7 @@ class FrankUSDSource:
                 rates[key] = Decimal(row["usd_per_quote_unit"])
         return rates
 
-    def lookup_or_queue(self, keys):
+    def lookup_or_queue(self, keys, *, priority=False):
         """Return current status and enqueue missing pairs on refresh or background discovery."""
         urls = _capture_keys(keys)
         plans = {key: [] for key in urls}
@@ -485,7 +485,7 @@ class FrankUSDSource:
                         "reason": "SOURCE_COOLDOWN" if now < source_due else reason,
                         "retry_after_seconds": math.ceil(max(deadline, source_due) - now),
                     }
-                elif len(self._pending) >= _MAX_PENDING:
+                elif not priority and len(self._pending) >= _MAX_PENDING:
                     results[key] = {"status": "DEFERRED"}
                 else:
                     self._pending.add(key)
@@ -497,6 +497,16 @@ class FrankUSDSource:
                     results[key]["retry_after_seconds"] = 2
                 if result is not None:
                     results[key] = {**results[key], **result, "repair_pending": True}
+            if priority:
+                # Promote even previously queued arrivals. Displaced page keys
+                # remain retryable on their existing timer. Never drop active I/O.
+                order = {key: i for i, key in enumerate(urls)}
+                self._queue = deque(sorted(self._queue, key=lambda pair: order.get(pair[0], len(order))))
+                while len(self._pending) > _MAX_PENDING:
+                    key = self._queue.pop()[0]
+                    self._pending.remove(key)
+                    if key in results and results[key]["status"] == "PENDING":
+                        results[key] = {"status": "DEFERRED"}
             if self._queue and self._thread is None:
                 self._thread = Thread(target=self._run, daemon=True, name="frank-usd-observations")
                 try:

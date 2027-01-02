@@ -14,7 +14,7 @@ from mission_agent.frank.rpc import WALLET
 from mission_agent.signals.buy_admission import BuyDeliveryGate, MEME_SCOPE_BLOCKED
 from mission_agent.signals.auto_buy_category import AutoBuyCategory, KeylessBuyCategory
 from mission_agent.signals.scanner import Scanner,WalletRPC
-from mission_agent.signals.scan_health import poll_iso, poll_epoch, safe_error
+from mission_agent.signals.scan_health import collection_gap, poll_iso, poll_epoch, safe_error, signature_gap
 from mission_agent.signals.delivery import LocalNotifier,drain
 from mission_agent.signals.runtime_io import atomic_json, open_regular_file, utc
 from mission_agent.signals.gmail import summary_from_db
@@ -171,6 +171,7 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
                                               'error_type': type(exc).__name__}
     clock = time.time() if now is None else now
     if not failures:
+        health['recheck_wallets'] = len(wallets)
         health['signature_rechecks'] = [scanner_recheck.check(scanner, w, clock) for w in wallets]
     raw, oldest, failed, retries = db.execute("""
         SELECT count(*), min(CASE WHEN r.chain_state IS NOT 'FAILED' THEN d.seen_at END),
@@ -197,6 +198,8 @@ def poll_model(scanner, wallets, engine, health, *, categories=None, keyless=Fal
                   last_processed_signature=current[next(iter(wallets))]['signature'],
                   last_processed_slot=current[next(iter(wallets))]['slot'],
                   model_status='EVALUATING')
+    if not raw and signature_gap(health):
+        health['collection_status'] = 'RECHECK_PENDING'
     result = engine.drain_guarded(until=min(c['block_time'] for c in clocks.values()))
     health.update(model_status=result['status'], model_safe_until=result['safe_until'],
                   model_recovered=result['recovered'], model_blocking_gaps=result['raw_pending'],
@@ -234,7 +237,8 @@ def independent_tick(scanner, start, task, health, now):
         if task is None:
             if scanner.wallets != {WALLET: 'frank'}:
                 raise ValueError('FRANK_REFERENCE_WALLET_REQUIRED')
-            task = IndependentRecheck(scanner.ledger.db, WALLET, start, scanner.rpcs[WALLET].endpoint)
+            task = IndependentRecheck(scanner.ledger.db, WALLET, start, scanner.rpcs[WALLET].endpoint,
+                                      raw_root=scanner.raw_root, overlap=64)
         health['independent_recheck'] = reference_progress(previous, task.tick(now))
     except Exception as exc:
         current = dict(status='UNAVAILABLE', source=PUBLIC, reason=type(exc).__name__)
@@ -348,6 +352,7 @@ def main():
         'WAITING_FOR_SCAN' if categories else 'SOURCE_NOT_CONFIGURED' if a.auto_buy_categories else 'NOT_ENABLED'
     )}
     if a.independent_recheck_from is not None:
+        health['reference_raw_required'] = True
         _restore_reference(scanner, health)
     atomic_json(path,health)
     independent = None
@@ -386,6 +391,7 @@ def main():
                     health["history_recovery"] = historical.tick()
                 except Exception as exc:
                     health["history_recovery"] = retry_summary(exc)
+            health['collection_gap'] = collection_gap(health)
             health['source_drift']=source_hash()!=source;health['uptime_seconds']=str(time.time()-__import__('datetime').datetime.fromisoformat(health['started_at']).timestamp());atomic_json(path,health)
             deadline=time.monotonic()+max(0,30-(time.monotonic()-started))
             while not stopped:

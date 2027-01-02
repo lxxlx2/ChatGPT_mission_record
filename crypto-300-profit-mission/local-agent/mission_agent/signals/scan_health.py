@@ -78,6 +78,17 @@ def _reference_gap(reference, now):
     return None
 
 
+def signature_gap(health):
+    if health.get('observed_recheck_failures') or health.get('collection_status') == 'RECHECK_PENDING':
+        return 'RECHECK_PENDING'
+    if 'signature_rechecks' in health or 'recheck_wallets' in health:
+        checks = health.get('signature_rechecks')
+        if (not isinstance(checks, list) or not checks or len(checks) != health.get('recheck_wallets', len(checks))
+                or any(not isinstance(row, dict) or row.get('status') not in ('CHECKED', 'WAITING')
+                       or type(row.get('through_slot')) is not int or row['through_slot'] < 0 for row in checks)):
+            return 'RECHECK_PENDING'
+
+
 def collection_gap(health, *, now=None):
     """A model may run past a finalized failed transaction before its raw arrives."""
     def positive(key):
@@ -96,8 +107,19 @@ def collection_gap(health, *, now=None):
         if reference.get('status') == 'DIFFERENCES' or (
                 isinstance(issues, dict) and any(type(n) is int and n > 0 for n in issues.values())):
             return 'REFERENCE_GAP'
+    if signature_gap(health):
+        return 'RECHECK_PENDING'
     if positive('lag_seconds') or positive('model_unprocessed'):
         return 'CATCHING_UP'
-    if 'independent_recheck' in health:
-        return _reference_gap(reference, time.time() if now is None else now)
+    if 'independent_recheck' in health or health.get('reference_raw_required'):
+        gap = _reference_gap(reference, time.time() if now is None else now)
+        if gap:
+            return gap
+        if health.get('reference_raw_required'):
+            count = reference.get('raw_checked')
+            if reference.get('raw_status') == 'DIFFERENCES':
+                return 'REFERENCE_GAP'
+            if (reference.get('raw_status') != 'MATCHED' or type(count) is not int or count <= 0
+                    or type(reference.get('raw_verified')) is not int or reference['raw_verified'] != count):
+                return 'REFERENCE_UNAVAILABLE'
     return None

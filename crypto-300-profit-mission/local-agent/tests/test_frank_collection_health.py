@@ -168,6 +168,7 @@ def test_browser_collection_gaps_and_repair(tmp_path):
     if not binary:
         pytest.skip("FRANK_TEST_CHROMIUM is not set")
     from threading import Thread
+    print("FRANK_CASE gap_repair start")
     from playwright.sync_api import sync_playwright, expect
     from mission_agent.mission_control.server import DashboardHTTPServer, DashboardState, Handler
     from test_frank_rebuild_buys import config, put
@@ -246,9 +247,20 @@ def test_browser_collection_gaps_and_repair(tmp_path):
                 health['independent_recheck'] = dict(status='MATCHED', issues={}, last_checked_at=int(time.time()))
                 readback(production, health)
                 assert page.request.get(origin + '/api/runtime').json()['status'] == 'LIVE'
+                saved = health['signature_rechecks']
+                health['signature_rechecks'] = [dict(status='RETRY_PENDING', through_slot=100)]
+                readback(production, health)
+                submit.click()
+                expect(notice).to_contain_text('延迟签名复查')
+                expect(rows).to_have_count(1)
+                assert page.request.get(origin + '/api/runtime').json()['runtime_reason'] == 'COLLECTION_RECHECK_PENDING'
+                health['signature_rechecks'] = saved
+                readback(production, health)
+                print("FRANK_CASE gap_repair asserted")
                 submit.click()
                 expect(notice).to_be_empty()
                 expect(rows).to_have_count(1)
+                print("FRANK_CASE gap_repair done")
                 browser.close()
         finally:
             server.shutdown()
@@ -306,7 +318,10 @@ def test_reference_exception_retries_and_scope_bound_recovery(tmp_path):
         check(lambda _: dict(status='CHECKING'))
         check(lambda _: dict(status='RETRY_PENDING', issues={}))
         checked = int(time.time())
-        matched = dict(prior, status='MATCHED', issues={}, last_checked_at=checked)
+        legacy = dict(prior, status='MATCHED', issues={}, last_checked_at=checked)
+        check(lambda _: legacy)  # No evidence of the new archive check.
+        matched = dict(legacy, from_slot=2, checked=2, reference=2, raw_status='MATCHED',
+                       raw_checked=2, raw_verified=2, independent_raw_status='NOT_CHECKED')
         for change in (dict(last_checked_at=999), dict(last_checked_at=1000), dict(through_slot=119),
                        dict(finalized_slot=149), dict(issues=None)):
             check(lambda _: dict(matched, **change))

@@ -135,12 +135,17 @@ class FrankReader:
                     health["observed_raw_pending"] = db.execute(
                         "SELECT count(*) FROM signature_detections WHERE state='RAW_PENDING'"
                     ).fetchone()[0]
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scanner_rechecks'").fetchone():
+                    health["observed_recheck_failures"] = db.execute(
+                        "SELECT count(*) FROM scanner_rechecks WHERE failures>0 OR retry_at>0"
+                    ).fetchone()[0]
                 db_ok = True
             finally:
                 db.close()
         except (OSError, ValueError, sqlite3.Error):
             db_ok = False
         gap = collection_gap(health, now=now)
+        health["collection_gap"] = gap
         if not alive:
             status, reason = "OFFLINE", "PID_NOT_ALIVE"
         elif age is None and gap and poll_epoch(health.get("last_failure_at")) is not None and (

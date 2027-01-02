@@ -100,6 +100,7 @@ def test_wallet_flags_reach_reconciler_and_summary_excludes_private_rows(
         assert buy_qualifications == (tmp_path / "qual", "c" * 64, AS_OF)
         assert (buy_archive_root, buy_legacy_archive_root) == (archive, legacy)
         return {"status": "MATCHED_WITHIN_SUPPLIED_WINDOW", "rows": ["private"],
+                "signal_evidence": {"status": "NOT_EXPECTED", "recipient_delivery": "NOT_VERIFIED"},
                 "unexpected_signatures": ["private"], "buy_admission": {
                     "status": "MATCHED_WITHIN_SUPPLIED_WINDOW", "counts": {"EXPECTED_IN": 2},
                     "chain_to_index": {"p95_seconds": 3, "unknown_count": 0, "sample_count": 2},

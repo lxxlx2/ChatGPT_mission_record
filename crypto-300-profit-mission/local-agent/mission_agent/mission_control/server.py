@@ -1953,7 +1953,7 @@ def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", po
     if host not in {"127.0.0.1", "localhost", "::1"} or not _host_is_loopback(host, port):
         raise ValueError("MISSION_CONTROL_LOCALHOST_ONLY")
     from .frank_usd_source import FrankUSDSource
-    from .frank_usd_worker import FrankUSDWorker
+    from .frank_usd_worker import FrankUSDWorker, NewPayments
 
     automatic = usd_mode == "automatic"
     source = FrankUSDSource(control_root, enable_supplements=automatic, verify_supplements=True)
@@ -1963,10 +1963,13 @@ def serve(production_root: Path, control_root: Path, host: str = "127.0.0.1", po
         Handler.state = state
         from .frank_public_markets import PublicCoverage
         if automatic:
+            payments = None
             if source is not None:
                 source.public_automatic = True
-                workers.enter_context(PublicCoverage(state.frank_buys, control_root))
-            workers.enter_context(FrankUSDWorker(state.frank_buys))
+                public = PublicCoverage(state.frank_buys, control_root, source=source)
+                payments = NewPayments(state, source, public)
+                workers.enter_context(public)
+            workers.enter_context(FrankUSDWorker(state.frank_buys, payments=payments))
         if historical_categories:
             from .frank_category_history import FrankCategoryHistory
             workers.enter_context(PublicCoverage(state.frank_buys, control_root, categories=True))

@@ -41,6 +41,9 @@ def main(argv=None):
     except ReconciliationError as error:
         print(json.dumps({"status": "INVALID_INPUT", "reason": str(error)}))
         return 2
+    if (result["status"] == "MATCHED_WITHIN_SUPPLIED_WINDOW"
+            and result["signal_evidence"]["status"] not in {"MATCHED_WITHIN_SUPPLIED_WINDOW", "NOT_EXPECTED"}):
+        result["status"] = "PARTIAL"
     if args.private_report is not None:
         try:
             publish(args.private_report, json.dumps(result, indent=2, sort_keys=True).encode() + b"\n")

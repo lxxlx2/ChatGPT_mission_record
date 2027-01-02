@@ -59,6 +59,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
   usd_estimate_basis:'PAYMENT_ASSET_MARKET_TRADE_SAME_SECOND'};
 
 (async () => {
+  console.log('FRANK_CASE buys_and_ca start');
   const chrome = await chromium.launch({executablePath: process.env.FRANK_CHROME ||
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     args:['--disable-background-networking','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']});
@@ -149,6 +150,7 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     const pendingRow=page.getByRole('row',{name:/补齐价格样例/});
     const initialRow=await pendingRow.elementHandle();
     assert.equal(new URL(page.url()).hash,'#buys');
+    require('./fixtures/frank_browser_proof.cjs')('buys_and_ca', await pendingRow.locator('[data-buy-usd]').allTextContents(), ['—','—']);
     assert.deepEqual(await pendingRow.locator('[data-buy-usd]').allTextContents(),['—','—']);
     await page.clock.fastForward(123_999);
     assert.deepEqual(buyRefreshHeaders,['1']);
@@ -464,6 +466,8 @@ const replenishedTwin = {...pendingTwin,estimated_spent_usd:'96.50',estimated_en
     await page.keyboard.press('Escape');
     assert.deepEqual(forbidden,[]);
     assert.deepEqual(errors,[]);
+
+  console.log('FRANK_CASE buys_and_ca done');
     await require('./test_frank_signals_browser.cjs')(chrome);
     await require('./test_frank_pending_browser.cjs')(chrome);
     await require('./test_frank_live_list_browser.cjs')(chrome);

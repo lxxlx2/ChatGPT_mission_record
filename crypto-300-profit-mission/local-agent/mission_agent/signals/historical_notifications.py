@@ -12,6 +12,46 @@ from .policy import POLICY_SHA256, USDC
 from .reconciliation import _object
 
 
+def _equal_number(value, expected):
+    return (isinstance(value, str) and isinstance(expected, str)
+            and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) is not None and Decimal(value) == Decimal(expected))
+
+
+def _mail_amounts(expected, text):
+    """Exact old V1 archive format. Do not regenerate an old message with today's template."""
+    def display(key):
+        whole, _, fraction = format(Decimal(expected[key]), "f").partition(".")
+        tail = fraction.rstrip("0")
+        return format(int(whole), ",") + ("." + tail if tail else "")
+    quote, tokens = display("latest_quote_amount"), display("latest_buy")
+    cumulative, current = display("known_usdc"), display("current_token_quantity")
+    lines = text.splitlines()
+    for prefix, value, count in (
+        ("BUY ", quote + " USDC", 1), ("获得 ", tokens + " token", 1),
+        ("累计投入 ", cumulative + " USDC", 1), ("当前观察库存：", current + " token", 2),
+        ("最近一次主动买入 quote：", quote + " USDC", 1), ("最近一次主动买入 token：", tokens + " token", 1),
+        ("累计 quote spent：", cumulative + " USDC", 1), ("当前 buy_count：", str(expected["buy_count"]), 1),
+        ("当前 sell_count：", str(expected["sell_count"]), 1), ("quote_asset: ", USDC, 1),
+        ("current_token_position_raw: ", expected["current_token_position"], 1),
+    ):
+        if [x for x in lines if x.startswith(prefix)] != [prefix + value] * count:
+            return False
+    for label, key in (("latest_quote_amount_raw_quantity", "latest_quote_amount"),
+                       ("latest_buy_token_quantity", "latest_buy"), ("gross_quote_spent", "known_usdc")):
+        values = [x.partition(": ")[2] for x in lines if x.startswith(label + ":")]
+        if len(values) != 1:
+            return False
+        value = values[0]
+        if label == "gross_quote_spent":
+            spent = _object(value) or {}
+            if set(spent) != {USDC}:
+                return False
+            value = spent[USDC]
+        if not _equal_number(value, expected[key]):
+            return False
+    return True
+
+
 def _matches_signal(row, expected, mode):
     body = _object(row["body"], canonical=True) or {}
     pos = body.get("position")
@@ -21,14 +61,20 @@ def _matches_signal(row, expected, mode):
     fields = columns + ("policy_hash", "policy_id", "triggered_at", "triggering_signature",
                         "latest_trade_signature", "latest_buy_signature")
     spent = pos.get("gross_quote_spent")
-    if not isinstance(spent, dict):
+    if not isinstance(spent, dict) or set(spent) != {USDC}:
         return False
     try:
         return (all(expected[k] == row[k] for k in columns)
                 and all(expected[k] == body.get(k) for k in fields)
                 and all(expected[k] == pos.get(k) for k in ("episode_id", "first_buy_at", "buy_count", "sell_count"))
-                and Decimal(pos.get("current_token_quantity", "")) == Decimal(expected["current_token_quantity"])
-                and Decimal(spent.get(USDC, "")) == Decimal(expected["known_usdc"])
+                and _equal_number(pos.get("current_token_quantity"), expected["current_token_quantity"])
+                and _equal_number(spent[USDC], expected["known_usdc"])
+                and ("current_token_position" not in expected or (
+                    body.get("quote_asset") == USDC
+                    and _equal_number(body.get("latest_quote_amount"), expected["latest_quote_amount"])
+                    and _equal_number(body.get("latest_buy"), expected["latest_buy"])
+                    and all(pos.get(k) == expected[k] for k in (
+                        "last_buy_at", "gross_token_bought", "gross_token_sold", "current_token_position"))))
                 and body.get("first_trigger_at") == expected["triggered_at"]
                 and str(row["created_at"]) == str(expected["triggered_at"])
                 and body.get("delivery_mode") == mode and not body.get("delivery_forbidden")
@@ -55,6 +101,8 @@ def _matches_mail(expected, queue, content, delivery):
             and delivery["readback_verified"] == 1 and receipt.get("readback_verified") is True
             and queue["last_error"] is None and delivery["last_error"] is None
             and body == delivery["body"] and subject == delivery["subject"]
+            and ("current_token_position" not in expected or (
+                 expected.get("latest_quote_amount") is not None and _mail_amounts(expected, body)))
             and all(x in body for x in (sid, expected["mint"], expected["triggering_signature"]))
             and digest(body) == delivery["body_hash"]
             and digest(dict(subject=subject, body=body)) == delivery["content_hash"] == content["content_hash"]
@@ -154,7 +202,10 @@ def compare_notifications(db, predictions, *, dry_through, local_receipts):
             if not verified:
                 problems[channel.upper() + "_MISMATCH"] += 1
         checks.append(dict(signal_id=sid, mode=mode, signal_matches=ok, channels=channels))
+    full = all("current_token_position" in item for item in predictions)
     return dict(status="GAPS" if problems else "MATCHED_ARCHIVED_V1", issues=dict(problems),
+                signal_amounts_checked=len(predictions) if full else 0,
+                mail_amounts_checked=len(mail) if full else 0,
                 positive_signatures=len(links), negative_signatures=len(indices - links.keys()),
                 expected_signals=len(expected), expected_outbox=len(pairs), expected_local_commands=len(local),
                 expected_mail=len(mail), recipient_delivery="NOT_VERIFIED", checks=checks)

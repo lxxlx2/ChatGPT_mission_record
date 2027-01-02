@@ -157,16 +157,19 @@ def _buy_usd(item, identity, observations, captures):
     return {"spent_usd": prices[0], "entry_price_usd": prices[1]}
 
 
-def _add_usd_supplements(source, items, observations, captures, *, refresh, receipt_venues=None):
-    # Only admitted facts on this page can contribute a public asset and second.
-    # Preserve explicit legacy conflicts and leave proven-but-unpriced legs blank.
-    keys = tuple(dict.fromkeys(
+def _payment_keys(items, observations, captures):
+    """One request per proven payment asset and second, excluding pinned records and conflicts."""
+    return tuple(dict.fromkeys(
         (item["currency"], identity["block_time"])
         for item, identity in items
         if item["paid"] is not None and item["currency"] in _QUOTE_ASSET
         and (item["currency"], identity["block_time"]) not in captures
         and ("leg_index" in item or _trade_usd_key(item, identity) not in observations)
     ))
+
+
+def _add_usd_supplements(source, items, observations, captures, *, refresh, receipt_venues=None):
+    keys = _payment_keys(items, observations, captures)
     if not keys:
         return {}
     refresh_info = {}
@@ -316,7 +319,8 @@ def _quote_units_match(event, item):
     )
 
 
-def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, timeline, allow_replay):
+def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, timeline, allow_replay,
+                retry_ids=None):
     if identity["mint"] in EXCLUDED_MINTS:
         return None
     is_sale = row["side"] in _SELL_SIDES
@@ -343,6 +347,9 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
                            "at": row["block_time"], "raw_sha256": row["raw_hash"]},
             legacy_archive_root=legacy_archive_root,
         )
+        if original is None and retry_ids is not None and (not item or item[field] is None or
+                                                            external_transfer or external_target):
+            retry_ids.add(row["source_id"])
         verified = (_sale_fact(replay, **identity, leg_index=row["leg_index"]) if is_sale else
                     prove_buy(replay, **identity, allow_unpriced=True))
         if legacy and verified:
@@ -381,7 +388,7 @@ def _trade_fact(event, identity, row, archive_root, legacy_archive_root, *, time
 
 
 def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax, boundary, row_ids,
-                mint, assets, pending, timeline):
+                mint, assets, pending, timeline, signature_ids=None, retry_ids=None):
     """Merge signed, previously unindexed swaps without rewriting the ledger.
 
     Negative keys are private cursor IDs in a namespace distinct from trade
@@ -391,14 +398,18 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
         return
     # Read each archive once. Older unindexed events have no leg count in
     # SQLite, so expand *after* confirming the signature against the original.
-    records = db.execute("""
+    limit = " AND s.rowid IN (SELECT value FROM json_each(?))" if signature_ids is not None else ""
+    # A person/time index would revisit every historical Frank signature on each arrival.
+    plan = "NOT INDEXED" if limit else ""
+    records = db.execute(f"""
         SELECT s.rowid AS source_id,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body
-        FROM signatures s
+        FROM signatures s {plan}
         WHERE s.person_id='frank' AND s.block_time BETWEEN ? AND ? AND s.rowid<=?
           AND CASE WHEN json_valid(s.body) THEN json_extract(s.body,'$.classification') END='UNKNOWN_NEEDS_REVIEW'
           AND NOT EXISTS (SELECT 1 FROM trades t WHERE t.signature=s.signature AND t.wallet=s.wallet)
-        ORDER BY s.block_time DESC,s.rowid ASC
-    """, (start, min(cutoff, boundary[0]) if boundary else cutoff, sigmax))
+    """ + limit + " ORDER BY s.block_time DESC,s.rowid ASC",
+        (start, min(cutoff, boundary[0]) if boundary else cutoff, sigmax,
+         *((signature_ids,) if limit else ())))
     selected = {-(i >> 31) for i in row_ids if i < 0} if row_ids is not None else None
     for row in records:
         if selected is not None and row["source_id"] not in selected:
@@ -418,6 +429,9 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
             "sig": row["signature"], "wallet": row["wallet"], "slot": row["slot"],
             "at": row["block_time"], "raw_sha256": row["raw_hash"],
         }, legacy_archive_root=legacy_archive_root)
+        if tx is None and retry_ids is not None:
+            retry_ids.add(row["source_id"])
+            continue
         late = event.get("classification_reason") == "LATE_ACTIVE_TRADE_REVIEW"
         if late:
             fields = ("classification", "classification_reason", "trade", "trade_legs")
@@ -459,6 +473,38 @@ def _route_rows(db, archive_root, legacy_archive_root, *, start, cutoff, sigmax,
             status = asset.status if asset else "PENDING"
             if status == ("PENDING" if pending else "VERIFIED_MEME"):
                 yield dict(row, trade_id=trade_id, mint=item["mint"], projection=item)
+
+
+def payment_windows(db, ids, archive_root, legacy_archive_root, evidence_path, now, retry_ids):
+    """Internal automatic-mode feed. No category data, page cursors, or notification writes."""
+    selected = json.dumps(ids)
+    trades = db.execute("""
+        SELECT s.rowid AS source_id,t.mint,t.side,s.wallet,s.signature,s.slot,s.block_time,s.raw_hash,s.body,
+               CASE WHEN json_valid(t.body) THEN json_extract(t.body,'$.leg_index') END AS leg_index
+        FROM signatures s NOT INDEXED JOIN trades t ON s.wallet=t.wallet AND s.signature=t.signature
+        WHERE s.rowid IN (SELECT value FROM json_each(?)) AND s.person_id='frank'
+          AND s.block_time BETWEEN 1 AND ? AND t.side IN ('BUY','ADD','REENTRY')
+        ORDER BY s.rowid DESC""", (selected, now))
+    routes = _route_rows(db, archive_root, legacy_archive_root, start=1, cutoff=now, sigmax=max(ids),
+                         boundary=None, row_ids=None, mint=None, assets={}, pending=True, timeline=False,
+                         signature_ids=selected, retry_ids=retry_ids)
+    items = []
+    for rows, indexed in ((trades, True), (routes, False)):
+        for row in rows:
+            try:
+                event = parse_unique_json(row["body"])
+            except (TypeError, ValueError):
+                continue
+            if event.get("person_id") != "frank":
+                continue
+            identity = {key: row[key] for key in _TRADE_IDENTITY}
+            item = (_trade_fact(event, identity, row, archive_root, legacy_archive_root,
+                                timeline=False, allow_replay=True, retry_ids=retry_ids)
+                    if indexed else row["projection"])
+            if item:
+                items.append((item, identity))
+    observations, captures, _ = _read_usd_evidence(evidence_path)
+    return _payment_keys(items, observations, captures)
 
 
 def _pending_reasons(db):

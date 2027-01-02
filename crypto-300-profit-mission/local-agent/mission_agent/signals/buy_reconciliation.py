@@ -1,6 +1,6 @@
 """Offline S08 overlay: compare projected buys against per-signature expectations."""
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 import math
 
 from ..mission_control.archived_wallet_facts import read_archived_classification
@@ -16,12 +16,15 @@ def _latency(observed, at):
     if isinstance(observed, str):
         try:
             stamp = datetime.fromisoformat(observed)
-            observed = stamp.timestamp() if stamp.tzinfo else None
+            if stamp.tzinfo is None:
+                return None
+            delta = (stamp - datetime.fromtimestamp(at, timezone.utc)).total_seconds()
+            return delta if delta >= 0 else None
         except (ValueError, OSError, OverflowError):
             observed = None
     if type(observed) not in (int, float) or not math.isfinite(observed) or observed < at:
         return None
-    return round(observed - at, 3)
+    return observed - at
 
 
 def _timing(values):

@@ -24,6 +24,7 @@ const timer=setTimeout(()=>{child.kill('SIGTERM');process.exitCode=1;},90000);
 function check(name){checks.push(name);console.log('PASS '+name);}
 async function snapshot(page,name){if(output){await page.screenshot({path:join(output,name+'.png'),fullPage:true});writeFileSync(join(output,name+'.txt'),await page.locator('#cluster-view').innerText());}}
 try {
+  console.log('FRANK_CASE ca_history start');
  const info=await Promise.race([once(child.stdout,'data').then(([b])=>JSON.parse(b.toString())),exitPromise.then(()=>{throw Error('fixture exited: '+stderr)}),new Promise((_,reject)=>setTimeout(()=>reject(Error('fixture startup timed out')),10000).unref())]);
  port=info.port;assert.notEqual(port,8766);assert.notEqual(port,8765);
  const origin='http://127.0.0.1:'+port;
@@ -497,8 +498,11 @@ try {
  assert.deepEqual(errors,[]);
  assert.deepEqual(blocked,[]);
  assert.equal(requests.filter(r=>r.method==='POST').length,8);
+    require('./fixtures/frank_browser_proof.cjs')('ca_history', requests.filter(r=>r.method==='POST').length, 8);
  const result={port,checks,page_errors:errors,blocked,requests,fixture_posts:requests.filter(r=>r.method==='POST').length,real_rpc:0,production_requests:0,real_ca_posts:0,browser:context.browser()?.version()};
  if(output)writeFileSync(join(output,'result.json'),JSON.stringify(result,null,2));
+
+  console.log('FRANK_CASE ca_history done');
  console.log(JSON.stringify(result));
 } finally {
  clearTimeout(timer);

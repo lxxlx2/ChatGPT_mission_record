@@ -199,6 +199,7 @@ async function verifyFullLookupFailures(page, first, other) {
 }
 
 async function run() {
+  console.log('FRANK_CASE parallel_ca start');
   const profile = mkdtempSync(join(tmpdir(), 'frank-parallel-ca-chrome-'));
   const child = spawn(process.env.FRANK_PYTHON || 'python3',
     ['-I', '-B', join(__dirname, 'fixtures/frank_parallel_ca_browser_server.py')],
@@ -515,12 +516,15 @@ async function run() {
     assert.deepEqual(requests.slice(beforeWallet).filter(x=>x.path==='/api/cluster-latest')
       .map(x=>new URLSearchParams(x.query).get('job_id')),[wallet.job_id]);
     assert.ok(requests.slice(beforeWallet).every(x=>x.method==='GET'));
+    require('./fixtures/frank_browser_proof.cjs')('parallel_ca', requests.slice(beforeWallet).filter(x=>x.path==='/api/cluster-latest').map(x=>new URLSearchParams(x.query).get('job_id')), [wallet.job_id]);
     await archive.close();
     console.log('PASS: manual on-disk history, CA filter, exact selection and separate recent shortcuts');
     const resumed=await pageFor(mint_b);
     await verifyTaskSelection(resumed,origin,mint_b);
     await resumed.close();
     assert.deepEqual(denied,[]);assert.deepEqual(pages,[]);
+
+  console.log('FRANK_CASE parallel_ca done');
     console.log('PASS: independently committed holder report remains readable after opening fails');
     console.log('PASS: scoped GET recovery after history navigation, disabled storage and pending submit edits');
     console.log('PASS: Chrome isolated overview and wallet while full is running; source-refresh throttle and scoped report readback');

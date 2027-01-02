@@ -295,7 +295,7 @@ async function loadLatestCluster(mint, silent=false, expectedVersion=clusterPoll
 }
 
 let frankBuyLoadId=0, frankBuyCursor=null, frankBuyQuery=null;
-let frankListTimer=null, frankListPages=0, frankListEnabled=false, frankListRunning=false, frankBuyManualLoading=false;
+let frankLastUpdate='', frankListTimer=null, frankListPages=0, frankListEnabled=false, frankListRunning=false, frankBuyManualLoading=false;
 const FRANK_LIST_REFRESH_MS=30000;
 let frankPending=false;
 const frankBuyFilters = new Map([[true, {days:'all', mint:''}]]);
@@ -516,6 +516,7 @@ function armFrankListTimer() {
 }
 function frankListStatus(result, count) {
   const records=frankPending ? '待核买入记录' : '已核实的买入记录';
+  if(result.scanner_notice==='RECHECK_PENDING') return '延迟签名复查待重试，采集尚未追平。';
   if(result.scanner_notice==='CURSOR_GAP') return '采集尚未追平，签名列表未接上上次记录。';
   if(result.scanner_notice==='REFERENCE_GAP') return '独立对账发现签名差异，采集记录待核。';
   if(result.scanner_notice==='REFERENCE_STALE') return '独立对账已超时，采集完整性待确认。';
@@ -524,6 +525,7 @@ function frankListStatus(result, count) {
   if(['POLL_FAILED','CATCHING_UP'].includes(result.scanner_notice)) return '采集尚未追平。';
   if(result.scanner_notice==='RAW_RETRY') return '正在补取交易原件，提醒暂缓。';
   if(result.scanner_notice==='MODEL_BLOCKED') return '交易顺序或原件待核，提醒已暂停。';
+  if(count && result.scanner_coverage==='CATCHING_UP') return '采集尚未追平。';
   return count ? '' : result.scanner_coverage==='CAUGHT_UP' ? '这段时间没有'+records+'。' :
     result.scanner_coverage==='CATCHING_UP' || result.scanner_caught_up===false ? '采集尚未追平，暂无'+records+'。' :
       '暂无'+records+'，采集进度待确认。';
@@ -532,7 +534,8 @@ function reconcileFrankBuyRows(items) {
   const rows=$('frank-buy-rows'), prior=[...rows.children];
   const anchor=window.scrollY>0 ? prior.find(row=>row.getBoundingClientRect().bottom>0) : null;
   const offset=anchor?.getBoundingClientRect().top;
-  const focused=document.activeElement;
+  const focused=document.activeElement, owner=focused?.closest?.('tr[data-frank-list-key]');
+  const controls=row=>[...row.querySelectorAll('button,a')], index=owner?controls(owner).indexOf(focused):-1;
   const existing=new Map(prior.map(row=>[row.dataset.frankListKey,row]));
   const fresh=document.createElement('tbody');
   fresh.innerHTML=items.map(frankBuyRow).join('');
@@ -553,7 +556,8 @@ function reconcileFrankBuyRows(items) {
     next=node.nextElementSibling;
   }
   for(const row of prior) if(!wanted.has(row.dataset.frankListKey)) row.remove();
-  if(focused?.isConnected && focused!==document.activeElement) focused.focus?.({preventScroll:true});
+  const target=focused?.isConnected ? focused : owner?.isConnected && index>=0 ? controls(owner)[index] : null;
+  if(target && target!==document.activeElement) target.focus?.({preventScroll:true});
   if(anchor?.isConnected && Number.isFinite(offset)) window.scrollBy(0,anchor.getBoundingClientRect().top-offset);
 }
 async function refreshFrankBuyList() {
@@ -571,27 +575,29 @@ async function refreshFrankBuyList() {
       const query=new URLSearchParams(base);
       if(cursor) query.set('cursor',cursor);
       const response=await frankBuyRequest(query,false,AbortSignal.timeout(12000));
-      if(!response.ok || !active()) return;
+      if(!response.ok || !active()) throw Error();
       const result=await response.json();
-      if(!active() || !frankListPageValid(result)) return;
+      if(!active() || !frankListPageValid(result)) throw Error();
       if(!first) first=result;
-      if(result.as_of!==first.as_of || result.rows.some(row=>seen.has(frankListKey(row)))) return;
+      if(result.as_of!==first.as_of || result.rows.some(row=>seen.has(frankListKey(row)))) throw Error();
       for(const row of result.rows) {
-        if(row.at>oldest) return;
+        if(row.at>oldest) throw Error();
         oldest=row.at; seen.add(frankListKey(row)); items.push(row);
       }
       pages++; cursor=result.next_cursor || null;
-      if(cursor && (cursors.has(cursor) || !result.rows.length)) return;
+      if(cursor && (typeof cursor!=='string' || cursors.has(cursor) || !result.rows.length)) throw Error();
       if(cursor) cursors.add(cursor);
       // Re-read the complete visible range; add a page when new rows push the
       // previous tail out, or its classification changes. Cursor binds one snapshot.
     } while(cursor && (pages<Math.max(1,frankListPages) || (tailKey && !seen.has(tailKey) && oldest>=tailAt)));
     if(!active() || !first) return;
     reconcileFrankBuyRows(items);
-    frankListPages=pages; frankBuyCursor=cursor;
+    frankListPages=pages; frankBuyCursor=cursor; frankLastUpdate=new Date().toLocaleTimeString('zh-CN');
     $('frank-buy-more').hidden=!cursor; $('frank-buy-table').hidden=!items.length;
     $('frank-buy-status').textContent=frankListStatus(first,items.length);
-  } catch (_) { /* Keep the last complete snapshot; never display partial page failures. */ }
+  } catch (_) {
+    if(active()) $('frank-buy-status').textContent='更新中断 · 上次成功 '+frankLastUpdate;
+  }
   finally { frankListRunning=false; armFrankListTimer(); }
 }
 
@@ -657,7 +663,7 @@ async function loadFrankBuys(more=false) {
     button.hidden=!frankBuyCursor;
     if (table) table.hidden=!rows.childElementCount;
     frankListPages=more?frankListPages+1:1;
-    frankListEnabled=frankListPageValid(result);
+    frankListEnabled=frankListPageValid(result); frankLastUpdate=new Date().toLocaleTimeString('zh-CN');
     status.textContent=frankListStatus(result,rows.childElementCount);
     if (!frankPending && result.usd_pending === true) {
       if (result.usd_refresh_cursor) query.set('cursor', result.usd_refresh_cursor);

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {readFile}=require('node:fs/promises');
 const {join}=require('node:path');
 module.exports=async function testFrankLiveList(chrome) {
+  console.log('FRANK_CASE live_list start');
   const origin='http://127.0.0.254:8766',assets=join(__dirname,'../mission_agent/mission_control/static');
   const mint='2'.repeat(32),at=1792683600;
   const make=(key,name,offset=0,signature='3'.repeat(64))=>({mint,name,at:at+offset,signature,paid:'1',currency:'USDC',
@@ -22,6 +23,11 @@ module.exports=async function testFrankLiveList(chrome) {
       if(pendingGate && !refresh){await pendingGate;}
       return answer(phase>=2?[{...B,pending_reason:'分类待核'}]:[]);
     }
+    if(phase===5) return answer([A,A]);
+    if(phase===6) return route.fulfill({json:{status:'LOCAL_EVIDENCE_ONLY',list_refresh_supported:true,
+      as_of:at+6,scanner_notice:'RECHECK_PENDING',rows:[N,{...A,spent_usd:'3'},C,D]}});
+    if(phase===7) return route.fulfill({json:{status:'LOCAL_EVIDENCE_ONLY',list_refresh_supported:true,
+      as_of:at+7,scanner_coverage:'CATCHING_UP',rows:[N,A,C,D]}});
     if(phase===0) return cursor?answer([C,D]):answer([A,B],'old-page');
     if(phase===1) return cursor==='new-2'?answer([B,C],'new-3'):cursor==='new-3'?answer([D]):answer([N,A],'new-2');
     if(phase===2) return cursor?answer([C,D]):answer([N,A],'new-2');
@@ -46,8 +52,21 @@ module.exports=async function testFrankLiveList(chrome) {
     assert.deepEqual(await keys(),[N,A,C,D].map(x=>x.list_row_key));
     phase=3;await page.evaluate(()=>refreshFrankBuyList());
     assert.deepEqual(await keys(),[N,A,C,D].map(x=>x.list_row_key),'failed subsequent page must not replace old snapshot');
+    const status=page.locator('#frank-buy-status');
+    assert.match(await status.innerText(),/更新中断 · 上次成功 .+/);
+    phase=5;await page.evaluate(()=>refreshFrankBuyList());
+    assert.deepEqual(await keys(),[N,A,C,D].map(x=>x.list_row_key));
+    assert.match(await status.innerText(),/更新中断/);
+    await page.locator('.buy-token-detail').nth(1).focus();
+    phase=6;await page.evaluate(()=>refreshFrankBuyList());
+    assert.match(await status.innerText(),/延迟签名复查/);
+    assert.equal(await page.evaluate(()=>document.activeElement.closest('tr')?.dataset.frankListKey),A.list_row_key);
+    phase=7;await page.evaluate(()=>refreshFrankBuyList());
+    assert.match(await status.innerText(),/尚未追平/);
     phase=4;await page.getByRole('button',{name:'待核',exact:true}).click();await chunk(1);
     assert.deepEqual(await keys(),[B.list_row_key]);
+    assert.equal(await status.textContent(),'');
+    require('./fixtures/frank_browser_proof.cjs')('live_list', await keys(), [B.list_row_key]);
     let release,arrived;pendingGate=new Promise(resolve=>release=resolve);
     const observed=page.waitForRequest(req=>req.url().includes('scope=pending'));
     const oldPoll=page.evaluate(()=>refreshFrankBuyList());await observed;
@@ -56,6 +75,8 @@ module.exports=async function testFrankLiveList(chrome) {
     assert.deepEqual(await keys(),[N,A].map(x=>x.list_row_key),'out-of-order pending poll must not alter confirmed filter');
     assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);
     assert.ok(requests.filter(x=>x.scope==='pending').every(x=>x.refresh===undefined));
+  console.log('FRANK_CASE live_list done');
+
     console.log('PASS: live list stable same-second rows, new buy, scope migration, complete paging, partial snapshot rejection and delayed scope isolation; cached GET only');
   } finally {await page.close()}
 };
